@@ -1,0 +1,2091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resident — 1,000,000 Cubes: Three.js vs C/Wasm SIMD128 vs GPU-Resident WebGPU</title>
+<meta name="description" content="Interactive systems & graphics benchmark comparing 10 render architectures up to 1,000,000 dynamic bodies: Three.js WebGL & WebGPURenderer, C/Wasm SIMD128 (32B & 16B half-float packed), SharedArrayBuffer Wasm threads, MAP_WRITE staging rings, and zero-copy WebGPU compute with workgroup frustum culling and indirect draw.">
+<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+<link crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.webgpu.js"
+  }
+}
+</script>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f7f9f8, #090b0e);
+  --surf: light-dark(#ffffff, #10141a);
+  --panel: light-dark(#eef3f0, #151a22);
+  --ink: light-dark(#0c1116, #f1f5f9);
+  --mute: light-dark(#4e5d6c, #94a3b8);
+  --line: light-dark(#d6dfd9, #242c38);
+  --accent: light-dark(#059669, #34d399);
+  --accent-bg: light-dark(#d1fae5, rgba(52, 211, 153, 0.14));
+  --accent-ink: light-dark(#064e3b, #6ee7b7);
+  --c-sim: #38bdf8;
+  --c-sync: #34d399;
+  --c-rend: #f59e0b;
+  --c-gpu: #fb7185;
+  --track: light-dark(rgba(12, 17, 22, 0.08), rgba(255, 255, 255, 0.08));
+  --shadow: light-dark(0 1px 3px rgba(0,0,0,0.05), 0 2px 10px rgba(0,0,0,0.35));
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; min-width: 0; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.55 Inter, system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, .big { font-family: "Space Grotesk", Inter, sans-serif; }
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 clamp(16px, 2.6vw, 32px); }
+
+/* Header */
+header { padding: 22px 0 16px; border-bottom: 1px solid var(--line); }
+.top-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
+h1 { font-size: clamp(24px, 3.4vw, 40px); line-height: 1.08; margin: 0 0 8px; font-weight: 700; letter-spacing: -0.02em; }
+header p { margin: 0; color: var(--mute); max-width: 78ch; font-size: 14.5px; }
+.env-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  background: var(--panel); border: 1px solid var(--line); color: var(--mute);
+}
+.pill.ok { color: var(--accent-ink); background: var(--accent-bg); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.pill i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
+
+/* Stage */
+#stage {
+  position: relative;
+  height: min(62vh, 640px);
+  min-height: 390px;
+  background: #0b0b10;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+#stage:active { cursor: grabbing; }
+#stage > canvas.scene-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Telemetry HUD */
+#hud {
+  position: absolute; left: 14px; top: 14px; z-index: 3;
+  background: rgba(10, 13, 18, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e2e8f0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  width: 274px;
+  pointer-events: none;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.hud-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+#h-fps { font: 700 28px/1 "Space Grotesk", sans-serif; color: #34d399; font-variant-numeric: tabular-nums; }
+#h-frame { font: 600 13px/1 "JetBrains Mono", monospace; color: #94a3b8; }
+#hud .r { display: flex; justify-content: space-between; gap: 10px; padding: 1.5px 0; }
+#hud .r span:last-child { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: #f8fafc; }
+#hud .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+#hud .sep { height: 1px; background: rgba(255, 255, 255, 0.1); margin: 6px 0; }
+#spark { width: 100%; height: 42px; display: block; margin-top: 7px; border-radius: 4px; background: rgba(0, 0, 0, 0.35); }
+.spark-cap { display: flex; justify-content: space-between; font-size: 10.5px; color: #94a3b8; margin-top: 3px; }
+
+/* Stage Quick Tools */
+#stage-tools {
+  position: absolute; right: 14px; top: 14px; z-index: 3;
+  display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: calc(100% - 310px);
+}
+.sbtn {
+  font: 600 12.5px/1 Inter, sans-serif;
+  min-height: 34px; padding: 0 11px; border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 13, 18, 0.74);
+  backdrop-filter: blur(8px);
+  color: #f1f5f9; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.08s;
+}
+.sbtn:hover:not(:disabled) { background: rgba(24, 30, 42, 0.9); border-color: rgba(255, 255, 255, 0.32); }
+.sbtn:active:not(:disabled) { transform: translateY(1px); }
+.sbtn[aria-pressed="true"] { background: #34d399; color: #062218; border-color: #34d399; }
+#stage-hint {
+  position: absolute; right: 14px; bottom: 12px; z-index: 2;
+  font-size: 11.5px; color: rgba(226, 232, 240, 0.65);
+  pointer-events: none; text-shadow: 0 1px 2px #000;
+}
+#msg {
+  position: absolute; left: 14px; bottom: 12px; right: 260px; z-index: 3;
+  color: #eafff2; font-size: 13.5px; font-weight: 500;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.9); pointer-events: none;
+}
+@media (max-width: 700px) {
+  #hud { width: 220px; padding: 9px 10px; font-size: 11.5px; }
+  #stage-tools { max-width: calc(100% - 244px); }
+  #stage-hint { display: none; }
+}
+
+/* Control Deck */
+.deck {
+  background: var(--surf);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+  box-shadow: var(--shadow);
+}
+.tier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.tier {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.tier-lbl {
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--mute); margin-bottom: 6px; display: flex; justify-content: space-between;
+}
+.seg { display: flex; flex-wrap: wrap; gap: 5px; }
+button, select {
+  font: 600 13.5px/1 Inter, sans-serif;
+  min-height: 38px; padding: 0 12px;
+  border-radius: 7px; border: 1px solid var(--line);
+  background: var(--surf); color: var(--ink);
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+button:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--mute); }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:disabled, select:disabled { opacity: 0.42; cursor: not-allowed; }
+.seg button { min-height: 34px; padding: 0 10px; font-size: 12.5px; }
+.seg button[aria-pressed="true"] {
+  background: var(--ink); color: var(--bg); border-color: var(--ink);
+}
+.seg button .tag {
+  font-family: "JetBrains Mono", monospace; font-size: 10.5px; font-weight: 500;
+  opacity: 0.72; margin-left: 4px;
+}
+
+.controls-bar {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  padding-top: 10px; border-top: 1px solid var(--line);
+}
+.ctrl-group { display: inline-flex; align-items: center; gap: 6px; }
+.ctrl-group label { font-size: 12.5px; font-weight: 600; color: var(--mute); }
+.sp { flex: 1; }
+#run {
+  background: var(--accent); color: #041f16; border-color: transparent;
+  font-weight: 700; padding: 0 18px;
+}
+#run:hover:not(:disabled) { filter: brightness(1.07); }
+#stop {
+  background: #ef4444; color: #fff; border-color: transparent; display: none;
+}
+
+/* Results Section */
+#res { padding: 34px 0; border-bottom: 1px solid var(--line); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); gap: 36px; align-items: start; }
+@media (max-width: 920px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+
+.big { font-size: clamp(36px, 5.4vw, 68px); line-height: 1.02; font-weight: 700; color: var(--accent); letter-spacing: -0.02em; margin-bottom: 10px; }
+#sub { color: var(--mute); margin: 0 0 16px; font-size: 15px; line-height: 1.6; }
+
+.kpi-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.kpi { background: var(--surf); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.kpi .kl { font-size: 11.5px; color: var(--mute); font-weight: 600; }
+.kpi .kv { font: 700 20px/1.2 "Space Grotesk", sans-serif; color: var(--ink); margin-top: 2px; }
+.kpi .ks { font-size: 11.5px; color: var(--mute); font-family: "JetBrains Mono", monospace; }
+
+.export-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.export-row button { min-height: 34px; font-size: 12.5px; padding: 0 11px; }
+
+h2 { font-size: clamp(19px, 2.3vw, 25px); line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.01em; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--mute); margin: 4px 0 14px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend span::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--c); display: inline-block; }
+
+.rows { display: grid; gap: 10px; }
+.row { background: var(--surf); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+.row.skipped { opacity: 0.58; }
+.row .lab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13.5px; margin-bottom: 5px; flex-wrap: wrap; }
+.row .rname { font-weight: 600; }
+.row .rmeta { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--mute); }
+.badge-x {
+  display: inline-block; padding: 1px 6px; border-radius: 4px;
+  background: var(--accent-bg); color: var(--accent-ink);
+  font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 600; margin-left: 6px;
+}
+.track { display: flex; height: 16px; background: var(--track); border-radius: 4px; overflow: hidden; }
+.track i { display: block; height: 100%; transition: width 0.25s ease; }
+.sub-metrics { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 5px; font-size: 11.5px; color: var(--mute); font-family: "JetBrains Mono", monospace; }
+
+/* Scaling Sweep Chart */
+#sweep-box { margin-top: 28px; display: none; background: var(--surf); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+#sweep-svg { width: 100%; height: auto; display: block; overflow: visible; }
+
+/* Architecture Matrix & Notes */
+.notes { padding: 34px 0 56px; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surf); margin-bottom: 32px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; text-align: left; }
+th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td.desc-cell { white-space: normal; min-width: 240px; color: var(--mute); }
+th { background: var(--panel); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--mute); font-weight: 700; }
+tr:last-child td { border-bottom: none; }
+tr.active-row { background: var(--accent-bg); }
+
+.g { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px; }
+.card { background: var(--surf); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.card h3 { font-size: 16px; margin: 0 0 6px; }
+.card p { margin: 0; color: var(--mute); font-size: 14px; }
+pre {
+  overflow-x: auto; background: var(--panel); border: 1px solid var(--line);
+  padding: 13px; border-radius: 8px; font: 12.5px/1.5 "JetBrains Mono", monospace;
+  max-height: 280px; margin-top: 20px;
+}
+.small { font-size: 12.5px; color: var(--mute); }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="top-row">
+    <div>
+      <h1>1,000,000 Cubes: Three.js vs C/Wasm SIMD128 vs GPU-Resident WebGPU</h1>
+      <p>Ten render paths executing the exact same deterministic orbital simulation—isolating draw-call overhead, JS vs Wasm SIMD128 math, 64B vs 32B vs 16B half-float instance records, mapped staging rings, multi-core Wasm threads, and GPU-resident indirect frustum culling.</p>
+    </div>
+    <div class="env-pills">
+      <span class="pill" id="p-gpu"><i></i>WebGPU</span>
+      <span class="pill" id="p-iso"><i></i>Threads</span>
+      <button id="theme-btn" style="min-height:30px;padding:0 10px;font-size:12px" title="Toggle light/dark theme">Theme: Auto</button>
+    </div>
+  </div>
+</header>
+
+<div id="stage">
+  <div id="hud">
+    <div class="hud-head">
+      <b id="h-fps">–</b>
+      <span id="h-frame">– ms</span>
+    </div>
+    <div class="r"><span><i class="dot" style="background:var(--c-sim)"></i>CPU sim</span><span id="h-sim">–</span></div>
+    <div class="r"><span><i class="dot" style="background:var(--c-sync)"></i>CPU sync / upload</span><span id="h-sync">–</span></div>
+    <div class="r"><span><i class="dot" style="background:var(--c-rend)"></i>CPU render submit</span><span id="h-render">–</span></div>
+    <div class="r"><span><i class="dot" style="background:var(--c-gpu)"></i>GPU pass time</span><span id="h-gpu">–</span></div>
+    <div class="sep"></div>
+    <div class="r"><span>CPU→GPU copy</span><span id="h-bw">–</span></div>
+    <div class="r"><span>Visible / draws</span><span id="h-calls">–</span></div>
+    <div class="r"><span>Active path</span><span id="h-mode">–</span></div>
+    <canvas id="spark" width="246" height="42"></canvas>
+    <div class="spark-cap"><span>120-frame CPU / GPU ms</span><span>dashed = 16.7ms</span></div>
+  </div>
+
+  <div id="stage-tools">
+    <button class="sbtn" id="btn-orbit" aria-pressed="true" title="Toggle deterministic orbital camera vs manual drag/zoom">Auto-Orbit</button>
+    <button class="sbtn" id="btn-zoom" aria-pressed="false" title="Zoom inside the orbital disk so ~70% of cubes fall outside the camera frustum">Zoom Inside (Cull Test)</button>
+    <button class="sbtn" id="btn-frustum" aria-pressed="false" title="Freeze the 3D culling frustum in Hybrid Indirect mode and orbit outside to watch live GPU frustum culling">Freeze Frustum</button>
+    <button class="sbtn" id="btn-pulse" title="Inject a C-authored radial gravitational shockwave & vortex (or Shift+Click on galaxy)">⚡ Shockwave</button>
+    <button class="sbtn" id="btn-director" aria-pressed="false" title="Let the C/Wasm gameplay director autonomously spawn orbiting gravity anomalies">C-Director: Off</button>
+  </div>
+
+  <div id="msg"></div>
+  <div id="stage-hint">Drag to orbit · Scroll to zoom · Shift+Click to pulse shockwave</div>
+</div>
+
+<div class="deck">
+  <div class="wrap">
+    <div class="tier-grid">
+      <div class="tier">
+        <div class="tier-lbl"><span>1. Three.js Baselines</span><span>64 B mat4</span></div>
+        <div class="seg" id="modes-three"></div>
+      </div>
+      <div class="tier">
+        <div class="tier-lbl"><span>2. Raw WebGPU + CPU Sim</span><span>32 B → 16 B</span></div>
+        <div class="seg" id="modes-cpu"></div>
+      </div>
+      <div class="tier">
+        <div class="tier-lbl"><span>3. GPU-Resident &amp; Hybrid</span><span>0 B / body</span></div>
+        <div class="seg" id="modes-gpu"></div>
+      </div>
+    </div>
+
+    <div class="controls-bar">
+      <div class="ctrl-group">
+        <label for="count">Objects</label>
+        <select id="count"></select>
+      </div>
+      <div class="ctrl-group" id="grp-threads">
+        <label for="threads">Wasm Threads</label>
+        <select id="threads"></select>
+      </div>
+      <div class="ctrl-group" id="grp-upload">
+        <label for="transport">Upload</label>
+        <select id="transport">
+          <option value="write">queue.writeBuffer</option>
+          <option value="ring">MAP_WRITE Ring (×3)</option>
+        </select>
+      </div>
+      <span class="sp"></span>
+      <div class="ctrl-group">
+        <label for="suite">Suite</label>
+        <select id="suite">
+          <option value="quick">Quick (0.6s + 1.4s)</option>
+          <option value="std" selected>Standard (1.0s + 2.5s)</option>
+          <option value="pub">Publication (1.5s + 4.0s)</option>
+          <option value="sweep">Scaling Sweep (25k → 1M)</option>
+        </select>
+      </div>
+      <button id="run">Run Benchmark</button>
+      <button id="stop">Stop</button>
+    </div>
+  </div>
+</div>
+
+<section id="res">
+  <div class="wrap cols">
+    <div>
+      <div class="big" id="headline">Ready to benchmark</div>
+      <p id="sub">Select an object count and run the suite. CPU ms/frame is measured directly around simulation, buffer upload, and command submission—uncapped by display vsync—while GPU pass time uses hardware timestamp queries when available.</p>
+
+      <div class="kpi-strip" id="kpis" style="display:none">
+        <div class="kpi"><div class="kl">C/Wasm SIMD vs JS Sim</div><div class="kv" id="k-simd">–</div><div class="ks" id="k-simd-s">pure math kernel</div></div>
+        <div class="kpi"><div class="kl">16B Packed Bandwidth</div><div class="kv" id="k-bw">–</div><div class="ks" id="k-bw-s">vs 64B Three.js mat4</div></div>
+        <div class="kpi"><div class="kl">Three.js + Wasm Boost</div><div class="kv" id="k-tjs">–</div><div class="ks" id="k-tjs-s">same WebGL renderer</div></div>
+        <div class="kpi"><div class="kl">GPU-Resident CPU Cost</div><div class="kv" id="k-zero">–</div><div class="ks" id="k-zero-s">Hybrid C + Indirect</div></div>
+      </div>
+
+      <div class="export-row">
+        <button id="copy-json" disabled>Copy JSON</button>
+        <button id="copy-md" disabled>Copy Markdown Table</button>
+        <button id="dl-csv" disabled>Download CSV</button>
+      </div>
+      <p id="copied" class="small" style="margin:8px 0 0"></p>
+    </div>
+
+    <div>
+      <h2>CPU Frame Budget (ms / frame — lower is better)</h2>
+      <div class="legend">
+        <span style="--c:var(--c-sim)">Simulation</span>
+        <span style="--c:var(--c-sync)">Sync / Upload</span>
+        <span style="--c:var(--c-rend)">Render Submit</span>
+      </div>
+      <div class="rows" id="cpu">
+        <div class="row"><div class="lab"><span class="mute">No benchmark results yet — click "Run Benchmark" above or explore paths live.</span></div></div>
+      </div>
+
+      <h2 style="margin-top:26px">Display FPS &amp; Hardware GPU Time</h2>
+      <div class="rows" id="fps"></div>
+
+      <div id="sweep-box">
+        <h2 style="margin-bottom:4px">Multi-Scale CPU Scaling Curve (ms / frame vs Object Count)</h2>
+        <p class="small" style="margin:0 0 12px">Log-log scaling across object counts showing linear memory-bandwidth and SIMD slopes.</p>
+        <div id="sweep-chart"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="notes wrap">
+  <h2>Architecture &amp; Memory Transfer Matrix</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Path</th>
+          <th>Sim Kernel</th>
+          <th>Renderer</th>
+          <th>Instance Record</th>
+          <th>Upload @ 1M / frame</th>
+          <th>Draw Submission</th>
+          <th>What It Isolates</th>
+        </tr>
+      </thead>
+      <tbody id="arch-tbody"></tbody>
+    </table>
+  </div>
+
+  <h2>Methodology &amp; Engineering Notes</h2>
+  <div class="g">
+    <div class="card">
+      <h3>Fair Baselines (Isolating Variables)</h3>
+      <p>Comparing Three.js WebGL directly to C/Wasm WebGPU conflates three changes. Adding <b>Three.js + C/Wasm</b> (SIMD writes <code>mat4</code> straight into <code>instanceMatrix</code>) and <b>Three.js WebGPURenderer</b> isolates engine overhead from language and API gains.</p>
+    </div>
+    <div class="card">
+      <h3>16-Byte Packed Records (<code>f16</code> + <code>snorm16</code>)</h3>
+      <p>Packing position + scale via IEEE-754 binary16 and unit quaternions via <code>snorm16</code> shrinks records to 16 bytes (1 CPU cache line per 4 bodies) using core WGSL <code>unpack2x16float</code> / <code>unpack2x16snorm</code>—no optional GPU extensions required.</p>
+    </div>
+    <div class="card">
+      <h3>Staging Ring vs <code>queue.writeBuffer</code></h3>
+      <p>Toggle between <code>queue.writeBuffer</code> and a triple-buffered <code>MAP_WRITE | COPY_SRC</code> staging ring. Because browsers already back <code>writeBuffer</code> with an IPC shared-memory ring, comparing both reveals real browser upload costs empirically.</p>
+    </div>
+    <div class="card">
+      <h3>Hybrid C Director + GPU Indirect Culling</h3>
+      <p>C/Wasm runs gameplay logic and frustum extraction, sending a 384-byte command packet per frame. A WGSL compute pass steps physics, compacts visible instances via workgroup shared atomics (256× fewer global atomics), and drives <code>drawIndexedIndirect</code>.</p>
+    </div>
+  </div>
+
+  <pre id="env"></pre>
+</section>
+
+<script type="module">
+{
+const WASM_B64 = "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";
+const WASM_MT_B64 = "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";
+
+const MODES = [
+  {
+    id: 'mesh', tier: 'three', short: 'Mesh', tag: 'N draws', name: 'three.js Mesh (WebGL)',
+    simLbl: 'JS scalar', apiLbl: 'Three WebGL', bytesPerObj: 64, drawLbl: 'N draw calls',
+    desc: 'Naive scene-graph baseline: one THREE.Mesh per cube. JS updates position & quaternion; Three.js traverses N nodes, recomputes world matrices, frustum-tests on CPU, and issues N WebGL draw calls.'
+  },
+  {
+    id: 'inst', tier: 'three', short: 'Instanced JS', tag: '64B', name: 'three.js Instanced (JS)',
+    simLbl: 'JS scalar', apiLbl: 'Three WebGL', bytesPerObj: 64, drawLbl: '1 instanced',
+    desc: 'Best-practice pure-JS Three.js baseline: 1 draw call. JS steps physics and expands pos+scale+quat into 16-float column-major matrices (64 B/cube) uploaded via gl.bufferSubData.'
+  },
+  {
+    id: 'instc', tier: 'three', short: 'Instanced + C', tag: '64B', name: 'three.js Instanced + C/wasm',
+    simLbl: 'C SIMD128', apiLbl: 'Three WebGL', bytesPerObj: 64, drawLbl: '1 instanced',
+    desc: 'Fair Three.js WebGL baseline fed by C/Wasm: SIMD128 steps 4 bodies/op and writes 64-byte mat4x4 directly into Wasm memory aliased by InstancedBufferAttribute—zero per-object JS work.'
+  },
+  {
+    id: 'twgpu', tier: 'three', short: 'Three WebGPU', tag: '64B', name: 'three.js WebGPURenderer + C',
+    simLbl: 'C SIMD128', apiLbl: 'Three WebGPU', bytesPerObj: 64, drawLbl: '1 instanced',
+    desc: 'Fair Three.js WebGPU baseline: Three.js r170 WebGPURenderer sharing the same GPUDevice and fed directly from C/Wasm SIMD128 mat4 memory (64 B/cube).'
+  },
+  {
+    id: 'gjs', tier: 'cpu', short: 'JS Sim', tag: '32B', name: 'WebGPU + JS sim (32B)',
+    simLbl: 'JS scalar', apiLbl: 'Raw WebGPU', bytesPerObj: 32, drawLbl: '1 instanced',
+    desc: 'Isolates raw WebGPU + compact 32-byte transform records (pos.xyz, scale, quat.xyzw) expanded in WGSL vertex shader, driven by the JS simulation loop.'
+  },
+  {
+    id: 'gc', tier: 'cpu', short: 'C/wasm 32B', tag: '32B', name: 'WebGPU + C/wasm SIMD (32B)',
+    simLbl: 'C SIMD128', apiLbl: 'Raw WebGPU', bytesPerObj: 32, drawLbl: '1 instanced',
+    desc: 'SoA state in Wasm linear memory; freestanding C SIMD128 steps 4 bodies/op with fused sincos and uploads 32 B/cube straight from Wasm memory.'
+  },
+  {
+    id: 'gc16', tier: 'cpu', short: 'C/wasm 16B', tag: '16B', name: 'WebGPU + C/wasm Packed (16B)',
+    simLbl: 'C SIMD128', apiLbl: 'Raw WebGPU', bytesPerObj: 16, drawLbl: '1 instanced',
+    desc: 'Halves CPU→GPU upload bandwidth (16 MB/frame @ 1M) and halves RAM write traffic: SIMD128 packs pos+scale to f16x4 and unit quaternion to snorm16x4 (16 B/cube, 1 cache line per 4 bodies).'
+  },
+  {
+    id: 'gct', tier: 'cpu', short: 'C/wasm Threads', tag: '16B×T', name: 'WebGPU + C/wasm Threads (16B)',
+    simLbl: 'C SIMD×Threads', apiLbl: 'Raw WebGPU', bytesPerObj: 16, drawLbl: '1 instanced',
+    desc: 'Shared Wasm linear memory across a persistent Web Worker pool synchronized with Atomics. Every thread runs step16() on its own cache-aligned slice in parallel.'
+  },
+  {
+    id: 'gpu', tier: 'gpu', short: 'Compute 0-Copy', tag: '0B', name: 'WebGPU Compute (Zero-Copy)',
+    simLbl: 'WGSL Compute', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 384, drawLbl: '1 dispatch + 1 draw',
+    desc: 'Body state uploaded once to VRAM. Every frame a WGSL compute shader integrates orbits and writes 32B instance records in GPU memory; CPU sends only a tiny uniform header.'
+  },
+  {
+    id: 'hybrid', tier: 'gpu', short: 'Hybrid + Cull', tag: 'Indirect', name: 'Hybrid C + Indirect Frustum Cull',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 384, drawLbl: '1 dispatch + Indirect',
+    desc: 'Flagship game architecture: C/Wasm runs gameplay anomalies & frustum plane math (384 B upload). WGSL compute steps bodies, frustum-culls via workgroup shared atomics, packs 16B survivors, and drives drawIndexedIndirect.'
+  }
+];
+
+const COUNTS = [10000, 25000, 50000, 100000, 200000, 500000, 1000000];
+const SWEEP_COUNTS = [25000, 100000, 500000, 1000000];
+const MESH_MAX = 100000;
+const P = { G: 2500, soft: 4, wave: 3, vdamp: 0.995, dt: 1 / 60 };
+const BG = [11 / 255, 11 / 255, 16 / 255];
+const LIGHT = (() => { const v = [0.4, 1, 0.3], l = Math.hypot(...v); return v.map(x => x / l); })();
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 2) => Number.isFinite(x) ? x.toFixed(d) : '–';
+
+/* ---------- Theme Switcher ---------- */
+const themes = ['auto', 'dark', 'light'];
+let themeIdx = 0;
+$('theme-btn').addEventListener('click', () => {
+  themeIdx = (themeIdx + 1) % 3;
+  const th = themes[themeIdx];
+  if (th === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', th);
+  $('theme-btn').textContent = 'Theme: ' + th[0].toUpperCase() + th.slice(1);
+});
+
+/* ---------- Deterministic Initial Galaxy Scene ---------- */
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function hsl(h, s, l) {
+  const f = n => { const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l); return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return [f(0), f(8), f(4)];
+}
+const PALETTE = Array.from({ length: 32 }, (_, j) => hsl(0.08 + 0.5 * j / 31, 0.76, 0.62 - 0.12 * j / 31));
+
+function makeScene(n) {
+  const n4 = (n + 3) & ~3, r = rng(1234567), F = Array.from({ length: 12 }, () => new Float32Array(n4));
+  const bucket = new Uint8Array(n4), col = new Uint32Array(n4);
+  for (let i = 0; i < n4; i++) {
+    const rad = 4 + 56 * Math.sqrt(r()), th = r() * Math.PI * 2;
+    const g = (r() + r() + r() - 1.5) * 1.4 * (1 - rad / 72);
+    F[0][i] = rad * Math.cos(th); F[1][i] = g; F[2][i] = rad * Math.sin(th);
+    const r2 = rad * rad + g * g + P.soft, a = P.G * rad / (r2 * Math.sqrt(r2)), v = Math.sqrt(a * rad);
+    F[3][i] = -Math.sin(th) * v; F[4][i] = 0; F[5][i] = Math.cos(th) * v;
+    let x = r() * 2 - 1, y = r() * 2 - 1, z = r() * 2 - 1, l = Math.hypot(x, y, z) || 1;
+    F[6][i] = x / l; F[7][i] = y / l; F[8][i] = z / l;
+    F[9][i] = r() * Math.PI * 2; F[10][i] = 0.5 + 2.5 * r(); F[11][i] = 0.25 + 0.35 * r();
+    const b = bucket[i] = Math.min(31, (rad - 4) / 56 * 32 | 0), c = PALETTE[b];
+    col[i] = (c[0] * 255 | 0) | (c[1] * 255 | 0) << 8 | (c[2] * 255 | 0) << 16 | 255 << 24;
+  }
+  return { n, n4, F, bucket, col };
+}
+const cloneF = F => F.map(a => a.slice());
+
+/* ---------- JS Simulation Mirror (supports active C-director commands when exploring) ---------- */
+function stepJS(F, out, n, t, cmdBuf, ncmd) {
+  const [px, py, pz, vx, vy, vz, ax, ay, az, ph, sp, sc] = F, { G, soft, wave, vdamp, dt } = P, t13 = 1.3 * t;
+  for (let i = 0; i < n; i++) {
+    let x = px[i], y = py[i], z = pz[i];
+    const r2 = x * x + y * y + z * z + soft, r = Math.sqrt(r2), k = -G / (r2 * r), rip = wave * Math.sin(t13 - 0.2 * r);
+    let ux = vx[i] + x * k * dt, uy = (vy[i] + (y * k + rip) * dt) * vdamp, uz = vz[i] + z * k * dt;
+    if (ncmd > 0) {
+      for (let c = 0; c < ncmd; c++) {
+        const b = 32 + c * 8, dx = x - cmdBuf[b], dy = y - cmdBuf[b + 1], dz = z - cmdBuf[b + 2], rad = cmdBuf[b + 3];
+        const dr2 = dx * dx + dy * dy + dz * dz + 2.0;
+        const inv = 1.0 / (1.0 + dr2 / (rad * rad + 1e-4));
+        const fall = (inv * inv) / Math.sqrt(dr2);
+        const fr = fall * cmdBuf[b + 4] * dt, fs = fall * cmdBuf[b + 5] * dt;
+        ux += dx * fr - dz * fs;
+        uy += (dy + 0.35 * rad) * fr * 0.45;
+        uz += dz * fr + dx * fs;
+      }
+    }
+    x += ux * dt; y += uy * dt; z += uz * dt;
+    px[i] = x; py[i] = y; pz[i] = z; vx[i] = ux; vy[i] = uy; vz[i] = uz;
+    const h = (sp[i] * t + ph[i]) * 0.5, s = Math.sin(h), o = i * 8;
+    out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = sc[i];
+    out[o + 4] = ax[i] * s; out[o + 5] = ay[i] * s; out[o + 6] = az[i] * s; out[o + 7] = Math.cos(h);
+  }
+}
+
+/* ---------- Camera & Matrix Math (Interactive Orbit + Zoom + Frozen Frustum) ---------- */
+const FOV = 55, NEAR = 0.5, FAR = 600;
+const camState = { auto: true, yaw: 0, pitch: 0.5, dist: 112, zoomed: false, freezeFrustum: false, frozenVP: null, frozenCorners: null };
+
+function eyePos(t) {
+  const a = camState.auto ? t * 0.06 : camState.yaw;
+  const e = camState.auto ? (camState.zoomed ? 0.24 : 0.5) : camState.pitch;
+  const D = camState.auto ? (camState.zoomed ? 36 : 112) : camState.dist;
+  return [D * Math.cos(a) * Math.cos(e), D * Math.sin(e), D * Math.sin(a) * Math.cos(e)];
+}
+
+function makeViewProj(E, aspect) {
+  const zl = Math.hypot(...E), z = E.map(v => v / zl);
+  let x = [z[2], 0, -z[0]]; const xl = Math.hypot(...x) || 1; x = x.map(v => v / xl);
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  const d = a => -(a[0] * E[0] + a[1] * E[1] + a[2] * E[2]);
+  const V = [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, d(x), d(y), d(z), 1];
+  const f = 1 / Math.tan(FOV * Math.PI / 360);
+  const Pm = [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, FAR / (NEAR - FAR), -1, 0, 0, NEAR * FAR / (NEAR - FAR), 0];
+  const M = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let s = 0; for (let k = 0; k < 4; k++) s += Pm[k * 4 + r] * V[c * 4 + k];
+    M[c * 4 + r] = s;
+  }
+  return M;
+}
+
+/* Invert 4x4 column-major matrix (for ray-plane shockwave clicks & frozen frustum wireframe) */
+function invertMat4(m) {
+  const inv = new Float32Array(16);
+  inv[0] = m[5]*m[10]*m[15]-m[5]*m[11]*m[14]-m[9]*m[6]*m[15]+m[9]*m[7]*m[14]+m[13]*m[6]*m[11]-m[13]*m[7]*m[10];
+  inv[4] = -m[4]*m[10]*m[15]+m[4]*m[11]*m[14]+m[8]*m[6]*m[15]-m[8]*m[7]*m[14]-m[12]*m[6]*m[11]+m[12]*m[7]*m[10];
+  inv[8] = m[4]*m[9]*m[15]-m[4]*m[11]*m[13]-m[8]*m[5]*m[15]+m[8]*m[7]*m[13]+m[12]*m[5]*m[11]-m[12]*m[7]*m[9];
+  inv[12] = -m[4]*m[9]*m[14]+m[4]*m[10]*m[13]+m[8]*m[5]*m[14]-m[8]*m[6]*m[13]-m[12]*m[5]*m[10]+m[12]*m[6]*m[9];
+  inv[1] = -m[1]*m[10]*m[15]+m[1]*m[11]*m[14]+m[9]*m[2]*m[15]-m[9]*m[3]*m[14]-m[13]*m[2]*m[11]+m[13]*m[3]*m[10];
+  inv[5] = m[0]*m[10]*m[15]-m[0]*m[11]*m[14]-m[8]*m[2]*m[15]+m[8]*m[3]*m[14]+m[12]*m[2]*m[11]-m[12]*m[3]*m[10];
+  inv[9] = -m[0]*m[9]*m[15]+m[0]*m[11]*m[13]+m[8]*m[1]*m[15]-m[8]*m[3]*m[13]-m[12]*m[1]*m[11]+m[12]*m[3]*m[9];
+  inv[13] = m[0]*m[9]*m[14]-m[0]*m[10]*m[13]-m[8]*m[1]*m[14]+m[8]*m[2]*m[13]+m[12]*m[1]*m[10]-m[12]*m[2]*m[9];
+  inv[2] = m[1]*m[6]*m[15]-m[1]*m[7]*m[14]-m[5]*m[2]*m[15]+m[5]*m[3]*m[14]+m[13]*m[2]*m[7]-m[13]*m[3]*m[6];
+  inv[6] = -m[0]*m[6]*m[15]+m[0]*m[7]*m[14]+m[4]*m[2]*m[15]-m[4]*m[3]*m[14]-m[12]*m[2]*m[7]+m[12]*m[3]*m[6];
+  inv[10] = m[0]*m[5]*m[15]-m[0]*m[7]*m[13]-m[4]*m[1]*m[15]+m[4]*m[3]*m[13]+m[12]*m[1]*m[7]-m[12]*m[3]*m[5];
+  inv[14] = -m[0]*m[5]*m[14]+m[0]*m[6]*m[13]+m[4]*m[1]*m[14]-m[4]*m[2]*m[13]-m[12]*m[1]*m[6]+m[12]*m[2]*m[5];
+  inv[3] = -m[1]*m[6]*m[11]+m[1]*m[7]*m[10]+m[5]*m[2]*m[11]-m[5]*m[3]*m[10]-m[9]*m[2]*m[7]+m[9]*m[3]*m[6];
+  inv[7] = m[0]*m[6]*m[11]-m[0]*m[7]*m[10]-m[4]*m[2]*m[11]+m[4]*m[3]*m[10]+m[8]*m[2]*m[7]-m[8]*m[3]*m[6];
+  inv[11] = -m[0]*m[5]*m[11]+m[0]*m[7]*m[9]+m[4]*m[1]*m[11]-m[4]*m[3]*m[9]-m[8]*m[1]*m[7]+m[8]*m[3]*m[5];
+  inv[15] = m[0]*m[5]*m[10]-m[0]*m[6]*m[9]-m[4]*m[1]*m[10]+m[4]*m[2]*m[9]+m[8]*m[1]*m[6]-m[8]*m[2]*m[5];
+  let det = m[0]*inv[0] + m[1]*inv[4] + m[2]*inv[8] + m[3]*inv[12];
+  if (Math.abs(det) < 1e-12) return null;
+  det = 1.0 / det;
+  for (let i = 0; i < 16; i++) inv[i] *= det;
+  return inv;
+}
+
+function unprojectNDC(invVP, nx, ny, nz) {
+  const x = invVP[0]*nx + invVP[4]*ny + invVP[8]*nz + invVP[12];
+  const y = invVP[1]*nx + invVP[5]*ny + invVP[9]*nz + invVP[13];
+  const z = invVP[2]*nx + invVP[6]*ny + invVP[10]*nz + invVP[14];
+  const w = invVP[3]*nx + invVP[7]*ny + invVP[11]*nz + invVP[15] || 1e-6;
+  return [x / w, y / w, z / w];
+}
+
+function buildFrustumWireframe(vp) {
+  const inv = invertMat4(vp);
+  if (!inv) return null;
+  // WebGPU NDC: z=0 near, z=0.997 visual far plane (~165 world units so pyramid is clearly visible)
+  const zNear = 0.02, zFar = 0.997;
+  const pts = [
+    unprojectNDC(inv, -1, -1, zNear), unprojectNDC(inv, 1, -1, zNear),
+    unprojectNDC(inv,  1,  1, zNear), unprojectNDC(inv, -1, 1, zNear),
+    unprojectNDC(inv, -1, -1, zFar),  unprojectNDC(inv, 1, -1, zFar),
+    unprojectNDC(inv,  1,  1, zFar),  unprojectNDC(inv, -1, 1, zFar)
+  ];
+  const edges = [
+    [0,1],[1,2],[2,3],[3,0], // near quad
+    [4,5],[5,6],[6,7],[7,4], // far quad
+    [0,4],[1,5],[2,6],[3,7]  // frustum rays
+  ];
+  const verts = new Float32Array(edges.length * 2 * 7);
+  let o = 0;
+  edges.forEach(([a, b], idx) => {
+    const col = idx < 4 ? [1.0, 0.75, 0.18, 0.95] : [0.20, 0.92, 0.62, 0.85];
+    verts.set([...pts[a], ...col], o); o += 7;
+    verts.set([...pts[b], ...col], o); o += 7;
+  });
+  return verts;
+}
+
+/* ---------- Wasm Single-Thread + Persistent Shared-Memory Worker Pool ---------- */
+let wasmP = null, wasmExports = null;
+const getWasm = () => wasmP ??= WebAssembly.instantiate(
+  Uint8Array.from(atob(WASM_B64), c => c.charCodeAt(0)), {}
+).then(r => (wasmExports = r.instance.exports));
+
+let directorLive = false;
+
+/* Persistent Worker Pool: spawned at most once, dynamically sliced per frame via SharedArrayBuffer */
+const WORKER_SRC = `onmessage=async e=>{
+  const {mod,mem,ctl,id}=e.data;
+  const w=(await WebAssembly.instantiate(mod,{env:{memory:mem}})).exports;
+  const C=new Int32Array(ctl,0,16), F=new Float32Array(ctl,64,8), R=new Int32Array(ctl,96,64);
+  let g=Atomics.load(C,0); postMessage(1);
+  for(;;){
+    Atomics.wait(C,0,g); g=Atomics.load(C,0);
+    if(C[2]) return;
+    const activeT=C[3], mode=C[4];
+    if(id < activeT){
+      const i0=R[id*2], i1=R[id*2+1];
+      if(i1>i0){
+        if(mode===1) w.step16(i0,i1,F[0],F[1],F[2],F[3],F[4],F[5]);
+        else w.step(i0,i1,F[0],F[1],F[2],F[3],F[4],F[5]);
+      }
+      Atomics.add(C,1,1);
+    }
+  }
+}`;
+
+let mtPoolP = null;
+async function getThreadPool() {
+  if (!self.crossOriginIsolated) {
+    throw new Error('Wasm threads require Cross-Origin Isolation (COOP/COEP). Run: python3 serve.py');
+  }
+  if (mtPoolP) return mtPoolP;
+  mtPoolP = (async () => {
+    const mod = await WebAssembly.compile(Uint8Array.from(atob(WASM_MT_B64), c => c.charCodeAt(0)));
+    const mem = new WebAssembly.Memory({ initial: 2048, maximum: 2048, shared: true });
+    const mainW = (await WebAssembly.instantiate(mod, { env: { memory: mem } })).exports;
+    const maxT = Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 32));
+    const ctl = new SharedArrayBuffer(384);
+    const C = new Int32Array(ctl, 0, 16), Fp = new Float32Array(ctl, 64, 8), R = new Int32Array(ctl, 96, 64);
+    const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }));
+    const workers = await Promise.all(
+      Array.from({ length: maxT - 1 }, (_, idx) => new Promise((res, rej) => {
+        const k = new Worker(url);
+        k.onmessage = () => res(k);
+        k.onerror = e => rej(new Error('Worker init failed: ' + e.message));
+        k.postMessage({ mod, mem, ctl, id: idx + 1 });
+      }))
+    );
+    URL.revokeObjectURL(url);
+    return {
+      maxT, mem, w: mainW, ptr: mainW.out_ptr(),
+      loadScene(S) {
+        if (S.n4 > mainW.maxn()) throw new Error('Object count exceeds Wasm arena.');
+        S.F.forEach((a, k) => new Float32Array(mem.buffer, mainW.field(k), S.n4).set(a));
+      },
+      sim(n4, t, activeT, packed16 = true) {
+        const T = Math.max(1, Math.min(activeT, maxT));
+        if (T === 1) {
+          if (packed16) mainW.step16(0, n4, t, P.dt, P.G, P.soft, P.wave, P.vdamp);
+          else mainW.step(0, n4, t, P.dt, P.G, P.soft, P.wave, P.vdamp);
+          return;
+        }
+        const chunk = Math.ceil(n4 / T / 4) * 4;
+        for (let k = 0; k < T; k++) {
+          R[k * 2] = Math.min(k * chunk, n4);
+          R[k * 2 + 1] = Math.min((k + 1) * chunk, n4);
+        }
+        Fp[0] = t; Fp[1] = P.dt; Fp[2] = P.G; Fp[3] = P.soft; Fp[4] = P.wave; Fp[5] = P.vdamp;
+        C[3] = T; C[4] = packed16 ? 1 : 0;
+        Atomics.store(C, 1, 0);
+        Atomics.add(C, 0, 1);
+        Atomics.notify(C, 0, T - 1);
+        if (packed16) mainW.step16(R[0], R[1], t, P.dt, P.G, P.soft, P.wave, P.vdamp);
+        else mainW.step(R[0], R[1], t, P.dt, P.G, P.soft, P.wave, P.vdamp);
+        const nw = T - 1, t0 = performance.now();
+        while (Atomics.load(C, 1) < nw) {
+          if (performance.now() - t0 > 2500) throw new Error('Wasm worker timeout');
+        }
+      }
+    };
+  })().catch(e => { mtPoolP = null; throw e; });
+  return mtPoolP;
+}
+
+/* ---------- Canvas Helpers ---------- */
+let canvas = null;
+function freshCanvas() { const c = document.createElement('canvas'); c.className = 'scene-cv'; sizeCanvas(c); return c; }
+function sizeCanvas(c = canvas) { if (!c) return; const s = $('stage'); c.width = Math.max(1, s.clientWidth); c.height = Math.max(1, s.clientHeight); }
+
+/* ---------- Three.js Paths (WebGL Mesh, WebGL Instanced JS, WebGL Instanced+C, WebGPURenderer+C) ---------- */
+let THREE_GL = null, THREE_WGPU = null;
+
+async function threePath(kind, S) {
+  const isWGPU = kind === 'twgpu';
+  const useWasm = kind === 'instc' || kind === 'twgpu';
+  let T, renderer;
+  const cv = freshCanvas();
+
+  if (isWGPU) {
+    const { device } = await getGPU();
+    THREE_WGPU ??= await import('three/webgpu');
+    T = THREE_WGPU;
+    renderer = new T.WebGPURenderer({ canvas: cv, device, antialias: false, alpha: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    renderer.setSize(cv.width, cv.height, false);
+    await renderer.init();
+  } else {
+    THREE_GL ??= await import('three');
+    T = THREE_GL;
+    renderer = new T.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(1);
+    renderer.setSize(cv.width, cv.height, false);
+  }
+
+  const scene = new T.Scene();
+  scene.background = new T.Color().setRGB(...BG, T.SRGBColorSpace);
+  const cam = new T.PerspectiveCamera(FOV, cv.width / cv.height, NEAR, FAR);
+  scene.add(new T.AmbientLight(0xffffff, 0.9));
+  const sun = new T.DirectionalLight(0xffffff, 2.6);
+  sun.position.set(...LIGHT);
+  scene.add(sun);
+
+  const geo = new T.BoxGeometry(1, 1, 1);
+  const n = S.n;
+  const w = await getWasm();
+  let stepFn, syncFn;
+
+  if (kind === 'mesh') {
+    const F = cloneF(S.F), out = new Float32Array(S.n4 * 8);
+    const mats = PALETTE.map(c => new T.MeshLambertMaterial({ color: new T.Color().setRGB(...c, T.SRGBColorSpace) }));
+    const meshes = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const m = new T.Mesh(geo, mats[S.bucket[i]]);
+      m.scale.setScalar(F[11][i]);
+      scene.add(m);
+      meshes[i] = m;
+    }
+    const cmdView = new Float32Array(w.memory.buffer, w.cmd_ptr(), 96);
+    stepFn = t => { w.tick_director(t, P.dt, directorLive ? 1 : 0); stepJS(F, out, S.n4, t, cmdView, w.cmd_count()); };
+    syncFn = () => {
+      for (let i = 0; i < n; i++) {
+        const m = meshes[i], o = i * 8;
+        m.position.set(out[o], out[o + 1], out[o + 2]);
+        m.quaternion.set(out[o + 4], out[o + 5], out[o + 6], out[o + 7]);
+      }
+    };
+  } else if (kind === 'inst') {
+    const F = cloneF(S.F), out = new Float32Array(S.n4 * 8);
+    const im = new T.InstancedMesh(geo, new T.MeshLambertMaterial(), n);
+    im.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    im.frustumCulled = false;
+    const c = new T.Color();
+    for (let i = 0; i < n; i++) im.setColorAt(i, c.setRGB(...PALETTE[S.bucket[i]], T.SRGBColorSpace));
+    scene.add(im);
+    const te = im.instanceMatrix.array;
+    const cmdView = new Float32Array(w.memory.buffer, w.cmd_ptr(), 96);
+    stepFn = t => { w.tick_director(t, P.dt, directorLive ? 1 : 0); stepJS(F, out, S.n4, t, cmdView, w.cmd_count()); };
+    syncFn = () => {
+      for (let i = 0; i < n; i++) {
+        const o = i * 8, j = i * 16, s = out[o + 3], qx = out[o + 4], qy = out[o + 5], qz = out[o + 6], qw = out[o + 7];
+        const x2 = qx + qx, y2 = qy + qy, z2 = qz + qz;
+        const xx = qx * x2, xy = qx * y2, xz = qx * z2, yy = qy * y2, yz = qy * z2, zz = qz * z2;
+        const wx = qw * x2, wy = qw * y2, wz = qw * z2;
+        te[j] = (1 - (yy + zz)) * s; te[j + 1] = (xy + wz) * s; te[j + 2] = (xz - wy) * s; te[j + 3] = 0;
+        te[j + 4] = (xy - wz) * s; te[j + 5] = (1 - (xx + zz)) * s; te[j + 6] = (yz + wx) * s; te[j + 7] = 0;
+        te[j + 8] = (xz + wy) * s; te[j + 9] = (yz - wx) * s; te[j + 10] = (1 - (xx + yy)) * s; te[j + 11] = 0;
+        te[j + 12] = out[o]; te[j + 13] = out[o + 1]; te[j + 14] = out[o + 2]; te[j + 15] = 1;
+      }
+      im.instanceMatrix.needsUpdate = true;
+    };
+  } else if (useWasm) {
+    if (S.n4 > w.maxn()) throw new Error('Count exceeds C/Wasm capacity.');
+    S.F.forEach((a, k) => new Float32Array(w.memory.buffer, w.field(k), S.n4).set(a));
+    const im = new T.InstancedMesh(geo, new T.MeshLambertMaterial(), n);
+    // Alias Three.js instanceMatrix directly onto Wasm SIMD mat4 output arena (zero JS copy!)
+    const wasmMatView = new Float32Array(w.memory.buffer, w.out_ptr(), n * 16);
+    im.instanceMatrix = new T.InstancedBufferAttribute(wasmMatView, 16);
+    im.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    im.frustumCulled = false;
+    const c = new T.Color();
+    for (let i = 0; i < n; i++) im.setColorAt(i, c.setRGB(...PALETTE[S.bucket[i]], T.SRGBColorSpace));
+    scene.add(im);
+    // Populate initial matrix before first render
+    w.step_mat4(0, S.n4, 0, P.dt, P.G, P.soft, P.wave, P.vdamp);
+    stepFn = t => { w.tick_director(t, P.dt, directorLive ? 1 : 0); w.step_mat4(0, S.n4, t, P.dt, P.G, P.soft, P.wave, P.vdamp); };
+    syncFn = () => { im.instanceMatrix.needsUpdate = true; };
+  }
+
+  if (isWGPU && renderer.compileAsync) {
+    await renderer.compileAsync(scene, cam);
+  }
+
+  return {
+    canvas: cv,
+    uploadBytes: n * 64,
+    frame(t) {
+      const a = performance.now(); stepFn(t);
+      const b = performance.now(); syncFn();
+      const c = performance.now();
+      const E = eyePos(t); cam.position.set(...E); cam.lookAt(0, 0, 0);
+      renderer.render(scene, cam);
+      const d = performance.now();
+      return [b - a, c - b, d - c];
+    },
+    calls: () => `${n.toLocaleString()} vis · ${(renderer.info?.render?.calls ?? 1).toLocaleString()} draw`,
+    resize() { renderer.setSize(cv.width, cv.height, false); cam.aspect = cv.width / cv.height; cam.updateProjectionMatrix(); },
+    dispose() {
+      scene.traverse(o => { o.material?.dispose?.(); });
+      geo.dispose();
+      renderer.dispose();
+      if (!isWGPU) renderer.forceContextLoss?.();
+    }
+  };
+}
+
+/* ---------- Shared WebGPU Device & Pipelines ---------- */
+let gpu = null, gpuP = null;
+const getGPU = () => gpuP ??= initGPU().catch(e => { gpuP = null; throw e; });
+
+const RENDER32_WGSL = `
+struct U { vp: mat4x4f, light: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> inst: array<vec4f>;
+@group(0) @binding(2) var<storage, read> col: array<u32>;
+struct VO { @builtin(position) p: vec4f, @location(0) c: vec3f }
+fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+@vertex fn vs(@location(0) pos: vec3f, @location(1) nrm: vec3f, @builtin(instance_index) i: u32) -> VO {
+  let a = inst[i * 2u]; let q = inst[i * 2u + 1u];
+  var o: VO; o.p = u.vp * vec4f(qrot(q, pos * a.w) + a.xyz, 1.0);
+  let l = max(dot(qrot(q, nrm), u.light.xyz), 0.0);
+  o.c = unpack4x8unorm(col[i]).rgb * (0.32 + 0.78 * l); return o;
+}
+@fragment fn fs(v: VO) -> @location(0) vec4f { return vec4f(v.c, 1.0); }`;
+
+const RENDER16_WGSL = `
+struct U { vp: mat4x4f, light: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+@group(0) @binding(1) var<storage, read> inst16: array<vec4u>;
+@group(0) @binding(2) var<storage, read> col: array<u32>;
+struct VO { @builtin(position) p: vec4f, @location(0) c: vec3f }
+fn qrot(q: vec4f, v: vec3f) -> vec3f { let t = 2.0 * cross(q.xyz, v); return v + q.w * t + cross(q.xyz, t); }
+@vertex fn vs(@location(0) pos: vec3f, @location(1) nrm: vec3f, @builtin(instance_index) i: u32) -> VO {
+  let pk = inst16[i];
+  let xy = unpack2x16float(pk.x);
+  let zs = unpack2x16float(pk.y);
+  let q = normalize(vec4f(unpack2x16snorm(pk.z), unpack2x16snorm(pk.w)));
+  var o: VO; o.p = u.vp * vec4f(qrot(q, pos * zs.y) + vec3f(xy, zs.x), 1.0);
+  let l = max(dot(qrot(q, nrm), u.light.xyz), 0.0);
+  o.c = unpack4x8unorm(col[i]).rgb * (0.32 + 0.78 * l); return o;
+}
+@fragment fn fs(v: VO) -> @location(0) vec4f { return vec4f(v.c, 1.0); }`;
+
+const LINE_WGSL = `
+struct U { vp: mat4x4f, light: vec4f }
+@group(0) @binding(0) var<uniform> u: U;
+struct LVO { @builtin(position) p: vec4f, @location(0) c: vec4f }
+@vertex fn vs(@location(0) pos: vec3f, @location(1) col: vec4f) -> LVO {
+  var o: LVO; o.p = u.vp * vec4f(pos, 1.0); o.c = col; return o;
+}
+@fragment fn fs(v: LVO) -> @location(0) vec4f { return v.c; }`;
+
+const COMPUTE_WGSL = `
+struct Body { p: vec4f, v: vec4f, a: vec4f }
+struct Cmd  { pos_rad: vec4f, par: vec4f }
+struct SimCmds {
+  planes: array<vec4f, 6>,
+  t: f32, dt: f32, G: f32, soft: f32,
+  wave: f32, vdamp: f32, n: u32, flags: u32,
+  cmds: array<Cmd, 8>
+}
+@group(0) @binding(0) var<uniform> s: SimCmds;
+@group(0) @binding(1) var<storage, read_write> b: array<Body>;
+@group(0) @binding(2) var<storage, read_write> inst: array<vec4f>;
+const TAU = 6.283185307;
+@compute @workgroup_size(256) fn step(@builtin(global_invocation_id) g: vec3u) {
+  let i = g.x; if (i >= s.n) { return; }
+  let B = b[i]; var p = B.p.xyz; var v = B.v.xyz;
+  let r2 = dot(p, p) + s.soft; let r = sqrt(r2); let k = -s.G / (r2 * r);
+  let rip = s.wave * sin(TAU * fract((1.3 * s.t - 0.2 * r) / TAU));
+  v = vec3f(v.x + p.x * k * s.dt, (v.y + (p.y * k + rip) * s.dt) * s.vdamp, v.z + p.z * k * s.dt);
+  let ncmd = (s.flags >> 8u) & 0xffu;
+  for (var c = 0u; c < ncmd; c = c + 1u) {
+    let cp = s.cmds[c].pos_rad; let pr = s.cmds[c].par;
+    let d = p - cp.xyz; let dr2 = dot(d, d) + 2.0;
+    let inv = 1.0 / (1.0 + dr2 / (cp.w * cp.w + 1e-4));
+    let fall = (inv * inv) * inverseSqrt(dr2);
+    let fr = fall * pr.x * s.dt; let fs = fall * pr.y * s.dt;
+    v.x += d.x * fr - d.z * fs;
+    v.y += (d.y + 0.35 * cp.w) * fr * 0.45;
+    v.z += d.z * fr + d.x * fs;
+  }
+  p += v * s.dt;
+  b[i].p = vec4f(p, B.p.w); b[i].v = vec4f(v, B.v.w);
+  let h = TAU * fract((B.a.w * s.t + B.v.w) / (2.0 * TAU));
+  inst[2u * i] = vec4f(p, B.p.w); inst[2u * i + 1u] = vec4f(B.a.xyz * sin(h), cos(h));
+}`;
+
+const HYBRID_CULL_WGSL = `
+struct Body { p: vec4f, v: vec4f, a: vec4f }
+struct Cmd  { pos_rad: vec4f, par: vec4f }
+struct SimCmds {
+  planes: array<vec4f, 6>,
+  t: f32, dt: f32, G: f32, soft: f32,
+  wave: f32, vdamp: f32, n: u32, flags: u32,
+  cmds: array<Cmd, 8>
+}
+struct IndirectArgs {
+  indexCount: u32,
+  instanceCount: atomic<u32>,
+  firstIndex: u32,
+  baseVertex: u32,
+  firstInstance: u32
+}
+@group(0) @binding(0) var<uniform> s: SimCmds;
+@group(0) @binding(1) var<storage, read_write> b: array<Body>;
+@group(0) @binding(2) var<storage, read> src_col: array<u32>;
+@group(0) @binding(3) var<storage, read_write> vis_inst: array<vec4u>;
+@group(0) @binding(4) var<storage, read_write> vis_col: array<u32>;
+@group(0) @binding(5) var<storage, read_write> indirect: IndirectArgs;
+
+var<workgroup> wg_cnt: atomic<u32>;
+var<workgroup> wg_base: u32;
+const TAU = 6.283185307;
+
+@compute @workgroup_size(256)
+fn step(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lid: u32) {
+  if (lid == 0u) { atomicStore(&wg_cnt, 0u); }
+  workgroupBarrier();
+
+  let i = g.x;
+  var visible = false;
+  var packed = vec4u(0u);
+  var cval = 0u;
+
+  if (i < s.n) {
+    let B = b[i]; var p = B.p.xyz; var v = B.v.xyz;
+    let r2 = dot(p, p) + s.soft; let r = sqrt(r2); let k = -s.G / (r2 * r);
+    let rip = s.wave * sin(TAU * fract((1.3 * s.t - 0.2 * r) / TAU));
+    v = vec3f(v.x + p.x * k * s.dt, (v.y + (p.y * k + rip) * s.dt) * s.vdamp, v.z + p.z * k * s.dt);
+
+    let ncmd = (s.flags >> 8u) & 0xffu;
+    for (var c = 0u; c < ncmd; c = c + 1u) {
+      let cp = s.cmds[c].pos_rad; let pr = s.cmds[c].par;
+      let d = p - cp.xyz; let dr2 = dot(d, d) + 2.0;
+      let inv = 1.0 / (1.0 + dr2 / (cp.w * cp.w + 1e-4));
+      let fall = (inv * inv) * inverseSqrt(dr2);
+      let fr = fall * pr.x * s.dt; let fs = fall * pr.y * s.dt;
+      v.x += d.x * fr - d.z * fs;
+      v.y += (d.y + 0.35 * cp.w) * fr * 0.45;
+      v.z += d.z * fr + d.x * fs;
+    }
+
+    p += v * s.dt;
+    b[i].p = vec4f(p, B.p.w); b[i].v = vec4f(v, B.v.w);
+
+    let sc = B.p.w;
+    let rad = sc * 0.8660254;
+    visible = true;
+    if ((s.flags & 1u) != 0u) {
+      for (var pl = 0u; pl < 6u; pl = pl + 1u) {
+        let plane = s.planes[pl];
+        if (dot(plane.xyz, p) + plane.w < -rad) { visible = false; break; }
+      }
+    }
+    if (visible) {
+      let h = TAU * fract((B.a.w * s.t + B.v.w) / (2.0 * TAU));
+      let sh = sin(h); let ch = cos(h);
+      packed = vec4u(
+        pack2x16float(p.xy),
+        pack2x16float(vec2f(p.z, sc)),
+        pack2x16snorm(B.a.xy * sh),
+        pack2x16snorm(vec2f(B.a.z * sh, ch))
+      );
+      cval = src_col[i];
+    }
+  }
+
+  var local_slot = 0u;
+  if (visible) { local_slot = atomicAdd(&wg_cnt, 1u); }
+  workgroupBarrier();
+
+  if (lid == 0u) {
+    let cnt = atomicLoad(&wg_cnt);
+    if (cnt > 0u) { wg_base = atomicAdd(&indirect.instanceCount, cnt); }
+    else { wg_base = 0u; }
+  }
+  workgroupBarrier();
+
+  if (visible) {
+    let dst = wg_base + local_slot;
+    vis_inst[dst] = packed;
+    vis_col[dst] = cval;
+  }
+}`;
+
+async function initGPU() {
+  if (!navigator.gpu) throw new Error('WebGPU is not available in this browser.');
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  if (!adapter) throw new Error('No WebGPU adapter available.');
+  const device = await adapter.requestDevice({
+    requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
+    requiredLimits: {
+      maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, 256 << 20),
+      maxBufferSize: Math.min(adapter.limits.maxBufferSize, 256 << 20)
+    }
+  });
+  device.lost.then(i => {
+    console.error('WebGPU device lost:', i.message);
+    gpu = gpuP = null;
+    if (i.reason !== 'destroyed') fail(new Error('WebGPU device lost: ' + i.message));
+  });
+  device.addEventListener('uncapturederror', e => console.error('WebGPU uncaptured error:', e.error.message));
+
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  const vLayout = [{ arrayStride: 24, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }];
+  const mkPipe = code => {
+    const module = device.createShaderModule({ code });
+    return device.createRenderPipeline({
+      layout: 'auto',
+      vertex: { module, entryPoint: 'vs', buffers: vLayout },
+      fragment: { module, entryPoint: 'fs', targets: [{ format }] },
+      primitive: { topology: 'triangle-list', cullMode: 'back' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }
+    });
+  };
+  const pipeline32 = mkPipe(RENDER32_WGSL);
+  const pipeline16 = mkPipe(RENDER16_WGSL);
+
+  const lineMod = device.createShaderModule({ code: LINE_WGSL });
+  const linePipeline = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: {
+      module: lineMod, entryPoint: 'vs',
+      buffers: [{ arrayStride: 28, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x4' }] }]
+    },
+    fragment: {
+      module: lineMod, entryPoint: 'fs',
+      targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one' } } }]
+    },
+    primitive: { topology: 'line-list' },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less-equal' }
+  });
+
+  const cpPure = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: COMPUTE_WGSL }), entryPoint: 'step' } });
+  const cpHybrid = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: HYBRID_CULL_WGSL }), entryPoint: 'step' } });
+
+  const V = [], I = [];
+  for (const [n, u, v] of [[[1,0,0],[0,0,-1],[0,1,0]],[[-1,0,0],[0,0,1],[0,1,0]],[[0,1,0],[1,0,0],[0,0,-1]],[[0,-1,0],[1,0,0],[0,0,1]],[[0,0,1],[1,0,0],[0,1,0]],[[0,0,-1],[-1,0,0],[0,1,0]]]) {
+    const b = V.length / 6;
+    for (const [su, sv] of [[-1,-1],[1,-1],[1,1],[-1,1]]) V.push(...[0,1,2].map(k => 0.5 * (n[k] + su * u[k] + sv * v[k])), ...n);
+    I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  const mk = (data, usage) => { const buf = device.createBuffer({ size: data.byteLength, usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(buf, 0, data); return buf; };
+  const vbuf = mk(new Float32Array(V), GPUBufferUsage.VERTEX);
+  const ibuf = mk(new Uint16Array(I), GPUBufferUsage.INDEX);
+
+  gpu = { adapter, device, format, pipeline32, pipeline16, linePipeline, cpPure, cpHybrid, vbuf, ibuf };
+  updateEnvUI();
+  return gpu;
+}
+
+/* ---------- Hardware Timestamp Query Helper ---------- */
+function gpuTimer(device) {
+  if (!device.features.has('timestamp-query')) return null;
+  const qs = device.createQuerySet({ type: 'timestamp', count: 2 });
+  const res = device.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+  const pool = [];
+  let live = 0, ms = NaN, dead = false;
+  return {
+    qs, get ms() { return ms; },
+    resolve(enc) {
+      if (dead || (!pool.length && live >= 4)) return null;
+      const rb = pool.pop() || device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      live++;
+      enc.resolveQuerySet(qs, 0, 2, res, 0);
+      enc.copyBufferToBuffer(res, 0, rb, 0, 16);
+      return rb;
+    },
+    collect(rb) {
+      rb?.mapAsync(GPUMapMode.READ).then(() => {
+        if (dead) { rb.destroy(); return; }
+        const a = new BigUint64Array(rb.getMappedRange());
+        if (a[1] >= a[0]) ms = Number(a[1] - a[0]) / 1e6;
+        rb.unmap(); pool.push(rb); live--;
+      }).catch(() => {});
+    },
+    dispose() { dead = true; qs.destroy(); res.destroy(); pool.forEach(b => b.destroy()); pool.length = 0; }
+  };
+}
+
+/* ---------- Triple-Buffered MAP_WRITE Staging Ring ---------- */
+function createStagingRing(device, bytes) {
+  const ready = [];
+  let dead = false;
+  for (let i = 0; i < 3; i++) {
+    ready.push(device.createBuffer({ size: bytes, usage: GPUBufferUsage.MAP_WRITE | GPUBufferUsage.COPY_SRC, mappedAtCreation: true }));
+  }
+  let staged = null;
+  return {
+    stage(dstBuf, srcBuffer, srcOffset) {
+      if (ready.length > 0) {
+        const sb = ready.pop();
+        new Uint8Array(sb.getMappedRange(), 0, bytes).set(new Uint8Array(srcBuffer, srcOffset, bytes));
+        sb.unmap();
+        staged = { sb, dstBuf };
+      } else {
+        device.queue.writeBuffer(dstBuf, 0, srcBuffer, srcOffset, bytes);
+        staged = null;
+      }
+    },
+    encodeCopy(enc) {
+      if (staged) enc.copyBufferToBuffer(staged.sb, 0, staged.dstBuf, 0, bytes);
+    },
+    reclaim() {
+      if (!staged) return;
+      const sb = staged.sb;
+      staged = null;
+      sb.mapAsync(GPUMapMode.WRITE).then(() => {
+        if (dead) sb.destroy();
+        else ready.push(sb);
+      }).catch(() => {});
+    },
+    dispose() {
+      dead = true;
+      if (staged) { staged.sb.destroy(); staged = null; }
+      while (ready.length) ready.pop().destroy();
+    }
+  };
+}
+
+/* ---------- Raw WebGPU Paths ---------- */
+async function gpuPath(kind, S) {
+  const { device, format, pipeline32, pipeline16, linePipeline, cpPure, cpHybrid, vbuf, ibuf } = await getGPU();
+  const w = await getWasm();
+  const cv = freshCanvas(), ctx = cv.getContext('webgpu');
+  ctx.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+
+  const is16 = kind === 'gc16' || kind === 'gct' || kind === 'hybrid';
+  const renderPipe = is16 ? pipeline16 : pipeline32;
+  const recBytes = is16 ? 16 : 32;
+  const ibytes = S.n4 * recBytes;
+
+  const ubuf = device.createBuffer({ size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const inst = device.createBuffer({ size: ibytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  const cbuf = device.createBuffer({ size: S.n4 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(cbuf, 0, S.col);
+
+  let depth = null;
+  const mkDepth = () => {
+    depth?.destroy();
+    depth = device.createTexture({ size: [cv.width, cv.height], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  };
+  mkDepth();
+
+  const U = new Float32Array(20);
+  U.set(LIGHT, 16);
+  const timer = gpuTimer(device), extra = [];
+  const useRing = $('transport').value === 'ring' && (kind === 'gjs' || kind === 'gc' || kind === 'gc16' || kind === 'gct');
+  const ring = useRing ? createStagingRing(device, ibytes) : null;
+  if (ring) extra.push(ring);
+
+  const putBytes = (srcBuf, srcOff) => {
+    if (ring) ring.stage(inst, srcBuf, srcOff);
+    else device.queue.writeBuffer(inst, 0, srcBuf, srcOff, ibytes);
+  };
+
+  let sim = () => {}, upload = () => {}, compute = null, drawFn = null, threads = 1;
+  let visCount = S.n, uploadBytes = S.n * recBytes;
+  let renderColBuf = cbuf;
+
+  // Wireframe frustum buffer for Hybrid freeze-frustum inspection
+  const lineVbuf = device.createBuffer({ size: 24 * 28, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+  const lineBind = device.createBindGroup({ layout: linePipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubuf } }] });
+  extra.push({ dispose() { lineVbuf.destroy(); } });
+
+  if (kind === 'gjs') {
+    const F = cloneF(S.F), out = new Float32Array(S.n4 * 8);
+    const cmdView = new Float32Array(w.memory.buffer, w.cmd_ptr(), 96);
+    sim = t => { w.tick_director(t, P.dt, directorLive ? 1 : 0); stepJS(F, out, S.n4, t, cmdView, w.cmd_count()); };
+    upload = () => putBytes(out.buffer, 0);
+  } else if (kind === 'gc') {
+    if (S.n4 > w.maxn()) throw new Error('Count exceeds C core capacity.');
+    S.F.forEach((a, k) => new Float32Array(w.memory.buffer, w.field(k), S.n4).set(a));
+    const optr = w.out_ptr();
+    sim = t => { w.tick_director(t, P.dt, directorLive ? 1 : 0); w.step(0, S.n4, t, P.dt, P.G, P.soft, P.wave, P.vdamp); };
+    upload = () => putBytes(w.memory.buffer, optr);
+  } else if (kind === 'gc16') {
+    if (S.n4 > w.maxn()) throw new Error('Count exceeds C core capacity.');
+    S.F.forEach((a, k) => new Float32Array(w.memory.buffer, w.field(k), S.n4).set(a));
+    const optr = w.out_ptr();
+    sim = t => { w.tick_director(t, P.dt, directorLive ? 1 : 0); w.step16(0, S.n4, t, P.dt, P.G, P.soft, P.wave, P.vdamp); };
+    upload = () => putBytes(w.memory.buffer, optr);
+  } else if (kind === 'gct') {
+    const pool = await getThreadPool();
+    pool.loadScene(S);
+    threads = +$('threads').value || pool.maxT;
+    sim = t => {
+      threads = +$('threads').value || pool.maxT;
+      // Sync C director commands into shared Wasm memory if active
+      pool.w.tick_director(t, P.dt, directorLive ? 1 : 0);
+      pool.sim(S.n4, t, threads, true);
+    };
+    upload = () => putBytes(pool.mem.buffer, pool.ptr);
+  } else if (kind === 'gpu') {
+    uploadBytes = 384;
+    const [px, py, pz, vx, vy, vz, ax, ay, az, ph, sp, sc] = S.F, B = new Float32Array(S.n4 * 12);
+    for (let i = 0; i < S.n4; i++) {
+      const o = i * 12;
+      B[o]=px[i]; B[o+1]=py[i]; B[o+2]=pz[i]; B[o+3]=sc[i];
+      B[o+4]=vx[i]; B[o+5]=vy[i]; B[o+6]=vz[i]; B[o+7]=ph[i];
+      B[o+8]=ax[i]; B[o+9]=ay[i]; B[o+10]=az[i]; B[o+11]=sp[i];
+    }
+    const bodies = device.createBuffer({ size: B.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(bodies, 0, B);
+    const sbuf = device.createBuffer({ size: 384, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const cb = device.createBindGroup({
+      layout: cpPure.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: sbuf } }, { binding: 1, resource: { buffer: bodies } }, { binding: 2, resource: { buffer: inst } }]
+    });
+    const cmdPtr = w.cmd_ptr();
+    sim = t => { w.tick_director(t, P.dt, directorLive ? 1 : 0); w.build_cmd_frame(t, P.dt, P.G, P.soft, P.wave, P.vdamp, S.n, 0); };
+    upload = () => device.queue.writeBuffer(sbuf, 0, w.memory.buffer, cmdPtr, 384);
+    compute = enc => {
+      const p = enc.beginComputePass(timer ? { timestampWrites: { querySet: timer.qs, beginningOfPassWriteIndex: 0 } } : undefined);
+      p.setPipeline(cpPure); p.setBindGroup(0, cb); p.dispatchWorkgroups(Math.ceil(S.n / 256)); p.end();
+    };
+    extra.push({ dispose() { bodies.destroy(); sbuf.destroy(); } });
+  } else if (kind === 'hybrid') {
+    uploadBytes = 384;
+    const [px, py, pz, vx, vy, vz, ax, ay, az, ph, sp, sc] = S.F, B = new Float32Array(S.n4 * 12);
+    for (let i = 0; i < S.n4; i++) {
+      const o = i * 12;
+      B[o]=px[i]; B[o+1]=py[i]; B[o+2]=pz[i]; B[o+3]=sc[i];
+      B[o+4]=vx[i]; B[o+5]=vy[i]; B[o+6]=vz[i]; B[o+7]=ph[i];
+      B[o+8]=ax[i]; B[o+9]=ay[i]; B[o+10]=az[i]; B[o+11]=sp[i];
+    }
+    const bodies = device.createBuffer({ size: B.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(bodies, 0, B);
+    const visCol = device.createBuffer({ size: S.n4 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    renderColBuf = visCol;
+    const sbuf = device.createBuffer({ size: 384, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+
+    // Indirect draw buffer: [indexCount=36, instanceCount=0, firstIndex=0, baseVertex=0, firstInstance=0]
+    const indirectBuf = device.createBuffer({
+      size: 20,
+      usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC
+    });
+    device.queue.writeBuffer(indirectBuf, 0, new Uint32Array([36, 0, 0, 0, 0]));
+
+    // Non-blocking 4-byte visible-count telemetry readback
+    const countRb = device.createBuffer({ size: 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    let rbBusy = false, frameTick = 0, dead = false;
+
+    const cb = device.createBindGroup({
+      layout: cpHybrid.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: sbuf } },
+        { binding: 1, resource: { buffer: bodies } },
+        { binding: 2, resource: { buffer: cbuf } },
+        { binding: 3, resource: { buffer: inst } },
+        { binding: 4, resource: { buffer: visCol } },
+        { binding: 5, resource: { buffer: indirectBuf } }
+      ]
+    });
+    const vpWasm = new Float32Array(w.memory.buffer, w.vp_ptr(), 16);
+    const cmdPtr = w.cmd_ptr();
+
+    sim = (t, activeVP) => {
+      // C/Wasm owns gameplay director + frustum plane extraction!
+      w.tick_director(t, P.dt, directorLive ? 1 : 0);
+      const cullVP = (camState.freezeFrustum && camState.frozenVP) ? camState.frozenVP : activeVP;
+      vpWasm.set(cullVP);
+      w.build_cmd_frame(t, P.dt, P.G, P.soft, P.wave, P.vdamp, S.n, 1);
+    };
+    upload = () => device.queue.writeBuffer(sbuf, 0, w.memory.buffer, cmdPtr, 384);
+    compute = enc => {
+      // Clear instanceCount (offset 4, size 4) right on GPU command timeline
+      enc.clearBuffer(indirectBuf, 4, 4);
+      const p = enc.beginComputePass(timer ? { timestampWrites: { querySet: timer.qs, beginningOfPassWriteIndex: 0 } } : undefined);
+      p.setPipeline(cpHybrid); p.setBindGroup(0, cb); p.dispatchWorkgroups(Math.ceil(S.n / 256)); p.end();
+      if (!rbBusy && (++frameTick % 8 === 0)) {
+        rbBusy = true;
+        enc.copyBufferToBuffer(indirectBuf, 4, countRb, 0, 4);
+      }
+    };
+    drawFn = pass => {
+      pass.drawIndexedIndirect(indirectBuf, 0);
+      if (camState.freezeFrustum && camState.frozenCorners) {
+        device.queue.writeBuffer(lineVbuf, 0, camState.frozenCorners);
+        pass.setPipeline(linePipeline);
+        pass.setBindGroup(0, lineBind);
+        pass.setVertexBuffer(0, lineVbuf);
+        pass.draw(24);
+      }
+    };
+    const postSubmit = () => {
+      if (rbBusy && countRb.mapState === 'unmapped') {
+        countRb.mapAsync(GPUMapMode.READ).then(() => {
+          if (dead) return;
+          visCount = new Uint32Array(countRb.getMappedRange())[0];
+          countRb.unmap();
+          rbBusy = false;
+        }).catch(() => { rbBusy = false; });
+      }
+    };
+    extra.push({
+      postSubmit,
+      dispose() { dead = true; bodies.destroy(); visCol.destroy(); sbuf.destroy(); indirectBuf.destroy(); if (countRb.mapState === 'unmapped') countRb.destroy(); }
+    });
+  }
+
+  const bind = device.createBindGroup({
+    layout: renderPipe.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: ubuf } },
+      { binding: 1, resource: { buffer: inst } },
+      { binding: 2, resource: { buffer: renderColBuf } }
+    ]
+  });
+
+  return {
+    canvas: cv,
+    get threads() { return threads; },
+    uploadBytes,
+    frame(t) {
+      const VP = makeViewProj(eyePos(t), cv.width / cv.height);
+      const a = performance.now(); sim(t, VP);
+      const b = performance.now(); upload(t);
+      U.set(VP); device.queue.writeBuffer(ubuf, 0, U);
+      const c = performance.now();
+      const enc = device.createCommandEncoder();
+      ring?.encodeCopy(enc);
+      compute?.(enc);
+      const tw = timer ? (compute ? { querySet: timer.qs, endOfPassWriteIndex: 1 } : { querySet: timer.qs, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 }) : undefined;
+      const pass = enc.beginRenderPass({
+        colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: { r: BG[0], g: BG[1], b: BG[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+        depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+        timestampWrites: tw
+      });
+      pass.setPipeline(renderPipe); pass.setBindGroup(0, bind); pass.setVertexBuffer(0, vbuf); pass.setIndexBuffer(ibuf, 'uint16');
+      if (drawFn) drawFn(pass);
+      else pass.drawIndexed(36, S.n);
+      pass.end();
+      const rb = timer?.resolve(enc);
+      device.queue.submit([enc.finish()]);
+      ring?.reclaim();
+      timer?.collect(rb);
+      extra.forEach(x => x.postSubmit?.());
+      const d = performance.now();
+      return [b - a, c - b, d - c];
+    },
+    gpuMs: () => timer ? timer.ms : NaN,
+    calls: () => {
+      if (kind === 'hybrid') {
+        const pct = S.n > 0 ? ((1 - visCount / S.n) * 100).toFixed(0) : 0;
+        return `${visCount.toLocaleString()} vis (${pct}% culled) · Indirect`;
+      }
+      return compute ? `${S.n.toLocaleString()} vis · 1 disp + 1 draw` : `${S.n.toLocaleString()} vis · 1 draw`;
+    },
+    resize: mkDepth,
+    async readback(t) {
+      this.frame(t);
+      const tex = ctx.getCurrentTexture(), w0 = tex.width, h0 = tex.height, bpr = Math.ceil(w0 * 4 / 256) * 256;
+      const buf = device.createBuffer({ size: bpr * h0, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: bpr }, [w0, h0]);
+      device.queue.submit([enc.finish()]);
+      await buf.mapAsync(GPUMapMode.READ);
+      const src = new Uint8Array(buf.getMappedRange()), img = new ImageData(w0, h0), bgra = format === 'bgra8unorm';
+      for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) {
+        const i = y * bpr + x * 4, o = (y * w0 + x) * 4;
+        img.data[o] = src[i + (bgra ? 2 : 0)]; img.data[o + 1] = src[i + 1]; img.data[o + 2] = src[i + (bgra ? 0 : 2)]; img.data[o + 3] = 255;
+      }
+      buf.destroy();
+      const c2 = document.createElement('canvas'); c2.width = w0; c2.height = h0;
+      c2.getContext('2d').putImageData(img, 0, 0);
+      return c2.toDataURL('image/jpeg', 0.78);
+    },
+    dispose() {
+      extra.forEach(x => x.dispose?.());
+      timer?.dispose();
+      inst.destroy(); cbuf.destroy(); ubuf.destroy(); depth.destroy();
+      ctx.unconfigure();
+    }
+  };
+}
+
+/* ---------- Live Sparkline & Telemetry Loop ---------- */
+const sparkCanvas = $('spark'), sparkCtx = sparkCanvas.getContext('2d');
+const sparkHist = [];
+
+function drawSpark() {
+  const W = sparkCanvas.width, H = sparkCanvas.height;
+  sparkCtx.clearRect(0, 0, W, H);
+  const maxMs = Math.max(25, ...sparkHist.map(v => Math.max(v[0], Number.isFinite(v[1]) ? v[1] : 0)));
+  // 16.67ms 60Hz budget line
+  const y60 = H - (16.67 / maxMs) * (H - 6) - 3;
+  sparkCtx.strokeStyle = 'rgba(255,255,255,0.22)';
+  sparkCtx.setLineDash([3, 3]);
+  sparkCtx.beginPath(); sparkCtx.moveTo(0, y60); sparkCtx.lineTo(W, y60); sparkCtx.stroke();
+  sparkCtx.setLineDash([]);
+  if (sparkHist.length < 2) return;
+
+  const plot = (idx, color) => {
+    sparkCtx.strokeStyle = color;
+    sparkCtx.lineWidth = 1.5;
+    sparkCtx.beginPath();
+    let started = false;
+    for (let i = 0; i < sparkHist.length; i++) {
+      const val = sparkHist[i][idx];
+      if (!Number.isFinite(val)) continue;
+      const x = (i / 119) * W;
+      const y = Math.max(2, H - (val / maxMs) * (H - 6) - 2);
+      if (!started) { sparkCtx.moveTo(x, y); started = true; } else sparkCtx.lineTo(x, y);
+    }
+    sparkCtx.stroke();
+  };
+  plot(1, '#fb7185'); // GPU ms
+  plot(0, '#34d399'); // CPU total ms
+}
+
+function fmtBytes(b, fps) {
+  if (b <= 512) return `${b} B/f (0-copy)`;
+  const mb = b / (1024 * 1024);
+  const gbs = (b * fps) / 1e9;
+  return `${mb >= 1 ? mb.toFixed(1) + ' MB' : (b / 1024).toFixed(0) + ' KB'}/f · ${gbs.toFixed(2)} GB/s`;
+}
+
+let token = 0, cur = null, curId = null, t = 0, last = 0, acc = null, sampler = null, busy = false, abortBench = false, sceneCache = null, resized = false;
+const resetAcc = () => (acc = { n: 0, ft: 0, s: 0, y: 0, r: 0, g: 0, gn: 0, t0: performance.now() });
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (!cur) return;
+  if (resized) { resized = false; sizeCanvas(); cur.resize(); }
+  const ft = last ? now - last : 0; last = now; t += P.dt;
+  let s;
+  try { s = cur.frame(t); } catch (e) { fail(e); return; }
+  const g = cur.gpuMs?.() ?? NaN;
+  if (Number.isFinite(g)) { acc.g += g; acc.gn++; }
+  acc.n++; acc.ft += ft; acc.s += s[0]; acc.y += s[1]; acc.r += s[2];
+  const cpuTot = s[0] + s[1] + s[2];
+  sparkHist.push([cpuTot, g]);
+  if (sparkHist.length > 120) sparkHist.shift();
+  sampler?.push([ft, ...s, g]);
+
+  if (now - acc.t0 > 350) {
+    const fps = acc.n * 1000 / (now - acc.t0);
+    $('h-fps').textContent = fmt(fps, 1) + ' fps';
+    $('h-frame').textContent = fmt(acc.ft / acc.n, 1) + ' ms';
+    $('h-sim').textContent = fmt(acc.s / acc.n) + ' ms';
+    $('h-sync').textContent = fmt(acc.y / acc.n) + ' ms';
+    $('h-render').textContent = fmt(acc.r / acc.n) + ' ms';
+    $('h-gpu').textContent = acc.gn ? fmt(acc.g / acc.gn) + ' ms' : 'n/a';
+    $('h-bw').textContent = fmtBytes(cur.uploadBytes ?? 0, fps);
+    $('h-calls').textContent = cur.calls();
+    const mInfo = MODES.find(m => m.id === curId);
+    $('h-mode').textContent = mInfo ? mInfo.short + (cur.threads > 1 ? ` ×${cur.threads}` : '') : '–';
+    drawSpark();
+    resetAcc();
+  }
+}
+
+function fail(e) { console.error(e); cur?.dispose?.(); cur = null; $('msg').textContent = 'Error: ' + (e.message || e); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function setMode(id) {
+  const n = +$('count').value;
+  if (id === 'mesh' && n > MESH_MAX) {
+    $('msg').textContent = `three.js Mesh is capped at ${MESH_MAX.toLocaleString()} objects to keep the browser responsive. Lower count or use InstancedMesh.`;
+    return false;
+  }
+  const my = ++token;
+  try { cur?.dispose(); } catch {}
+  cur = null; curId = id; paintControls();
+  $('msg').textContent = `Initializing ${MODES.find(m => m.id === id)?.name}…`;
+  await sleep(24);
+  if (my !== token) return false;
+  if (!sceneCache || sceneCache.n !== n) sceneCache = makeScene(n);
+  const isThree = id === 'mesh' || id === 'inst' || id === 'instc' || id === 'twgpu';
+  let p;
+  try { p = await (isThree ? threePath : gpuPath)(id, sceneCache); }
+  catch (e) { if (my === token) fail(e); return false; }
+  if (my !== token) { try { p.dispose(); } catch {} return false; }
+
+  $('stage').querySelectorAll('canvas.scene-cv').forEach(c => c.remove());
+  $('stage').prepend(canvas = p.canvas);
+  if (canvas.width !== $('stage').clientWidth || canvas.height !== $('stage').clientHeight) resized = true;
+  cur = p; t = 0; last = 0; sparkHist.length = 0;
+  $('msg').textContent = '';
+  resetAcc();
+  paintControls();
+  return true;
+}
+
+function paintControls() {
+  document.querySelectorAll('.seg button').forEach(b => {
+    const id = b.dataset.id;
+    const needGPU = id !== 'mesh' && id !== 'inst' && id !== 'instc';
+    const needIso = id === 'gct';
+    b.setAttribute('aria-pressed', id === curId);
+    b.disabled = busy || (needGPU && !navigator.gpu) || (needIso && !self.crossOriginIsolated);
+    if (needIso && !self.crossOriginIsolated) b.title = 'Requires Cross-Origin Isolation (python3 serve.py)';
+  });
+  $('count').disabled = busy;
+  $('suite').disabled = busy;
+  $('transport').disabled = busy;
+  $('threads').disabled = busy || !self.crossOriginIsolated;
+  $('run').style.display = busy ? 'none' : '';
+  $('stop').style.display = busy ? '' : 'none';
+  document.querySelectorAll('#arch-tbody tr').forEach(tr => tr.classList.toggle('active-row', tr.dataset.id === curId));
+}
+
+/* ---------- Interactive Stage Controls (Orbit, Zoom, Frustum Freeze, Shockwave) ---------- */
+function syncCamButtons() {
+  $('btn-orbit').setAttribute('aria-pressed', camState.auto);
+  $('btn-zoom').setAttribute('aria-pressed', camState.zoomed);
+  $('btn-frustum').setAttribute('aria-pressed', camState.freezeFrustum);
+  $('btn-director').setAttribute('aria-pressed', directorLive);
+  $('btn-director').textContent = directorLive ? 'C-Director: Live' : 'C-Director: Off';
+}
+
+async function triggerPulseAt(wx, wy, wz) {
+  const w = await getWasm();
+  const sign = Math.random() > 0.35 ? 1 : -0.9;
+  w.spawn_pulse(wx, wy, wz, sign * 240, 18, (Math.random() > 0.5 ? 1 : -1) * 135, 2.0);
+  if (mtPoolP) {
+    try { const pool = await mtPoolP; pool.w.spawn_pulse(wx, wy, wz, sign * 240, 18, 135, 2.0); } catch {}
+  }
+}
+
+$('btn-orbit').addEventListener('click', () => {
+  if (busy) return;
+  camState.auto = !camState.auto;
+  if (!camState.auto) { camState.yaw = t * 0.06; camState.pitch = camState.zoomed ? 0.24 : 0.5; camState.dist = camState.zoomed ? 36 : 112; }
+  syncCamButtons();
+});
+
+$('btn-zoom').addEventListener('click', () => {
+  if (busy) return;
+  camState.zoomed = !camState.zoomed;
+  if (!camState.auto) { camState.dist = camState.zoomed ? 36 : 112; camState.pitch = camState.zoomed ? 0.24 : 0.5; }
+  syncCamButtons();
+});
+
+$('btn-frustum').addEventListener('click', async () => {
+  if (busy) return;
+  if (!camState.freezeFrustum) {
+    if (curId !== 'hybrid' && navigator.gpu) await setMode('hybrid');
+    const aspect = (canvas?.width || 800) / (canvas?.height || 500);
+    // Capture frustum from zoomed-in perspective so culling boundary sits right inside the orbital disk!
+    const E = eyePos(t);
+    camState.frozenVP = makeViewProj(E, aspect);
+    camState.frozenCorners = buildFrustumWireframe(camState.frozenVP);
+    camState.freezeFrustum = true;
+    // Pull camera slightly back & higher so user immediately sees the frozen 3D frustum pyramid slicing the galaxy!
+    camState.auto = false;
+    camState.yaw = (t * 0.06) + 0.65;
+    camState.pitch = 0.72;
+    camState.dist = Math.max(128, camState.dist * 1.35);
+    $('msg').textContent = 'Culling frustum frozen in 3D space (wireframe). Drag to orbit around and inspect live GPU indirect frustum culling.';
+  } else {
+    camState.freezeFrustum = false;
+    camState.frozenVP = null;
+    camState.frozenCorners = null;
+    $('msg').textContent = '';
+  }
+  syncCamButtons();
+});
+
+$('btn-pulse').addEventListener('click', () => {
+  const ang = Math.random() * Math.PI * 2, rad = 14 + Math.random() * 34;
+  triggerPulseAt(rad * Math.cos(ang), 0, rad * Math.sin(ang));
+});
+
+$('btn-director').addEventListener('click', async () => {
+  if (busy) return;
+  directorLive = !directorLive;
+  if (!directorLive) {
+    (await getWasm()).clear_cmds();
+    if (mtPoolP) (await mtPoolP).w.clear_cmds();
+  }
+  syncCamButtons();
+});
+
+// Pointer orbit & Shift+Click raycast shockwave on #stage
+{
+  const stg = $('stage');
+  let dragging = false, lx = 0, ly = 0, moved = 0;
+  stg.addEventListener('pointerdown', e => {
+    if (busy || e.target.closest('button')) return;
+    if (e.shiftKey) {
+      const rect = stg.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = 1 - ((e.clientY - rect.top) / rect.height) * 2;
+      const VP = makeViewProj(eyePos(t), rect.width / rect.height);
+      const inv = invertMat4(VP);
+      if (inv) {
+        const p0 = unprojectNDC(inv, nx, ny, 0.01), p1 = unprojectNDC(inv, nx, ny, 0.99);
+        const dy = p1[1] - p0[1];
+        if (Math.abs(dy) > 1e-5) {
+          const s = -p0[1] / dy;
+          const wx = Math.max(-70, Math.min(70, p0[0] + s * (p1[0] - p0[0])));
+          const wz = Math.max(-70, Math.min(70, p0[2] + s * (p1[2] - p0[2])));
+          triggerPulseAt(wx, 0, wz);
+        }
+      }
+      return;
+    }
+    dragging = true; lx = e.clientX; ly = e.clientY; moved = 0;
+    if (camState.auto) {
+      camState.yaw = t * 0.06;
+      camState.pitch = camState.zoomed ? 0.24 : 0.5;
+      camState.dist = camState.zoomed ? 36 : 112;
+      camState.auto = false;
+      syncCamButtons();
+    }
+    stg.setPointerCapture(e.pointerId);
+  });
+  stg.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lx, dy = e.clientY - ly;
+    lx = e.clientX; ly = e.clientY; moved += Math.hypot(dx, dy);
+    camState.yaw += dx * 0.0065;
+    camState.pitch = Math.max(-1.35, Math.min(1.35, camState.pitch + dy * 0.0055));
+  });
+  stg.addEventListener('pointerup', () => { dragging = false; });
+  stg.addEventListener('wheel', e => {
+    if (busy) return;
+    e.preventDefault();
+    if (camState.auto) {
+      camState.yaw = t * 0.06;
+      camState.pitch = camState.zoomed ? 0.24 : 0.5;
+      camState.dist = camState.zoomed ? 36 : 112;
+      camState.auto = false;
+      syncCamButtons();
+    }
+    camState.dist = Math.max(14, Math.min(260, camState.dist * Math.exp(e.deltaY * 0.0011)));
+  }, { passive: false });
+}
+
+/* ---------- Automated Benchmark & Scaling Sweep ---------- */
+let results = null;
+const sweepHistory = new Map(); // count -> out[]
+
+function suiteTimings() {
+  const v = $('suite').value;
+  if (v === 'quick') return { warm: 600, meas: 1400 };
+  if (v === 'pub') return { warm: 1500, meas: 4000 };
+  if (v === 'sweep') return { warm: 550, meas: 1250 };
+  return { warm: 1000, meas: 2500 };
+}
+
+async function runSingleCountBench(n, warmMs, measMs, labelPrefix = '') {
+  $('count').value = String(n);
+  sceneCache = makeScene(n);
+  const out = [];
+
+  for (const m of MODES) {
+    if (abortBench) break;
+    if (m.id === 'mesh' && n > MESH_MAX) { out.push({ id: m.id, name: m.name, short: m.short, skipped: `over ${MESH_MAX.toLocaleString()}` }); continue; }
+    if (m.id !== 'mesh' && m.id !== 'inst' && m.id !== 'instc' && !navigator.gpu) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'no WebGPU' }); continue; }
+    if (m.id === 'gct' && !self.crossOriginIsolated) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'needs COOP/COEP (serve.py)' }); continue; }
+    if (!await setMode(m.id)) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'init failed' }); continue; }
+    busy = true; paintControls();
+
+    $('msg').textContent = `${labelPrefix}Benchmarking ${m.name} @ ${n.toLocaleString()}: warm-up…`;
+    await sleep(warmMs);
+    if (abortBench) break;
+
+    sampler = [];
+    $('msg').textContent = `${labelPrefix}Benchmarking ${m.name} @ ${n.toLocaleString()}: measuring…`;
+    const t0 = performance.now();
+    await sleep(measMs);
+    const S = sampler || [], dur = performance.now() - t0;
+    sampler = null;
+    if (!S.length) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'no samples' }); continue; }
+
+    const avg = k => S.reduce((a, r) => a + r[k], 0) / S.length;
+    const fts = S.map(r => r[0]).sort((a, b) => a - b);
+    const cpus = S.map(r => r[1] + r[2] + r[3]).sort((a, b) => a - b);
+    const gpus = S.map(r => r[4]).filter(Number.isFinite);
+    const fps = S.length * 1000 / dur;
+    const upBytes = cur?.uploadBytes ?? 0;
+
+    out.push({
+      id: m.id, name: m.name, short: m.short, frames: S.length, fps,
+      frameP50: fts[fts.length >> 1], frameP95: fts[Math.floor(fts.length * 0.95)],
+      cpuP50: cpus[cpus.length >> 1], cpuP95: cpus[Math.floor(cpus.length * 0.95)],
+      sim: avg(1), sync: avg(2), render: avg(3),
+      cpu: avg(1) + avg(2) + avg(3),
+      gpu: gpus.length ? gpus.reduce((a, b) => a + b, 0) / gpus.length : null,
+      uploadMB: upBytes / (1024 * 1024),
+      uploadGBs: (upBytes * fps) / 1e9,
+      threads: cur?.threads ?? 1,
+      transport: $('transport').value
+    });
+    drawResults(out, n, false);
+  }
+  if (!abortBench) sweepHistory.set(n, out);
+  return out;
+}
+
+async function bench() {
+  if (busy) return;
+  busy = true; abortBench = false;
+  // Standardize deterministic state during benchmarking
+  const prevCam = { ...camState }, prevDir = directorLive;
+  camState.auto = true; camState.freezeFrustum = false; directorLive = false;
+  (await getWasm()).clear_cmds();
+  if (mtPoolP) { try { (await mtPoolP).w.clear_cmds(); } catch {} }
+  syncCamButtons(); paintControls();
+
+  const { warm, meas } = suiteTimings();
+  const isSweep = $('suite').value === 'sweep';
+  let lastN = +$('count').value, lastOut = [];
+
+  if (isSweep) {
+    sweepHistory.clear();
+    for (let idx = 0; idx < SWEEP_COUNTS.length; idx++) {
+      if (abortBench) break;
+      lastN = SWEEP_COUNTS[idx];
+      lastOut = await runSingleCountBench(lastN, warm, meas, `[Sweep ${idx + 1}/${SWEEP_COUNTS.length}] `);
+      drawSweepChart();
+    }
+  } else {
+    lastOut = await runSingleCountBench(lastN, warm, meas, '');
+    if (sweepHistory.size >= 2) drawSweepChart();
+  }
+
+  Object.assign(camState, prevCam); directorLive = prevDir; syncCamButtons();
+  busy = false; paintControls();
+
+  if (abortBench) {
+    $('msg').textContent = 'Benchmark stopped.';
+    return;
+  }
+
+  results = {
+    count: lastN,
+    suite: $('suite').value,
+    transport: $('transport').value,
+    crossOriginIsolated: self.crossOriginIsolated,
+    date: new Date().toISOString(),
+    ua: navigator.userAgent,
+    gpu: gpu?.adapter?.info ? { vendor: gpu.adapter.info.vendor, architecture: gpu.adapter.info.architecture, device: gpu.adapter.info.device, description: gpu.adapter.info.description } : null,
+    results: lastOut,
+    sweep: sweepHistory.size > 1 ? Object.fromEntries(sweepHistory.entries()) : undefined
+  };
+  $('msg').textContent = 'Benchmark complete.';
+  $('copy-json').disabled = false;
+  $('copy-md').disabled = false;
+  $('dl-csv').disabled = false;
+  drawResults(lastOut, lastN, true);
+}
+
+$('stop').addEventListener('click', () => { abortBench = true; $('msg').textContent = 'Stopping…'; });
+
+function drawResults(out, n, done) {
+  const ok = out.filter(r => !r.skipped);
+  const maxC = Math.max(...ok.map(r => r.cpu), 1e-6);
+  const maxF = Math.max(...ok.map(r => r.fps), 1);
+  const base = ok.find(r => r.id === 'inst') || ok[0];
+
+  $('cpu').innerHTML = out.map(r => {
+    if (r.skipped) {
+      return `<div class="row skipped"><div class="lab"><span class="rname">${r.name}</span><span class="rmeta">skipped (${r.skipped})</span></div></div>`;
+    }
+    const mult = base && r.cpu > 0 ? (base.cpu / r.cpu) : 1;
+    const badge = base && r.id !== base.id ? `<span class="badge-x">${fmt(mult, 1)}× vs InstJS</span>` : '';
+    const thLbl = r.id === 'gct' ? ` (${r.threads}T)` : '';
+    return `<div class="row">
+      <div class="lab">
+        <span><span class="rname">${r.name}${thLbl}</span>${badge}</span>
+        <span class="rmeta"><b>${fmt(r.cpu)} ms</b>${r.gpu != null ? ` · GPU ${fmt(r.gpu)} ms` : ''}</span>
+      </div>
+      <div class="track">
+        <i style="width:${(r.sim / maxC * 100).toFixed(2)}%;background:var(--c-sim)" title="Sim: ${fmt(r.sim)} ms"></i>
+        <i style="width:${(r.sync / maxC * 100).toFixed(2)}%;background:var(--c-sync)" title="Sync/Upload: ${fmt(r.sync)} ms"></i>
+        <i style="width:${(r.render / maxC * 100).toFixed(2)}%;background:var(--c-rend)" title="Submit: ${fmt(r.render)} ms"></i>
+      </div>
+      <div class="sub-metrics">
+        <span>sim ${fmt(r.sim)}ms</span>
+        <span>upload ${fmt(r.sync)}ms</span>
+        <span>submit ${fmt(r.render)}ms</span>
+        <span>P95 ${fmt(r.cpuP95)}ms</span>
+        <span>copy ${r.uploadMB < 0.01 ? '384 B' : fmt(r.uploadMB, 1) + ' MB/f'}</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  $('fps').innerHTML = ok.map(r => `
+    <div class="row">
+      <div class="lab">
+        <span class="rname">${r.name}${r.id === 'gct' ? ` (${r.threads}T)` : ''}</span>
+        <span class="rmeta">${fmt(r.fps, 1)} fps · frame P50 ${fmt(r.frameP50, 1)}ms / P95 ${fmt(r.frameP95, 1)}ms</span>
+      </div>
+      <div class="track"><i style="width:${(r.fps / maxF * 100).toFixed(2)}%;background:var(--c-sync)"></i></div>
+    </div>`).join('');
+
+  const inst = ok.find(r => r.id === 'inst');
+  const instc = ok.find(r => r.id === 'instc');
+  const gjs = ok.find(r => r.id === 'gjs');
+  const gc = ok.find(r => r.id === 'gc');
+  const gc16 = ok.find(r => r.id === 'gc16');
+  const gct = ok.find(r => r.id === 'gct');
+  const hyb = ok.find(r => r.id === 'hybrid') || ok.find(r => r.id === 'gpu');
+  const bestCpu = gct || gc16 || gc;
+
+  if (done && ok.length >= 2) {
+    $('kpis').style.display = 'grid';
+    if (gjs && gc) {
+      $('k-simd').textContent = `${fmt(gjs.sim / Math.max(gc.sim, 0.001), 1)}× faster`;
+      $('k-simd-s').textContent = `${fmt(gc.sim)} ms C vs ${fmt(gjs.sim)} ms JS`;
+    }
+    if (gc16 && inst) {
+      $('k-bw').textContent = `4× smaller`;
+      $('k-bw-s').textContent = `${fmt(gc16.uploadMB, 1)} MB vs ${fmt(inst.uploadMB, 1)} MB/f`;
+    }
+    if (inst && instc) {
+      $('k-tjs').textContent = `${fmt(inst.cpu / Math.max(instc.cpu, 0.001), 1)}× less CPU`;
+      $('k-tjs-s').textContent = `${fmt(instc.cpu)} ms vs ${fmt(inst.cpu)} ms`;
+    }
+    if (hyb) {
+      $('k-zero').textContent = `${fmt(hyb.cpu)} ms`;
+      $('k-zero-s').textContent = hyb.gpu != null ? `GPU pass ${fmt(hyb.gpu)} ms` : '384 B/frame upload';
+    }
+
+    const ref = ok.find(r => r.id === 'mesh') || inst;
+    const hero = hyb || bestCpu;
+    if (ref && hero) {
+      $('headline').textContent = `${fmt(ref.cpu / Math.max(hero.cpu, 0.005), 1)}× less CPU`;
+      $('sub').textContent =
+        `At ${n.toLocaleString()} cubes, ${ref.name} spent ${fmt(ref.cpu)} ms/frame (${fmt(ref.fps, 1)} fps). ` +
+        (inst && instc ? `Feeding Three.js WebGL directly from C/Wasm SIMD cut CPU time to ${fmt(instc.cpu)} ms (${fmt(inst.cpu / instc.cpu, 1)}×). ` : '') +
+        (gc16 ? `Raw WebGPU + 16-byte packed C/Wasm used ${fmt(gc16.cpu)} ms (${fmt(gc16.uploadMB, 1)} MB/frame)` : '') +
+        (gct ? `, scaling to ${fmt(gct.sim)} ms sim across ${gct.threads} Wasm threads. ` : '. ') +
+        (hyb ? `${hyb.name} eliminated per-body uploads (384 B command frame) for ${fmt(hyb.cpu)} ms total CPU.` : '');
+    }
+  }
+}
+
+/* ---------- Multi-Scale SVG Scaling Chart ---------- */
+function drawSweepChart() {
+  if (sweepHistory.size < 2) { $('sweep-box').style.display = 'none'; return; }
+  $('sweep-box').style.display = 'block';
+  const counts = [...sweepHistory.keys()].sort((a, b) => a - b);
+  const seriesDefs = [
+    { id: 'inst', label: 'Three.js Instanced (JS)', color: '#94a3b8' },
+    { id: 'instc', label: 'Three.js + C/Wasm', color: '#f59e0b' },
+    { id: 'gc', label: 'WebGPU + C/Wasm 32B', color: '#38bdf8' },
+    { id: 'gc16', label: 'WebGPU + C/Wasm 16B', color: '#34d399' },
+    { id: 'gct', label: 'WebGPU + C Threads', color: '#a3e635' },
+    { id: 'hybrid', label: 'Hybrid C + Indirect', color: '#fb7185' }
+  ];
+
+  const W = 640, H = 250, padL = 52, padR = 20, padT = 16, padB = 34;
+  const xLog = c => Math.log10(c);
+  const xMin = xLog(counts[0]), xMax = xLog(counts[counts.length - 1]);
+  let maxY = 1;
+  counts.forEach(c => sweepHistory.get(c).forEach(r => { if (!r.skipped && r.id !== 'mesh') maxY = Math.max(maxY, r.cpu); }));
+  const yLog = v => Math.log10(Math.max(0.03, v));
+  const yMin = Math.log10(0.03), yMax = Math.log10(maxY * 1.25);
+
+  const sx = c => padL + ((xLog(c) - xMin) / Math.max(1e-6, xMax - xMin)) * (W - padL - padR);
+  const sy = v => H - padB - ((yLog(v) - yMin) / Math.max(1e-6, yMax - yMin)) * (H - padT - padB);
+
+  let grid = '';
+  for (const tick of [0.05, 0.2, 1, 5, 16.67, 50, 150]) {
+    if (tick > maxY * 1.3) continue;
+    const y = sy(tick);
+    const is60 = Math.abs(tick - 16.67) < 0.1;
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${is60 ? '#fb7185' : 'currentColor'}" stroke-opacity="${is60 ? 0.5 : 0.12}" stroke-dasharray="${is60 ? '4 3' : ''}"/>`;
+    grid += `<text x="${padL - 7}" y="${y + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity="0.65" font-family="JetBrains Mono,monospace">${tick === 16.67 ? '16.7' : tick}</text>`;
+  }
+  counts.forEach(c => {
+    const x = sx(c);
+    grid += `<text x="${x}" y="${H - 10}" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.7" font-family="JetBrains Mono,monospace">${c >= 1e6 ? (c/1e6)+'M' : (c/1e3)+'k'}</text>`;
+  });
+
+  let paths = '', leg = '';
+  seriesDefs.forEach(s => {
+    const pts = [];
+    counts.forEach(c => {
+      const rec = sweepHistory.get(c)?.find(r => r.id === s.id && !r.skipped);
+      if (rec) pts.push([sx(c), sy(rec.cpu), rec.cpu]);
+    });
+    if (pts.length < 2) return;
+    paths += `<polyline fill="none" stroke="${s.color}" stroke-width="2.2" points="${pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}"/>`;
+    pts.forEach(p => { paths += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="${s.color}"><title>${s.label}: ${fmt(p[2])} ms</title></circle>`; });
+    leg += `<span style="--c:${s.color}">${s.label}</span>`;
+  });
+
+  $('sweep-chart').innerHTML = `
+    <div class="legend" style="margin-bottom:8px">${leg}</div>
+    <svg id="sweep-svg" viewBox="0 0 ${W} ${H}">${grid}${paths}</svg>`;
+}
+
+/* ---------- Publication Exports (JSON, Markdown, CSV) ---------- */
+async function copyText(str, label) {
+  try { await navigator.clipboard.writeText(str); $('copied').textContent = `${label} copied to clipboard.`; }
+  catch { $('env').textContent = str; $('copied').textContent = `Clipboard blocked — ${label} printed in diagnostic box below.`; }
+}
+
+$('copy-json').addEventListener('click', () => results && copyText(JSON.stringify(results, null, 2), 'Results JSON'));
+
+$('copy-md').addEventListener('click', () => {
+  if (!results) return;
+  const rows = [
+    `### Benchmark @ ${results.count.toLocaleString()} dynamic cubes (${results.transport === 'ring' ? 'MAP_WRITE Ring' : 'queue.writeBuffer'})`,
+    '',
+    '| Path | CPU Total (ms) | Sim (ms) | Upload (ms) | Submit (ms) | GPU Pass (ms) | FPS | Upload / frame |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|'
+  ];
+  for (const r of results.results) {
+    if (r.skipped) rows.push(`| ${r.name} | _skipped (${r.skipped})_ | – | – | – | – | – | – |`);
+    else rows.push(`| ${r.name}${r.id === 'gct' ? ` (${r.threads}T)` : ''} | **${fmt(r.cpu)}** | ${fmt(r.sim)} | ${fmt(r.sync)} | ${fmt(r.render)} | ${r.gpu != null ? fmt(r.gpu) : 'n/a'} | ${fmt(r.fps, 1)} | ${r.uploadMB < 0.01 ? '384 B' : fmt(r.uploadMB, 1) + ' MB'} |`);
+  }
+  copyText(rows.join('\n'), 'Markdown table');
+});
+
+$('dl-csv').addEventListener('click', () => {
+  if (!results) return;
+  const lines = ['count,id,name,threads,cpu_ms,sim_ms,upload_ms,submit_ms,cpu_p95_ms,gpu_ms,fps,upload_mb'];
+  const sets = results.sweep ? Object.entries(results.sweep) : [[results.count, results.results]];
+  for (const [cnt, arr] of sets) {
+    for (const r of arr) {
+      if (r.skipped) continue;
+      lines.push([cnt, r.id, `"${r.name}"`, r.threads, fmt(r.cpu, 4), fmt(r.sim, 4), fmt(r.sync, 4), fmt(r.render, 4), fmt(r.cpuP95, 4), r.gpu != null ? fmt(r.gpu, 4) : '', fmt(r.fps, 2), fmt(r.uploadMB, 4)].join(','));
+    }
+  }
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  const a = document.createElement('a'); a.href = url; a.download = `webgpu-bench-${results.count}.csv`; a.click();
+  URL.revokeObjectURL(url);
+  $('copied').textContent = 'CSV downloaded.';
+});
+
+/* ---------- Boot & UI Wiring ---------- */
+function updateEnvUI() {
+  const hasGPU = !!navigator.gpu;
+  const iso = self.crossOriginIsolated;
+  const cores = navigator.hardwareConcurrency || 4;
+  $('p-gpu').className = 'pill ' + (hasGPU ? 'ok' : '');
+  $('p-gpu').innerHTML = `<i></i>${hasGPU ? 'WebGPU Ready' : 'No WebGPU'}`;
+  $('p-iso').className = 'pill ' + (iso ? 'ok' : '');
+  $('p-iso').innerHTML = `<i></i>${iso ? `Threads (${cores} cores)` : 'Threads Locked (run serve.py)'}`;
+
+  const info = gpu?.adapter?.info;
+  const gpuStr = info ? `${info.vendor || ''} ${info.architecture || ''} ${info.device || ''} ${info.description || ''}`.trim() : (hasGPU ? 'pending adapter' : 'unavailable');
+  const tsStr = gpu ? (gpu.device.features.has('timestamp-query') ? 'enabled' : 'not supported by adapter') : 'pending';
+  $('env').textContent =
+    `User-Agent: ${navigator.userAgent}\n` +
+    `WebGPU: ${gpuStr}  |  Timestamp Queries: ${tsStr}\n` +
+    `Cross-Origin Isolated (SharedArrayBuffer + Wasm Threads): ${iso ? `yes (${cores} logical cores)` : 'no — run: python3 serve.py -> http://localhost:8080'}`;
+}
+
+for (const tier of ['three', 'cpu', 'gpu']) {
+  $(`modes-${tier}`).innerHTML = MODES.filter(m => m.tier === tier)
+    .map(m => `<button data-id="${m.id}" aria-pressed="false">${m.short}<span class="tag">${m.tag}</span></button>`).join('');
+}
+
+$('arch-tbody').innerHTML = MODES.map(m => {
+  const up1M = m.bytesPerObj > 0 ? `${(m.bytesPerObj * 1000000 / (1024 * 1024)).toFixed(1)} MiB` : `${m.fixedBytes} B`;
+  const rec = m.bytesPerObj === 64 ? '64 B (f32×16 mat4)' : m.bytesPerObj === 32 ? '32 B (f32×8 pos+quat)' : m.bytesPerObj === 16 ? '16 B (f16×4 + snorm16×4)' : 'GPU-resident (48 B SoA/AoS)';
+  return `<tr data-id="${m.id}">
+    <td><b>${m.name}</b></td>
+    <td class="mono">${m.simLbl}</td>
+    <td>${m.apiLbl}</td>
+    <td class="mono">${rec}</td>
+    <td class="mono">${up1M}</td>
+    <td class="mono">${m.drawLbl}</td>
+    <td class="desc-cell">${m.desc}</td>
+  </tr>`;
+}).join('');
+
+$('count').innerHTML = COUNTS.map(c => `<option value="${c}"${c === 100000 ? ' selected' : ''}>${c.toLocaleString()}</option>`).join('');
+{
+  const maxC = Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 32));
+  const opts = [];
+  for (let k = 1; k <= maxC; k *= 2) opts.push(k);
+  if (!opts.includes(maxC)) opts.push(maxC);
+  $('threads').innerHTML = opts.map(k => `<option value="${k}"${k === maxC ? ' selected' : ''}>${k} ${k === 1 ? 'thread' : 'threads'}</option>`).join('');
+}
+
+document.querySelector('.tier-grid').addEventListener('click', e => {
+  const b = e.target.closest('button[data-id]');
+  if (b && !busy) setMode(b.dataset.id);
+});
+$('count').addEventListener('change', () => {
+  if (!curId || busy) return;
+  setMode(curId === 'mesh' && +$('count').value > MESH_MAX ? (navigator.gpu ? 'gc16' : 'instc') : curId);
+});
+$('transport').addEventListener('change', () => {
+  if (!busy && (curId === 'gjs' || curId === 'gc' || curId === 'gc16' || curId === 'gct')) setMode(curId);
+});
+$('run').addEventListener('click', () => { if (!busy) bench(); });
+
+new ResizeObserver(() => { resized = true; }).observe($('stage'));
+updateEnvUI();
+syncCamButtons();
+requestAnimationFrame(loop);
+setMode(navigator.gpu ? 'gc16' : 'instc');
+
+window.__bench = {
+  bench,
+  setMode,
+  pulse: () => triggerPulseAt(22, 0, 18),
+  freezeFrustum: () => $('btn-frustum').click(),
+  get results() { return results; },
+  async snap() {
+    if (!cur) return null;
+    if (cur.readback) return cur.readback(t);
+    cur.frame(t);
+    return canvas.toDataURL('image/jpeg', 0.78);
+  }
+};
+}
+</script>
+</body>
+</html>

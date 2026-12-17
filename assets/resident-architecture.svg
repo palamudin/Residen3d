@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 650" width="1600" height="650">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap');
+      .disp { font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif; }
+      .sans { font-family: 'Inter', system-ui, sans-serif; }
+      .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    </style>
+    <linearGradient id="archBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090c10"/>
+      <stop offset="100%" stop-color="#0e131b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="650" rx="20" fill="url(#archBg)"/>
+  <rect x="1" y="1" width="1598" height="648" rx="19" fill="none" stroke="#1e293b" stroke-width="2"/>
+
+  <text x="44" y="44" class="mono" font-size="12" font-weight="600" fill="#34d399" letter-spacing="2.2">ARCHITECTURE EVOLUTION  //  HOW RESIDENT ELIMINATES BROWSER 3D BOTTLENECKS</text>
+  <text x="44" y="82" class="disp" font-size="32" font-weight="700" fill="#f8fafc">Four Stages of Browser 3D Execution: Scene Graph → Wasm SIMD → 16B Threads → VRAM Resident</text>
+
+
+  <rect x="44.0" y="108" width="362" height="512" rx="14" fill="#181217" stroke="#3b1d26" stroke-width="1.5"/>
+  <rect x="62.0" y="126" width="38" height="26" rx="6" fill="#ef4444" fill-opacity="0.16" stroke="#ef4444" stroke-opacity="0.5"/>
+  <text x="81.0" y="144" text-anchor="middle" class="mono" font-size="13" font-weight="700" fill="#ef4444">01</text>
+  <text x="112.0" y="141" class="disp" font-size="19" font-weight="700" fill="#f8fafc">Object Scene Graph</text>
+  <text x="112.0" y="159" class="mono" font-size="11.5" fill="#94a3b8">THREE.Mesh (WebGL)</text>
+
+  <!-- Hero Metric Box -->
+  <rect x="62.0" y="176" width="326" height="82" rx="10" fill="#0a0e14" stroke="#1e293b"/>
+  <text x="76.0" y="212" class="disp" font-size="30" font-weight="700" fill="#ef4444">190.8 ms <tspan class="mono" font-size="12" font-weight="500" fill="#94a3b8">CPU</tspan></text>
+  <text x="76.0" y="233" class="mono" font-size="11.5" fill="#e2e8f0">@ 100k cubes (5.2 FPS)</text>
+  <text x="76.0" y="250" class="mono" font-size="11" fill="#ef4444">Bus copy: N uniform uploads</text>
+
+  <rect x="62.0" y="278" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="76.0" y="305" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">JS Heap (100k Objects)</text>
+  <text x="76.0" y="326" class="mono" font-size="11" fill="#94a3b8">Vector3 + Quaternion + Matrix4 per Mesh</text>
+
+  <line x1="225.0" y1="347" x2="225.0" y2="366" stroke="#ef4444" stroke-width="1.6"/>
+  <polygon points="220.5,362 229.5,362 225.0,369" fill="#ef4444"/>
+
+  <rect x="62.0" y="370" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="76.0" y="397" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">CPU Scene Traversal</text>
+  <text x="76.0" y="418" class="mono" font-size="11" fill="#94a3b8">100,000 matrixWorld + frustum checks</text>
+
+  <line x1="225.0" y1="439" x2="225.0" y2="458" stroke="#ef4444" stroke-width="1.6"/>
+  <polygon points="220.5,454 229.5,454 225.0,461" fill="#ef4444"/>
+
+  <rect x="62.0" y="462" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="76.0" y="489" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">WebGL Driver Wall</text>
+  <text x="76.0" y="510" class="mono" font-size="11" fill="#94a3b8">100,000 individual gl.drawElements calls</text>
+
+  <rect x="62.0" y="564" width="326" height="38" rx="8" fill="#ef4444" fill-opacity="0.13" stroke="#ef4444" stroke-opacity="0.4"/>
+  <text x="225.0" y="588" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#f8fafc">Bottleneck: JS GC &amp; 100k draw calls</text>
+
+  <circle cx="416.6" cy="364.0" r="11" fill="#161f2c" stroke="#334155"/>
+  <text x="416.6" y="368.0" text-anchor="middle" class="mono" font-size="13" font-weight="700" fill="#34d399">→</text>
+
+  <rect x="427.3" y="108" width="362" height="512" rx="14" fill="#171612" stroke="#3d3118" stroke-width="1.5"/>
+  <rect x="445.3" y="126" width="38" height="26" rx="6" fill="#f59e0b" fill-opacity="0.16" stroke="#f59e0b" stroke-opacity="0.5"/>
+  <text x="464.3" y="144" text-anchor="middle" class="mono" font-size="13" font-weight="700" fill="#f59e0b">02</text>
+  <text x="495.3" y="141" class="disp" font-size="19" font-weight="700" fill="#f8fafc">Wasm-Aliased Engine</text>
+  <text x="495.3" y="159" class="mono" font-size="11.5" fill="#94a3b8">Three.js + C/Wasm SIMD128</text>
+
+  <!-- Hero Metric Box -->
+  <rect x="445.3" y="176" width="326" height="82" rx="10" fill="#0a0e14" stroke="#1e293b"/>
+  <text x="459.3" y="212" class="disp" font-size="30" font-weight="700" fill="#f59e0b">15.62 ms <tspan class="mono" font-size="12" font-weight="500" fill="#94a3b8">CPU</tspan></text>
+  <text x="459.3" y="233" class="mono" font-size="11.5" fill="#e2e8f0">@ 1,000,000 cubes (63.0 FPS)</text>
+  <text x="459.3" y="250" class="mono" font-size="11" fill="#f59e0b">Bus copy: 61.0 MiB / frame (mat4)</text>
+
+  <rect x="445.3" y="278" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="459.3" y="305" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">128 MiB Wasm SoA Arena</text>
+  <text x="459.3" y="326" class="mono" font-size="11" fill="#94a3b8">12 contiguous float32 streams (px..sc)</text>
+
+  <line x1="608.3" y1="347" x2="608.3" y2="366" stroke="#f59e0b" stroke-width="1.6"/>
+  <polygon points="603.8,362 612.8,362 608.3,369" fill="#f59e0b"/>
+
+  <rect x="445.3" y="370" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="459.3" y="397" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">Clang SIMD128 step_mat4()</text>
+  <text x="459.3" y="418" class="mono" font-size="11" fill="#94a3b8">4 bodies/op + fused sincos → mat4x4</text>
+
+  <line x1="608.3" y1="439" x2="608.3" y2="458" stroke="#f59e0b" stroke-width="1.6"/>
+  <polygon points="603.8,454 612.8,454 608.3,461" fill="#f59e0b"/>
+
+  <rect x="445.3" y="462" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="459.3" y="489" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">Zero-Copy TypedArray Alias</text>
+  <text x="459.3" y="510" class="mono" font-size="11" fill="#94a3b8">InstancedBufferAttribute views Wasm RAM</text>
+
+  <rect x="445.3" y="564" width="326" height="38" rx="8" fill="#f59e0b" fill-opacity="0.13" stroke="#f59e0b" stroke-opacity="0.4"/>
+  <text x="608.3" y="588" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#f8fafc">5.2× faster, capped by 61 MB mat4 upload</text>
+
+  <circle cx="799.9" cy="364.0" r="11" fill="#161f2c" stroke="#334155"/>
+  <text x="799.9" y="368.0" text-anchor="middle" class="mono" font-size="13" font-weight="700" fill="#34d399">→</text>
+
+  <rect x="810.6" y="108" width="362" height="512" rx="14" fill="#101822" stroke="#1e3a52" stroke-width="1.5"/>
+  <rect x="828.6" y="126" width="38" height="26" rx="6" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-opacity="0.5"/>
+  <text x="847.6" y="144" text-anchor="middle" class="mono" font-size="13" font-weight="700" fill="#38bdf8">03</text>
+  <text x="878.6" y="141" class="disp" font-size="19" font-weight="700" fill="#f8fafc">Multi-Core 16B Stream</text>
+  <text x="878.6" y="159" class="mono" font-size="11.5" fill="#94a3b8">Wasm Threads + f16/snorm16</text>
+
+  <!-- Hero Metric Box -->
+  <rect x="828.6" y="176" width="326" height="82" rx="10" fill="#0a0e14" stroke="#1e293b"/>
+  <text x="842.6" y="212" class="disp" font-size="30" font-weight="700" fill="#38bdf8">7.17 ms <tspan class="mono" font-size="12" font-weight="500" fill="#94a3b8">CPU</tspan></text>
+  <text x="842.6" y="233" class="mono" font-size="11.5" fill="#e2e8f0">@ 1,000,000 cubes (120.0 FPS)</text>
+  <text x="842.6" y="250" class="mono" font-size="11" fill="#38bdf8">Bus copy: 15.3 MiB / frame (0.64 ms)</text>
+
+  <rect x="828.6" y="278" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="842.6" y="305" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">SharedArrayBuffer Pool</text>
+  <text x="842.6" y="326" class="mono" font-size="11" fill="#94a3b8">4 Workers + Atomics slice 1M SoA bodies</text>
+
+  <line x1="991.6" y1="347" x2="991.6" y2="366" stroke="#38bdf8" stroke-width="1.6"/>
+  <polygon points="987.1,362 996.1,362 991.6,369" fill="#38bdf8"/>
+
+  <rect x="828.6" y="370" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="842.6" y="397" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">1-Cache-Line / 4 Cubes</text>
+  <text x="842.6" y="418" class="mono" font-size="11" fill="#94a3b8">2^-112 f16 pos+scale + narrow snorm16 quat</text>
+
+  <line x1="991.6" y1="439" x2="991.6" y2="458" stroke="#38bdf8" stroke-width="1.6"/>
+  <polygon points="987.1,454 996.1,454 991.6,461" fill="#38bdf8"/>
+
+  <rect x="828.6" y="462" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="842.6" y="489" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">Core WGSL Unpack</text>
+  <text x="842.6" y="510" class="mono" font-size="11" fill="#94a3b8">unpack2x16float + unpack2x16snorm in VS</text>
+
+  <rect x="828.6" y="564" width="326" height="38" rx="8" fill="#38bdf8" fill-opacity="0.13" stroke="#38bdf8" stroke-opacity="0.4"/>
+  <text x="991.6" y="588" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#f8fafc">4× smaller record hits 120 Hz from CPU!</text>
+
+  <circle cx="1183.2" cy="364.0" r="11" fill="#161f2c" stroke="#334155"/>
+  <text x="1183.2" y="368.0" text-anchor="middle" class="mono" font-size="13" font-weight="700" fill="#34d399">→</text>
+
+  <rect x="1193.9" y="108" width="362" height="512" rx="14" fill="#0f1c19" stroke="#1b4d3e" stroke-width="1.5"/>
+  <rect x="1211.9" y="126" width="38" height="26" rx="6" fill="#34d399" fill-opacity="0.16" stroke="#34d399" stroke-opacity="0.5"/>
+  <text x="1230.9" y="144" text-anchor="middle" class="mono" font-size="13" font-weight="700" fill="#34d399">04</text>
+  <text x="1261.9" y="141" class="disp" font-size="19" font-weight="700" fill="#f8fafc">GPU-Resident Hybrid</text>
+  <text x="1261.9" y="159" class="mono" font-size="11.5" fill="#94a3b8">C Director + WGSL Indirect Cull</text>
+
+  <!-- Hero Metric Box -->
+  <rect x="1211.9" y="176" width="326" height="82" rx="10" fill="#0a0e14" stroke="#1e293b"/>
+  <text x="1225.9" y="212" class="disp" font-size="30" font-weight="700" fill="#34d399">0.071 ms <tspan class="mono" font-size="12" font-weight="500" fill="#94a3b8">CPU</tspan></text>
+  <text x="1225.9" y="233" class="mono" font-size="11.5" fill="#e2e8f0">@ 1,000,000 cubes (120.8 FPS)</text>
+  <text x="1225.9" y="250" class="mono" font-size="11" fill="#34d399">Bus copy: 384 Bytes / frame (0-Copy)</text>
+
+  <rect x="1211.9" y="278" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="1225.9" y="305" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">C/Wasm Gameplay Director</text>
+  <text x="1225.9" y="326" class="mono" font-size="11" fill="#94a3b8">Anomalies + 6 WebGPU frustum planes (3 µs)</text>
+
+  <line x1="1374.9" y1="347" x2="1374.9" y2="366" stroke="#34d399" stroke-width="1.6"/>
+  <polygon points="1370.4,362 1379.4,362 1374.9,369" fill="#34d399"/>
+
+  <rect x="1211.9" y="370" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="1225.9" y="397" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">384-Byte Command Packet</text>
+  <text x="1225.9" y="418" class="mono" font-size="11" fill="#94a3b8">Zero per-body upload; 48 MB state in VRAM</text>
+
+  <line x1="1374.9" y1="439" x2="1374.9" y2="458" stroke="#34d399" stroke-width="1.6"/>
+  <polygon points="1370.4,454 1379.4,454 1374.9,461" fill="#34d399"/>
+
+  <rect x="1211.9" y="462" width="326" height="68" rx="8" fill="#111722" stroke="#253142"/>
+  <text x="1225.9" y="489" class="sans" font-size="13.5" font-weight="700" fill="#f1f5f9">Workgroup Atomic Indirect</text>
+  <text x="1225.9" y="510" class="mono" font-size="11" fill="#94a3b8">256:1 shared-mem cull → drawIndexedIndirect</text>
+
+  <rect x="1211.9" y="564" width="326" height="38" rx="8" fill="#34d399" fill-opacity="0.13" stroke="#34d399" stroke-opacity="0.4"/>
+  <text x="1374.9" y="588" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#f8fafc">1,151× less CPU · Zero readback stalls</text>
+</svg>

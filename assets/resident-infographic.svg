@@ -1,0 +1,344 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1080" width="1600" height="1080">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap');
+      .disp { font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif; }
+      .sans { font-family: 'Inter', system-ui, sans-serif; }
+      .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    </style>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090c10"/>
+      <stop offset="100%" stop-color="#0d1219"/>
+    </linearGradient>
+    <radialGradient id="emeraldGlow" cx="85%" cy="10%" r="48%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyanGlow" cx="12%" cy="88%" r="45%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect width="1600" height="1080" rx="20" fill="url(#bgGrad)"/>
+  <rect width="1600" height="1080" rx="20" fill="url(#emeraldGlow)"/>
+  <rect width="1600" height="1080" rx="20" fill="url(#cyanGlow)"/>
+  <rect x="1" y="1" width="1598" height="1078" rx="19" fill="none" stroke="#1e293b" stroke-width="2"/>
+
+  <!-- Header -->
+  <text x="44" y="46" class="mono" font-size="12.5" font-weight="600" fill="#34d399" letter-spacing="2.2">RESIDENT  //  BROWSER 3D SYSTEMS &amp; WEBGPU ARCHITECTURE BENCHMARK</text>
+  <text x="44" y="88" class="disp" font-size="37" font-weight="700" fill="#f8fafc" letter-spacing="-0.6">1,000,000 Dynamic Cubes: From 12 FPS to 120 FPS &amp; 0.07 ms CPU</text>
+  <text x="44" y="116" class="sans" font-size="14.5" fill="#94a3b8">Same deterministic scene (central-mass orbit + vertical wave + per-body spin) across 10 paths — isolating JS vs C/Wasm SIMD128, PCIe copy size, threads &amp; VRAM residency.</text>
+
+  <!-- Repo Badge Top Right -->
+  <rect x="1252" y="32" width="304" height="68" rx="10" fill="#111722" stroke="#243042" stroke-width="1.2"/>
+  <circle cx="1274" cy="54" r="4.5" fill="#34d399"/>
+  <text x="1288" y="58" class="mono" font-size="13.5" font-weight="600" fill="#f1f5f9">github.com/palamudin/Resident</text>
+  <text x="1270" y="82" class="mono" font-size="11.5" fill="#94a3b8">10.5 KB Wasm · 0 libc · 0 Emscripten</text>
+
+
+  <rect x="44.0" y="138" width="364.5" height="102" rx="12" fill="#111620" stroke="#222c3c" stroke-width="1.2"/>
+  <rect x="44.0" y="156" width="3.5" height="66" rx="1.5" fill="#34d399"/>
+  <text x="62.0" y="166" class="mono" font-size="11" font-weight="600" fill="#94a3b8" letter-spacing="1.1">CPU FRAME TIME REDUCTION</text>
+  <text x="62.0" y="203" class="disp" font-size="32" font-weight="700" fill="#34d399">1,151×</text>
+  <text x="62.0" y="225" class="mono" font-size="11.5" fill="#cbd5e1">81.36 ms (Three.js JS) → 0.071 ms (Hybrid)</text>
+
+  <rect x="426.5" y="138" width="364.5" height="102" rx="12" fill="#111620" stroke="#222c3c" stroke-width="1.2"/>
+  <rect x="426.5" y="156" width="3.5" height="66" rx="1.5" fill="#38bdf8"/>
+  <text x="444.5" y="166" class="mono" font-size="11" font-weight="600" fill="#94a3b8" letter-spacing="1.1">1M-OBJECT THROUGHPUT</text>
+  <text x="444.5" y="203" class="disp" font-size="32" font-weight="700" fill="#38bdf8">120.8 FPS</text>
+  <text x="444.5" y="225" class="mono" font-size="11.5" fill="#cbd5e1">Locked 120 Hz on Wasm 4T &amp; GPU-Resident</text>
+
+  <rect x="809.0" y="138" width="364.5" height="102" rx="12" fill="#111620" stroke="#222c3c" stroke-width="1.2"/>
+  <rect x="809.0" y="156" width="3.5" height="66" rx="1.5" fill="#f59e0b"/>
+  <text x="827.0" y="166" class="mono" font-size="11" font-weight="600" fill="#94a3b8" letter-spacing="1.1">C/WASM SIMD128 VS V8 JS</text>
+  <text x="827.0" y="203" class="disp" font-size="32" font-weight="700" fill="#f59e0b">6.8× Faster</text>
+  <text x="827.0" y="225" class="mono" font-size="11.5" fill="#cbd5e1">9.80 ms Clang SIMD128 vs 66.88 ms JS loop</text>
+
+  <rect x="1191.5" y="138" width="364.5" height="102" rx="12" fill="#111620" stroke="#222c3c" stroke-width="1.2"/>
+  <rect x="1191.5" y="156" width="3.5" height="66" rx="1.5" fill="#fb7185"/>
+  <text x="1209.5" y="166" class="mono" font-size="11" font-weight="600" fill="#94a3b8" letter-spacing="1.1">CPU → GPU BUS TRAFFIC</text>
+  <text x="1209.5" y="203" class="disp" font-size="32" font-weight="700" fill="#fb7185">61 MB → 384 B</text>
+  <text x="1209.5" y="225" class="mono" font-size="11.5" fill="#cbd5e1">160,000× less per-frame copy on PCIe/IPC</text>
+
+  <!-- Left Panel -->
+  <rect x="44" y="258" width="916" height="766" rx="14" fill="#10151e" stroke="#222c3c" stroke-width="1.2"/>
+  <text x="68" y="292" class="disp" font-size="20" font-weight="700" fill="#f8fafc">1,000,000 Cubes — CPU Frame Budget Breakdown (ms / frame, lower is better)</text>
+
+  <!-- Legend -->
+  <rect x="68" y="308" width="11" height="11" rx="2.5" fill="#38bdf8"/>
+  <text x="85" y="318" class="sans" font-size="12.5" fill="#cbd5e1">Simulation</text>
+  <rect x="168" y="308" width="11" height="11" rx="2.5" fill="#34d399"/>
+  <text x="185" y="318" class="sans" font-size="12.5" fill="#cbd5e1">Sync / Upload</text>
+  <rect x="288" y="308" width="11" height="11" rx="2.5" fill="#f59e0b"/>
+  <text x="305" y="318" class="sans" font-size="12.5" fill="#cbd5e1">Render Submit</text>
+  <text x="936" y="318" text-anchor="end" class="mono" font-size="11.5" fill="#94a3b8">three.js Mesh skipped &gt;100k (190.8 ms @ 100k)</text>
+
+
+  <rect x="60" y="342" width="884" height="63" rx="9" fill="#131923" stroke="#1e2736" stroke-width="1"/>
+  <text x="72" y="367" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">three.js Instanced (JS)</text>
+  <text x="72" y="387" class="mono" font-size="11" fill="#94a3b8">WebGL · JS scalar · 64B mat4</text>
+
+  <!-- Track -->
+  <rect x="312" y="355" width="425.0" height="18" rx="4" fill="#0a0e14"/>
+  <rect x="312.00" y="355" width="350.37" height="18" fill="#38bdf8"/>
+  <rect x="662.37" y="355" width="37.52" height="18" fill="#34d399"/>
+  <rect x="699.89" y="355" width="23.75" height="18" fill="#f59e0b"/>
+  <line x1="354.2" y1="353" x2="354.2" y2="375" stroke="#34d399" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <line x1="396.3" y1="353" x2="396.3" y2="375" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <text x="312" y="390" class="mono" font-size="10.8" fill="#94a3b8">sim 69.25ms · up 7.42ms · sub 4.69ms · 61.0 MB/f</text>
+
+  <text x="842" y="368" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#f8fafc">81.36 ms</text>
+  <text x="842" y="388" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#94a3b8">12.2 fps</text>
+  <rect x="854" y="356" width="78" height="34" rx="6" fill="#17202e" stroke="#283548" stroke-width="1"/>
+  <text x="893" y="378" text-anchor="middle" class="mono" font-size="12.5" font-weight="700" fill="#cbd5e1">baseline</text>
+
+  <rect x="60" y="415" width="884" height="63" rx="9" fill="#131923" stroke="#1e2736" stroke-width="1"/>
+  <text x="72" y="440" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">WebGPU + JS Sim</text>
+  <text x="72" y="460" class="mono" font-size="11" fill="#94a3b8">Raw WebGPU · JS scalar · 32B f32</text>
+
+  <!-- Track -->
+  <rect x="312" y="428" width="425.0" height="18" rx="4" fill="#0a0e14"/>
+  <rect x="312.00" y="428" width="338.39" height="18" fill="#38bdf8"/>
+  <rect x="650.39" y="428" width="6.12" height="18" fill="#34d399"/>
+  <rect x="656.51" y="428" width="1.20" height="18" fill="#f59e0b"/>
+  <line x1="354.2" y1="426" x2="354.2" y2="448" stroke="#34d399" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <line x1="396.3" y1="426" x2="396.3" y2="448" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <text x="312" y="463" class="mono" font-size="10.8" fill="#94a3b8">sim 66.88ms · up 1.21ms · sub 0.09ms · 30.5 MB/f · GPU 5.62ms</text>
+
+  <text x="842" y="441" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#f8fafc">68.18 ms</text>
+  <text x="842" y="461" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#94a3b8">14.6 fps</text>
+  <rect x="854" y="429" width="78" height="34" rx="6" fill="#17202e" stroke="#283548" stroke-width="1"/>
+  <text x="893" y="451" text-anchor="middle" class="mono" font-size="12.5" font-weight="700" fill="#cbd5e1">1.2×</text>
+
+  <rect x="60" y="488" width="884" height="63" rx="9" fill="#131923" stroke="#1e2736" stroke-width="1"/>
+  <text x="72" y="513" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">three.js Instanced + C/Wasm</text>
+  <text x="72" y="533" class="mono" font-size="11" fill="#94a3b8">WebGL · SIMD128 aliased 64B mat4</text>
+
+  <!-- Track -->
+  <rect x="312" y="501" width="425.0" height="18" rx="4" fill="#0a0e14"/>
+  <rect x="312.00" y="501" width="65.78" height="18" fill="#38bdf8"/>
+  <rect x="377.78" y="501" width="24.30" height="18" fill="#f59e0b"/>
+  <line x1="354.2" y1="499" x2="354.2" y2="521" stroke="#34d399" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <line x1="396.3" y1="499" x2="396.3" y2="521" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <text x="312" y="536" class="mono" font-size="10.8" fill="#94a3b8">sim 13.00ms · up 0.00ms · sub 4.80ms · 61.0 MB/f</text>
+
+  <text x="842" y="514" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#f8fafc">17.81 ms</text>
+  <text x="842" y="534" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#38bdf8">55.4 fps</text>
+  <rect x="854" y="502" width="78" height="34" rx="6" fill="#17202e" stroke="#283548" stroke-width="1"/>
+  <text x="893" y="524" text-anchor="middle" class="mono" font-size="12.5" font-weight="700" fill="#cbd5e1">4.6×</text>
+
+  <rect x="60" y="561" width="884" height="63" rx="9" fill="#131923" stroke="#1e2736" stroke-width="1"/>
+  <text x="72" y="586" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">three.js WebGPURenderer + C</text>
+  <text x="72" y="606" class="mono" font-size="11" fill="#94a3b8">Three WebGPU · SIMD128 64B mat4</text>
+
+  <!-- Track -->
+  <rect x="312" y="574" width="425.0" height="18" rx="4" fill="#0a0e14"/>
+  <rect x="312.00" y="574" width="65.23" height="18" fill="#38bdf8"/>
+  <rect x="377.23" y="574" width="13.78" height="18" fill="#f59e0b"/>
+  <line x1="354.2" y1="572" x2="354.2" y2="594" stroke="#34d399" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <line x1="396.3" y1="572" x2="396.3" y2="594" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <text x="312" y="609" class="mono" font-size="10.8" fill="#94a3b8">sim 12.89ms · up 0.00ms · sub 2.72ms · 61.0 MB/f</text>
+
+  <text x="842" y="587" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#f8fafc">15.62 ms</text>
+  <text x="842" y="607" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#38bdf8">63.0 fps</text>
+  <rect x="854" y="575" width="78" height="34" rx="6" fill="#17202e" stroke="#283548" stroke-width="1"/>
+  <text x="893" y="597" text-anchor="middle" class="mono" font-size="12.5" font-weight="700" fill="#cbd5e1">5.2×</text>
+
+  <rect x="60" y="634" width="884" height="63" rx="9" fill="#131923" stroke="#1e2736" stroke-width="1"/>
+  <text x="72" y="659" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">WebGPU + C/Wasm Packed (16B)</text>
+  <text x="72" y="679" class="mono" font-size="11" fill="#94a3b8">SIMD128 f16+snorm16 · 15.3 MB/f</text>
+
+  <!-- Track -->
+  <rect x="312" y="647" width="425.0" height="18" rx="4" fill="#0a0e14"/>
+  <rect x="312.00" y="647" width="55.70" height="18" fill="#38bdf8"/>
+  <rect x="367.70" y="647" width="3.23" height="18" fill="#34d399"/>
+  <rect x="370.93" y="647" width="1.20" height="18" fill="#f59e0b"/>
+  <line x1="354.2" y1="645" x2="354.2" y2="667" stroke="#34d399" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <line x1="396.3" y1="645" x2="396.3" y2="667" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <text x="312" y="682" class="mono" font-size="10.8" fill="#94a3b8">sim 11.01ms · up 0.64ms · sub 0.08ms · 15.3 MB/f · GPU 5.26ms</text>
+
+  <text x="842" y="660" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#f8fafc">11.73 ms</text>
+  <text x="842" y="680" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#38bdf8">83.4 fps</text>
+  <rect x="854" y="648" width="78" height="34" rx="6" fill="#17202e" stroke="#283548" stroke-width="1"/>
+  <text x="893" y="670" text-anchor="middle" class="mono" font-size="12.5" font-weight="700" fill="#cbd5e1">6.9×</text>
+
+  <rect x="60" y="707" width="884" height="63" rx="9" fill="#131923" stroke="#1e2736" stroke-width="1"/>
+  <text x="72" y="732" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">WebGPU + C/Wasm SIMD (32B)</text>
+  <text x="72" y="752" class="mono" font-size="11" fill="#94a3b8">SIMD128 f32×8 · 30.5 MB/f</text>
+
+  <!-- Track -->
+  <rect x="312" y="720" width="425.0" height="18" rx="4" fill="#0a0e14"/>
+  <rect x="312.00" y="720" width="49.57" height="18" fill="#38bdf8"/>
+  <rect x="361.57" y="720" width="6.18" height="18" fill="#34d399"/>
+  <rect x="367.75" y="720" width="1.20" height="18" fill="#f59e0b"/>
+  <line x1="354.2" y1="718" x2="354.2" y2="740" stroke="#34d399" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <line x1="396.3" y1="718" x2="396.3" y2="740" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <text x="312" y="755" class="mono" font-size="10.8" fill="#94a3b8">sim 9.80ms · up 1.22ms · sub 0.08ms · 30.5 MB/f · GPU 4.61ms</text>
+
+  <text x="842" y="733" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#f8fafc">11.10 ms</text>
+  <text x="842" y="753" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#38bdf8">88.0 fps</text>
+  <rect x="854" y="721" width="78" height="34" rx="6" fill="#17202e" stroke="#283548" stroke-width="1"/>
+  <text x="893" y="743" text-anchor="middle" class="mono" font-size="12.5" font-weight="700" fill="#cbd5e1">7.3×</text>
+
+  <rect x="60" y="780" width="884" height="63" rx="9" fill="#131b26" stroke="#1e2736" stroke-width="1"/>
+  <text x="72" y="805" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">WebGPU + C/Wasm Threads (4T)</text>
+  <text x="72" y="825" class="mono" font-size="11" fill="#94a3b8">SharedArrayBuffer · 4× SIMD128 16B</text>
+
+  <!-- Track -->
+  <rect x="312" y="793" width="425.0" height="18" rx="4" fill="#0a0e14"/>
+  <rect x="312.00" y="793" width="32.63" height="18" fill="#38bdf8"/>
+  <rect x="344.63" y="793" width="3.29" height="18" fill="#34d399"/>
+  <rect x="347.92" y="793" width="1.20" height="18" fill="#f59e0b"/>
+  <line x1="354.2" y1="791" x2="354.2" y2="813" stroke="#34d399" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <line x1="396.3" y1="791" x2="396.3" y2="813" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <text x="312" y="828" class="mono" font-size="10.8" fill="#94a3b8">sim 6.45ms · up 0.65ms · sub 0.07ms · 15.3 MB/f · GPU 4.63ms</text>
+
+  <text x="842" y="806" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#f8fafc">7.17 ms</text>
+  <text x="842" y="826" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#34d399">120.0 fps</text>
+  <rect x="854" y="794" width="78" height="34" rx="6" fill="#0d3326" stroke="#283548" stroke-width="1"/>
+  <text x="893" y="816" text-anchor="middle" class="mono" font-size="12.5" font-weight="700" fill="#6ee7b7">11.3×</text>
+
+  <rect x="60" y="853" width="884" height="63" rx="9" fill="#131b26" stroke="#1e2736" stroke-width="1"/>
+  <text x="72" y="878" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">WebGPU Compute (Zero-Copy)</text>
+  <text x="72" y="898" class="mono" font-size="11" fill="#94a3b8">VRAM-resident · 384 B uniform</text>
+
+  <!-- Track -->
+  <rect x="312" y="866" width="425.0" height="18" rx="4" fill="#0a0e14"/>
+  <rect x="312" y="866" width="2.5" height="18" rx="1" fill="#34d399"/>
+  <line x1="354.2" y1="864" x2="354.2" y2="886" stroke="#34d399" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <line x1="396.3" y1="864" x2="396.3" y2="886" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <text x="312" y="901" class="mono" font-size="10.8" fill="#94a3b8">sim 0.00ms · up 0.01ms · sub 0.06ms · 384 B/f · GPU 6.44ms</text>
+
+  <text x="842" y="879" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#f8fafc">0.072 ms</text>
+  <text x="842" y="899" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#34d399">119.6 fps</text>
+  <rect x="854" y="867" width="78" height="34" rx="6" fill="#0d3326" stroke="#10b981" stroke-width="1"/>
+  <text x="893" y="889" text-anchor="middle" class="mono" font-size="12.5" font-weight="700" fill="#6ee7b7">1,137×</text>
+
+  <rect x="60" y="926" width="884" height="63" rx="9" fill="#152126" stroke="#2b5948" stroke-width="1"/>
+  <text x="72" y="951" class="sans" font-size="13.5" font-weight="700" fill="#f8fafc">Hybrid C + Indirect Frustum Cull</text>
+  <text x="72" y="971" class="mono" font-size="11" fill="#94a3b8">C Cmds · 256:1 Cull · Indirect</text>
+
+  <!-- Track -->
+  <rect x="312" y="939" width="425.0" height="18" rx="4" fill="#0a0e14"/>
+  <rect x="312" y="939" width="2.5" height="18" rx="1" fill="#34d399"/>
+  <line x1="354.2" y1="937" x2="354.2" y2="959" stroke="#34d399" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <line x1="396.3" y1="937" x2="396.3" y2="959" stroke="#f59e0b" stroke-width="1.3" stroke-dasharray="2 2" stroke-opacity="0.85"/>
+  <text x="312" y="974" class="mono" font-size="10.8" fill="#94a3b8">sim 0.00ms · up 0.01ms · sub 0.06ms · 384 B/f · GPU 6.41ms</text>
+
+  <text x="842" y="952" text-anchor="end" class="mono" font-size="14" font-weight="700" fill="#f8fafc">0.071 ms</text>
+  <text x="842" y="972" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#34d399">120.8 fps</text>
+  <rect x="854" y="940" width="78" height="34" rx="6" fill="#0d3326" stroke="#10b981" stroke-width="1"/>
+  <text x="893" y="962" text-anchor="middle" class="mono" font-size="12.5" font-weight="700" fill="#6ee7b7">1,151×</text>
+
+  <text x="350.2" y="1014" text-anchor="end" class="mono" font-size="10.5" font-weight="600" fill="#34d399">8.3ms (120Hz) ↑</text>
+  <text x="400.3" y="1014" text-anchor="start" class="mono" font-size="10.5" font-weight="600" fill="#f59e0b">↑ 16.7ms (60Hz)</text>
+
+  <!-- Right Top: Scaling Curve -->
+  <rect x="978" y="258" width="578" height="428" rx="14" fill="#10151e" stroke="#222c3c" stroke-width="1.2"/>
+  <text x="1000" y="290" class="disp" font-size="19" font-weight="700" fill="#f8fafc">Multi-Scale CPU Scaling (25k → 1,000,000 Cubes)</text>
+  <text x="1000" y="310" class="sans" font-size="12.5" fill="#94a3b8">Log-log CPU ms/frame across 40× object count growth</text>
+
+  <circle cx="1005" cy="331" r="4.5" fill="#ef4444"/>
+  <text x="1015" y="335" class="sans" font-size="12" fill="#cbd5e1">THREE.Mesh</text>
+  <circle cx="1189" cy="331" r="4.5" fill="#94a3b8"/>
+  <text x="1199" y="335" class="sans" font-size="12" fill="#cbd5e1">Instanced JS</text>
+  <circle cx="1373" cy="331" r="4.5" fill="#f59e0b"/>
+  <text x="1383" y="335" class="sans" font-size="12" fill="#cbd5e1">Three.js + C</text>
+  <circle cx="1005" cy="351" r="4.5" fill="#38bdf8"/>
+  <text x="1015" y="355" class="sans" font-size="12" fill="#cbd5e1">WebGPU + C 32B</text>
+  <circle cx="1189" cy="351" r="4.5" fill="#34d399"/>
+  <text x="1199" y="355" class="sans" font-size="12" fill="#cbd5e1">Wasm 4 Threads</text>
+  <circle cx="1373" cy="351" r="4.5" fill="#fb7185"/>
+  <text x="1383" y="355" class="sans" font-size="12" fill="#cbd5e1">Hybrid Indirect</text>
+  <line x1="1038" y1="630.5" x2="1484" y2="630.5" stroke="#334155" stroke-width="1" stroke-dasharray="" stroke-opacity="0.45"/>
+  <text x="1030" y="634.5" text-anchor="end" class="mono" font-size="10.5" fill="#94a3b8">0.07ms</text>
+  <line x1="1038" y1="569.0" x2="1484" y2="569.0" stroke="#334155" stroke-width="1" stroke-dasharray="" stroke-opacity="0.45"/>
+  <text x="1030" y="573.0" text-anchor="end" class="mono" font-size="10.5" fill="#94a3b8">0.5ms</text>
+  <line x1="1038" y1="525.7" x2="1484" y2="525.7" stroke="#334155" stroke-width="1" stroke-dasharray="" stroke-opacity="0.45"/>
+  <text x="1030" y="529.7" text-anchor="end" class="mono" font-size="10.5" fill="#94a3b8">2ms</text>
+  <line x1="1038" y1="481.1" x2="1484" y2="481.1" stroke="#34d399" stroke-width="1.2" stroke-dasharray="4 3" stroke-opacity="0.6"/>
+  <text x="1030" y="485.1" text-anchor="end" class="mono" font-size="10.5" fill="#34d399">8.3ms</text>
+  <line x1="1038" y1="459.4" x2="1484" y2="459.4" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="4 3" stroke-opacity="0.6"/>
+  <text x="1030" y="463.4" text-anchor="end" class="mono" font-size="10.5" fill="#f59e0b">16.7ms</text>
+  <line x1="1038" y1="419.3" x2="1484" y2="419.3" stroke="#334155" stroke-width="1" stroke-dasharray="" stroke-opacity="0.45"/>
+  <text x="1030" y="423.3" text-anchor="end" class="mono" font-size="10.5" fill="#94a3b8">60ms</text>
+  <line x1="1038" y1="383.3" x2="1484" y2="383.3" stroke="#334155" stroke-width="1" stroke-dasharray="" stroke-opacity="0.45"/>
+  <text x="1030" y="387.3" text-anchor="end" class="mono" font-size="10.5" fill="#94a3b8">190ms</text>
+  <line x1="1038.0" y1="376" x2="1038.0" y2="648" stroke="#1e293b" stroke-width="1"/>
+  <text x="1038.0" y="668" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#cbd5e1">25k</text>
+  <line x1="1205.6" y1="376" x2="1205.6" y2="648" stroke="#1e293b" stroke-width="1"/>
+  <text x="1205.6" y="668" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#cbd5e1">100k</text>
+  <line x1="1400.2" y1="376" x2="1400.2" y2="648" stroke="#1e293b" stroke-width="1"/>
+  <text x="1400.2" y="668" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#cbd5e1">500k</text>
+  <line x1="1484.0" y1="376" x2="1484.0" y2="648" stroke="#1e293b" stroke-width="1"/>
+  <text x="1484.0" y="668" text-anchor="middle" class="mono" font-size="11.5" font-weight="600" fill="#cbd5e1">1M</text>
+  <polyline fill="none" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="1038.0,437.5 1205.6,383.2"/>
+  <circle cx="1038.0" cy="437.5" r="4.2" fill="#0b0f16" stroke="#ef4444" stroke-width="2.4"/>
+  <circle cx="1205.6" cy="383.2" r="4.2" fill="#0b0f16" stroke="#ef4444" stroke-width="2.4"/>
+  <text x="1215.6" y="387.2" class="mono" font-size="10.5" font-weight="600" fill="#ef4444">190.8ms (5.2 fps)</text>
+  <polyline fill="none" stroke="#94a3b8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="1038.0,524.2 1205.6,481.0 1400.2,431.0 1484.0,409.8"/>
+  <circle cx="1038.0" cy="524.2" r="4.2" fill="#0b0f16" stroke="#94a3b8" stroke-width="2.4"/>
+  <circle cx="1205.6" cy="481.0" r="4.2" fill="#0b0f16" stroke="#94a3b8" stroke-width="2.4"/>
+  <circle cx="1400.2" cy="431.0" r="4.2" fill="#0b0f16" stroke="#94a3b8" stroke-width="2.4"/>
+  <circle cx="1484.0" cy="409.8" r="4.2" fill="#0b0f16" stroke="#94a3b8" stroke-width="2.4"/>
+  <text x="1493.0" y="413.8" text-anchor="start" class="mono" font-size="10.5" font-weight="600" fill="#94a3b8">81.36ms</text>
+  <polyline fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="1038.0,575.6 1205.6,542.8 1400.2,487.0 1484.0,457.3"/>
+  <circle cx="1038.0" cy="575.6" r="4.2" fill="#0b0f16" stroke="#f59e0b" stroke-width="2.4"/>
+  <circle cx="1205.6" cy="542.8" r="4.2" fill="#0b0f16" stroke="#f59e0b" stroke-width="2.4"/>
+  <circle cx="1400.2" cy="487.0" r="4.2" fill="#0b0f16" stroke="#f59e0b" stroke-width="2.4"/>
+  <circle cx="1484.0" cy="457.3" r="4.2" fill="#0b0f16" stroke="#f59e0b" stroke-width="2.4"/>
+  <text x="1493.0" y="455.3" text-anchor="start" class="mono" font-size="10.5" font-weight="600" fill="#f59e0b">17.81ms</text>
+  <polyline fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="1038.0,561.0 1205.6,525.8 1400.2,504.5 1484.0,472.1"/>
+  <circle cx="1038.0" cy="561.0" r="4.2" fill="#0b0f16" stroke="#38bdf8" stroke-width="2.4"/>
+  <circle cx="1205.6" cy="525.8" r="4.2" fill="#0b0f16" stroke="#38bdf8" stroke-width="2.4"/>
+  <circle cx="1400.2" cy="504.5" r="4.2" fill="#0b0f16" stroke="#38bdf8" stroke-width="2.4"/>
+  <circle cx="1484.0" cy="472.1" r="4.2" fill="#0b0f16" stroke="#38bdf8" stroke-width="2.4"/>
+  <text x="1493.0" y="476.1" text-anchor="start" class="mono" font-size="10.5" font-weight="600" fill="#38bdf8">11.10ms</text>
+  <polyline fill="none" stroke="#34d399" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="1038.0,574.6 1205.6,533.6 1400.2,506.9 1484.0,485.8"/>
+  <circle cx="1038.0" cy="574.6" r="4.2" fill="#0b0f16" stroke="#34d399" stroke-width="2.4"/>
+  <circle cx="1205.6" cy="533.6" r="4.2" fill="#0b0f16" stroke="#34d399" stroke-width="2.4"/>
+  <circle cx="1400.2" cy="506.9" r="4.2" fill="#0b0f16" stroke="#34d399" stroke-width="2.4"/>
+  <circle cx="1484.0" cy="485.8" r="4.2" fill="#0b0f16" stroke="#34d399" stroke-width="2.4"/>
+  <text x="1493.0" y="495.8" text-anchor="start" class="mono" font-size="10.5" font-weight="600" fill="#34d399">7.17ms</text>
+  <polyline fill="none" stroke="#fb7185" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="1038.0,626.2 1205.6,629.2 1400.2,629.1 1484.0,630.2"/>
+  <circle cx="1038.0" cy="626.2" r="4.2" fill="#0b0f16" stroke="#fb7185" stroke-width="2.4"/>
+  <circle cx="1205.6" cy="629.2" r="4.2" fill="#0b0f16" stroke="#fb7185" stroke-width="2.4"/>
+  <circle cx="1400.2" cy="629.1" r="4.2" fill="#0b0f16" stroke="#fb7185" stroke-width="2.4"/>
+  <circle cx="1484.0" cy="630.2" r="4.2" fill="#0b0f16" stroke="#fb7185" stroke-width="2.4"/>
+  <text x="1493.0" y="634.2" text-anchor="start" class="mono" font-size="10.5" font-weight="600" fill="#fb7185">0.07ms</text>
+
+  <!-- Right Bottom: PCIe / IPC Upload Bandwidth -->
+  <rect x="978" y="704" width="578" height="320" rx="14" fill="#10151e" stroke="#222c3c" stroke-width="1.2"/>
+  <text x="1000" y="736" class="disp" font-size="19" font-weight="700" fill="#f8fafc">Per-Frame CPU → GPU Copy @ 1,000,000 Cubes</text>
+  <text x="1000" y="756" class="sans" font-size="12.5" fill="#94a3b8">Why keeping hot state resident in VRAM eliminates the browser copy bottleneck</text>
+
+
+  <text x="1000" y="790" class="sans" font-size="13" font-weight="700" fill="#f1f5f9">Three.js InstancedMatrix <tspan class="mono" font-size="11.5" font-weight="400" fill="#94a3b8">· 64 B/cube (f32×16 mat4)</tspan></text>
+  <text x="1534" y="790" text-anchor="end" class="mono" font-size="12.5" font-weight="700" fill="#94a3b8">61.0 MiB/f</text>
+  <rect x="1000" y="798" width="534" height="14" rx="4" fill="#0a0e14"/>
+  <rect x="1000" y="798" width="384.0" height="14" rx="4" fill="#94a3b8"/>
+  <text x="1534" y="809" text-anchor="end" class="mono" font-size="10.5" fill="#cbd5e1">4.03 GB/s @ 63 fps</text>
+
+  <text x="1000" y="850" class="sans" font-size="13" font-weight="700" fill="#f1f5f9">Raw WebGPU Unpacked <tspan class="mono" font-size="11.5" font-weight="400" fill="#94a3b8">· 32 B/cube (pos + scale + quat)</tspan></text>
+  <text x="1534" y="850" text-anchor="end" class="mono" font-size="12.5" font-weight="700" fill="#38bdf8">30.5 MiB/f</text>
+  <rect x="1000" y="858" width="534" height="14" rx="4" fill="#0a0e14"/>
+  <rect x="1000" y="858" width="192.0" height="14" rx="4" fill="#38bdf8"/>
+  <text x="1534" y="869" text-anchor="end" class="mono" font-size="10.5" fill="#cbd5e1">1.22 ms writeBuffer</text>
+
+  <text x="1000" y="910" class="sans" font-size="13" font-weight="700" fill="#f1f5f9">C/Wasm Packed Half+Snorm <tspan class="mono" font-size="11.5" font-weight="400" fill="#94a3b8">· 16 B/cube (f16×4 + snorm16×4)</tspan></text>
+  <text x="1534" y="910" text-anchor="end" class="mono" font-size="12.5" font-weight="700" fill="#34d399">15.3 MiB/f</text>
+  <rect x="1000" y="918" width="534" height="14" rx="4" fill="#0a0e14"/>
+  <rect x="1000" y="918" width="96.0" height="14" rx="4" fill="#34d399"/>
+  <text x="1534" y="929" text-anchor="end" class="mono" font-size="10.5" fill="#cbd5e1">0.64 ms (2× faster upload)</text>
+
+  <text x="1000" y="970" class="sans" font-size="13" font-weight="700" fill="#f1f5f9">Resident Hybrid Command Packet <tspan class="mono" font-size="11.5" font-weight="400" fill="#94a3b8">· 0 B/cube (VRAM state + C cmds)</tspan></text>
+  <text x="1534" y="970" text-anchor="end" class="mono" font-size="12.5" font-weight="700" fill="#fb7185">384 Bytes/f</text>
+  <rect x="1000" y="978" width="534" height="14" rx="4" fill="#0a0e14"/>
+  <rect x="1000" y="978" width="3.5" height="14" rx="4" fill="#fb7185"/>
+  <text x="1534" y="989" text-anchor="end" class="mono" font-size="10.5" fill="#cbd5e1">0.008 ms (160,000× smaller)</text>
+
+  <text x="44" y="1055" class="mono" font-size="11.5" fill="#64748b">Measured on Windows 10 x64 · Chrome 159.0 · 120 Hz Display · Cross-Origin Isolated (COOP/COEP) · Clang 18 --target=wasm32 -O3 -msimd128 -nostdlib</text>
+  <text x="1556" y="1055" text-anchor="end" class="mono" font-size="11.5" font-weight="600" fill="#34d399">RESIDENT BENCHMARK SUITE</text>
+</svg>
