@@ -320,6 +320,10 @@ pre {
         <div class="tier-lbl"><span>3. GPU-Resident &amp; Hybrid</span><span>0 B / body</span></div>
         <div class="seg" id="modes-gpu"></div>
       </div>
+      <div class="tier">
+        <div class="tier-lbl"><span>4. Resident Ultra</span><span>0 B ever · Hi-Z</span></div>
+        <div class="seg" id="modes-ultra"></div>
+      </div>
     </div>
 
     <div class="controls-bar">
@@ -385,6 +389,10 @@ pre {
       <div class="rows" id="cpu">
         <div class="row"><div class="lab"><span class="mute">No benchmark results yet — click "Run Benchmark" above or explore paths live.</span></div></div>
       </div>
+
+      <h2 style="margin-top:26px">GPU Time (ms / frame — lower is better)</h2>
+      <p class="small" style="margin:0 0 10px">Timestamp queries from the first GPU pass to the end of the last render pass. Once CPU cost is near zero, this is the real frame budget.</p>
+      <div class="rows" id="gpuchart"><div class="row"><div class="lab"><span class="mute">Needs timestamp-query support and a WebGPU path.</span></div></div></div>
 
       <h2 style="margin-top:26px">Display FPS &amp; Hardware GPU Time</h2>
       <div class="rows" id="fps"></div>
@@ -495,11 +503,28 @@ const MODES = [
     id: 'hybrid', tier: 'gpu', short: 'Hybrid + Cull', tag: 'Indirect', name: 'Hybrid C + Indirect Frustum Cull',
     simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 384, drawLbl: '1 dispatch + Indirect',
     desc: 'Flagship game architecture: C/Wasm runs gameplay anomalies & frustum plane math (384 B upload). WGSL compute steps bodies, frustum-culls via workgroup shared atomics, packs 16B survivors, and drives drawIndexedIndirect.'
+  },
+  {
+    id: 'ultra', tier: 'ultra', ultra: true, short: 'Ultra', tag: 'Hi-Z + Hex', name: 'Resident Ultra (Hi-Z + Hex)',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '2-phase Indirect',
+    desc: 'Scene created on the GPU (0 bytes ever uploaded). 32 B packed bodies. Two-phase Hi-Z occlusion culling: draw last frame\'s visible set, build a max-depth pyramid, test the rest against it with the current camera, draw the newly visible. Cubes drawn as 7-vertex hexagons (a cube never shows more than 3 faces). C/wasm still owns gameplay + frustum planes.'
+  },
+  {
+    id: 'ultra_nohz', tier: 'ultra', ultra: true, short: 'Ultra − HiZ', tag: 'ablation', name: 'Ultra without Hi-Z',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '1 Indirect',
+    desc: 'Ablation: Ultra with frustum culling only (one compute + one indirect draw of hexagon cubes). The gap to Ultra is what occlusion culling buys.'
+  },
+  {
+    id: 'ultra_box', tier: 'ultra', ultra: true, short: 'Ultra − Hex', tag: 'ablation', name: 'Ultra with 24-vertex boxes',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '2-phase Indirect',
+    desc: 'Ablation: Ultra with Hi-Z but ordinary 24-vertex / 36-index boxes. The gap to Ultra is what hexagon cubes buy.'
   }
 ];
+const CPU_MAX = 1 << 20;
+const capOf = m => m.id === 'mesh' ? MESH_MAX : m.ultra ? 8 * 1024 * 1024 : CPU_MAX;
 
-const COUNTS = [10000, 25000, 50000, 100000, 200000, 500000, 1000000];
-const SWEEP_COUNTS = [25000, 100000, 500000, 1000000];
+const COUNTS = [10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 4000000, 8000000];
+const SWEEP_COUNTS = [25000, 100000, 500000, 1000000, 2000000, 4000000, 8000000];
 const MESH_MAX = 100000;
 const P = { G: 2500, soft: 4, wave: 3, vdamp: 0.995, dt: 1 / 60 };
 const BG = [11 / 255, 11 / 255, 16 / 255];
@@ -1071,8 +1096,8 @@ async function initGPU() {
   const device = await adapter.requestDevice({
     requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
     requiredLimits: {
-      maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, 256 << 20),
-      maxBufferSize: Math.min(adapter.limits.maxBufferSize, 256 << 20)
+      maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, 1 << 30),
+      maxBufferSize: Math.min(adapter.limits.maxBufferSize, 1 << 30)
     }
   });
   device.lost.then(i => {
@@ -1456,6 +1481,489 @@ async function gpuPath(kind, S) {
   };
 }
 
+/* =====================================================================================
+   RESIDENT ULTRA — everything stays on the GPU, and the GPU only does work you can see.
+   1. Bodies are created *on the GPU* (hash RNG init shader): zero bytes uploaded, ever,
+      except the 384 B C/wasm command frame and a 128 B view block per frame.
+   2. 32-byte packed bodies (f32 pos/vel + f16 scale/phase/spin + 16-bit octahedral axis):
+      8M bodies fit in exactly 256 MiB, and every pass moves 1/3 less memory than 48 B bodies.
+   3. Two-phase Hi-Z occlusion culling (no popping): phase 1 draws what was visible last
+      frame, a max-depth pyramid is built from that depth, phase 2 tests everything else
+      against it with the *current* camera and draws only the newly visible.
+   4. Hexagon cubes: a cube never shows more than 3 faces, whose outline is a hexagon.
+      7 vertices / 6 triangles per cube instead of 24 / 12, flat-shaded via provoking vertex.
+   ===================================================================================== */
+const ULTRA_MAX = 8 * 1024 * 1024;
+const ULTRA_COMMON_WGSL = `
+struct Cmd { pos_rad: vec4f, par: vec4f }
+struct SimCmds {
+  planes: array<vec4f, 6>,
+  t: f32, dt: f32, G: f32, soft: f32,
+  wave: f32, vdamp: f32, n: u32, flags: u32,
+  cmds: array<Cmd, 8>
+}
+// 32 B body: sp = f16 scale | f16 phase ; ax = f16 spin | octahedral axis unorm8x2
+struct Body { p: vec3f, sp: u32, v: vec3f, ax: u32 }
+struct Args { indexCount: u32, instanceCount: atomic<u32>, firstIndex: u32, baseVertex: u32, firstInstance: u32 }
+const TAU = 6.283185307;
+fn inFrustum(p: vec3f, rad: f32) -> bool {   // uses the module's uniform 's'
+  if ((s.flags & 1u) == 0u) { return true; }
+  for (var k = 0u; k < 6u; k++) { let pl = s.planes[k]; if (dot(pl.xyz, p) + pl.w < -rad) { return false; } }
+  return true;
+}`;
+
+const ULTRA_INIT_WGSL = ULTRA_COMMON_WGSL + `
+@group(0) @binding(0) var<uniform> s: SimCmds;
+@group(0) @binding(1) var<storage, read_write> b: array<Body>;
+@group(0) @binding(2) var<storage, read_write> col: array<u32>;
+@group(0) @binding(3) var<storage, read_write> vis: array<u32>;
+@group(0) @binding(4) var<storage, read> pal: array<u32, 32>;
+var<private> rs: u32;
+fn rnd() -> f32 {
+  rs = rs * 747796405u + 2891336453u;
+  var w = ((rs >> ((rs >> 28u) + 4u)) ^ rs) * 277803737u; w = (w >> 22u) ^ w;
+  return f32(w >> 8u) * (1.0 / 16777216.0);
+}
+fn oct(n: vec3f) -> vec2f {
+  var p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+  if (n.z < 0.0) { p = (1.0 - abs(p.yx)) * select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0)); }
+  return p;
+}
+@compute @workgroup_size(256) fn init(@builtin(global_invocation_id) g: vec3u) {
+  let i = g.x; if (i >= s.n) { return; }
+  rs = (i * 2654435761u) ^ 0x9E3779B9u; _ = rnd(); _ = rnd();
+  // same distribution as makeScene(): disk, thickness, circular orbit velocity, random spin
+  let rad = 4.0 + 56.0 * sqrt(rnd()); let th = rnd() * TAU;
+  let gy = (rnd() + rnd() + rnd() - 1.5) * 1.4 * (1.0 - rad / 72.0);
+  let r2 = rad * rad + gy * gy + s.soft; let a = s.G * rad / (r2 * sqrt(r2)); let v = sqrt(a * rad);
+  var ax = vec3f(rnd() * 2.0 - 1.0, rnd() * 2.0 - 1.0, rnd() * 2.0 - 1.0);
+  ax = select(vec3f(0.0, 1.0, 0.0), normalize(ax), dot(ax, ax) > 1e-6);
+  let phase = rnd() * TAU; let spin = 0.5 + 2.5 * rnd(); let sc = 0.25 + 0.35 * rnd();
+  let o = oct(ax) * 0.5 + 0.5;
+  b[i] = Body(vec3f(rad * cos(th), gy, rad * sin(th)), pack2x16float(vec2f(sc, phase)),
+              vec3f(-sin(th) * v, 0.0, cos(th) * v),
+              (pack2x16float(vec2f(spin, 0.0)) & 0xffffu) | (pack4x8unorm(vec4f(o, 0.0, 0.0)) << 16u));
+  col[i] = pal[min(31u, u32((rad - 4.0) / 56.0 * 32.0))];
+  vis[i] = 0u;
+}`;
+
+// Phase 1: integrate, frustum test, emit bodies that were visible last frame (or all, without Hi-Z)
+const ULTRA_STEP_WGSL = ULTRA_COMMON_WGSL + `
+override USE_HIZ: bool = true;
+@group(0) @binding(0) var<uniform> s: SimCmds;
+@group(0) @binding(1) var<storage, read_write> b: array<Body>;
+@group(0) @binding(2) var<storage, read> vis: array<u32>;
+@group(0) @binding(3) var<storage, read_write> list: array<u32>;
+@group(0) @binding(4) var<storage, read_write> args: Args;
+var<workgroup> wg_cnt: atomic<u32>;
+var<workgroup> wg_base: u32;
+@compute @workgroup_size(256)
+fn step(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lid: u32) {
+  if (lid == 0u) { atomicStore(&wg_cnt, 0u); }
+  workgroupBarrier();
+  let i = g.x;
+  var emit = false;
+  if (i < s.n) {
+    let B = b[i]; var p = B.p; var v = B.v;
+    let r2 = dot(p, p) + s.soft; let r = sqrt(r2); let k = -s.G / (r2 * r);
+    let rip = s.wave * sin(TAU * fract((1.3 * s.t - 0.2 * r) / TAU));
+    v = vec3f(v.x + p.x * k * s.dt, (v.y + (p.y * k + rip) * s.dt) * s.vdamp, v.z + p.z * k * s.dt);
+    let ncmd = (s.flags >> 8u) & 0xffu;
+    for (var c = 0u; c < ncmd; c++) {
+      let cp = s.cmds[c].pos_rad; let pr = s.cmds[c].par;
+      let d = p - cp.xyz; let dr2 = dot(d, d) + 2.0;
+      let inv = 1.0 / (1.0 + dr2 / (cp.w * cp.w + 1e-4));
+      let fall = (inv * inv) * inverseSqrt(dr2);
+      let fr = fall * pr.x * s.dt; let fs = fall * pr.y * s.dt;
+      v.x += d.x * fr - d.z * fs; v.y += (d.y + 0.35 * cp.w) * fr * 0.45; v.z += d.z * fr + d.x * fs;
+    }
+    p += v * s.dt;
+    b[i].p = p; b[i].v = v;
+    let rad = unpack2x16float(B.sp).x * 0.8660254;
+    emit = inFrustum(p, rad) && (!USE_HIZ || vis[i] != 0u);
+  }
+  var slot = 0u;
+  if (emit) { slot = atomicAdd(&wg_cnt, 1u); }
+  workgroupBarrier();
+  if (lid == 0u) { let c = atomicLoad(&wg_cnt); wg_base = select(0u, atomicAdd(&args.instanceCount, c), c > 0u); }
+  workgroupBarrier();
+  if (emit) { list[wg_base + slot] = i; }
+}`;
+
+// Hi-Z pyramid: mip0 = depth copy, mip k = conservative 2x2 (3x3 at odd edges) max
+const ULTRA_HZ0_WGSL = `
+@group(0) @binding(0) var dep: texture_depth_2d;
+@group(0) @binding(1) var dst: texture_storage_2d<r32float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let d = textureDimensions(dst); if (any(g.xy >= d)) { return; }
+  textureStore(dst, g.xy, vec4f(textureLoad(dep, g.xy, 0), 0.0, 0.0, 0.0));
+}`;
+const ULTRA_HZDOWN_WGSL = `
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var dst: texture_storage_2d<r32float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
+  let d = textureDimensions(dst); if (any(g.xy >= d)) { return; }
+  let sd = vec2i(textureDimensions(src)); let b = vec2i(g.xy) * 2;
+  let ex = select(2, 3, (sd.x & 1) == 1 && i32(g.x) == i32(d.x) - 1);
+  let ey = select(2, 3, (sd.y & 1) == 1 && i32(g.y) == i32(d.y) - 1);
+  var m = 0.0;
+  for (var y = 0; y < ey; y++) { for (var x = 0; x < ex; x++) { m = max(m, textureLoad(src, min(b + vec2i(x, y), sd - 1), 0).r); } }
+  textureStore(dst, g.xy, vec4f(m, 0.0, 0.0, 0.0));
+}`;
+
+// Phase 2: test every in-frustum body against this frame's Hi-Z, record visibility, emit the newly visible
+const ULTRA_OCC_WGSL = ULTRA_COMMON_WGSL + `
+struct View { vp: mat4x4f, view: mat4x4f, eye: vec4f, light: vec4f, proj: vec4f, hz: vec4u, nf: vec4f }
+@group(0) @binding(0) var<uniform> u: View;
+@group(0) @binding(1) var<uniform> s: SimCmds;
+@group(0) @binding(2) var<storage, read> b: array<Body>;
+@group(0) @binding(3) var<storage, read_write> vis: array<u32>;
+@group(0) @binding(4) var hzb: texture_2d<f32>;
+@group(0) @binding(5) var<storage, read_write> list: array<u32>;
+@group(0) @binding(6) var<storage, read_write> args: Args;
+var<workgroup> wg_cnt: atomic<u32>;
+var<workgroup> wg_base: u32;
+// Exact screen-space bounds of a projected sphere (Mara & McGuire 2013), then a max-depth
+// test over every Hi-Z texel the bounds touch (<= 5x5 loads at a level 2 finer than the footprint).
+fn occluded(p: vec3f, rad: f32) -> bool {
+  let vp4 = u.view * vec4f(p, 1.0);
+  let c = vec3f(vp4.x, vp4.y, -vp4.z);                            // view space, +z forward
+  if (c.z < rad + u.nf.x) { return false; }                        // crosses the near plane: keep
+  let cr = c * rad; let czr2 = c.z * c.z - rad * rad;
+  let vx = sqrt(c.x * c.x + czr2); let vy = sqrt(c.y * c.y + czr2);
+  let minx = (vx * c.x - cr.z) / (vx * c.z + cr.x) * u.proj.x;
+  let maxx = (vx * c.x + cr.z) / (vx * c.z - cr.x) * u.proj.x;
+  let miny = (vy * c.y - cr.z) / (vy * c.z + cr.y) * u.proj.y;
+  let maxy = (vy * c.y + cr.z) / (vy * c.z - cr.y) * u.proj.y;
+  let WH = u.proj.zw;
+  let lo = clamp(vec2f(minx * 0.5 + 0.5, 0.5 - maxy * 0.5) * WH - 0.5, vec2f(0.0), WH - 1.0);
+  let hi = clamp(vec2f(maxx * 0.5 + 0.5, 0.5 - miny * 0.5) * WH + 0.5, vec2f(0.0), WH - 1.0);
+  let d = c.z - rad;                                               // nearest view distance
+  let zN = u.nf.y / (u.nf.y - u.nf.x) - u.nf.x * u.nf.y / ((u.nf.y - u.nf.x) * d);
+  let size = max(hi.x - lo.x, hi.y - lo.y);
+  let lvl = u32(clamp(ceil(log2(max(size, 1.0))) - 2.0, 0.0, f32(u.hz.x - 1u)));
+  let sc = 1.0 / exp2(f32(lvl));
+  let dm = vec2i(textureDimensions(hzb, lvl)) - 1;
+  let a = min(vec2i(lo * sc), dm); let e = min(vec2i(hi * sc), min(dm, a + 4));
+  var m = 0.0;
+  for (var y = a.y; y <= e.y; y++) { for (var x = a.x; x <= e.x; x++) { m = max(m, textureLoad(hzb, vec2i(x, y), lvl).r); } }
+  return zN > m;
+}
+@compute @workgroup_size(256)
+fn occ(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lid: u32) {
+  if (lid == 0u) { atomicStore(&wg_cnt, 0u); }
+  workgroupBarrier();
+  let i = g.x;
+  var emit = false;
+  if (i < s.n) {
+    let B = b[i];
+    let rad = unpack2x16float(B.sp).x * 0.8660254;
+    let nv = inFrustum(B.p, rad) && !occluded(B.p, rad);
+    emit = nv && vis[i] == 0u;
+    vis[i] = select(0u, 1u, nv);
+  }
+  var slot = 0u;
+  if (emit) { slot = atomicAdd(&wg_cnt, 1u); }
+  workgroupBarrier();
+  if (lid == 0u) { let c = atomicLoad(&wg_cnt); wg_base = select(0u, atomicAdd(&args.instanceCount, c), c > 0u); }
+  workgroupBarrier();
+  if (emit) { list[wg_base + slot] = i; }
+}`;
+
+// Rendering straight from the packed bodies through the visible list (no instance records at all)
+const ULTRA_RENDER_WGSL = `
+struct Body { p: vec3f, sp: u32, v: vec3f, ax: u32 }
+struct View { vp: mat4x4f, view: mat4x4f, eye: vec4f, light: vec4f, proj: vec4f, hz: vec4u, nf: vec4f }
+@group(0) @binding(0) var<uniform> u: View;
+@group(0) @binding(1) var<storage, read> b: array<Body>;
+@group(0) @binding(2) var<storage, read> col: array<u32>;
+@group(0) @binding(3) var<storage, read> list: array<u32>;
+const TAU = 6.283185307;
+struct VO { @builtin(position) p: vec4f, @location(0) @interpolate(flat) c: vec3f }
+struct Inst { c: vec3f, X: vec3f, Y: vec3f, Z: vec3f, k: vec3f }
+fn octdec(e: vec2f) -> vec3f {
+  var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y));
+  let t = max(-n.z, 0.0);
+  n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0);
+  return normalize(n);
+}
+fn getInst(ii: u32) -> Inst {
+  let i = list[ii]; let B = b[i];
+  let sp = unpack2x16float(B.sp); let spin = unpack2x16float(B.ax).x;
+  let a = octdec(unpack4x8unorm(B.ax >> 16u).xy * 2.0 - 1.0);
+  let h = TAU * fract((spin * u.eye.w + sp.y) / (2.0 * TAU));
+  let q = vec4f(a * sin(h), cos(h)); let hs = 0.5 * sp.x;
+  let x2 = q.x + q.x; let y2 = q.y + q.y; let z2 = q.z + q.z;
+  let xx = q.x * x2; let xy = q.x * y2; let xz = q.x * z2; let yy = q.y * y2; let yz = q.y * z2; let zz = q.z * z2;
+  let wx = q.w * x2; let wy = q.w * y2; let wz = q.w * z2;
+  var o: Inst;
+  o.c = B.p;
+  o.X = vec3f(1.0 - (yy + zz), xy + wz, xz - wy) * hs;      // half-extent axes in world space
+  o.Y = vec3f(xy - wz, 1.0 - (xx + zz), yz + wx) * hs;
+  o.Z = vec3f(xz + wy, yz - wx, 1.0 - (xx + yy)) * hs;
+  o.k = unpack4x8unorm(col[i]).rgb;
+  return o;
+}
+fn shade(k: vec3f, n: vec3f) -> vec3f { return k * (0.32 + 0.78 * max(dot(normalize(n), u.light.xyz), 0.0)); }
+
+// Hexagon cube: vertex 0 = corner nearest the camera, 1..3 = far corner of each visible face
+// (provoking vertex, carries that face's colour), 4..6 = silhouette corners shared by two faces.
+@vertex fn vs_hex(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let I = getInst(ii);
+  let d = u.eye.xyz - I.c;
+  let s = vec3f(select(-1.0, 1.0, dot(I.X, d) > 0.0), select(-1.0, 1.0, dot(I.Y, d) > 0.0), select(-1.0, 1.0, dot(I.Z, d) > 0.0));
+  let k = vec3f(select(-1.0, 1.0, ((0x33u >> vi) & 1u) == 1u),
+                select(-1.0, 1.0, ((0x55u >> vi) & 1u) == 1u),
+                select(-1.0, 1.0, ((0x69u >> vi) & 1u) == 1u)) * s;
+  var o: VO;
+  o.p = u.vp * vec4f(I.c + k.x * I.X + k.y * I.Y + k.z * I.Z, 1.0);
+  let n = select(select(s.z * I.Z, s.y * I.Y, vi == 2u), s.x * I.X, vi == 1u);
+  o.c = shade(I.k, n);
+  return o;
+}
+
+// Reference 24-vertex box through the same data path (for the ablation)
+var<private> FN: array<vec3f, 6> = array<vec3f, 6>(vec3f(1,0,0), vec3f(-1,0,0), vec3f(0,1,0), vec3f(0,-1,0), vec3f(0,0,1), vec3f(0,0,-1));
+var<private> FU: array<vec3f, 6> = array<vec3f, 6>(vec3f(0,0,-1), vec3f(0,0,1), vec3f(1,0,0), vec3f(1,0,0), vec3f(1,0,0), vec3f(-1,0,0));
+var<private> FV: array<vec3f, 6> = array<vec3f, 6>(vec3f(0,1,0), vec3f(0,1,0), vec3f(0,0,-1), vec3f(0,0,1), vec3f(0,1,0), vec3f(0,1,0));
+@vertex fn vs_box(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VO {
+  let I = getInst(ii);
+  let f = vi / 4u; let c = vi % 4u;
+  let su = select(-1.0, 1.0, c == 1u || c == 2u); let sv = select(-1.0, 1.0, c >= 2u);
+  let l = FN[f] + su * FU[f] + sv * FV[f];               // corner in [-1,1]^3
+  var o: VO;
+  o.p = u.vp * vec4f(I.c + l.x * I.X + l.y * I.Y + l.z * I.Z, 1.0);
+  o.c = shade(I.k, FN[f].x * I.X + FN[f].y * I.Y + FN[f].z * I.Z);
+  return o;
+}
+@fragment fn fs(v: VO) -> @location(0) vec4f { return vec4f(v.c, 1.0); }`;
+
+// Same look-at as makeViewProj(), view part only (column-major)
+function viewMatrix(E) {
+  const zl = Math.hypot(...E), z = E.map(v => v / zl);
+  let x = [z[2], 0, -z[0]]; const xl = Math.hypot(...x) || 1; x = x.map(v => v / xl);
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  const d = a => -(a[0] * E[0] + a[1] * E[1] + a[2] * E[2]);
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, d(x), d(y), d(z), 1];
+}
+let ultraGPU = null;
+// Pipelines are compiled asynchronously and awaited before the path starts, so the first
+// measured frames never stall on shader compilation (FXC/DXC on Windows can take seconds).
+async function getUltraPipes(device, format) {
+  if (ultraGPU?.device === device) return ultraGPU;
+  const C = GPUShaderStage.COMPUTE;
+  const mod = code => device.createShaderModule({ code });
+  const L = entries => device.createPipelineLayout({ bindGroupLayouts: [device.createBindGroupLayout({ entries })] });
+  const hz0Layout = L([{ binding: 0, visibility: C, texture: { sampleType: 'depth' } }, { binding: 1, visibility: C, storageTexture: { access: 'write-only', format: 'r32float' } }]);
+  const hzDownLayout = L([{ binding: 0, visibility: C, texture: { sampleType: 'unfilterable-float' } }, { binding: 1, visibility: C, storageTexture: { access: 'write-only', format: 'r32float' } }]);
+  const occLayout = L([
+    { binding: 0, visibility: C, buffer: { type: 'uniform' } }, { binding: 1, visibility: C, buffer: { type: 'uniform' } },
+    { binding: 2, visibility: C, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: C, buffer: { type: 'storage' } },
+    { binding: 4, visibility: C, texture: { sampleType: 'unfilterable-float' } },
+    { binding: 5, visibility: C, buffer: { type: 'storage' } }, { binding: 6, visibility: C, buffer: { type: 'storage' } }]);
+  const stepMod = mod(ULTRA_STEP_WGSL), renderMod = mod(ULTRA_RENDER_WGSL);
+  const renderPipe = (entryPoint, cullMode) => device.createRenderPipelineAsync({
+    layout: 'auto',
+    vertex: { module: renderMod, entryPoint },
+    fragment: { module: renderMod, entryPoint: 'fs', targets: [{ format }] },
+    primitive: { topology: 'triangle-list', cullMode },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }
+  });
+  const hexIdx = new Uint16Array([1, 5, 0, 1, 0, 4, 2, 4, 0, 2, 0, 6, 3, 6, 0, 3, 0, 5]);
+  const hexIbuf = device.createBuffer({ size: hexIdx.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(hexIbuf, 0, hexIdx);
+  const cp = (layout, module, entryPoint, constants) => device.createComputePipelineAsync({ layout, compute: { module, entryPoint, constants } });
+  const [init, stepHiz, stepAll, hz0, hzDown, occ, hex, box] = await Promise.all([
+    cp('auto', mod(ULTRA_INIT_WGSL), 'init'),
+    cp('auto', stepMod, 'step', { USE_HIZ: 1 }),
+    cp('auto', stepMod, 'step', { USE_HIZ: 0 }),
+    cp(hz0Layout, mod(ULTRA_HZ0_WGSL), 'main'),
+    cp(hzDownLayout, mod(ULTRA_HZDOWN_WGSL), 'main'),
+    cp(occLayout, mod(ULTRA_OCC_WGSL), 'occ'),
+    renderPipe('vs_hex', 'none'),
+    renderPipe('vs_box', 'back')
+  ]);
+  ultraGPU = { device, init, stepHiz, stepAll, hz0, hzDown, occ, hex, box, hexIbuf };
+  return ultraGPU;
+}
+
+async function ultraPath(kind, n) {
+  const g = await getGPU();
+  const { device, format, ibuf } = g;
+  const U = await getUltraPipes(device, format);
+  const w = await getWasm();
+  const useHiz = kind !== 'ultra_nohz', useHex = kind !== 'ultra_box';
+  const lim = device.limits;
+  if (n * 32 > Math.min(lim.maxStorageBufferBindingSize, lim.maxBufferSize))
+    throw new Error(`${n.toLocaleString()} bodies need ${(n * 32 / 2 ** 20).toFixed(0)} MiB buffers; this GPU allows ${(Math.min(lim.maxStorageBufferBindingSize, lim.maxBufferSize) / 2 ** 20).toFixed(0)} MiB.`);
+  const cv = freshCanvas(), ctx = cv.getContext('webgpu');
+  ctx.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  const S = GPUBufferUsage.STORAGE, D = GPUBufferUsage.COPY_DST;
+  const buf = (size, usage) => device.createBuffer({ size: Math.max(16, size), usage });
+  const bodies = buf(n * 32, S), col = buf(n * 4, S), vis = buf(n * 4, S | GPUBufferUsage.COPY_SRC);
+  const listA = buf(n * 4, S), listB = buf(n * 4, S);
+  const mkArgs = () => { const a = buf(20, S | GPUBufferUsage.INDIRECT | D | GPUBufferUsage.COPY_SRC); device.queue.writeBuffer(a, 0, new Uint32Array([useHex ? 18 : 36, 0, 0, 0, 0])); return a; };
+  const argsA = mkArgs(), argsB = mkArgs();
+  const sbuf = buf(384, GPUBufferUsage.UNIFORM | D), vbufU = buf(208, GPUBufferUsage.UNIFORM | D);
+  const pal = buf(128, S | D);
+  device.queue.writeBuffer(pal, 0, new Uint32Array(PALETTE.map(c => (c[0] * 255 | 0) | (c[1] * 255 | 0) << 8 | (c[2] * 255 | 0) << 16 | 255 << 24)));
+
+  // One-time GPU-side scene creation: nothing about the bodies ever crosses the bus.
+  const init = new ArrayBuffer(384), iF = new Float32Array(init), iU = new Uint32Array(init);
+  iF[26] = P.G; iF[27] = P.soft; iU[30] = n;
+  device.queue.writeBuffer(sbuf, 0, init);
+  const groups = Math.ceil(n / 256);
+  {
+    const enc = device.createCommandEncoder(), p = enc.beginComputePass();
+    p.setPipeline(U.init);
+    p.setBindGroup(0, device.createBindGroup({ layout: U.init.getBindGroupLayout(0), entries: [sbuf, bodies, col, vis, pal].map((b, i) => ({ binding: i, resource: { buffer: b } })) }));
+    p.dispatchWorkgroups(groups); p.end(); device.queue.submit([enc.finish()]);
+  }
+  const stepPipe = useHiz ? U.stepHiz : U.stepAll;
+  const stepBG = device.createBindGroup({ layout: stepPipe.getBindGroupLayout(0), entries: [sbuf, bodies, vis, listA, argsA].map((b, i) => ({ binding: i, resource: { buffer: b } })) });
+  const rPipe = useHex ? U.hex : U.box;
+  const rBG = list => device.createBindGroup({ layout: rPipe.getBindGroupLayout(0), entries: [vbufU, bodies, col, list].map((b, i) => ({ binding: i, resource: { buffer: b } })) });
+  const drawA = rBG(listA), drawB = rBG(listB);
+
+  // Size-dependent resources: depth (sampled by the Hi-Z build) and the Hi-Z mip chain
+  let depth = null, hz = null, hzMips = 1, hzPasses = [], occBG = null;
+  const mkTargets = () => {
+    depth?.destroy(); hz?.destroy();
+    depth = device.createTexture({ size: [cv.width, cv.height], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    hzPasses = []; occBG = null;
+    if (!useHiz) return;
+    hzMips = Math.floor(Math.log2(Math.max(cv.width, cv.height))) + 1;
+    hz = device.createTexture({ size: [cv.width, cv.height], format: 'r32float', mipLevelCount: hzMips, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+    const mv = l => hz.createView({ baseMipLevel: l, mipLevelCount: 1 });
+    for (let l = 0; l < hzMips; l++) {
+      const pipe = l === 0 ? U.hz0 : U.hzDown;
+      hzPasses.push({
+        pipe, x: Math.ceil(Math.max(1, cv.width >> l) / 8), y: Math.ceil(Math.max(1, cv.height >> l) / 8),
+        bg: device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: l === 0 ? depth.createView() : mv(l - 1) }, { binding: 1, resource: mv(l) }] })
+      });
+    }
+    occBG = device.createBindGroup({
+      layout: U.occ.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: vbufU } }, { binding: 1, resource: { buffer: sbuf } }, { binding: 2, resource: { buffer: bodies } },
+        { binding: 3, resource: { buffer: vis } }, { binding: 4, resource: hz.createView() }, { binding: 5, resource: { buffer: listB } }, { binding: 6, resource: { buffer: argsB } }]
+    });
+  };
+  mkTargets();
+
+  const timer = gpuTimer(device);
+  const V = new ArrayBuffer(208), VF = new Float32Array(V), VU = new Uint32Array(V);
+  VF.set(LIGHT, 36); VF[48] = NEAR; VF[49] = FAR;
+  const vpWasm = new Float32Array(w.memory.buffer, w.vp_ptr(), 16), cmdPtr = w.cmd_ptr();
+  const countRb = device.createBuffer({ size: 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  let rbBusy = false, tick = 0, dead = false, visA = n, visB = 0;
+  const idx = useHex ? U.hexIbuf : ibuf;
+
+  const draw = (pass, bg, args) => { pass.setPipeline(rPipe); pass.setBindGroup(0, bg); pass.setIndexBuffer(idx, 'uint16'); pass.drawIndexedIndirect(args, 0); };
+
+  return {
+    canvas: cv, threads: 1, uploadBytes: 384 + 128,
+    frame(t) {
+      const E = eyePos(t), VP = makeViewProj(E, cv.width / cv.height);
+      const a = performance.now();
+      w.tick_director(t, P.dt, directorLive ? 1 : 0);           // C/wasm: gameplay director
+      vpWasm.set(VP);
+      w.build_cmd_frame(t, P.dt, P.G, P.soft, P.wave, P.vdamp, n, 1);  // C/wasm: frustum planes + commands
+      const b0 = performance.now();
+      device.queue.writeBuffer(sbuf, 0, w.memory.buffer, cmdPtr, 384);
+      const f = 1 / Math.tan(FOV * Math.PI / 360);
+      VF.set(VP, 0); VF.set(viewMatrix(E), 16); VF[32] = E[0]; VF[33] = E[1]; VF[34] = E[2]; VF[35] = t;
+      VF[40] = f / (cv.width / cv.height); VF[41] = f; VF[42] = cv.width; VF[43] = cv.height; VU[44] = hzMips;
+      device.queue.writeBuffer(vbufU, 0, V);
+      const c0 = performance.now();
+
+      const enc = device.createCommandEncoder();
+      enc.clearBuffer(argsA, 4, 4); enc.clearBuffer(argsB, 4, 4);
+      let cp = enc.beginComputePass(timer ? { timestampWrites: { querySet: timer.qs, beginningOfPassWriteIndex: 0 } } : undefined);
+      cp.setPipeline(stepPipe); cp.setBindGroup(0, stepBG); cp.dispatchWorkgroups(groups); cp.end();
+
+      const colorView = ctx.getCurrentTexture().createView(), depthView = depth.createView();
+      const last = !useHiz;
+      let pass = enc.beginRenderPass({
+        colorAttachments: [{ view: colorView, clearValue: { r: BG[0], g: BG[1], b: BG[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+        depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: last ? 'discard' : 'store' },
+        timestampWrites: timer && last ? { querySet: timer.qs, endOfPassWriteIndex: 1 } : undefined
+      });
+      draw(pass, drawA, argsA); pass.end();
+
+      if (useHiz) {
+        cp = enc.beginComputePass();
+        for (const h of hzPasses) { cp.setPipeline(h.pipe); cp.setBindGroup(0, h.bg); cp.dispatchWorkgroups(h.x, h.y); }
+        cp.setPipeline(U.occ); cp.setBindGroup(0, occBG); cp.dispatchWorkgroups(groups);
+        cp.end();
+        pass = enc.beginRenderPass({
+          colorAttachments: [{ view: colorView, loadOp: 'load', storeOp: 'store' }],
+          depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: 'discard' },
+          timestampWrites: timer ? { querySet: timer.qs, endOfPassWriteIndex: 1 } : undefined
+        });
+        draw(pass, drawB, argsB); pass.end();
+      }
+      if (!rbBusy && ++tick % 8 === 0) { rbBusy = true; enc.copyBufferToBuffer(argsA, 4, countRb, 0, 4); enc.copyBufferToBuffer(argsB, 4, countRb, 4, 4); }
+      const rb = timer?.resolve(enc);
+      device.queue.submit([enc.finish()]);
+      timer?.collect(rb);
+      if (rbBusy && countRb.mapState === 'unmapped') {
+        countRb.mapAsync(GPUMapMode.READ).then(() => {
+          if (dead) return;
+          const c = new Uint32Array(countRb.getMappedRange()); visA = c[0]; visB = c[1]; countRb.unmap(); rbBusy = false;
+        }).catch(() => { rbBusy = false; });
+      }
+      const d0 = performance.now();
+      return [b0 - a, c0 - b0, d0 - c0];
+    },
+    gpuMs: () => timer ? timer.ms : NaN,
+    stats: () => ({ drawn: visA + visB, phase1: visA, phase2: visB }),
+    calls() {
+      const drawn = visA + visB, pct = n ? (100 * (1 - drawn / n)).toFixed(0) : 0;
+      return `${drawn.toLocaleString()} drawn (${pct}% culled)${useHiz ? ` · ${visA.toLocaleString()}+${visB.toLocaleString()}` : ''} · ${useHex ? '7' : '24'} verts/cube`;
+    },
+    resize: mkTargets,
+    async debug() { // test hook: Hi-Z mip0 and visibility-bit statistics
+      const W = cv.width, H = cv.height, bpr = Math.ceil(W * 4 / 256) * 256;
+      const hb = device.createBuffer({ size: bpr * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const vb = device.createBuffer({ size: n * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      if (hz) enc.copyTextureToBuffer({ texture: hz }, { buffer: hb, bytesPerRow: bpr }, [W, H]);
+      enc.copyBufferToBuffer(vis, 0, vb, 0, n * 4);
+      device.queue.submit([enc.finish()]);
+      await Promise.all([hb.mapAsync(GPUMapMode.READ), vb.mapAsync(GPUMapMode.READ)]);
+      const h = new Float32Array(hb.getMappedRange()), v = new Uint32Array(vb.getMappedRange());
+      let lt1 = 0, mn = 1, sum = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = h[y * bpr / 4 + x]; if (d < 1) lt1++; mn = Math.min(mn, d); sum += d; }
+      let vs = 0; for (let i = 0; i < n; i++) vs += v[i];
+      const r = { W, H, covered: lt1 / (W * H), minDepth: mn, meanDepth: sum / (W * H), visible: vs / n, visA, visB };
+      hb.unmap(); vb.unmap(); hb.destroy(); vb.destroy(); return r;
+    },
+    async readback(t) {
+      this.frame(t);
+      const tex = ctx.getCurrentTexture(), w0 = tex.width, h0 = tex.height, bpr = Math.ceil(w0 * 4 / 256) * 256;
+      const rbuf = device.createBuffer({ size: bpr * h0, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      enc.copyTextureToBuffer({ texture: tex }, { buffer: rbuf, bytesPerRow: bpr }, [w0, h0]);
+      device.queue.submit([enc.finish()]);
+      await rbuf.mapAsync(GPUMapMode.READ);
+      const src = new Uint8Array(rbuf.getMappedRange()), img = new ImageData(w0, h0), bgra = format === 'bgra8unorm';
+      for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) {
+        const i = y * bpr + x * 4, o = (y * w0 + x) * 4;
+        img.data[o] = src[i + (bgra ? 2 : 0)]; img.data[o + 1] = src[i + 1]; img.data[o + 2] = src[i + (bgra ? 0 : 2)]; img.data[o + 3] = 255;
+      }
+      rbuf.destroy();
+      const c2 = document.createElement('canvas'); c2.width = w0; c2.height = h0;
+      c2.getContext('2d').putImageData(img, 0, 0);
+      return c2.toDataURL('image/jpeg', 0.78);
+    },
+    dispose() {
+      dead = true; timer?.dispose();
+      [bodies, col, vis, listA, listB, argsA, argsB, sbuf, vbufU, pal].forEach(b => b.destroy());
+      if (countRb.mapState === 'unmapped') countRb.destroy();
+      depth?.destroy(); hz?.destroy(); ctx.unconfigure();
+    }
+  };
+}
+
 /* ---------- Live Sparkline & Telemetry Loop ---------- */
 const sparkCanvas = $('spark'), sparkCtx = sparkCanvas.getContext('2d');
 const sparkHist = [];
@@ -1500,9 +2008,11 @@ function fmtBytes(b, fps) {
 let token = 0, cur = null, curId = null, t = 0, last = 0, acc = null, sampler = null, busy = false, abortBench = false, sceneCache = null, resized = false;
 const resetAcc = () => (acc = { n: 0, ft: 0, s: 0, y: 0, r: 0, g: 0, gn: 0, t0: performance.now() });
 
+let frameCount = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   if (!cur) return;
+  frameCount++;
   if (resized) { resized = false; sizeCanvas(); cur.resize(); }
   const ft = last ? now - last : 0; last = now; t += P.dt;
   let s;
@@ -1537,8 +2047,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function setMode(id) {
   const n = +$('count').value;
-  if (id === 'mesh' && n > MESH_MAX) {
-    $('msg').textContent = `three.js Mesh is capped at ${MESH_MAX.toLocaleString()} objects to keep the browser responsive. Lower count or use InstancedMesh.`;
+  const mInfo0 = MODES.find(m => m.id === id);
+  if (mInfo0 && n > capOf(mInfo0)) {
+    $('msg').textContent = id === 'mesh'
+      ? `three.js Mesh is capped at ${MESH_MAX.toLocaleString()} objects to keep the browser responsive. Lower count or use InstancedMesh.`
+      : `${mInfo0.name} is capped at ${capOf(mInfo0).toLocaleString()} objects (CPU-side scene). Use a Resident Ultra path above 1M.`;
     return false;
   }
   const my = ++token;
@@ -1547,10 +2060,11 @@ async function setMode(id) {
   $('msg').textContent = `Initializing ${MODES.find(m => m.id === id)?.name}…`;
   await sleep(24);
   if (my !== token) return false;
-  if (!sceneCache || sceneCache.n !== n) sceneCache = makeScene(n);
+  const isUltra = !!mInfo0?.ultra;
+  if (!isUltra && (!sceneCache || sceneCache.n !== n)) sceneCache = makeScene(n);
   const isThree = id === 'mesh' || id === 'inst' || id === 'instc' || id === 'twgpu';
   let p;
-  try { p = await (isThree ? threePath : gpuPath)(id, sceneCache); }
+  try { p = await (isUltra ? ultraPath(id, n) : (isThree ? threePath : gpuPath)(id, sceneCache)); }
   catch (e) { if (my === token) fail(e); return false; }
   if (my !== token) { try { p.dispose(); } catch {} return false; }
 
@@ -1724,18 +2238,20 @@ function suiteTimings() {
 
 async function runSingleCountBench(n, warmMs, measMs, labelPrefix = '') {
   $('count').value = String(n);
-  sceneCache = makeScene(n);
+  sceneCache = n <= CPU_MAX ? makeScene(n) : null;
   const out = [];
 
   for (const m of MODES) {
     if (abortBench) break;
-    if (m.id === 'mesh' && n > MESH_MAX) { out.push({ id: m.id, name: m.name, short: m.short, skipped: `over ${MESH_MAX.toLocaleString()}` }); continue; }
+    if (n > capOf(m)) { out.push({ id: m.id, name: m.name, short: m.short, skipped: `over ${capOf(m).toLocaleString()}` }); continue; }
     if (m.id !== 'mesh' && m.id !== 'inst' && m.id !== 'instc' && !navigator.gpu) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'no WebGPU' }); continue; }
     if (m.id === 'gct' && !self.crossOriginIsolated) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'needs COOP/COEP (serve.py)' }); continue; }
     if (!await setMode(m.id)) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'init failed' }); continue; }
     busy = true; paintControls();
 
     $('msg').textContent = `${labelPrefix}Benchmarking ${m.name} @ ${n.toLocaleString()}: warm-up…`;
+    { const f0 = frameCount, t0 = performance.now();   // warm-up starts after 3 real frames, never on a stalled first frame
+      while (frameCount - f0 < 3 && performance.now() - t0 < 15000 && !abortBench) await sleep(16); }
     await sleep(warmMs);
     if (abortBench) break;
 
@@ -1764,7 +2280,8 @@ async function runSingleCountBench(n, warmMs, measMs, labelPrefix = '') {
       uploadMB: upBytes / (1024 * 1024),
       uploadGBs: (upBytes * fps) / 1e9,
       threads: cur?.threads ?? 1,
-      transport: $('transport').value
+      transport: $('transport').value,
+      drawn: cur?.stats?.().drawn
     });
     drawResults(out, n, false);
   }
@@ -1876,6 +2393,17 @@ function drawResults(out, n, done) {
   const gc16 = ok.find(r => r.id === 'gc16');
   const gct = ok.find(r => r.id === 'gct');
   const hyb = ok.find(r => r.id === 'hybrid') || ok.find(r => r.id === 'gpu');
+  const ult = ok.find(r => r.id === 'ultra');
+
+  const gOk = ok.filter(r => r.gpu != null), maxG = Math.max(...gOk.map(r => r.gpu), 1e-6);
+  $('gpuchart').innerHTML = gOk.length ? gOk.map(r => `
+    <div class="row">
+      <div class="lab">
+        <span class="rname">${r.name}</span>
+        <span class="rmeta"><b>${fmt(r.gpu)} ms GPU</b>${r.drawn != null ? ` · drew ${r.drawn.toLocaleString()} of ${n.toLocaleString()} (${fmt(100 * (1 - r.drawn / n), 0)}% culled)` : ''}</span>
+      </div>
+      <div class="track"><i style="width:${(r.gpu / maxG * 100).toFixed(2)}%;background:var(--c-rend)"></i></div>
+    </div>`).join('') : '<div class="row"><div class="lab"><span class="mute">No GPU timings: this adapter does not expose timestamp-query.</span></div></div>';
   const bestCpu = gct || gc16 || gc;
 
   if (done && ok.length >= 2) {
@@ -1899,6 +2427,12 @@ function drawResults(out, n, done) {
 
     const ref = ok.find(r => r.id === 'mesh') || inst;
     const hero = hyb || bestCpu;
+    if (!ref && ult) {
+      $('headline').textContent = `${n.toLocaleString()} cubes`;
+      $('sub').textContent = `Above 1M only GPU-created scenes run. Resident Ultra: ${fmt(ult.fps, 1)} fps, ${fmt(ult.cpu)} ms CPU` +
+        (ult.gpu != null ? `, ${fmt(ult.gpu)} ms GPU` : '') + (ult.drawn != null ? `, ${ult.drawn.toLocaleString()} cubes drawn after culling.` : '.') +
+        ok.filter(r => r.id !== 'ultra' && r.gpu != null).map(r => ` ${r.name}: ${fmt(r.gpu)} ms GPU.`).join('');
+    }
     if (ref && hero) {
       $('headline').textContent = `${fmt(ref.cpu / Math.max(hero.cpu, 0.005), 1)}× less CPU`;
       $('sub').textContent =
@@ -1906,7 +2440,8 @@ function drawResults(out, n, done) {
         (inst && instc ? `Feeding Three.js WebGL directly from C/Wasm SIMD cut CPU time to ${fmt(instc.cpu)} ms (${fmt(inst.cpu / instc.cpu, 1)}×). ` : '') +
         (gc16 ? `Raw WebGPU + 16-byte packed C/Wasm used ${fmt(gc16.cpu)} ms (${fmt(gc16.uploadMB, 1)} MB/frame)` : '') +
         (gct ? `, scaling to ${fmt(gct.sim)} ms sim across ${gct.threads} Wasm threads. ` : '. ') +
-        (hyb ? `${hyb.name} eliminated per-body uploads (384 B command frame) for ${fmt(hyb.cpu)} ms total CPU.` : '');
+        (hyb ? `${hyb.name} eliminated per-body uploads (384 B command frame) for ${fmt(hyb.cpu)} ms total CPU. ` : '') +
+        (ult && ult.gpu != null ? `Resident Ultra then attacked the GPU floor: ${fmt(ult.gpu)} ms GPU` + (hyb?.gpu != null ? ` vs ${fmt(hyb.gpu)} ms (${fmt(hyb.gpu / ult.gpu, 1)}× less)` : '') + (ult.drawn != null ? `, drawing ${ult.drawn.toLocaleString()} of ${n.toLocaleString()} cubes.` : '.') : '');
     }
   }
 }
@@ -2025,14 +2560,14 @@ function updateEnvUI() {
     `Cross-Origin Isolated (SharedArrayBuffer + Wasm Threads): ${iso ? `yes (${cores} logical cores)` : 'no — run: python3 serve.py -> http://localhost:8080'}`;
 }
 
-for (const tier of ['three', 'cpu', 'gpu']) {
+for (const tier of ['three', 'cpu', 'gpu', 'ultra']) {
   $(`modes-${tier}`).innerHTML = MODES.filter(m => m.tier === tier)
     .map(m => `<button data-id="${m.id}" aria-pressed="false">${m.short}<span class="tag">${m.tag}</span></button>`).join('');
 }
 
 $('arch-tbody').innerHTML = MODES.map(m => {
   const up1M = m.bytesPerObj > 0 ? `${(m.bytesPerObj * 1000000 / (1024 * 1024)).toFixed(1)} MiB` : `${m.fixedBytes} B`;
-  const rec = m.bytesPerObj === 64 ? '64 B (f32×16 mat4)' : m.bytesPerObj === 32 ? '32 B (f32×8 pos+quat)' : m.bytesPerObj === 16 ? '16 B (f16×4 + snorm16×4)' : 'GPU-resident (48 B SoA/AoS)';
+  const rec = m.bytesPerObj === 64 ? '64 B (f32×16 mat4)' : m.bytesPerObj === 32 ? '32 B (f32×8 pos+quat)' : m.bytesPerObj === 16 ? '16 B (f16×4 + snorm16×4)' : m.ultra ? 'GPU-created, 32 B packed body' : 'GPU-resident (48 B SoA/AoS)';
   return `<tr data-id="${m.id}">
     <td><b>${m.name}</b></td>
     <td class="mono">${m.simLbl}</td>
@@ -2059,7 +2594,8 @@ document.querySelector('.tier-grid').addEventListener('click', e => {
 });
 $('count').addEventListener('change', () => {
   if (!curId || busy) return;
-  setMode(curId === 'mesh' && +$('count').value > MESH_MAX ? (navigator.gpu ? 'gc16' : 'instc') : curId);
+  const nn = +$('count').value, cm = MODES.find(m => m.id === curId);
+  setMode(cm && nn > capOf(cm) ? (navigator.gpu ? (nn > CPU_MAX ? 'ultra' : 'gc16') : 'instc') : curId);
 });
 $('transport').addEventListener('change', () => {
   if (!busy && (curId === 'gjs' || curId === 'gc' || curId === 'gc16' || curId === 'gct')) setMode(curId);
@@ -2072,7 +2608,7 @@ syncCamButtons();
 requestAnimationFrame(loop);
 setMode(navigator.gpu ? 'gc16' : 'instc');
 
-window.__bench = {
+window.__bench = { debug: () => cur?.debug?.(),
   bench,
   setMode,
   pulse: () => triggerPulseAt(22, 0, 18),

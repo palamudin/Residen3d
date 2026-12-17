@@ -148,6 +148,38 @@ The only true zero-per-body-copy architecture is keeping hot simulation state **
 
 ---
 
+## Resident Ultra: Attacking the GPU Floor
+
+Once the CPU cost hits 0.07 ms, the frame budget is the GPU: **6.41 ms at 1M** in the sweep above, and it grows faster than linearly (0.38 ms at 100k, 4.5 ms at 500k). Resident Ultra (tier 4 in the page) goes after that cost. It keeps the C/Wasm director and its 384-byte command frame, and changes everything the GPU does:
+
+| Technique | What it removes |
+|---|---|
+| **GPU-side scene creation** | An init compute shader builds the bodies with a hash RNG, using the same distribution as `makeScene()`. Nothing about the bodies ever crosses the bus, not even at startup. Per frame the bus carries the 384 B command frame plus a 208 B view block. |
+| **32-byte packed bodies** | `f32` position and velocity, `f16` scale, phase and spin, and a 16-bit octahedral spin axis, against 48 B before. Every pass moves a third less memory, and **8M bodies fit in 256 MiB**. |
+| **Two-phase Hi-Z occlusion culling** | Phase 1 draws last frame's visible set. A max-depth pyramid is built from that depth. Phase 2 tests every other in-frustum body against it with the *current* camera, using exact projected-sphere bounds, and draws only the newly visible ones. Nothing pops in, because the newly visible are drawn the same frame. In headless testing it culls about **46% of cubes at 1M**, and the share grows with density. |
+| **7-vertex hexagon cubes** | A cube never shows more than 3 faces, and their outline is a hexagon. The vertex shader picks the 3 camera-facing faces and emits 7 vertices and 6 triangles, against 24 and 12 for a box. Flat shading comes from the provoking vertex. Instances are fetched straight from the packed bodies through the visible-index list, so there are no instance records at all. |
+
+Two **ablation paths** make each gain measurable on your hardware: **Ultra without Hi-Z** (frustum culling and hexagons only) and **Ultra with 24-vertex boxes** (Hi-Z with ordinary boxes). The object selector now goes up to **2M, 4M and 8M**, which only the Ultra paths run, and the results include a **GPU-time chart** with the drawn and culled count for each path.
+
+### Ultra results: GPU ms per frame (Windows · Chrome 159 · 120 Hz, Scaling Sweep)
+
+| Cubes | Hybrid (previous best) | Ultra without Hi-Z | Ultra with boxes | **Resident Ultra** | Ultra drawn (culled) | Ultra FPS |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100k | 0.38 | 0.11 | 0.19 | **0.15** | 82,311 (18%) | 120 |
+| 500k | 4.48 | 1.44 | 1.65 | **1.50** | 327,965 (34%) | 120 |
+| 1M | 6.46 | 2.61 | 3.16 | **2.58** | 611,983 (39%) | 120 |
+| 2M | CPU scene cap | 4.60 | 5.09 | **4.36** | 1,149,266 (43%) | 120 |
+| 4M | CPU scene cap | 6.78 | 6.99 | **6.05** | 2,159,094 (46%) | 120 |
+| 8M | CPU scene cap | 13.53 | 12.86 | **10.40** | 4,084,666 (49%) | 93.2 |
+
+CPU stays at **0.07 to 0.09 ms per frame** on every Ultra path at every count.
+
+What the numbers say:
+- **At 1M, GPU time is 2.5× lower than Hybrid** (6.46 to 2.58 ms). Most of that comes from the data path: GPU-created 32 B bodies, rendering straight from the bodies through a 4-byte index list with no instance records, and hexagon cubes.
+- **4M cubes now cost what 1M did before** (6.05 ms against 6.46 ms), still locked at 120 FPS. **8M cubes run at 93 FPS** on 0.08 ms of CPU.
+- **Hexagon cubes save 9 to 22% of GPU time** at every count (Ultra with boxes against Ultra).
+- **Hi-Z occlusion only pays off once the scene is dense.** At 100k and 500k its passes cost more than they save. It cuts GPU time by 5% at 2M, 11% at 4M and **23% at 8M**, where it skips nearly half the cubes.
+
 ## Quick Start & Usage
 
 ### 1. Run Locally (Full Wasm Threads Enabled — Zero Build Required)
@@ -193,12 +225,13 @@ sh build.sh
 ### 4. Programmatic / Headless Automation API
 
 ```js
-await window.__bench.setMode('hybrid'); // 'mesh'|'inst'|'instc'|'twgpu'|'gjs'|'gc'|'gc16'|'gct'|'gpu'|'hybrid'
+await window.__bench.setMode('ultra');  // 'mesh'|'inst'|'instc'|'twgpu'|'gjs'|'gc'|'gc16'|'gct'|'gpu'|'hybrid'|'ultra'|'ultra_nohz'|'ultra_box'
 window.__bench.pulse();                 // Spawn a C-authored gravitational shockwave
 window.__bench.freezeFrustum();         // Toggle 3D wireframe frozen-frustum culling view
 await window.__bench.bench();           // Run the active benchmark suite
 console.log(window.__bench.results);    // Full structured JSON telemetry
 const jpegDataUrl = await window.__bench.snap(); // Read back current WebGL/WebGPU frame
+console.log(await window.__bench.debug()); // Ultra: Hi-Z coverage + visibility stats
 ```
 
 ---
