@@ -1,0 +1,9 @@
+{
+  "instances": 2,
+  "exactSourceRecordsPerInstance": 5580,
+  "timingMapCases": 48,
+  "routeSha256": "6bac0463d877bc9ff794fc8c820121e34363a5d73058fe5b51fc9a04750aa4e7",
+  "wasmSha256": "2a79d7129faab590b6972a8d28762b102a38e0063ad44807445b65e9ee12e8ad",
+  "renderingPerformed": false,
+  "hardwareBenchmark": false
+}

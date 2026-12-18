@@ -16,6 +16,14 @@
 
 ---
 
+## Ridge flight functionality bench
+
+From this repository root, run `node benchmarks/ridge-flight/run.mjs` (Node.js 24 LTS and Git). Open the printed localhost URL in Chrome or Edge. The page switches between the original Ridge WebGPU renderer, the same renderer with Resident C/Wasm flight and frustum inputs, and a reduced Three.js reference. Pick a duration or run the matched comparison. See the [flight bench instructions and original-author credits](benchmarks/ridge-flight/README.md).
+
+This is separate from the 1M-cube benchmark below. The Three.js reference uses simpler shading; its timings are not a matched-work shader or renderer speedup.
+
+---
+
 ![Resident 1,000,000 Cubes Benchmark Infographic](assets/resident-infographic.png)
 
 ## What Is Resident?

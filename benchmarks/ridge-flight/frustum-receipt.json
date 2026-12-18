@@ -1,0 +1,11 @@
+{
+  "source": "actual Ridge replay and authored tree sphere bounds",
+  "routeFrames": 5580,
+  "treeSpheres": 360,
+  "depthConventions": 2,
+  "comparisons": 4017600,
+  "visible": 2021334,
+  "mismatches": 0,
+  "moduleSHA256": "81e91e1763f22200fcaf8e0a035373ee9509db9e95eafeaf49a20821b8f6e916",
+  "gpuRender": false
+}
