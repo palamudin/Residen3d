@@ -7,6 +7,14 @@ export const REVIEW_CASES=Object.freeze([
   {id:'sea',name:'Coastal FFT and shallows',seconds:5,checkpoints:[120,360,600]}
 ].map(q=>Object.freeze({...q,checkpoints:Object.freeze(q.checkpoints)})))
 
+const WATERSHED_CASES=[
+  REVIEW_CASES[0],
+  {id:'lake',name:'Inland lake and live terrain channels',seconds:4,checkpoints:[90,240,420]},
+  {id:'road',name:'Graded corridor and reserved parcel',seconds:4,checkpoints:[90,240,420]},
+  REVIEW_CASES[2]
+]
+export const reviewCases=domain=>domain?.surfaceProfile==='watershed'?WATERSHED_CASES:REVIEW_CASES
+
 // These are input tapes compiled by the live controller, not a sequence of
 // teleported camera poses. Starts differ between the three independent cuts.
 const guide={
@@ -22,8 +30,8 @@ const guide={
   }}
 }
 export function reviewPath(id,domain,heightAt){
-  const fixture=REVIEW_CASES.find(q=>q.id===id),design=guide[id]
-  if(!fixture||!domain||typeof heightAt!=='function')throw Error('Unsupported integrated review route')
+  const fixture=reviewCases(domain).find(q=>q.id===id),design=guide[id]??{start:domain.locators?.[id],input:()=>[0,0,0,0,0,0,0,0,0]}
+  if(!fixture||!domain||!design.start||typeof heightAt!=='function')throw Error('Unsupported integrated review route')
   const start={...domain.start,...design.start}
   if(design.height)start.y=heightAt(start.x,start.z)+design.height
   const recorder=createRecorder({domain,start})
@@ -32,7 +40,7 @@ export function reviewPath(id,domain,heightAt){
 }
 export function reviewSequence(id,domain,heightAt){
   const tape=reviewPath(id,domain,heightAt),run=replayer(tape,heightAt,domain)
-  const fixture=REVIEW_CASES.find(q=>q.id===id),points=new Set(fixture.checkpoints),sequence=[]
+  const fixture=reviewCases(domain).find(q=>q.id===id),points=new Set(fixture.checkpoints),sequence=[]
   // This is visual motion QA at 15 presentation checkpoints per simulated
   // second. The controller still runs at 120 Hz, FFT warm-through at 60 Hz.
   // Non-divisible endpoints and requested checkpoints are preserved exactly.

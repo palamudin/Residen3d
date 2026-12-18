@@ -18,13 +18,26 @@ function thermal(x,z,agl,seed){
   }
   return up*(.34+.66*Math.exp(-((agl-134)**2)/54000))
 }
-export function flightDomain(region,cloudPreset=0,flora=false,ocean=false){
+export function terrainSite(region,name='ridge'){
+  if(!region.watershed||name==='ridge')return {x:3180,y:1050,z:7750,yaw:-.01}
+  const chosen=name==='lake'&&region.watershed.lake
+    ? {x:region.watershed.lake.centre[0],z:region.watershed.lake.centre[1],offset:245,look:-.32}
+    : name==='road'&&region.watershed.pads[0]
+      ? {...region.watershed.pads[0],offset:126,look:.09}:null
+  if(!chosen)throw Error('Unknown terrain station')
+  const x=chosen.x+chosen.offset*.36,z=chosen.z+chosen.offset
+  const y=Math.max(region.heightAt(x,z)+74,region.heightAt(chosen.x,chosen.z)+chosen.offset*.50)
+  return {x,z,y,yaw:Math.atan2(x-chosen.x,z-chosen.z),pitch:chosen.look}
+}
+export function flightDomain(region,cloudPreset=0,flora=false,ocean=false,site='ridge'){
   cloudRatio(cloudPreset)
-  return Object.freeze({id:region.id+'/seed-'+region.seed+'/cloud-'+cloudPreset+'/flora-'+Number(flora)+'/fft-'+Number(ocean),thermal,
-    start:Object.freeze({...DEFAULT_START,x:3180,y:1050,z:7750,yaw:-.01}),
+  return Object.freeze({id:region.id+'/seed-'+region.seed+'/cloud-'+cloudPreset+'/flora-'+Number(flora)+'/fft-'+Number(ocean)+(region.watershed?'/site-'+site:''),thermal,
+    surfaceProfile:region.profile,site,
+    locators:region.watershed?Object.freeze({lake:terrainSite(region,'lake'),road:terrainSite(region,'road')}):null,
+    start:Object.freeze({...DEFAULT_START,...terrainSite(region,site)}),
     environment:Object.freeze({...DEFAULT_ENV,seed:region.seed,windYaw:.23,
       water:ocean?'Clearwater native three-cascade open-ocean FFT':'terrain-stage reference water',
-      hydrology:ocean?'spectral swell, displacement foam and photon caustics; no shoreline solver':'fixed sea level; no running shore solver'}),
+      hydrology:(ocean?'spectral swell, displacement foam and photon caustics; no shoreline solver':'fixed sea level; no running shore solver')+(region.watershed?'; separate inland bed and deterministic water stage':'')}),
     x:[WORLD.x0+2,WORLD.x1-2],y:[1,WORLD.ceiling],z:[WORLD.z0+2,WORLD.z1-2]
   })
 }

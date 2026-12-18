@@ -40,17 +40,57 @@ export function cellCasts(g,light){
   const planes=frustum(light),low=[g.x,g.low,g.z],high=[g.x+WORLD.cell,g.high,g.z+WORLD.cell]
   return planes.every(v=>v[0]*(v[0]>0?high[0]:low[0])+v[1]*(v[1]>0?high[1]:low[1])+v[2]*(v[2]>0?high[2]:low[2])+v[3]>=0)
 }
-export function planCells(x,z,clips=null,lodBias=0){
+const envelopes=new WeakMap()
+export function geometricError(region){
+  if(envelopes.has(region))return envelopes.get(region)
+  const side=33,spacing=WORLD.cell/(side-1),out=[]
+  for(let j=0;j<WORLD.side;j++)for(let i=0;i<WORLD.side;i++){
+    const [ox,oz]=origin(i,j),patch=new Float32Array(side*side),sample=(a,b)=>patch[b*side+a]
+    for(let b=0;b<side;b++)for(let a=0;a<side;a++)patch[b*side+a]=region.ground(ox+a*spacing,oz+b*spacing)
+    const error=[0,0,0,0,0]
+    for(let lod=2;lod<=4;lod++){
+      const jump=(side-1)/LODS[lod]
+      for(let b=0;b<side-1;b++)for(let a=0;a<side-1;a++){
+        const x=Math.floor(a/jump)*jump,z=Math.floor(b/jump)*jump,u=(a-x)/jump,v=(b-z)/jump
+        const h0=sample(x,z),h1=sample(x+jump,z+jump)
+        const est=u>=v?h0*(1-u)+sample(x+jump,z)*(u-v)+h1*v:
+          h0*(1-v)+sample(x,z+jump)*(v-u)+h1*u
+        error[lod]=Math.max(error[lod],Math.abs(est-sample(a,b)))
+      }
+    }
+    // LOD1 only strides half as far. This estimate is conservative for
+    // the differentiable ridge envelope and audited with actual triangles.
+    error[1]=error[2]*.34
+    out.push(error)
+  }
+  envelopes.set(region,out);return out
+}
+export function planCells(x,z,clips=null,lodBias=0,region=null){
   if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isInteger(lodBias)||lodBias<0||lodBias>2)throw Error('Bad world cell plan')
-  const projections=clips?.map(frustum),near=[...distances]
+  const projections=clips?.map(frustum),near=[...distances],errors=region?.watershed?geometricError(region):null
   const tiles=Array.from({length:WORLD.side**2},(_,id)=>{
     const i=id%WORLD.side,j=Math.floor(id/WORLD.side)
     const [ox,oz]=origin(i,j)
     const d=Math.hypot(x-clamp(ox,ox+WORLD.cell,x),z-clamp(oz,oz+WORLD.cell,z))
     const group=near.findIndex(max=>d<max)
-    const lod=Math.min(LODS.length-1,(group<0?LODS.length-1:group)+lodBias)
+    let lod=Math.min(LODS.length-1,(group<0?LODS.length-1:group)+lodBias)
+    // Keep flat, distant shelves coarse; use the actual unresolved relief
+    // rather than distance alone to budget mountain and catchment geometry.
+    if(errors)while(lod>0&&errors[id][lod]*1080/Math.max(1,d)>1.25)lod--
     return {id,i,j,x:ox,z:oz,d,lod,mask:0}
   })
+  if(errors){
+    let changed=true
+    while(changed){
+      changed=false
+      for(const p of tiles)for(const [u,v] of edgeNeighbors){
+        const i=p.i+u,j=p.j+v
+        if(!validCell(i,j))continue
+        const allowed=tiles[key(i,j)].lod+1
+        if(p.lod>allowed){p.lod=allowed;changed=true}
+      }
+    }
+  }
   // Distances between thresholds exceed a cell, so edge neighbours are
   // already at most a single level apart. Derive masks before culling.
   for(const tile of tiles){
@@ -66,7 +106,10 @@ export function planCells(x,z,clips=null,lodBias=0){
 }
 function attributes(region,x,z){
   const y=Math.fround(region.ground(x,z)),normal=region.normalAt(x,z),e=region.ecology(x,z,y,normal[1])
-  return [x,y,z,...normal,e.grass,e.sand,e.rock,e.trees,e.moisture,e.shrubs]
+  const base=[x,y,z,...normal,e.grass,e.sand,e.rock,e.trees,e.moisture,e.shrubs]
+  if(!region.watershed)return base
+  const feature=region.surfaceAt(x,z)
+  return [...base,feature.sediment,feature.road,feature.parcel,Math.min(1,feature.waterDepth*.72)]
 }
 const indexCache=new Map()
 export function indices(lod){
@@ -85,7 +128,8 @@ export function indices(lod){
 }
 export function cellMesh(region,i,j,lod,mask=0){
   if(!validCell(i,j)||!LODS[lod]||!Number.isInteger(mask)||mask<0||mask>15)throw Error('Invalid terrain tile')
-  const [x0,z0]=origin(i,j),n=LODS[lod],s=WORLD.cell/n,float=new Float32Array((n+1)**2*VERTEX_FLOATS)
+  const stride=region.watershed?16:VERTEX_FLOATS
+  const [x0,z0]=origin(i,j),n=LODS[lod],s=WORLD.cell/n,float=new Float32Array((n+1)**2*stride)
   let low=Infinity,high=-Infinity
   for(let z=0;z<=n;z++)for(let x=0;x<=n;x++){
     const xx=x0+s*x,zz=z0+s*z
@@ -99,10 +143,10 @@ export function cellMesh(region,i,j,lod,mask=0){
       const b=attributes(region,xx+(alongX?s:0),zz+(alongZ?s:0))
       data=a.map((v,k)=>mix(Math.fround(v),Math.fround(b[k]),.5))
     }else data=attributes(region,xx,zz)
-    float.set(data,(z*(n+1)+x)*VERTEX_FLOATS)
+    float.set(data,(z*(n+1)+x)*stride)
     low=Math.min(low,data[1]);high=Math.max(high,data[1])
   }
-  return {id:key(i,j),i,j,lod,mask,float,index:indices(lod),low,high}
+  return {id:key(i,j),i,j,lod,mask,float,index:indices(lod),low,high,stride}
 }
 
 // Shared slot semantics for either renderer: plan once in absolute metres,
@@ -138,7 +182,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
   return Object.freeze({
     plan(x,z,clips=null,{warm=false}={}){
       counter++
-      const desired=planCells(x,z),visible=new Set((clips?planCells(x,z,clips):desired).map(t=>t.id))
+      const desired=planCells(x,z,null,0,region),visible=clips?visibleCellIds(x,z,clips):new Set(desired.map(t=>t.id))
       let upgrades=0
       if(warm){
         for(const tile of desired)levels[tile.id]=tile.lod

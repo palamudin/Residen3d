@@ -1,3 +1,4 @@
+import {buildWatershed} from './surface/watershed.mjs'
 // Original Resident showcase terrain. No private game or external assets.
 // All addresses, climate and noise are in absolute metres. Camera-relative
 // coordinates are a rendering detail, never part of a seed or physics query.
@@ -22,12 +23,14 @@ export function value(x,z,seed=WORLD.seed){
   const i=Math.floor(x),j=Math.floor(z),u=q5(x-i),v=q5(z-j)
   return mix(mix(hash2(i,j,seed),hash2(i+1,j,seed),u),mix(hash2(i,j+1,seed),hash2(i+1,j+1,seed),u),v)
 }
-export function createRegion(seed=WORLD.seed){
+export const SURFACE_PROFILES=Object.freeze({original:'coastal-range/1',watershed:'coastal-watershed/1'})
+export function createRegion(seed=WORLD.seed,profile='original'){
+  if(!Object.hasOwn(SURFACE_PROFILES,profile))throw Error('Unsupported terrain surface profile')
   if(!validSeed(seed))throw Error('World seed must be a nonnegative 31-bit integer')
   const n=(x,z,k,offset=0)=>value(x*k,z*k,seed^offset)
   const inside=(x,z)=>x>=WORLD.x0&&z>=WORLD.z0&&x<=WORLD.x1&&z<=WORLD.z1
   const shoreZ=x=>-1600+1080*Math.sin((x+850)/3400)+460*Math.sin((x-510)/1370)+710*(n(x,0,.00027,921)-.5)
-  function ground(x,z){
+  function originalGround(x,z){
     const inland=z-shoreZ(x)
     const sandy=n(x,z,.00092,937)
     const terrace=(n(x,z,.0012,103)-.5)*16+(n(x,z,.0051,601)-.5)*2.1
@@ -41,7 +44,10 @@ export function createRegion(seed=WORLD.seed){
     const range=smooth(340,6790,inland)
     const warp=(n(x,z,.00044,211)-.5)*1180
     const warpZ=(n(z,x,.00048,733)-.5)*610
-    const fold=1-Math.abs(2*n(x+warp,z+warpZ,.00039,777)-1)
+    const ridge=2*n(x+warp,z+warpZ,.00039,777)-1
+    const cusp=.037
+    const fold=1-(profile==='original'?Math.abs(ridge):
+      (Math.hypot(ridge,cusp)-cusp)/(Math.hypot(1,cusp)-cusp))
     const valleyCenter=-1300+1250*Math.sin((z+620)/3100)+260*Math.sin(z/990)
     const valleyWidth=310+130*smooth(200,6300,inland)
     const valley=1-.81*Math.exp(-(((x-valleyCenter)/valleyWidth)**2))
@@ -49,18 +55,33 @@ export function createRegion(seed=WORLD.seed){
     return inland*.022+crest*(6.2+terrace*.23)+foothills*(22+terrace)+
       valley*range*hinterland+range*(29*(n(x,z,.0027,53)-.5)+7*(n(x,z,.012,83)-.5))
   }
+  const watershed=profile==='watershed'?buildWatershed({base:originalGround,shoreZ,seed}):null
+  const id=watershed?'resident-'+SURFACE_PROFILES[profile]:WORLD.id
+  // The bed, water level and transport masks stay separate. The top
+  // contact/render surface is flattened only at genuine standing/flowing
+  // source water texels. The open sea is still the original FFT interface.
+  function surfaceAt(x,z){
+    return watershed?.sample(x,z)??{height:originalGround(x,z),water:null,waterDepth:0,drainage:null,sediment:0,road:0,parcel:0,roadId:null,padId:null}
+  }
+  function ground(x,z){
+    if(!watershed)return originalGround(x,z)
+    const s=surfaceAt(x,z)
+    return s.water===null?s.height:Math.max(s.height,s.water)
+  }
+  function bedGround(x,z){return watershed?surfaceAt(x,z).height:originalGround(x,z)}
   // A macro heightfield is authoritative at the finest tessellation spacing.
   // The same diagonal in cell indices and this lookup makes close terrain
   // collision sample the actual rendered triangle, not a different surface.
   const step=WORLD.cell/LODS[0]
-  function heightAt(x,z){
+  function surfaceTriangle(sample,x,z){
     if(!inside(x,z))return WORLD.floor
     const ix=Math.floor((x-WORLD.x0)/step),iz=Math.floor((z-WORLD.z0)/step)
     const a=WORLD.x0+ix*step,b=WORLD.z0+iz*step,u=(x-a)/step,v=(z-b)/step
-    const h00=Math.fround(ground(a,b)),h11=Math.fround(ground(a+step,b+step))
-    if(u>=v){const h10=Math.fround(ground(a+step,b));return h00*(1-u)+h10*(u-v)+h11*v}
-    const h01=Math.fround(ground(a,b+step));return h00*(1-v)+h01*(v-u)+h11*u
+    const h00=Math.fround(sample(a,b)),h11=Math.fround(sample(a+step,b+step))
+    if(u>=v){const h10=Math.fround(sample(a+step,b));return h00*(1-u)+h10*(u-v)+h11*v}
+    const h01=Math.fround(sample(a,b+step));return h00*(1-v)+h01*(v-u)+h11*u
   }
+  const heightAt=(x,z)=>surfaceTriangle(ground,x,z),bedHeightAt=(x,z)=>surfaceTriangle(bedGround,x,z)
   function normalAt(x,z){
     const m=4
     const sx=ground(x-m,z)-ground(x+m,z),sz=ground(x,z-m)-ground(x,z+m)
@@ -68,7 +89,7 @@ export function createRegion(seed=WORLD.seed){
     return [sx/len,m*2/len,sz/len]
   }
   function ecology(x,z,y=heightAt(x,z),up=normalAt(x,z)[1]){
-    const inland=z-shoreZ(x)
+    const inland=z-shoreZ(x),feature=watershed?surfaceAt(x,z):null
     const warm=1-smooth(360,1370,y)
     const drainage=n(x,z,.00078,771)
     const moisture=sat(.19+.39*drainage+.21*n(x,z,.00019,74)+.25*warm-.23*(1-up))
@@ -76,12 +97,14 @@ export function createRegion(seed=WORLD.seed){
     const sand=(1-smooth(6,37,y))*smooth(.61,.94,up)
     const patches=n(x,z,.0034,39)*.64+n(x,z,.0107,339)*.27+n(x,z,.031,311)*.09
     const cluster=smooth(.25,.69,patches+.15*(moisture-.5))
-    const trees=sat(smooth(14,75,y)*(1-smooth(730,1130,y))*smooth(.69,.96,up)*smooth(.51,.68,moisture)*cluster)
-    const grass=sat(smooth(2,20,y)*warm*smooth(.68,.965,up)*(1-.63*trees)*(.49+.51*cluster))
+    const treePotential=sat(smooth(14,75,y)*(1-smooth(730,1130,y))*smooth(.69,.96,up)*smooth(.51,.68,moisture)*cluster)
+    const excluded=feature?Math.max(feature.road,feature.parcel*.92,smooth(0,.16,feature.waterDepth)):0
+    const trees=treePotential*(1-excluded)
+    const grass=(1-excluded)*sat(smooth(2,20,y)*warm*smooth(.68,.965,up)*(1-.63*trees)*(.49+.51*cluster))
     const flowers=sat(grass*(1-trees)*smooth(.59,.73,patches+.08*moisture))
-    const shrubs=sat(smooth(4,35,y)*warm*smooth(.64,.92,up)*(1-.7*trees)*smooth(.44,.76,patches)*(.52+.48*moisture))
-    const biome=y<.35?'water':sand>.5?'dune':y>=1050?'alpine':y>=610?'upland':trees>.26?'woodland':'meadow'
+    const shrubs=(1-excluded)*sat(smooth(4,35,y)*warm*smooth(.64,.92,up)*(1-.7*trees)*smooth(.44,.76,patches)*(.52+.48*moisture))
+    const biome=y<.35||feature?.waterDepth>.035?'water':sand>.5?'dune':y>=1050?'alpine':y>=610?'upland':trees>.26?'woodland':'meadow'
     return {biome,moisture,sand,rock:sat(mineral),grass,trees,flowers,shrubs,warm,inland}
   }
-  return Object.freeze({...WORLD,seed,inside,shoreZ,ground,heightAt,normalAt,ecology})
+  return Object.freeze({...WORLD,id,profile,seed,inside,shoreZ,ground,heightAt,bedHeightAt,surfaceAt,normalAt,ecology,watershed})
 }

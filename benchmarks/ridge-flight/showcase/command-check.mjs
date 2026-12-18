@@ -258,3 +258,37 @@ test('coast review runs one lane at a time, checks complete staged work and dete
   assert.deepEqual(result.receipt.proof.failures,['woodland / 270: pixels'])
   }
 })
+
+test('watershed profile supplies identical new mesh and PBR inputs to JS, Resident, and actual Three opaque setup',async t=>{
+  globalThis.GPUColorWrite={ALL:15,RED:1,GREEN:2,BLUE:4,ALPHA:8}
+  globalThis.GPURenderBundleEncoder=class {}
+  globalThis.self={requestAnimationFrame(){return 1},cancelAnimationFrame(){}}
+  const region=createRegion(undefined,'watershed'),data=buildTerrainTransport(region,lightOrigin(3180,7750))
+  const wasm=await readFile(new URL('../graph/graph.wasm',import.meta.url)),lanes=[]
+  for(const mode of ['stock','resident','three']){
+    const {canvas,device,commands}=fake(),isThree=mode==='three'
+    globalThis.document={createElement:()=>canvas}
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
+      features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
+    const backend=await expandedBackend(canvas,{region,giPage:data,wantProof:true,coreMatch:true,threeOpaque:isThree,
+      residentGraph:mode==='resident'?await createResidentGraph(wasm):null})
+    try{
+      assert.equal(backend.domain.surfaceProfile,'watershed')
+      const atlases=commands.filter(c=>c[0]==='texture'&&c[1]?.startsWith('Watershed'))
+      assert.equal(atlases.length,2)
+      assert.ok(atlases[0][3]!==atlases[1][3])
+      const pilot=createPilot({heightAt:backend.heightAt,domain:backend.domain}),records=[]
+      for(const tick of [0,55]){
+        while(pilot.tick<tick)pilot.step(IDLE)
+        const result=await backend.frame(pilot.pose(),tick/120,{worldTick:tick,workload:true,semanticOpaque:true})
+        const commands=result.trace.filter(v=>Array.isArray(v)&&v[0]==='opaque-draw')
+        assert.ok(commands.length>100)
+        assert.equal(result.stream.active,commands.length)
+        records.push({tick,geometry:commands,uniforms:result.uniforms.map(sha),terrain:result.stream})
+      }
+      lanes.push({atlases,records})
+    }finally{backend.dispose()}
+  }
+  assert.deepEqual(lanes[0],lanes[1]);assert.deepEqual(lanes[0],lanes[2])
+  if(naga)t.diagnostic('CPU Naga accepted '+semantic.size+' modules including the candidate material and vertex-stride paths')
+})

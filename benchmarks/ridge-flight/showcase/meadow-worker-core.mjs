@@ -17,7 +17,7 @@ export function meadowWorker(send){
       }
       if(id<0||data.kind!=='run'||Atomics.load(control,base+F.state)!==F.busy||Atomics.load(control,base+F.job)!==data.job)
         throw Error('Invalid expanded grass span job')
-      if(!region||region.seed!==data.seed)region=createRegion(data.seed)
+      if(!region||region.seed!==data.seed||region.profile!==data.profile)region=createRegion(data.seed,data.profile)
       const t=performance.now()
       const result=meadowPatch(region,...data.anchor,{rowStart:data.rowStart,rowStop:data.rowStop,out:output})
       Atomics.store(control,base+F.floats,result.blades.length)

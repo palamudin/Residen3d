@@ -13,25 +13,31 @@ import {flightDomain} from '../showcase/world-flight.mjs'
 const $=id=>document.getElementById(id)
 let operation=null,current=null,report=null,loaded=null,marked=null,pendingMode=null,clearPictures=null
 const status=message=>{$('status').textContent=message}
-const buttons=['free','replay','pair','load','world','cloud','flora','review','engine','meadow-workers']
-const region=createRegion()
+const buttons=['free','replay','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site']
+const originalRegion=createRegion()
+let watershedRegion=null
+const watershed=()=>$('world').value==='watershed'
+const region=()=>watershed()?(watershedRegion??=createRegion(undefined,'watershed')):originalRegion
+const terrainSite=()=>watershed()?$('terrain-site').value:'ridge'
 const cloudPreset=()=>Number($('cloud').value)
 const flora=()=>$('flora').value==='on'
 const meadowWorkers=()=>Number($('meadow-workers').value)
-const rangeDomain=()=>flightDomain(region,cloudPreset(),flora(),__RESIDENT_FFT__)
-const expanded=()=>$('world').value==='range'
+const rangeDomain=()=>flightDomain(region(),cloudPreset(),flora(),__RESIDENT_FFT__,terrainSite())
+const expanded=()=>$('world').value!=='ridge'
 const value=new URLSearchParams(location.search),rangeFlag=value.get('showcase')==='1',threeFlag=value.get('three')==='1'
-$('world').value=rangeFlag?'range':'ridge'
-if(rangeFlag)$('flora').value='on'
+$('world').value=rangeFlag?(value.get('terrain')==='original'?'range':'watershed'):'ridge'
+if(['lake','road'].includes(value.get('site')))$('terrain-site').value=value.get('site')
+if(rangeFlag&&!watershed())$('flora').value='on'
 function reflectMode(){
   $('pair').disabled=expanded();$('replay').disabled=expanded()&&!loaded
   $('review').hidden=!expanded()
   $('engine').hidden=!expanded()||!threeFlag
   $('cloud-options').hidden=$('flora-options').hidden=!expanded()
   $('worker-options').hidden=!expanded()||!flora()
+  $('terrain-stations').hidden=!watershed()
   $('system').options[0].textContent=expanded()?'JS frame graph':'Original Ridge JS'
   $('pair').title=expanded()?'Expanded terrain does not qualify for performance timing yet.':''
-  if(expanded())status('20 km coastal landscape · Free Flight or Compare coast visuals (untimed)'+(__RESIDENT_FFT__?' · native FFT':' · reference water'))
+  if(expanded())status((watershed()?'Watershed terrain · choose a launch station':'Original 20 km coast')+' · Free Flight or Compare coast visuals (untimed)'+(__RESIDENT_FFT__?' · native FFT':' · reference water'))
 }
 reflectMode()
 async function wasm(){
@@ -48,7 +54,7 @@ async function scene(view,signal){
   if(expanded()){
     status('Preparing the 20 × 20 km coastal terrain…')
     const {expandedBackend}=await import('../showcase/native.mjs')
-    current=await expandedBackend(view,{residentGraph:graph,region,cloudPreset:cloudPreset(),flora:flora(),workerCount:meadowWorkers(),signal,onProgress:status})
+    current=await expandedBackend(view,{residentGraph:graph,region:region(),site:terrainSite(),cloudPreset:cloudPreset(),flora:flora(),workerCount:meadowWorkers(),signal,onProgress:status})
   }else{
     status('Preparing the full authored Ridge')
     current=await nativeBackend(view,{residentGraph:graph})
@@ -116,7 +122,7 @@ async function start(kind){
     if(kind==='review'||kind==='engine'){
       current?.dispose();current=null
       const {reviewExpanded,displayReview}=await import('../showcase/review.mjs')
-      const output=await reviewExpanded({canvas,region,cloudPreset:cloudPreset(),flora:flora(),workerCount:meadowWorkers(),fft:__RESIDENT_FFT__,
+      const output=await reviewExpanded({canvas,region:region(),site:terrainSite(),cloudPreset:cloudPreset(),flora:flora(),workerCount:meadowWorkers(),fft:__RESIDENT_FFT__,
         signal:job.signal,progress:status,engineProof:kind==='engine'})
       report=output.receipt
       $('comparison').hidden=false
@@ -140,7 +146,7 @@ async function start(kind){
   }
 }
 for(const id of ['free','replay','pair','bookmark','review','engine'])$(id).onclick=()=>start(id)
-$('world').onchange=$('cloud').onchange=$('flora').onchange=$('meadow-workers').onchange=()=>{loaded=null;marked=null;$('bookmark').disabled=true;$('load').value='';current?.dispose();current=null;reflectMode();if(!expanded())status('Original Ridge ready.')}
+$('terrain-site').onchange=$('world').onchange=$('cloud').onchange=$('flora').onchange=$('meadow-workers').onchange=()=>{loaded=null;marked=null;$('bookmark').disabled=true;$('load').value='';current?.dispose();current=null;reflectMode();if(!expanded())status('Original Ridge ready.')}
 $('system').onchange=()=>{if(operation)pendingMode=$('system').value;else current?.setRenderLane($('system').value)}
 $('stop').onclick=()=>operation?.abort('User stopped')
 document.addEventListener('visibilitychange',()=>{if(document.hidden)operation?.abort('Tab hidden')})

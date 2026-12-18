@@ -11,6 +11,8 @@ import {presentLinear} from './grade.mjs'
 import {createMeadowCover} from './meadow-gpu.mjs'
 import {createWorldPlants} from './plants-gpu.mjs'
 import {createCloudLayer} from './cloud-gpu.mjs'
+import {makeSurfaceAtlas} from './surface/material-atlas.mjs'
+import {watershedTerrain} from './surface/material-shader.mjs'
 import {flightDomain} from './world-flight.mjs'
 import landShader from './terrain.wgsl?raw'
 import weatherShader from './weather.wgsl?raw'
@@ -29,7 +31,7 @@ async function waitWorker(work,signal){
   })
   try{await (stopped?Promise.race([work,stopped]):work)}finally{if(stop)signal.removeEventListener('abort',stop)}
 }
-export async function expandedBackend(canvas,{residentGraph,region=createRegion(),wantProof=false,cloudPreset=0,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory}={}){
+export async function expandedBackend(canvas,{residentGraph,region=createRegion(),wantProof=false,cloudPreset=0,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory}={}){
   let clouds=null,contactStage=null,threeStage=null
   if(threeOpaque&&residentGraph)throw Error('Three opaque is a separate experimental ownership mode')
   const gpu=await openGPU(canvas,{residentGraph,wantProof,sceneLinear:true,presentLinear,requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
@@ -38,9 +40,10 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
   gpu.device.addEventListener('uncapturederror',e=>{fatal=e.error})
   gpu.device.lost.then(info=>{if(info.reason!=='destroyed')fatal=Error('WebGPU device lost: '+info.message)})
   try{
-    const mats=['sward','strata','silt','scrub','sward-relief','strata-relief']
+    const mats=['sward','strata','silt','scrub','sward-relief','strata-relief'],newSurface=Boolean(region.watershed)
+    const terrainCode=newSurface?watershedTerrain(landShader):landShader
     const [terrain,weather,maps,bin,volume]=await Promise.all([
-      gpu.pipeline('world terrain',landShader,[['vertex',3,3,3,3]],mats.length+1),
+      gpu.pipeline('world terrain',terrainCode,[['vertex',3,3,3,3,...(newSurface?[4]:[])]],mats.length+1+(newSurface?2:0)),
       gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherShader):weatherShader,gpu.ocean?6:5),[],gpu.ocean?8:7),
       Promise.all(mats.map(name=>gpu.texture(name+'.webp'))),
       fetch(new URL('../graph/camera.wasm',import.meta.url)).then(res=>{if(!res.ok)throw Error('Missing Resident camera');return res.arrayBuffer()}),
@@ -49,8 +52,14 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
     const csr=createStockCamera(canvas.width,canvas.height,lens)
     const c=await createResidentCamera(bin,canvas.width,canvas.height,lens)
     clouds=volume
-    const fieldHeight=(x,z)=>Math.max(0,region.heightAt(x,z)),sun=await createSceneSun(gpu,fieldHeight)
-    const land=terrain.bind([...maps,clouds.shadow]),[scenery,reflection]=gpu.resize()
+    const fieldHeight=(x,z)=>Math.max(0,region.heightAt(x,z)),sun=await createSceneSun(gpu,fieldHeight,newSurface)
+    let geology=[]
+    if(newSurface){
+      const atlas=makeSurfaceAtlas(region.seed)
+      geology=[gpu.textureData('Watershed sRGB rock, bank and asphalt atlas',atlas.size,atlas.size,atlas.colour).view,
+        gpu.textureData('Watershed linear normals, roughness and AO atlas',atlas.size,atlas.size,atlas.material).view]
+    }
+    const land=terrain.bind([...maps,clouds.shadow,...geology]),[scenery,reflection]=gpu.resize()
     if(threeOpaque){
       const factory=threeFactory??(await import('./engine-three/coast.mjs')).createCoastOpaque
       const ownCanvas=Object.assign(document.createElement('canvas'),{width:canvas.width,height:canvas.height})
@@ -74,7 +83,8 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
     },release:g=>g.vertices.destroy()})
     let last=null,mode=residentGraph?'resident':'stock'
     return {
-      domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean)),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
+      domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean),site),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
+      surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
       interactiveSupported:gpu.interactiveSupported,
       setRenderLane(lane){gpu.setRenderLane(lane);mode=lane},

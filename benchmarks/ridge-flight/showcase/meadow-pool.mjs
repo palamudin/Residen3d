@@ -39,7 +39,7 @@ export async function createMeadowPool(count,{makeWorker=browserRowsWorker,requi
   }catch(e){close();throw e}
   return {
     count,bytes:share.byteLength+mem.byteLength,close,
-    async prepare(seed,anchor){
+    async prepare(seed,anchor,profile='original'){
       if(closed||active)throw Error('Expanded grass pool is busy or closed')
       const {rowStart,rowStop,columns}=meadowRows(...anchor),rows=rowStop-rowStart
       const job=++sequence,started=performance.now()
@@ -68,7 +68,7 @@ export async function createMeadowPool(count,{makeWorker=browserRowsWorker,requi
               if(--pending===0){clearTimeout(watchdog);active=null;resolve(received)}
             }catch(e){failed(e)}
           })
-          w.send({kind:'run',job,seed,anchor,rowStart:a,rowStop:b})
+          w.send({kind:'run',job,seed,profile,anchor,rowStart:a,rowStop:b})
         })
       })
       const parts=stats.map((v,id)=>new Float32Array(share,id*slot*4,v.floats))

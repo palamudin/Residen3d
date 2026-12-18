@@ -19,7 +19,7 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
   scalars.set(GI_AXIS,4);scalars.set(GI_SUN,8);scalars.set(GI_SKY,12)
   let inbox=prebuilt,underway=null,ready=null,last=-1,err=null,finished=null,waiting=null
   const notify=()=>{finished?.();finished=null;waiting=null}
-  function request(want){underway=want;waiting=new Promise(resolve=>{finished=resolve});worker.postMessage({seed:region.seed,origin:want,flora:!!flora})}
+  function request(want){underway=want;waiting=new Promise(resolve=>{finished=resolve});worker.postMessage({seed:region.seed,profile:region.profile,origin:want,flora:!!flora})}
   if(worker){
     worker.onmessage=({data})=>{if(data.error)err=Error(data.error);else inbox=data;underway=null;notify()}
     worker.onerror=e=>{err=Error(e.message);underway=null;notify()}

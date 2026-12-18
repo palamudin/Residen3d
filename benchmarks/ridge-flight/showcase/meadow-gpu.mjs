@@ -14,7 +14,7 @@ export async function createMeadowCover(gpu,region,cloud,{workerCount=4,makePool
   let ready=null
   function load(where){
     loading=true
-    ready=pool.prepare(region.seed,where).then(data=>{if(!closed)latest=data},e=>{if(!closed)error=e})
+    ready=pool.prepare(region.seed,where,region.profile).then(data=>{if(!closed)latest=data},e=>{if(!closed)error=e})
       .finally(()=>{loading=false;ready=null})
   }
   return {
