@@ -100,6 +100,10 @@ export function transformRidgeGpu(source) {
   one('  const mirrored = group(uniformLayout, [{ buffer: reflectedFrame }, sampler, wind, ...lighting])',
       '  const mirrored = sceneGroup(reflectedFrame,uniformLayout, [{ buffer: reflectedFrame }, sampler, wind, ...lighting, ...worldLightBindings, ...waterBindings])')
   one("code: shared + '\\n' + source", "code: shared + '\\n' + (worldIrradiance ? worldIrradiance.source + '\\n' : '') + (worldOcean ? worldOcean.shader + '\\n' : '') + (worldSunSpec ? worldSunSpec.source + '\\n' : '') + (worldContact&&label!=='weather' ? worldContact + '\\n' : '') + source")
+  // New colour sources may expose other entry points for a depth-only
+  // pipeline. Bind the intended shared native colour stages explicitly.
+  one('      vertex: { module, buffers }, primitive: { topology },\n      fragment: { module, targets: [{',
+      "      vertex: { module, entryPoint: 'vertex', buffers }, primitive: { topology },\n      fragment: { module, entryPoint: 'pixel', targets: [{")
   one("      }] },\n      depthStencil: { format: 'depth24plus'",`      },...(worldContact&&label!=='weather'?[{format:'rgba8unorm'}]:[])] },
       depthStencil: { format: 'depth24plus'`)
   one("          texture: label === 'weather' && binding === 0",`          texture: label === 'weather' && (binding === 0 || (worldContact&&binding===maps-1))`)

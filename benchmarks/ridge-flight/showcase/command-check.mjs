@@ -24,6 +24,18 @@ function validateModule({label='unnamed',code}){
     semantic.add(hash)
   }catch(e){throw Error(label+': '+(e.formatted??e.message))}
 }
+// Mirror WebGPU's entry-point selection rule at pipeline creation, not
+// shader parsing: a valid module can expose several functions per stage.
+function pipelineStage(stage,descriptor){
+  const {module,entryPoint}=descriptor
+  const code=module.code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,'')
+  const names=Array.from(code.matchAll(new RegExp('@'+stage+'\\b(?:\\s|@[a-zA-Z_][\\w]*(?:\\([^)]*\\))?)*fn\\s+([a-zA-Z_]\\w*)','g')),m=>m[1])
+  if(entryPoint===undefined)assert.equal(names.length,1,
+    (module.label??'unnamed')+' '+stage+' entry point omitted: '+names.join(', '))
+  else assert.ok(names.includes(entryPoint),
+    (module.label??'unnamed')+' '+stage+' entry point '+entryPoint+' not found')
+  return entryPoint??names[0]
+}
 function fake(){
   const commands=[]
   const texture=d=>{
@@ -32,7 +44,12 @@ function fake(){
       mipLevelCount:d.mipLevelCount??1,sampleCount:d.sampleCount??1,tag:d.label??d.format,
       createView(options){return {tag:this.tag,options}},destroy(){}}
   }
-  const pipeline=d=>({label:d.label??d.fragment?.module?.label,entry:d.compute?.entryPoint??'raster',getBindGroupLayout:i=>i})
+  const pipeline=d=>{
+    const stages={}
+    for(const name of ['vertex','fragment','compute'])if(d[name])stages[name]=pipelineStage(name,d[name])
+    commands.push(['pipeline-descriptor',d.label??d.fragment?.module?.label,stages,d.fragment?.entryPoint])
+    return {label:d.label??d.fragment?.module?.label,entry:d.compute?.entryPoint??'raster',getBindGroupLayout:i=>i}
+  }
   const device={
     addEventListener(){},removeEventListener(){},lost:new Promise(()=>{}),destroy(){},
     features:new Set(['core-features-and-limits']),limits:{maxColorAttachments:8},
@@ -156,6 +173,9 @@ test('20 km scene replays identical terrain, volume and pass inputs on JS and C 
   const stages=['forest','author depth atlas','meadow','Foliage alpha sun caster',
     'Foliage reconstructed depth sun caster','Meadow wind-bent sun caster']
   for(const name of stages)assert.ok(commands.some(c=>c[0]==='shader'&&c[1]===name))
+  const entry=label=>commands.find(c=>c[0]==='pipeline-descriptor'&&c[1]===label)?.slice(2)
+  assert.deepEqual(entry('author depth atlas'),[{vertex:'vertex',fragment:'pixel'},'pixel'])
+  assert.deepEqual(entry('Foliage reconstructed depth sun caster'),[{vertex:'vertex',fragment:'shadowPixel'},'shadowPixel'])
   prepared.dispose()
   if(naga)t.diagnostic('CPU Naga semantically validated '+semantic.size+' distinct modules, including actual foliage color and depth pipeline modules.')
 })
