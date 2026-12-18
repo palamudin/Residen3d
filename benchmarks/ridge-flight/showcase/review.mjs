@@ -6,7 +6,7 @@ import {flightDomain} from './world-flight.mjs'
 import {reviewCases,reviewSequence} from './review-path.mjs'
 
 function check(signal) {
-  if(signal?.aborted||document.hidden)throw new DOMException('Stopped or hidden; partial comparison discarded','AbortError')
+  if(signal?.aborted)throw new DOMException('Stopped; partial comparison discarded','AbortError')
 }
 function png(capture){
   const {format,pixels,width,height}=capture

@@ -166,3 +166,23 @@ and sea occlude the view aid; it is added after the temporal history, so
 release does not leave warm trails there. The original Ridge, earlier tapes,
 and untimed visual review retain their existing controller versions and
 do not require thermal vision. GPU pixels and cost still need a hardware run.
+
+### Cloudsurf controls and loading
+
+The same `wingsuit.html` links now open **Cloudsurf** edge to edge; the renderer
+does not stretch the camera to fill narrow screens. Pick **Free Flight** to
+load the selected world. Launch downloads, author atlas batches, worker jobs
+and initial terrain/ocean preparation continue when the tab loses focus.
+A browser can still suspend or discard a background tab; this build cannot
+override that policy. Hidden intervals never advance or fast-forward the
+suit, sky or ocean when you return.
+
+Press **Escape** to freeze time and open the menu. If your browser handles
+Escape by dropping pointer lock, that also pauses flight. **Resume flight**
+is explicit; click the sky again to lock the mouse. Press **H** for in-view
+rendering data. Browser callback interval, CPU preparation and queue
+backpressure are separate from GPU timestamps. Free Flight does not measure
+GPU time. The **Benchmark** menu runs the existing hardware-gated **Original
+Ridge** benchmark or the **untimed** coast visual comparison. The integrated
+coast timed benchmark is not enabled here. **Tech** contains the frame-graph
+selector, original Ridge explorer and the separate worker scaling test.

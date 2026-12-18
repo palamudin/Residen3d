@@ -64,6 +64,7 @@ export async function nativeBackend(canvas, options = {}) {
       world:worldLayer ? {anchors:worldLayer.anchors,mudAnchor:worldLayer.mudAnchor,profile:worldLayer.profile} : null,
       async frame(pose,t,flags) {
         if(gpuError)throw gpuError
+        if(flags?.presentPermit&&!flags.presentPermit())return {submitted:false,paused:true,cpuEncodeMs:null,gpuMs:null}
         const interactive=Boolean(flags?.interactive)
         if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:gpu.interactiveSupported,cpuEncodeMs:null,gpuMs:null}
         const nextFlags=interactive?{...flags,cpuStarted:performance.now()}:flags

@@ -1,24 +1,65 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Resident | Ridge Wingsuit</title><link rel="stylesheet" href="./style.css"></head>
-<body>
-<header><div><div class="eyebrow">RESIDENT / AUTHORED RIDGE FLIGHT</div><h1>Wingsuit</h1>
-<p>Fly the untouched Ridge or the 20 km coastal landscape. Each profile uses the same visual work under both frame graphs.</p>
-</div><nav><a href="./stock.html">Unchanged author explorer</a> · <a href="./stream.html">Dense vegetation worker scaling (4 vs 8)</a></nav></header>
-<main><section class="panel controls">
-<label>World<select id="world"><option value="ridge">Original Ridge</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></label>
-<label id="terrain-stations" hidden>Terrain start<select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></label>
-<label id="cloud-options" hidden>Cloud coverage<select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></label>
-<label id="flora-options" hidden>Vegetation<select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland (development)</option></select></label>
-<label id="worker-options" hidden>Meadow prep<select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></label>
-<label>Renderer<select id="system"><option value="stock">Original Ridge JS</option><option value="resident">Resident C/Wasm</option></select></label>
-<button id="free">Free Flight</button><button id="replay">Replay the 93 s flight</button><button id="pair">Verify &amp; Run Ridge Benchmark</button>
-<button id="review" hidden>Compare coast visuals</button>
-<button id="engine" hidden>Review Three opaque vs Resident</button>
-<label>Replay recording<input type="file" id="load" accept="application/json,.json"></label>
-<button id="bookmark" disabled>Replay last marked spot</button><button id="stop" disabled>Stop</button><button id="save" disabled>Save flight / evidence</button>
-</section><section class="viewport" id="viewport"><div class="placeholder">Choose Free Flight or replay the saved controls.</div></section>
-<section id="comparison" class="panel" hidden aria-label="Matched coast captures"></section>
-<section class="panel"><strong id="status" role="status">Ready</strong><p id="help">W / S pitch · A / D strafe · Shift short boost · Space both airbrakes · Q / E left / right airbrake. Hold Ctrl on a coastal flight to see lift. Mouse moves the flight aim marker. Hold the right button to look around without changing your aim. Control recordings retain up to five minutes per flight.</p></section>
-<footer>Coast, visual water and authored assets: <a href="https://github.com/SamG-Coder/Ridge">SamG-Coder · Ridge</a>. The untouched author explorer and the expanded coast are separate. Coast visual comparison uses both frame graphs at native 1920 × 1080, without timing.</footer>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cloudsurf | Resident</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./cloudsurf.css"></head>
+<body class="cloudsurf">
+<main class="skydeck" id="viewport" aria-label="Cloudsurf flight viewport">
+  <div class="render-surface" id="render-surface" aria-label="Rendered flight"></div>
+  <div class="flight-hud" id="flight-hud" hidden>
+    <div class="airmark"><span>CLOUDSURF</span><small id="flight-mode">FREE FLIGHT</small></div>
+    <div class="flight-data"><output id="flight-meta" aria-label="Flight instruments"></output><div class="hud-controls"><button id="hud-tech" type="button" aria-keyshortcuts="H" aria-controls="telemetry" aria-expanded="false"><kbd>H</kbd> Render data</button><button id="hud-menu" type="button" aria-keyshortcuts="Escape"><kbd>ESC</kbd> Menu</button></div></div>
+  </div>
+  <aside class="telemetry" id="telemetry" hidden aria-label="Live render telemetry">
+    <div><span class="section-index">LIVE INSTRUMENTS</span><h2>Render data</h2></div>
+    <dl id="data-values"></dl><p id="data-note">Browser callback interval is not display FPS. GPU time requires a qualified benchmark.</p>
+  </aside>
+  <dialog class="flight-menu" id="flight-menu" aria-labelledby="cloud-title">
+    <div class="menu-header"><span class="section-index">RESIDENT / FLIGHT WORKSHOP</span><span class="alpha-mark">WIP</span></div>
+    <h1 id="cloud-title">Cloudsurf<span aria-hidden="true">.</span></h1>
+    <p class="menu-lead" id="menu-lead">Take the ridge. Find the lift.</p>
+    <p class="menu-status" id="status" role="status" aria-live="polite"></p>
+    <nav class="menu-nav" id="menu-nav" aria-label="Cloudsurf menu">
+      <button data-page="flight" aria-pressed="true" type="button">Flight</button>
+      <button data-page="benchmark" aria-pressed="false" type="button">Benchmark</button>
+      <button data-page="tech" aria-pressed="false" type="button">Tech</button>
+    </nav>
+    <div class="menu-actions" id="flight-actions" hidden>
+      <button class="primary" id="resume" type="button">Resume flight</button><button id="stop" type="button" disabled>End flight</button>
+    </div>
+    <section class="menu-page" id="pane-flight" aria-label="Flight setup">
+      <div id="setup" class="flight-settings">
+        <label>World<select id="world"><option value="ridge">Original Ridge</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></label>
+        <label id="terrain-stations" hidden>Launch station<select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></label>
+        <label id="cloud-options" hidden>Cloud coverage<select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></label>
+        <label id="flora-options" hidden>Vegetation<select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland</option></select></label>
+        <label id="worker-options" hidden>Meadow workers<select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></label>
+      </div>
+      <div id="journeys" class="menu-actions">
+        <button class="primary launch" id="free" type="button">Free Flight <span aria-hidden="true">↗</span></button><button id="replay" type="button">Replay the 93 s flight</button>
+        <button id="bookmark" type="button" disabled>Replay last marked spot</button>
+      </div>
+      <label class="tape-picker">Load a flight recording<input type="file" id="load" accept="application/json,.json"></label>
+      <p id="help" class="chord-help"><kbd>WASD</kbd> Pitch / strafe · <kbd>SHIFT</kbd> Boost · <kbd>SPACE</kbd> Brakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Coastal thermal vision · <kbd>H</kbd> Render data</p>
+    </section>
+    <section class="menu-page" id="pane-benchmark" aria-label="Benchmark choices" hidden>
+      <article class="mode-card"><span class="section-index">PINNED RIDGE / 93 S FLIGHT</span><h2>Original Ridge A/B</h2>
+        <p>Identical authored workload in JS and C/Wasm. Hardware timing is shown only after parity passes. Keep the timed tab visible.</p>
+        <button class="primary" id="pair" type="button">Verify &amp; run Ridge benchmark</button>
+        <a class="menu-link" id="pair-route" href="./wingsuit.html?menu=benchmark" hidden>Open Ridge benchmark</a>
+      </article>
+      <article class="mode-card"><span class="section-index">20 KM COAST / VISUAL PROOF ONLY</span><h2>Coast comparison</h2>
+        <p>Matched native 1080p captures. The full-coast timed benchmark is not enabled on this build.</p>
+        <button id="review" type="button" hidden>Compare coast visuals (untimed)</button>
+        <button id="engine" type="button" hidden>Compare Three opaque vs Resident (untimed)</button>
+      </article>
+    </section>
+    <section class="menu-page" id="pane-tech" aria-label="Renderer settings and tools" hidden>
+      <label>Renderer<select id="system"><option value="stock">Original Ridge JS</option><option value="resident">Resident C/Wasm</option></select></label>
+      <p>Renderer choice is shared by Free Flight and replay. Comparison modes select their own matched lanes. <kbd>H</kbd> shows what the current flight is submitting.</p>
+      <div class="tech-links"><a href="./stock.html">Unchanged author explorer</a><a href="./stream.html">Dense vegetation worker scaling (4 vs 8)</a></div>
+      <p>Coast, water and authored assets: <a href="https://github.com/SamG-Coder/Ridge">SamG-Coder · Ridge</a>.</p>
+    </section>
+    <section id="comparison" class="comparison-drawer" hidden aria-label="Matched coast captures"></section>
+    <div class="menu-footer"><button id="save" type="button" disabled>Save flight / evidence</button><span>Escape pauses · H toggles render data</span></div>
+  </dialog>
+  <noscript>Enable JavaScript to fly Cloudsurf.</noscript>
 </main><script type="module" src="./flight/main.js"></script></body></html>

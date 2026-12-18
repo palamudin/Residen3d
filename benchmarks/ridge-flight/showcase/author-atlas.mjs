@@ -4,6 +4,8 @@
 import {WebGLRenderer} from 'three'
 import {ThreeJSTreeGen,bakeImpostorAsync} from 'threejs-tree-gen'
 import {authoredAtlasOptions,plantAtlasInfo} from './plant-source.mjs'
+import {cooperate} from '../flight/load-tasks.mjs'
+import {readAuthorAtlas} from './atlas-readback.mjs'
 
 const database='resident-proc-three-author-depth-v1'
 const canCache=()=>typeof indexedDB!=='undefined'
@@ -41,20 +43,18 @@ export async function bakeAuthorAtlas(prep,{signal,progress=()=>{},cache=true,so
     const saved=await use('readonly',s=>s.get(id)).catch(()=>null)
     if(validate(saved,id))return {...saved,fromCache:true}
   }
+  if(!bakeImpostorAsync.toString().includes('yieldTask'))throw Error('Resident task-scheduled tree bake was not installed; reload through the Cloudsurf launcher.')
   const bakeCanvas=Object.assign(document.createElement('canvas'),{width:1,height:1})
   const renderer=new WebGLRenderer({canvas:bakeCanvas,antialias:false,preserveDrawingBuffer:false})
   const [wood,leaf]=prep.tree.children.map(m=>m.geometry)
   const tree=sourceTree??new ThreeJSTreeGen(recipe,{geometry:{wood:wood.clone(),foliage:leaf.clone(),leaves:prep.tree.stats.leaves,bounds:prep.tree.bounds.clone()}})
   let atlas=null
   try{
-    // No parallel readRenderTargetPixelsAsync calls on a single WebGL state.
-    // Both MRTs retain the original author data and GL row orientation.
-    atlas=await bakeImpostorAsync(renderer,tree,{...authoredAtlasOptions,signal,onProgress:progress})
-    const {size,radius,center}=atlas,color=new Uint8Array(size*size*4),surface=new Uint8Array(size*size*4)
-    await renderer.readRenderTargetPixelsAsync(atlas.target,0,0,size,size,color,undefined,0)
-    signal?.throwIfAborted()
-    await renderer.readRenderTargetPixelsAsync(atlas.target,0,0,size,size,surface,undefined,1)
-    signal?.throwIfAborted()
+    // Same pinned render/resolve and GL rows, with task-based scheduling
+    // rather than the upstream RAF yield and Three's readback timer.
+    atlas=await bakeImpostorAsync(renderer,tree,{...authoredAtlasOptions,signal,onProgress:progress,yieldTask:cooperate})
+    const {size,radius,center}=atlas
+    const {color,surface}=await readAuthorAtlas(renderer,atlas,signal)
     const packet=validate({id,size,radius,center:center.toArray(),color,surface},id)
     if(!packet)throw Error('Author depth atlas was blank or had an unexpected capture layout')
     if(cache)await use('readwrite',s=>s.put(packet,id)).catch(()=>{})

@@ -15,6 +15,7 @@ import {createCloudLayer} from './cloud-gpu.mjs'
 import {makeSurfaceAtlas} from './surface/material-atlas.mjs'
 import {watershedTerrain} from './surface/material-shader.mjs'
 import {flightDomain} from './world-flight.mjs'
+import {cooperate} from '../flight/load-tasks.mjs'
 import landShader from './terrain.wgsl?raw'
 import weatherShader from './weather.wgsl?raw'
 import oceanShader from './ocean/surface.wgsl?raw'
@@ -84,12 +85,44 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
       return {id:geometry.id,lod:geometry.lod,mask:geometry.mask,x:WORLD.x0+geometry.i*WORLD.cell,z:WORLD.z0+geometry.j*WORLD.cell,low:geometry.low,high:geometry.high,vertices:gpu.buffer(geometry.float),inds,count:geometry.index.length}
     },release:g=>g.vertices.destroy()})
     let last=null,mode=residentGraph?'resident':'stock'
+    function viewGeometry(clip,uniforms,pose){
+      // The same visibility plan samples both the actual camera and its
+      // reflection. Keep coordinates stable even when switching graph lanes.
+      const primary=clip.elements,mirror=Array.from(primary)
+      for(let i=4;i<8;i++)mirror[i]*=-1
+      const contact=sun.prepare(pose,uniforms),bands=contact.frames.map(q=>q.light)
+      const viewers=[primary,mirror],all=[...viewers,...bands]
+      return {viewers,all,bands,contact}
+    }
     return {
       domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean),site),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
       surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
       interactiveSupported:gpu.interactiveSupported,
-      async prepareFlight(){if(plants&&!plants.ready)await plants.prime()},
+      async prepareFlight(start){
+        if(plants&&!plants.ready)await plants.prime()
+        if(!start)return
+        const {pose,clock,worldTick,onProgress:note}=start
+        signal?.throwIfAborted()
+        note?.('Staging launch terrain, lighting and sea')
+        const {clip,uniforms}=(mode==='resident'?c:csr).prepare(pose,clock)
+        const {all}=viewGeometry(clip,uniforms,pose)
+        await cooperate(signal)
+        // Stage immutable geometry and enqueue actual workers, but do not
+        // present, move the pilot, or step any simulation beyond the launch tick.
+        const stage=pager.plan(pose[0],pose[2],all,{warm:true})
+        last=stage.stats
+        const jobs=[]
+        const lit=lighting?.waitFor(pose)
+        if(lit)jobs.push((async()=>{let work=lit;while(work){await waitWorker(work,signal);work=lighting.waitFor(pose)}})())
+        const grassAt=grass?.prepare(pose)
+        if(grassAt?.stats.waiting)jobs.push((async()=>{await waitWorker(grass.wait(),signal);grass.prepare(pose)})())
+        if(gpu.ocean)jobs.push(gpu.ocean.advance(Math.floor(worldTick/2),pose[0],pose[2],{signal,progress:note}))
+        await Promise.all(jobs)
+        await gpu.device.queue.onSubmittedWorkDone()
+        signal?.throwIfAborted()
+        if(fatal)throw fatal
+      },
       setRenderLane(lane){gpu.setRenderLane(lane);mode=lane},
       async frame(pose,time,flags={}){
         if(flags.heatWind&&(flags.proof||flags.workload||flags.timed))throw Error('Thermal vision is not part of the timed workflow')
@@ -98,12 +131,7 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
         const interactive=Boolean(flags.interactive)
         if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:true,cpuEncodeMs:null,gpuMs:null}
         const begin=performance.now(),{clip,uniforms}= (mode==='resident'?c:csr).prepare(pose,time)
-        // The same visibility plan samples both the actual camera and its
-        // reflection. Keep coordinates stable even when switching graph lanes.
-        const primary=clip.elements,mirror=Array.from(primary)
-        for(let i=4;i<8;i++)mirror[i]*=-1
-        const contact=sun.prepare(pose,uniforms),bands=contact.frames.map(q=>q.light)
-        const viewers=[primary,mirror],all=[...viewers,...bands]
+        const {viewers,all,bands,contact}=viewGeometry(clip,uniforms,pose)
         const shading=visibleCellIds(pose[0],pose[2],viewers)
         const paging=pager.plan(pose[0],pose[2],all,{warm:last===null||Boolean(flags.warm)||Boolean(flags.settle)})
         const drawn=paging.draws.filter(v=>shading.has(v.id))
@@ -127,6 +155,9 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
           }
         }
         const water=gpu.ocean?await gpu.ocean.advance(Math.floor(flags.worldTick===undefined?time*60:flags.worldTick/2),pose[0],pose[2],{signal,progress:onProgress}):null
+        // A pause can land while FFT/worker Promise work is finishing. Do
+        // not present a newly encoded picture after that transition.
+        if(flags.presentPermit&&!flags.presentPermit())return {submitted:false,paused:true,cpuEncodeMs:null,gpuMs:null}
         clouds.frame(uniforms)
         contactStage.write(uniforms)
         const worldLight=lighting?.step(pose,time)??null

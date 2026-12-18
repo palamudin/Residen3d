@@ -1,4 +1,5 @@
 import {cloudRatio,cloudSun} from '../cloud-field.mjs'
+import {cooperate} from '../../flight/load-tasks.mjs'
 
 // All distances, 256² FFT stages and 512² foam/caustics fields use the
 // author's pinned kernel data and dispatch shape. No second sea solver.
@@ -6,7 +7,6 @@ const WAVE=[32,32,3],C2=65536
 const float4=16
 const profile=Object.freeze({name:'clearwater-fft/1',cascades:[4.6,37,293],grid:256,seed:7,
   fftAxes:2,foamCells:512,causticsCells:512,physicsHz:60,hydration:'continuous open-ocean FFT; no shoreline simulation'})
-const idle=()=>new Promise(resolve=>setTimeout(resolve,0))
 export async function initializeOpenOcean(device,preset,artifacts,runtimeFactory){
   let err=null
   const runtime=await runtimeFactory({device,backend:'webgpu',uniformCapacity:262144,onError:error=>{err=error}})
@@ -72,7 +72,7 @@ export async function initializeOpenOcean(device,preset,artifacts,runtimeFactory
           if(tick<target){
             progress?.('Warming exact FFT and foam history: '+tick+' / '+target)
             await runtime.idle()
-            await idle()
+            await cooperate(signal)
           }
         }
         if(!ready||tick!==old){

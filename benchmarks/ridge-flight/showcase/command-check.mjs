@@ -385,3 +385,25 @@ test('coast heat vision follows the resolved depth, does no GPU scene work with 
   assert.deepEqual(lanes[0],lanes[1])
   if(naga)t.diagnostic('CPU Naga validated heat-volume composite and the independently depth-clipped streak stages.')
 })
+
+test('hidden live launch stages native terrain and GPU resources before its first RAF, and an invalidated frame is not presented',async()=>{
+  const {canvas,device,commands}=fake(),prior=globalThis.document,raf=globalThis.requestAnimationFrame
+  globalThis.document={hidden:true};globalThis.requestAnimationFrame=()=>assert.fail('Startup must not consume a presentation frame')
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
+    features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
+  const backend=await expandedBackend(canvas,{region:createRegion(),liveGI:false,oceanFactory:null})
+  try{
+    const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt}),position=pilot.pose()
+    commands.length=0
+    await backend.prepareFlight({pose:position,clock:0,worldTick:0})
+    assert.equal(pilot.tick,0);assert.deepEqual(pilot.pose(),position)
+    const hadFramebufferWork=()=>commands.filter(v=>Array.isArray(v[0])).flat(2).some(v=>v[0]==='raster command descriptor')
+    assert.equal(hadFramebufferWork(),false)
+    const hold=await backend.frame(position,0,{worldTick:0,presentPermit:()=>false})
+    assert.equal(hold.paused,true);assert.equal(hadFramebufferWork(),false)
+    assert.equal(pilot.tick,0)
+    const first=await backend.frame(position,0,{worldTick:0,presentPermit:()=>true})
+    assert.ok(first.stream.active>100);assert.equal(first.stream.upgrades,0)
+    assert.equal(hadFramebufferWork(),true)
+  }finally{backend.dispose();globalThis.document=prior;globalThis.requestAnimationFrame=raf}
+})

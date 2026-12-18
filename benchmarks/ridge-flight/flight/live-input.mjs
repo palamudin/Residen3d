@@ -4,11 +4,11 @@ const q=x=>Math.round(Math.max(-1,Math.min(1,x))*127)
 const cap=x=>Math.max(-4,Math.min(4,x))
 export function liveControls(canvas){
   const held=new Set(), release=new AbortController(),opt={signal:release.signal}
-  let aimYaw=0,aimPitch=0,lookYaw=0,lookPitch=0,dragging=false,looking=false
+  let active=true,aimYaw=0,aimPitch=0,lookYaw=0,lookPitch=0,dragging=false,looking=false
   const control=[...IDLE], locked=()=>document.pointerLockElement===canvas
-  const armed=()=>!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName??'')
+  const armed=()=>active&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName??'')
   const clear=()=>{held.clear();aimYaw=aimPitch=lookYaw=lookPitch=0;dragging=false;looking=false}
-  addEventListener('keydown',e=>{if(armed()&&keyset.has(e.code)){held.add(e.code);e.preventDefault();}},opt)
+  addEventListener('keydown',e=>{if(armed()&&keyset.has(e.code)){if(!e.repeat||held.has(e.code))held.add(e.code);e.preventDefault();}},opt)
   addEventListener('keyup',e=>held.delete(e.code),opt)
   addEventListener('blur',clear,opt)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()},opt)
@@ -17,6 +17,7 @@ export function liveControls(canvas){
   const leaveLook=()=>{looking=false;lookYaw=lookPitch=0}
   addEventListener('contextmenu',e=>{if(locked()||e.target===canvas)e.preventDefault()},opt)
   canvas.addEventListener('pointerdown',e=>{
+    if(!active)return
     canvas.focus()
     if(e.button===2){enterLook();e.preventDefault();}
     if(e.button===0){
@@ -29,7 +30,7 @@ export function liveControls(canvas){
   document.addEventListener('mousedown',e=>{if(locked()&&e.button===2){enterLook();e.preventDefault()}},opt)
   document.addEventListener('mouseup',e=>{if(e.button===2)leaveLook();if(e.button===0)dragging=false},opt)
   document.addEventListener('mousemove',e=>{
-    if(!locked()&&!dragging&&!looking)return
+    if(!active||!locked()&&!dragging&&!looking)return
     const x=e.movementX??0,y=e.movementY??0
     if(looking){lookYaw=cap(lookYaw-x*.105);lookPitch=cap(lookPitch-y*.111)}
     else{aimYaw=cap(aimYaw-x*.071);aimPitch=cap(aimPitch-y*.082)}
@@ -37,8 +38,10 @@ export function liveControls(canvas){
   canvas.addEventListener('lostpointercapture',()=>{dragging=false},opt)
   const any=(...keys)=>Number(keys.some(key=>held.has(key)))
   return {
-    get heat(){return Boolean(any('ControlLeft','ControlRight'))},
+    setActive(value){active=Boolean(value);if(!active)clear()},
+    get heat(){return active&&Boolean(any('ControlLeft','ControlRight'))},
     packet(){
+      if(!active)return IDLE
       control[0]=q(any('KeyS','ArrowDown')-any('KeyW','ArrowUp'));control[1]=q(any('KeyA','ArrowLeft')-any('KeyD','ArrowRight'));
       control[2]=any('ShiftLeft','ShiftRight');control[3]=held.has('Space')?3:any('KeyQ')+2*any('KeyE');
       control[4]=looking?0:q(aimYaw);control[5]=looking?0:q(aimPitch);

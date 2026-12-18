@@ -12,7 +12,7 @@
     "test:terrain": "node --test showcase/surface/terrain-test.mjs",
     "test:forest": "node --experimental-loader ./graph/wgsl-loader.mjs --test showcase/forest-check.mjs",
     "test:stream": "node --experimental-loader ./graph/wgsl-loader.mjs --test stream/test.mjs",
-    "test": "node --test test.mjs parity-test.mjs world-test.mjs world/mud-test.mjs graph/forest-test.mjs graph/grass-test.mjs graph/camera-test.mjs flight/flight-test.mjs showcase/showcase-test.mjs showcase/cloud-test.mjs showcase/plants-test.mjs showcase/lighting/transport-test.mjs showcase/lighting/grade-test.mjs showcase/ocean/ocean-test.mjs showcase/ocean/runtime-test.mjs showcase/lighting/sun-test.mjs showcase/review-path-test.mjs showcase/engine-three/terrain-test.mjs showcase/meadow-pool-test.mjs showcase/heat-test.mjs"
+    "test": "node --test test.mjs parity-test.mjs world-test.mjs world/mud-test.mjs graph/forest-test.mjs graph/grass-test.mjs graph/camera-test.mjs flight/flight-test.mjs flight/session-test.mjs showcase/showcase-test.mjs showcase/cloud-test.mjs showcase/plants-test.mjs showcase/lighting/transport-test.mjs showcase/lighting/grade-test.mjs showcase/ocean/ocean-test.mjs showcase/ocean/runtime-test.mjs showcase/lighting/sun-test.mjs showcase/review-path-test.mjs showcase/engine-three/terrain-test.mjs showcase/meadow-pool-test.mjs showcase/heat-test.mjs"
   },
   "dependencies": {
     "three": "0.187.0",

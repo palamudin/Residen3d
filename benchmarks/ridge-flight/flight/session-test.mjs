@@ -1,0 +1,129 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {flightGate,pauseControls,coveredAim} from './session.mjs'
+import {cooperate,prepareLive,waitForVisible} from './load-tasks.mjs'
+import {transformTreeBake} from '../showcase/tree-bake-transform.mjs'
+import {waitAtlasFence,readAuthorAtlas} from '../showcase/atlas-readback.mjs'
+
+function frozenRaf(){
+  let id=0
+  const jobs=new Map()
+  return {jobs,request(fn){jobs.set(++id,fn);return id},cancel(id){jobs.delete(id)},deliver(t){
+    assert.equal(jobs.size,1);const [i,fn]=jobs.entries().next().value;jobs.delete(i);fn(t)
+  }}
+}
+test('resource preparation completes while a hidden page never releases a single animation frame',async()=>{
+  const raf=frozenRaf(),gate=flightGate(raf),job=new AbortController(),progress=[]
+  gate.setHidden(true)
+  let simulationTicks=0,queued=false;const p=gate.next(job.signal).then(()=>{queued=true})
+  const source={async prepareFlight(start){
+    progress.push('workers');await cooperate(job.signal)
+    progress.push('atlas');await cooperate(job.signal)
+    progress.push('gpu-completion');await Promise.resolve()
+    assert.deepEqual(start,{pose:[1,2,3],clock:7,worldTick:0,onProgress:undefined})
+  }}
+  const out=await prepareLive(async()=>{await cooperate(job.signal);return source},()=>{
+    progress.push('loaded asset handles')
+    return {pilot:{pose:()=>[1,2,3],tick:0,environment:{skyStart:7},advance(){simulationTicks++}}}
+  },job.signal)
+  assert.equal(out.backend,source)
+  assert.deepEqual(progress,['loaded asset handles','workers','atlas','gpu-completion'])
+  gate.ready();assert.equal(raf.jobs.size,0);assert.equal(queued,false);assert.equal(simulationTicks,0)
+  gate.setHidden(false);raf.deliver(52000);await p;assert.equal(queued,true)
+})
+
+test('Escape and hidden intervals cancel a waiting RAF and cannot contribute a physics tick on resume',async()=>{
+  const raf=frozenRaf(),gate=flightGate(raf),job=new AbortController()
+  gate.ready()
+  const step=async t=>{const f=gate.next(job.signal);raf.deliver(t);return gate.ticks(await f,120)}
+  assert.equal(await step(100),0)
+  assert.equal(await step(117),2)
+  const before=gate.next(job.signal),stale=[...raf.jobs.values()][0]
+  gate.pause();assert.equal(raf.jobs.size,0)
+  stale(500000);assert.equal(raf.jobs.size,0)
+  gate.setHidden(true);gate.resume();assert.equal(raf.jobs.size,0)
+  gate.setHidden(false);raf.deliver(520000)
+  const resume=await before
+  assert.equal(gate.ticks(resume,120),0)
+  assert.equal(await step(520017),2)
+  gate.pause();assert.equal(gate.permit(resume.version),false)
+  const w=gate.next(job.signal)
+  job.abort()
+  await assert.rejects(w,{name:'AbortError'})
+})
+
+test('pointer unlock and Escape are one irreversible pause until explicit Resume; hide routes do not become manual pauses',()=>{
+  const doc={hidden:false,pointerLockElement:null,exitPointerLock(){this.pointerLockElement=null;escape.pointer()}}
+  const raf=frozenRaf(),gate=flightGate(raf),canvas={},states=[]
+  let opened=0,prevented=0
+  gate.ready()
+  const escape=pauseControls({gate,document:doc,canvas,controls:{setActive:x=>states.push(x)},onPause(){opened++}})
+  const keyup={key:'Escape',preventDefault(){prevented++}}
+  doc.pointerLockElement=canvas;escape.pointer()
+  escape.key(keyup);escape.pointer();escape.key(keyup)
+  assert.equal(opened,1);assert.equal(prevented,2);assert.equal(gate.running,false);assert.equal(gate.paused,true)
+  assert.equal(doc.pointerLockElement,null);assert.deepEqual(states,[false])
+  escape.resume();assert.equal(gate.running,true)
+  doc.pointerLockElement=canvas;escape.pointer()
+  doc.hidden=true;escape.visibility();assert.equal(gate.paused,false);assert.equal(gate.running,false)
+  doc.hidden=false;escape.visibility();assert.equal(gate.running,true);assert.equal(opened,1)
+  doc.pointerLockElement=canvas;escape.pointer();doc.pointerLockElement=null;escape.pointer()
+  assert.equal(gate.paused,true);assert.equal(opened,2)
+})
+
+test('authored two-view bake adapter yields browser tasks while all stock draw batches and GL MRT copies stay exact',async()=>{
+  const source=readFileSync(new URL('../node_modules/threejs-tree-gen/src/impostor.js',import.meta.url),'utf8')
+  const a=transformTreeBake(source),b=transformTreeBake(source.replaceAll('\n','\r\n'))
+  assert.equal(a,b);assert.throws(()=>transformTreeBake(''),/scheduler changed/)
+  const begin=a.indexOf('export async function bakeImpostorAsync'),end=a.indexOf('// The same textures',begin)
+  const actual=a.slice(begin,end).replace('export async function','async function')
+  const draws=[],events=[]
+  let cursor=0
+  const raw=new Function('beginBake','requestAnimationFrame',actual+'return bakeImpostorAsync')(
+    ()=>({views:25,draw(n){draws.push(n);cursor=Math.min(25,cursor+n);return cursor},
+      finish(){events.push('finish');return 'exact author bake'},release(ok){events.push(ok)}}),
+    ()=>assert.fail('Author bake consulted RAF while task scheduler was injected'))
+  const signal=new AbortController().signal
+  const out=await raw(null,null,{signal,yieldTask:s=>{assert.equal(s,signal);events.push('task');return cooperate(s)}})
+  assert.equal(out,'exact author bake');assert.equal(draws.length,13);assert.ok(draws.every(n=>n===2))
+  assert.equal(events.filter(x=>x==='task').length,12)
+  assert.deepEqual(events.slice(-2),['finish',true])
+  const gl={SYNC_GPU_COMMANDS_COMPLETE:1,ALREADY_SIGNALED:2,CONDITION_SATISFIED:3,TIMEOUT_EXPIRED:4,
+    fenceSync(type,flags){assert.deepEqual([type,flags],[1,0]);return 'gpu fence'},flush(){events.push('flush')},
+    clientWaitSync(fence,flags,wait){assert.deepEqual([fence,flags,wait],['gpu fence',0,0]);events.push('probe');return 4},
+    deleteSync(sync){assert.equal(sync,'gpu fence');events.push('delete')}}
+  assert.equal(await waitAtlasFence(gl,signal),false)
+  assert.equal(events.filter(x=>x==='probe').length,8)
+  const target={width:2,height:2,textures:[{},{}]},renderer={getContext:()=>gl,
+    readRenderTargetPixels(d,x,y,w,h,buf,face,attachment){assert.equal(d,target);assert.deepEqual([x,y,w,h,face],[0,0,2,2,undefined]);events.push(attachment);buf.fill(attachment+41)}}
+  const maps=await readAuthorAtlas(renderer,{target,size:2},signal)
+  assert.deepEqual(events.slice(-2),[0,1])
+  assert.deepEqual([...maps.color],Array(16).fill(41));assert.deepEqual([...maps.surface],Array(16).fill(42))
+})
+
+test('phone crop preserves a world-aim reticle rather than distorting the render',()=>{
+  assert.deepEqual(coveredAim({x:.5,y:.5,edge:false},1920,1080,390,844),{x:.5,y:.5,edge:false})
+  assert.deepEqual(coveredAim({x:.92,y:.5,edge:false},1920,1080,390,844),{x:.975,y:.5,edge:true})
+})
+
+test('the timed qualification waits on a visibility event after setup, while menu routes retain native controls',async()=>{
+  const page=new EventTarget(),job=new AbortController()
+  page.hidden=true
+  let started=false
+  const checkpoint=waitForVisible(page,job.signal).then(()=>{started=true})
+  await cooperate(job.signal);assert.equal(started,false)
+  page.hidden=false;page.dispatchEvent(new Event('visibilitychange'));await checkpoint
+  assert.equal(started,true)
+  page.hidden=true
+  const abort=waitForVisible(page,job.signal)
+  job.abort()
+  await assert.rejects(abort,{name:'AbortError'})
+  const html=readFileSync(new URL('../wingsuit.html',import.meta.url),'utf8'),src=readFileSync(new URL('./main.js',import.meta.url),'utf8')
+  const ids=new Set()
+  for(const m of html.matchAll(/ id="([^"]+)"/g)){assert.ok(!ids.has(m[1]),m[1]);ids.add(m[1])}
+  for(const m of src.matchAll(/\$\('([a-z-]+)'\)/g))assert.ok(ids.has(m[1]),m[1])
+  assert.ok(html.includes('href="./wingsuit.html?menu=benchmark"'))
+  assert.ok(html.includes('full-coast timed benchmark is not enabled'))
+  assert.ok(html.includes('aria-keyshortcuts="Escape"')&&html.includes('aria-keyshortcuts="H"'))
+})

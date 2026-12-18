@@ -1,5 +1,6 @@
 import {Box3,Frustum,Matrix4,Sphere,Vector3,WebGPUCoordinateSystem} from 'three'
 import {selectTreeLOD} from 'threejs-tree-gen'
+import {cooperate} from '../flight/load-tasks.mjs'
 import {authorBakeTree} from './plant-mesh-source.mjs'
 import {bakeAuthorAtlas,uploadAuthorAtlas} from './author-atlas.mjs'
 import {plantPlot,plotAt,PLOT,KINDS} from './planting.mjs'
@@ -184,7 +185,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
           // time or revealing an incomplete forest to the player.
           if(deferredBytes>4*1024**2){
             onProgress?.('Uploading complete woodland · '+uploads+' batches')
-            await new Promise(resolve=>setTimeout(resolve,0));deferredBytes=0
+            await cooperate(halt.signal);deferredBytes=0
           }
         }
       }

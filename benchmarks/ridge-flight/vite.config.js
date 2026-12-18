@@ -4,6 +4,7 @@ import { defineConfig } from 'vite'
 import { transformRidgeGpu } from './graph/gpu-transform.mjs'
 import { transformRidgeForest } from './graph/forest-transform.mjs'
 import { transformRidgeGrass } from './graph/grass-transform.mjs'
+import { transformTreeBake } from './showcase/tree-bake-transform.mjs'
 const world=process.env.RESIDENT_WORLD_FIRE==='1'
 const mud=world&&process.env.RESIDENT_WORLD_MUD==='1'
 const ground='resident-world-ground',ocean='resident-showcase-ocean'
@@ -14,13 +15,14 @@ export default defineConfig({
   define:{__RESIDENT_FFT__:JSON.stringify(fft)},
   server:{headers,fs:{allow:[path('.'),path('../../dist/')]}},
   preview:{headers},
-  optimizeDeps:{noDiscovery:true,include:['three','three/addons/loaders/GLTFLoader.js','threejs-tree-gen']},
+  optimizeDeps:{noDiscovery:true,include:['three','three/addons/loaders/GLTFLoader.js'],exclude:['threejs-tree-gen']},
   publicDir:'vendor/ridge/public',
   plugins:[{
     name:'resident-ridge-instrumented-gpu-entry',
     resolveId(id){if(id===ground)return mud?path('./world/mud-scene.mjs'):'\0'+ground;if(id===ocean)return fft?path('./showcase/ocean/fft-export.mjs'):'\0'+ocean},
     load(id){if(id==='\0'+ground||id==='\0'+ocean)return 'export default null'},
     transform(source,id) {
+      if(id.replaceAll('\\','/').split('?')[0].endsWith('/threejs-tree-gen/src/impostor.js'))return transformTreeBake(source)
       // The separately playable stock application resolves gpu.js without this query
       // and uses the author's original source, including its original draw scheduler.
       if(id.replaceAll('\\','/').endsWith('/vendor/ridge/src/coast/gpu.js?resident-bench'))
