@@ -7,7 +7,7 @@ import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {frameTrace} from './trace.mjs'
 import {createFlightPerformance} from './performance.mjs'
 import benchIdentity from '../upstream-pin.generated.json'
-import {ridgeWorldDomain} from '../showcase/ridge-region.mjs'
+import {ridgeWorldDomain,ridgeThermalStart} from '../showcase/ridge-region.mjs'
 import {fetchAsset,launchStage} from './asset-fetch.mjs'
 import {createLiveGpuMeter} from './live-gpu-meter.mjs'
 import {liveControls} from './live-input.mjs'
@@ -26,15 +26,14 @@ let screen='welcome',menuPage='flight',showTelemetry=false,telemetryRows=null
 let currentRelease=null,currentRetire=Promise.resolve(),selectedTitle='free'
 const status=message=>{$('status').textContent=message}
 const buttons=['free','replay','benchmark','bench-duration','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
-const originalRegion=createRegion()
-let watershedRegion=null,rockyRegion=null
+let originalRegion=null,watershedRegion=null,rockyRegion=null
 const rock=()=>$('world').value==='rocky'
 const watershed=()=>rock()||$('world').value==='watershed'
 const expanded=()=>$('world').value!=='ridge'
-const region=()=>rock()?(rockyRegion??=createRegion(undefined,'rocky')):watershed()?(watershedRegion??=createRegion(undefined,'watershed')):originalRegion
+const region=()=>rock()?(rockyRegion??=createRegion(undefined,'rocky')):watershed()?(watershedRegion??=createRegion(undefined,'watershed')):(originalRegion??=createRegion())
 const terrainSite=()=>{
   const site=$('terrain-site').value
-  if(site==='thermal'&&expanded())return site
+  if(site==='thermal')return site
   return watershed()&&(site!=='rock'||rock())?site:'ridge'
 }
 const cloudPreset=()=>Number($('cloud').value)
@@ -125,7 +124,9 @@ function reflectMode({keepStatus=false}={}){
   $('engine').hidden=true
   $('cloud-options').hidden=$('flora-options').hidden=false
   $('worker-options').hidden=!coast||!flora()
-  $('terrain-stations').hidden=!coast
+  $('terrain-stations').hidden=false
+  $('terrain-site').querySelector('[value=ridge]').textContent=coast?'Upland skyline':'Ridge overview'
+  $('terrain-site').querySelector('[value=thermal]').textContent=coast?'Thermal ride near cloud base':'Ridge thermal approach'
   $('launch-options').hidden=false
   for(const id of ['lake','road']){const e=$('terrain-site').querySelector('[value='+id+']');e.hidden=e.disabled=!watershed()}
   const rockOption=$('terrain-site').querySelector('[value=rock]');rockOption.hidden=rockOption.disabled=!rock()
@@ -218,7 +219,7 @@ function canvas(){
 function sceneOptions(){
   const world=$('world').value,coast=expanded()
   const site=terrainSite(),weather=cloudPreset(),trees=flora(),workers=meadowWorkers(),renderer=$('system').value
-  return {key:JSON.stringify([world,site,weather,trees,workers,renderer]),
+  return {key:JSON.stringify([world,coast?site:'ridge-assets',weather,trees,workers,renderer]),
     coast,region:coast?region():null,site,weather,trees,workers,renderer}
 }
 function releaseCurrent(){
@@ -300,7 +301,8 @@ async function runLive(job,record,span=null){
     const useGround=typeof backend.domain?.convective==='object'&&$('launch-mode').value==='ground'
     const pad=useGround&&!backend.groundStart?region().watershed?.pads[0]:null
     const x=pad?.x??2200,z=pad?.z??1540
-    const start=useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}):undefined
+    const start=useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}):
+      !replay&&!options.coast&&options.site==='thermal'?ridgeThermalStart(backend.heightAt,backend.domain):undefined
     const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?PITCH_PROFILE:RIDGE_PITCH_PROFILE})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot}
@@ -518,7 +520,7 @@ function chooseTitle(name){
     return
   }
   if(name==='thermals'||name==='coast'){
-    if(!expanded())$('world').value=name==='thermals'?'watershed':'rocky'
+    if(name==='coast'&&!expanded())$('world').value='rocky'
     $('terrain-site').value=name==='thermals'?'thermal':rock()?'rock':'ridge'
     $('launch-mode').value='air'
     settingsChanged()

@@ -15,6 +15,15 @@ export function surfCell(i,j,seed){
     radius:231+160*p,peak:exceptional?53+8*hash2(i,j,seed^348):24+22*p,
     leanX:(hash2(i,j,seed^103)-.5)*85,leanZ:(hash2(i,j,seed^169)-.5)*85,exceptional}
 }
+export function surfCellsInBounds(xRange,zRange,seed){
+  const cells=[]
+  for(let i=Math.floor(xRange[0]/SPAN);i<=Math.floor(xRange[1]/SPAN);i++)
+    for(let j=Math.floor(zRange[0]/SPAN);j<=Math.floor(zRange[1]/SPAN);j++){
+      const c=surfCell(i,j,seed)
+      if(c&&c.x>=xRange[0]&&c.x<=xRange[1]&&c.z>=zRange[0]&&c.z<=zRange[1])cells.push(c)
+    }
+  return cells
+}
 export function surfColumn(x,z,seed){
   const i=Math.floor(x/SPAN),j=Math.floor(z/SPAN),near=[]
   for(let q=i-1;q<=i+1;q++)for(let v=j-1;v<=j+1;v++){

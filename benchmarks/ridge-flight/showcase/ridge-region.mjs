@@ -1,7 +1,7 @@
 import {terrainHeight} from '../flight/terrain.mjs'
 import {RIDGE_DOMAIN} from '../flight/controller.mjs'
 import {WORLD,smooth,sat} from './region.mjs'
-import {SURF,surfColumn} from './surf-thermal.mjs'
+import {SURF,surfColumn,surfCellsInBounds} from './surf-thermal.mjs'
 import {cooperate} from '../flight/load-tasks.mjs'
 
 export const RIDGE_ROLES=Object.freeze({pohutukawa:'coast',manuka:'scrub',ti:'cabbage',rim:'ridgeRim',gully:'ridgeGully'})
@@ -49,6 +49,29 @@ export function ridgeForestPages(stands){
     items.forEach((x,i)=>records.set(x,i*12))
     return {...rest,records,count:items.length}
   })}))
+}
+// Choose an existing over-land weather column, not a scripted tow or a
+// second wind system. A tape still records an ordinary Ridge pilot state.
+export function ridgeThermalStart(heightAt,domain){
+  const seed=domain.environment.seed,landmark=[0,-580]
+  const inside=(x,z)=>x>domain.x[0]+110&&x<domain.x[1]-110&&z>domain.z[0]+110&&z<domain.z[1]-110
+  let best=null
+  for(const c of surfCellsInBounds(domain.x,domain.z,seed)){
+    const terrain=heightAt(c.x,c.z)
+    if(c.peak<35||terrain<5||!inside(c.x,c.z))continue
+    const yaw=Math.atan2(c.x-landmark[0],c.z-landmark[1])
+    const dx=Math.sin(yaw),dz=Math.cos(yaw)
+    const x=c.x+.48*c.radius*dx,z=c.z+.48*c.radius*dz,y=Math.max(920,terrain+320)
+    if(y>=Math.min(SURF.fullThrough,domain.y[1]-220)||!inside(x,z)||!inside(x-dx*350,z-dz*350))continue
+    const approach=heightAt(x,z)
+    if(approach<3||y-approach<220||y-heightAt(x-dx*350,z-dz*350)<220)continue
+    const open=surfColumn(x,z,seed)(y-approach,y)
+    if(open<23)continue
+    const score=c.peak-.004*Math.hypot(c.x-landmark[0],c.z-landmark[1])
+    if(!best||score>best.score)best={score,start:{...domain.start,x,y,z,yaw,pitch:.52,bank:0,speed:40}}
+  }
+  if(!best)throw Error('No safe over-land Ridge thermal launch found for this weather seed')
+  return best.start
 }
 export function ridgeGroundStart(heightAt,domain){
   let best=null

@@ -162,3 +162,15 @@ test('native UI actions preserve keyboard and full-viewport fallback contracts',
   assert.match(css,/title-ready=false.*visibility:hidden/)
   assert.match(css,/loading.*::backdrop.*backdrop-filter:none/)
 })
+
+
+test('Ridge startup defers coast terrain and the thermal preset shares its renderer lease',()=>{
+  const main=readFileSync(new URL('./main.js',import.meta.url),'utf8')
+  assert.match(main,/let originalRegion=null,watershedRegion=null,rockyRegion=null/)
+  assert.match(main,/region:coast\?region\(\):null/)
+  assert.match(main,/if\(name==='coast'&&!expanded\(\)\)\$\('world'\).value='rocky'/)
+  assert.match(main,/coast\?site:'ridge-assets'/)
+  assert.match(main,/!replay&&!options.coast&&options.site==='thermal'\?ridgeThermalStart/)
+  const bench=main.slice(main.indexOf('async function benchRidge'),main.indexOf('async function start(kind)'))
+  assert.doesNotMatch(bench,/ridgeThermalStart|title.take|site:terrainSite/)
+})

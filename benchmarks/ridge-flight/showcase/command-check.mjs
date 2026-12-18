@@ -10,7 +10,7 @@ import {createPilot,IDLE} from '../flight/controller.mjs'
 import {expandedBackend} from './native.mjs'
 import {ridgeShowcase} from './ridge.mjs'
 import {RIDGE_MATERIALS,ridgeMaterialArrays} from './ridge-materials.mjs'
-import {RIDGE_ROSTER,RIDGE_SURFACE} from './ridge-region.mjs'
+import {RIDGE_ROSTER,RIDGE_SURFACE,ridgeThermalStart} from './ridge-region.mjs'
 import {openGPU} from '../vendor/ridge/src/coast/gpu.js?resident-bench'
 import {createLiveGpuMeter} from '../flight/live-gpu-meter.mjs'
 import {createFlightPerformance} from '../flight/performance.mjs'
@@ -613,7 +613,21 @@ test('integrated Ridge first visible view submits real authored geometry, popula
     const land=commands.find(q=>q[0]==='pipeline-descriptor'&&q[1]==='ridge-land')
     assert.deepEqual(land[4].map(q=>q.texture.viewDimension),['2d-array','2d-array','2d'])
     assert.ok(stages.some(s=>s.includes('authored Ridge terrain')))
-    const {PITCH_PROFILE}=await import('../flight/controller.mjs')
+    const {PITCH_PROFILE,PITCH_IDLE}=await import('../flight/controller.mjs')
+    const thermal=ridgeThermalStart(backend.heightAt,backend.domain)
+    assert.ok(thermal.y===920&&thermal.x>-790&&thermal.x<-690&&thermal.z>-420&&thermal.z<-310)
+    const glider=createPilot({domain:backend.domain,heightAt:backend.heightAt,profile:PITCH_PROFILE,start:thermal})
+    let clearance=Infinity
+    for(let i=0;i<900;i++){
+      glider.step(PITCH_IDLE)
+      const [x,y,z]=glider.snapshot().position
+      clearance=Math.min(clearance,y-backend.heightAt(x,z))
+    }
+    const finish=glider.snapshot()
+    assert.ok(finish.position[1]-thermal.y>150&&finish.positiveThermalTicks>710&&finish.boostTicks===0&&clearance>700)
+    assert.equal(backend.domain.start.y,187)
+    t.diagnostic(JSON.stringify({scope:'actual authored Ridge GLB and native wind/pilot, CPU flight only',thermal,finish:finish.position,
+      climbM:finish.position[1]-thermal.y,positiveSeconds:finish.positiveThermalTicks/120,clearanceM:clearance}))
     const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt,profile:PITCH_PROFILE,start:dry})
     const start={pose:pilot.pose(),clock:0,worldTick:0}
     await assert.rejects(backend.prepareOpeningView(start),/settled resources/)

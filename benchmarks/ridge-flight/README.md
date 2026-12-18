@@ -5,8 +5,10 @@
 The title uses the selected real world as its scenery. With the existing
 `/wingsuit.html?showcase=1&terrain=rocky` link this is the 20 × 20 km coast;
 the plain URL still selects authored Ridge. **Free Flight** keeps the selected
-world/launch settings. **Fly the Thermals** starts at the rising pocket on the
-coast; **Coast Review** is a playable coastline view, not a comparison or a
+world/launch settings. **Fly the Thermals** starts at an existing rising
+pocket in the selected world. On Ridge it approaches a native over-land
+thermal without loading the 20 km coast. **Coast Review** is a playable
+coastline view, not a comparison or a
 timed run. Use **Settings** for launch setup, replay, benchmark, renderer
 settings or credits. The existing `?menu=benchmark`, `?menu=tech` and other
 menu links still open their panels directly. All four settings tabs sit in one
