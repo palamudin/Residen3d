@@ -105,7 +105,7 @@ fn cloudSpan(y:f32,dy:f32,base:f32,top:f32,limit:f32)->vec2f {
 }
 fn marchPhase(ray:vec3f,cell:u32)->f32 {
   let code=vec3u(floor((ray+1.)*1019.));
-  var n=code.x*374761393u^code.y*668265263u^code.z*1446647037u^cell*1274126177u;
+  var n=(code.x*374761393u)^(code.y*668265263u)^(code.z*1446647037u)^(cell*1274126177u);
   n=(n^(n>>13u))*1597334677u;
   return f32((n^(n>>16u))&65535u)/65535.;
 }
