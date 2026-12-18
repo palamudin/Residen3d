@@ -12,10 +12,12 @@ export const SURF_PROFILE='ridge-wing-flight/v5'
 export const GROUND_PROFILE='ridge-wing-flight/v6'
 export const AIR_RECHARGE_PROFILE='ridge-wing-flight/v7'
 export const PITCH_PROFILE='ridge-wing-flight/v8'
+export const RIDGE_PITCH_PROFILE='ridge-wing-flight/ridge-pitch-v1'
+export const pitchProfile=p=>p===PITCH_PROFILE||p===RIDGE_PITCH_PROFILE
 export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE
 export const thermalProfile=p=>p===SURF_PROFILE||surfaceProfile(p)
-export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||thermalProfile(p)
-export const packetLength=p=>p===PITCH_PROFILE?11:surfaceProfile(p)?10:9
+export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||pitchProfile(p)||thermalProfile(p)
+export const packetLength=p=>pitchProfile(p)?11:surfaceProfile(p)?10:9
 export const RIDGE_REV='30f8c61b7792fc2c0132566a1474a122bf1fc036'
 export const MAX_TICKS=SIM_HZ*300
 const trim=optimum()
@@ -52,7 +54,7 @@ export function validateStart(input,domain=RIDGE_DOMAIN,profile=PROFILE){
 }
 // [pitch, strafe (v3: bank), boost, brake bits, aim yaw/pitch, look yaw/pitch, right-look].
 export function inputPacket(input,profile=PROFILE){
-  if(!input||input.length!==packetLength(profile)||surfaceProfile(profile)&&!flag(input[9],1)||profile===PITCH_PROFILE&&![0,1,2].includes(input[10])||!flag(input[2],1)||!flag(input[8],1)||!Number.isInteger(input[3])||input[3]<0||input[3]>3)throw Error('Invalid boost, camera or airbrake command')
+  if(!input||input.length!==packetLength(profile)||surfaceProfile(profile)&&!flag(input[9],1)||pitchProfile(profile)&&(!flag(input[9],1)||![0,1,2].includes(input[10]))||!flag(input[2],1)||!flag(input[8],1)||!Number.isInteger(input[3])||input[3]<0||input[3]>3)throw Error('Invalid boost, camera or airbrake command')
   if(input[8]&&(input[4]||input[5])||!input[8]&&(input[6]||input[7]))throw Error('Aim and right-drag view inputs cannot both control an aircraft tick')
   for(const i of [0,1,4,5,6,7])if(!Number.isInteger(input[i])||Math.abs(input[i])>127)throw Error('Invalid flight command axis')
   return input
@@ -68,7 +70,7 @@ function rotationProduct(p,q){
 }
 export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.environment,start=domain.start,profile=PROFILE}={}){
   if(!validProfile(profile))throw Error('Unsupported flight controller')
-  const legacy=profile===LEGACY_PROFILE,walk=surfaceProfile(profile),surf=thermalProfile(profile),modeled=profile===PITCH_PROFILE,quick=modeled||profile===AIR_RECHARGE_PROFILE
+  const legacy=profile===LEGACY_PROFILE,walk=surfaceProfile(profile),surf=thermalProfile(profile),modeled=pitchProfile(profile),quick=profile===PITCH_PROFILE||profile===AIR_RECHARGE_PROFILE
   if(surf&&!domain.convective)throw Error('This flight needs a compatible coast thermals profile')
   if(typeof heightAt!=='function')throw Error('Flight needs the same authoritative surface height lookup')
   const env=validateEnvironment(environment,domain),origin=validateStart(start,domain,profile),initial=trimAtSpeed(walk?Math.max(.1,origin.speed):origin.speed)

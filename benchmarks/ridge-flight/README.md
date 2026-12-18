@@ -201,8 +201,10 @@ Choose **Ground launch** from an expanded coastal scene or add
 `/wingsuit.html?showcase=1&terrain=rocky&start=ground`. The coastal v8
 controller starts on a dry cleared pad (a dry meadow on the previous coast).
 Run with WASD, steer with the mouse, and press Space while running to jump.
-**Pitch inversion** is selectable in the Flight menu, including while
-paused. **None** keeps normal mouse look; **Flight only** makes a physical
+**Pitch inversion** is visible next to Launch mode before taking off and
+again directly on the Escape pause menu. The two selectors stay in sync and work in live
+Original Ridge and the coast. Original Ridge's authored benchmark is
+unchanged. **None** keeps normal mouse look; **Flight only** makes a physical
 mouse push dive and a pull climb without changing walking or RMB look;
 **All** also flips vertical on-foot aim and RMB free look. W/S always run
 forward/back on foot and lower/raise the nose in flight. The setting is kept

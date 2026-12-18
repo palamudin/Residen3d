@@ -1,4 +1,4 @@
-import {IDLE,GROUND_IDLE,PITCH_IDLE,PITCH_PROFILE,surfaceProfile} from './controller.mjs'
+import {IDLE,GROUND_IDLE,PITCH_IDLE,pitchProfile,surfaceProfile} from './controller.mjs'
 import {pitchCode} from './pitch-mode.mjs'
 const keyset=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space'])
 const q=x=>Math.round(Math.max(-1,Math.min(1,x))*127)
@@ -6,7 +6,7 @@ const cap=x=>Math.max(-4,Math.min(4,x))
 export function liveControls(canvas,{profile,pitchMode}={}){
   const held=new Set(), release=new AbortController(),opt={signal:release.signal}
   let active=true,aimYaw=0,aimPitch=0,lookYaw=0,lookPitch=0,dragging=false,looking=false
-  const current=surfaceProfile(profile),remappable=profile===PITCH_PROFILE,neutral=remappable?PITCH_IDLE:current?GROUND_IDLE:IDLE
+  const current=surfaceProfile(profile),remappable=pitchProfile(profile),neutral=remappable?PITCH_IDLE:current?GROUND_IDLE:IDLE
   const control=[...neutral], locked=()=>document.pointerLockElement===canvas
   const armed=()=>active&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName??'')
   const clear=()=>{held.clear();aimYaw=aimPitch=lookYaw=lookPitch=0;dragging=false;looking=false}

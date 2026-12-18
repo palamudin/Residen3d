@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPilot,GROUND_PROFILE,AIR_RECHARGE_PROFILE,PITCH_PROFILE,RECHARGE,SIM_HZ,PROFILE,LEGACY_PROFILE,SURF_PROFILE,GROUND_IDLE,PITCH_IDLE,IDLE} from './controller.mjs'
+import {createPilot,GROUND_PROFILE,AIR_RECHARGE_PROFILE,PITCH_PROFILE,RIDGE_PITCH_PROFILE,RIDGE_DOMAIN,RECHARGE,SIM_HZ,PROFILE,LEGACY_PROFILE,SURF_PROFILE,GROUND_IDLE,PITCH_IDLE,IDLE} from './controller.mjs'
 import {createRecorder,replayer,validateTape} from './tape.mjs'
 import {FOOT,flightTurbulence,meetTerrain} from './surface-motion.mjs'
-import {pitchPreference,savePitchPreference} from './pitch-mode.mjs'
+import {pitchPreference,savePitchPreference,pitchMenus} from './pitch-mode.mjs'
 import {flightGate} from './session.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {createRegion} from '../showcase/region.mjs'
@@ -333,4 +333,38 @@ test('the browser pitch selection is sampled at the next tick, defaults to None,
     pilot.step(command);assert.ok(pilot.snapshot().aimPitch<before)
     chosen='all';assert.equal(input.packet()[10],2)
   }finally{input.dispose();globalThis.document=prior.document;globalThis.addEventListener=prior.addEventListener}
+})
+
+test('preflight and pause selectors share one saved setting and default to None',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const html=readFileSync(new URL('../wingsuit.html',import.meta.url),'utf8')
+  const main=readFileSync(new URL('./main.js',import.meta.url),'utf8')
+  const setup=html.slice(html.indexOf('id="setup"'),html.indexOf('id="journeys"'))
+  assert.match(setup,/Launch mode[\s\S]*id="pitch-welcome"/)
+  assert.equal(html.split('id="pitch-mode"').length,2)
+  assert.ok(html.indexOf('id="pitch-options"')<html.indexOf('id="pane-flight"'),'top-level pause selector must not be nested in a page')
+  assert.ok(!main.includes("pitch-options').hidden=!coast"))
+  const saved=new Map(),prefs=()=>({getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)})
+  const welcome={},pause={},menus=pitchMenus([welcome,pause],prefs)
+  assert.deepEqual([welcome.value,pause.value,menus.value],['none','none','none'])
+  welcome.value='flight';welcome.onchange()
+  assert.deepEqual([welcome.value,pause.value,menus.value],['flight','flight','flight'])
+  pause.value='all';pause.onchange()
+  assert.deepEqual([welcome.value,pause.value,menus.value],['all','all','all'])
+  assert.equal(pitchPreference(prefs),'all')
+})
+
+test('live Authored Ridge really inverts flight pitch and stores its settings without changing the benchmark profile',()=>{
+  const mk=profile=>createPilot({domain:RIDGE_DOMAIN,heightAt:()=>0,profile})
+  const on=mk(RIDGE_PITCH_PROFILE),off=mk(RIDGE_PITCH_PROFILE),original=mk(PROFILE)
+  const push=[0,0,0,0,0,82,0,0,0]
+  repeat(on,[...push,0,1],110);repeat(off,[...push,0,0],110);repeat(original,push,110)
+  assert.deepEqual(off.snapshot(),original.snapshot());assert.deepEqual(off.pose(),original.pose())
+  assert.ok(on.snapshot().position[1]<off.snapshot().position[1]-2)
+  assert.ok(on.snapshot().aimPitch<off.snapshot().aimPitch-.5)
+  const r=createRecorder({domain:RIDGE_DOMAIN,profile:RIDGE_PITCH_PROFILE})
+  r.record([...push,0,1],110)
+  const replay=replayer(r.export(),()=>0,RIDGE_DOMAIN)
+  replay.advance(110)
+  assert.deepEqual(replay.pilot.snapshot(),on.snapshot())
 })

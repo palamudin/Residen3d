@@ -9,3 +9,15 @@ export function savePitchPreference(value,use=()=>globalThis.localStorage){
   try{use()?.setItem(KEY,mode)}catch{/* Session preference still works. */}
   return mode
 }
+
+// One preference feeds both menu states and the current fixed-tick input.
+export function pitchMenus(selects,use=()=>globalThis.localStorage){
+  let mode=pitchPreference(use)
+  const refresh=()=>{for(const select of selects)select.value=mode}
+  refresh()
+  for(const select of selects)select.onchange=()=>{
+    mode=savePitchPreference(select.value,use)
+    refresh()
+  }
+  return Object.freeze({get value(){return mode}})
+}

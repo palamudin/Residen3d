@@ -1,9 +1,9 @@
 import {nativeBackend} from '../native.js'
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,projectAim,MAX_TICKS,SIM_HZ,PITCH_PROFILE,thermalProfile} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,SIM_HZ,PITCH_PROFILE,RIDGE_PITCH_PROFILE,thermalProfile} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
-import {pitchPreference,savePitchPreference} from './pitch-mode.mjs'
+import {pitchMenus} from './pitch-mode.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {frameTrace} from './trace.mjs'
 import {liveControls} from './live-input.mjs'
@@ -17,7 +17,6 @@ import {flightDomain} from '../showcase/world-flight.mjs'
 
 const $=id=>document.getElementById(id)
 let operation=null,current=null,report=null,loaded=null,marked=null,pendingMode=null,clearPictures=null
-let selectedPitch=pitchPreference()
 let screen='welcome',menuPage='flight',showTelemetry=false,telemetryRows=null
 const status=message=>{$('status').textContent=message}
 const buttons=['free','replay','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
@@ -45,8 +44,7 @@ if(rangeFlag&&value.get('flora')!=='0')$('flora').value='on'
 const cloudOpts=cloudDiagnostics(value),cloudQA=Object.values(cloudOpts).some(Boolean)?cloudOpts:null
 const pages=['flight','benchmark','tech']
 const dialog=$('flight-menu')
-$('pitch-mode').value=selectedPitch
-$('pitch-mode').onchange=()=>{selectedPitch=savePitchPreference($('pitch-mode').value)}
+const selectedPitch=pitchMenus([$('pitch-welcome'),$('pitch-mode')])
 const pickPage=page=>{
   if(!pages.includes(page))return
   menuPage=page
@@ -64,6 +62,8 @@ function state(next,{focus=true}={}){
   $('resume').hidden=!paused
   $('stop').textContent=loading?'Cancel':paused?'End flight':'Stop'
   $('setup').hidden=paused
+  $('pitch-options').hidden=!paused
+  $('pitch-welcome-help').hidden=paused
   $('journeys').hidden=paused
   $('load').parentElement.hidden=paused
   $('flight-hud').hidden=!flying
@@ -91,7 +91,7 @@ function reflectMode({keepStatus=false}={}){
   $('cloud-options').hidden=$('flora-options').hidden=!coast
   $('worker-options').hidden=!coast||!flora()
   $('terrain-stations').hidden=!coast
-  $('launch-options').hidden=$('pitch-options').hidden=!coast
+  $('launch-options').hidden=!coast
   for(const id of ['lake','road']){const e=$('terrain-site').querySelector('[value='+id+']');e.hidden=e.disabled=!watershed()}
   const rockOption=$('terrain-site').querySelector('[value=rock]');rockOption.hidden=rockOption.disabled=!rock()
   if((!watershed()&&['lake','road'].includes($('terrain-site').value))||(!rock()&&$('terrain-site').value==='rock'))$('terrain-site').value='ridge'
@@ -163,14 +163,14 @@ async function runLive(job,record,span=null){
     const pad=useGround?region().watershed?.pads[0]:null
     const x=pad?.x??2200,z=pad?.z??1540
     const start=useGround?{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}:undefined
-    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,...(coast?{profile:PITCH_PROFILE}:null)})
+    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:coast?PITCH_PROFILE:RIDGE_PITCH_PROFILE})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot}
   },signal,status)
   const trace=frameTrace(),recorder=replay?null:createRecorder({start:pilot.start,environment:pilot.environment,domain:backend.domain,profile:pilot.profile})
   const marker=document.createElement('i');marker.className='flight-aim';marker.hidden=true
   marker.setAttribute('aria-hidden','true');$('render-surface').append(marker)
-  const controls=record?null:liveControls(view,{profile:pilot.profile,pitchMode:()=>selectedPitch})
+  const controls=record?null:liveControls(view,{profile:pilot.profile,pitchMode:()=>selectedPitch.value})
   const heatReadout=document.createElement('aside');heatReadout.className='heat-readout';heatReadout.hidden=true
   const legend=document.createElement('small'),heatValue=document.createElement('strong')
   legend.textContent='4 red · 14 orange · 28 amber · 43 yellow · 55+ white (m/s)'

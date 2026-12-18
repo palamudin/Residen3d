@@ -25,21 +25,23 @@
     <div class="menu-actions" id="flight-actions" hidden>
       <button class="primary" id="resume" type="button">Resume flight</button><button id="stop" type="button" disabled>End flight</button>
     </div>
+      <label id="pitch-options" hidden>Pitch inversion
+        <select id="pitch-mode" aria-describedby="pitch-help">
+          <option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option>
+        </select>
+        <small id="pitch-help">Flight only: push the mouse to dive. All: also invert on-foot aim and right-mouse look. Ground W/S stay normal. Replays keep the pitch mode recorded in the file.</small>
+      </label>
     <section class="menu-page" id="pane-flight" aria-label="Flight setup">
       <div id="setup" class="flight-settings">
         <label>World<select id="world"><option value="ridge">Original Ridge</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></label>
         <label id="terrain-stations" hidden>Launch station<select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></label>
         <label id="launch-options" hidden>Launch mode<select id="launch-mode"><option value="air">Air launch · selected station</option><option value="ground">Ground launch · dry staging area</option></select></label>
+        <label>Pitch inversion<select id="pitch-welcome" aria-describedby="pitch-welcome-help"><option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option></select></label>
         <label id="cloud-options" hidden>Cloud coverage<select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></label>
         <label id="flora-options" hidden>Vegetation<select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland</option></select></label>
         <label id="worker-options" hidden>Meadow workers<select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></label>
       </div>
-      <label id="pitch-options" hidden>Pitch inversion
-        <select id="pitch-mode" aria-describedby="pitch-help">
-          <option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option>
-        </select>
-        <small id="pitch-help">Flight only: push the mouse to dive. All: also invert on-foot aim and right-mouse look. W/S still run normally on foot. Replays keep their recorded settings.</small>
-      </label>
+      <p id="pitch-welcome-help" class="chord-help">Pitch inversion applies on your first flight tick. <strong>Flight only</strong> inverts airborne steering; <strong>All</strong> also inverts vertical mouse look.</p>
       <div id="journeys" class="menu-actions">
         <button class="primary launch" id="free" type="button">Free Flight <span aria-hidden="true">↗</span></button><button id="replay" type="button">Replay the 93 s flight</button>
         <button id="bookmark" type="button" disabled>Replay last marked spot</button>
