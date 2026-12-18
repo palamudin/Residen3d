@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.28)
+project(resident_tree_assets LANGUAGES C CXX)
+if(NOT DEFINED TREEGEN_NATIVE_SOURCE)
+  message(FATAL_ERROR "Set TREEGEN_NATIVE_SOURCE to the pinned treegen-native checkout")
+endif()
+# Keep the upstream C++23 compiler and thread policy. The Resident target is only an ABI consumer.
+set(TREEGEN_TESTS OFF CACHE BOOL "Build original tests in their independent reference checkout")
+set(TREEGEN_SAMPLES OFF CACHE BOOL "Build original samples in their independent reference checkout")
+set(TREEGEN_PBR OFF CACHE BOOL "Unrelated to the plant/surface packet adapter")
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  # Upstream relies on a transitive include for fixed-width integer names in GCC.
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -include cstdint")
+endif()
+add_subdirectory("${TREEGEN_NATIVE_SOURCE}" treegen-original)
+add_executable(resident-tree-pack pack.c)
+target_link_libraries(resident-tree-pack PRIVATE treegen)

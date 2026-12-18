@@ -1,0 +1,21 @@
+{
+  "web": {
+    "repo": "https://github.com/SamG-Coder/ProcThreeTree.git",
+    "revision": "8623be33d626b3e7d13900bdd4e1e981b9b01407",
+    "tag": "v2.19.0"
+  },
+  "native": {
+    "repo": "https://github.com/SamG-Coder/treegen-native.git",
+    "revision": "bd580c71343e392be4e3b0e17b71cc99918298d3"
+  },
+  "cases": [
+    "English Oak",
+    "Silver Birch",
+    "European Larch",
+    "Scots Pine",
+    "Common Poppy",
+    "Sea Holly",
+    "River Red Gum",
+    "Snow Gum"
+  ]
+}

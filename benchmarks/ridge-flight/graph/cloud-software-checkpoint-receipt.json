@@ -1,0 +1,39 @@
+{
+  "scope": "single 128x72 Harbour Finish original-workload software smoke; not hardware or full-res",
+  "evidence": [
+    {
+      "phase": "stock",
+      "width": 128,
+      "height": 72,
+      "format": "rgba8unorm",
+      "pixels": "7266452bf961f36d42d3b206c276d222d965e94f3e121c0ce1c5031c8fb4c198",
+      "distinctSampleColors": 2700,
+      "draws": "82ea5a04d969f6c83c9f17e134dbdf6a5434f85ddd4bcba6f24c31a8f1747249",
+      "uniforms": [
+        "6064de0badc3ca922e4a832e5051ec9c5f2602c9c487f00580f403775ad97aaf",
+        "81c1a5c3bf1cc07b7ca8219fa3a22d333544808ce0de840fa55c78fa5966373a",
+        "5b6fb58e61fa475939767d68a446f97f1bff02c0e5935a3ea8bb51e6515783d8"
+      ],
+      "drawCalls": 51
+    },
+    {
+      "phase": "resident",
+      "width": 128,
+      "height": 72,
+      "format": "rgba8unorm",
+      "pixels": "7266452bf961f36d42d3b206c276d222d965e94f3e121c0ce1c5031c8fb4c198",
+      "distinctSampleColors": 2700,
+      "draws": "82ea5a04d969f6c83c9f17e134dbdf6a5434f85ddd4bcba6f24c31a8f1747249",
+      "uniforms": [
+        "6064de0badc3ca922e4a832e5051ec9c5f2602c9c487f00580f403775ad97aaf",
+        "81c1a5c3bf1cc07b7ca8219fa3a22d333544808ce0de840fa55c78fa5966373a",
+        "5b6fb58e61fa475939767d68a446f97f1bff02c0e5935a3ea8bb51e6515783d8"
+      ],
+      "drawCalls": 51
+    }
+  ],
+  "check": {
+    "passed": true,
+    "failures": []
+  }
+}

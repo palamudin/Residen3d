@@ -1,0 +1,79 @@
+// Browser launch path only. This data stays in the player's browser; no
+// shipped third-party capture or package of demo atlases. The original
+// ProcThreeTree bake does the G-buffer, alpha test, supersampling and resolve.
+import {WebGLRenderer} from 'three'
+import {ThreeJSTreeGen,bakeImpostorAsync} from 'threejs-tree-gen'
+import {authoredAtlasOptions,plantAtlasInfo} from './plant-source.mjs'
+
+const database='resident-proc-three-author-depth-v1'
+const canCache=()=>typeof indexedDB!=='undefined'
+async function use(mode,job){
+  if(!canCache())return null
+  const open=indexedDB.open(database,1)
+  open.onupgradeneeded=()=>open.result.createObjectStore('atlases')
+  const db=await new Promise((resolve,reject)=>{open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error)})
+  try{
+    const tx=db.transaction('atlases',mode)
+    const request=job(tx.objectStore('atlases'))
+    return await new Promise((resolve,reject)=>{
+      tx.oncomplete=()=>resolve(request.result)
+      tx.onabort=tx.onerror=()=>reject(tx.error??request.error)
+    })
+  }finally{db.close()}
+}
+async function atlasId(recipe){
+  const seed=JSON.stringify({package:'threejs-tree-gen@2.14.0',recipe,settings:authoredAtlasOptions})
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(seed))),x=>x.toString(16).padStart(2,'0')).join('')
+}
+function validate(packet,id){
+  const {size,bytes}=plantAtlasInfo
+  if(!packet||packet.id!==id||packet.size!==size||!(packet.radius>0)||
+    !Array.isArray(packet.center)||packet.center.length!==3||!packet.center.every(Number.isFinite)||
+    !(packet.color instanceof Uint8Array)||!(packet.surface instanceof Uint8Array)||
+    packet.color.byteLength!==bytes/2||packet.surface.byteLength!==bytes/2)return null
+  for(let k=3;k<packet.color.length;k+=4)if(packet.color[k]>127)return packet
+  return null
+}
+export async function bakeAuthorAtlas(prep,{signal,progress=()=>{},cache=true,sourceTree=null}={}){
+  signal?.throwIfAborted()
+  const recipe=prep.tree.recipe,id=await atlasId(recipe)
+  if(cache){
+    const saved=await use('readonly',s=>s.get(id)).catch(()=>null)
+    if(validate(saved,id))return {...saved,fromCache:true}
+  }
+  const bakeCanvas=Object.assign(document.createElement('canvas'),{width:1,height:1})
+  const renderer=new WebGLRenderer({canvas:bakeCanvas,antialias:false,preserveDrawingBuffer:false})
+  const [wood,leaf]=prep.tree.children.map(m=>m.geometry)
+  const tree=sourceTree??new ThreeJSTreeGen(recipe,{geometry:{wood:wood.clone(),foliage:leaf.clone(),leaves:prep.tree.stats.leaves,bounds:prep.tree.bounds.clone()}})
+  let atlas=null
+  try{
+    // No parallel readRenderTargetPixelsAsync calls on a single WebGL state.
+    // Both MRTs retain the original author data and GL row orientation.
+    atlas=await bakeImpostorAsync(renderer,tree,{...authoredAtlasOptions,signal,onProgress:progress})
+    const {size,radius,center}=atlas,color=new Uint8Array(size*size*4),surface=new Uint8Array(size*size*4)
+    await renderer.readRenderTargetPixelsAsync(atlas.target,0,0,size,size,color,undefined,0)
+    signal?.throwIfAborted()
+    await renderer.readRenderTargetPixelsAsync(atlas.target,0,0,size,size,surface,undefined,1)
+    signal?.throwIfAborted()
+    const packet=validate({id,size,radius,center:center.toArray(),color,surface},id)
+    if(!packet)throw Error('Author depth atlas was blank or had an unexpected capture layout')
+    if(cache)await use('readwrite',s=>s.put(packet,id)).catch(()=>{})
+    return {...packet,fromCache:false}
+  }finally{
+    atlas?.dispose();if(!sourceTree)tree.dispose();renderer.dispose();renderer.forceContextLoss()
+  }
+}
+
+export function uploadAuthorAtlas(device,packet){
+  if(!validate(packet,packet?.id))throw Error('Missing or invalid authored depth atlas')
+  function one(label,data){
+    const texture=device.createTexture({label,size:[packet.size,packet.size],format:'rgba8unorm',
+      usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST})
+    device.queue.writeTexture({texture},data,{bytesPerRow:packet.size*4},[packet.size,packet.size])
+    return texture
+  }
+  const color=one('Authored ProcThreeTree colour and coverage',packet.color)
+  const surface=one('Authored ProcThreeTree normal, depth and roughness',packet.surface)
+  return {color:color.createView(),surface:surface.createView(),center:packet.center,radius:packet.radius,
+    dispose(){color.destroy();surface.destroy()}}
+}

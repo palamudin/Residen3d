@@ -1,0 +1,72 @@
+import {CLOUD,cloudTextures,cloudRatio,cloudSun} from './cloud-field.mjs'
+import shader from './cloud-kernel.wgsl?raw'
+
+export async function createCloudLayer(device,region,width,height,preset){
+  const mode=cloudRatio(preset),sun=cloudSun()
+  const sh=device.createShaderModule({label:'Tarmac optical cloud transport',code:shader})
+  const info=await sh.getCompilationInfo()
+  const invalid=info.messages.find(x=>x.type==='error')
+  if(invalid)throw Error('Tarmac cloud port line '+invalid.lineNum+': '+invalid.message)
+  const [ray,sunPass]=await Promise.all(['rayField','sunMap'].map(entryPoint=>device.createComputePipelineAsync({
+    label:entryPoint==='rayField'?'Tarmac supported volume ray and water reflection':'Tarmac cloud-to-ground transmission',
+    layout:'auto',compute:{module:sh,entryPoint}
+  })))
+  const source=cloudTextures()
+  const create=(label,w,h=1,d=1,kind='2d',format='rgba8unorm',levels=1,storage=false)=>
+    device.createTexture({label,dimension:kind,size:[w,h,d],format,mipLevelCount:levels,
+      usage:GPUTextureUsage.TEXTURE_BINDING|(storage?GPUTextureUsage.STORAGE_BINDING:GPUTextureUsage.COPY_DST)})
+  const v=create('Tarmac 3D billow & pore density',CLOUD.volumeSize,CLOUD.volumeSize,CLOUD.volumeSize,'3d','rgba8unorm',source.volume.length)
+  const w=create('Tarmac 2D weather dispersion',CLOUD.weatherSize,CLOUD.weatherSize)
+  for(const [m,level] of source.volume.entries())device.queue.writeTexture({texture:v,mipLevel:m},level.data,
+    {bytesPerRow:level.size*4,rowsPerImage:level.size},[level.size,level.size,level.size])
+  device.queue.writeTexture({texture:w},source.weather,{bytesPerRow:CLOUD.weatherSize*4},[CLOUD.weatherSize,CLOUD.weatherSize])
+  const target=(label,w,h)=>create(label,w,h,1,'2d','rgba16float',1,true)
+  const dw=Math.ceil(width/2),dh=Math.ceil(height/2),sn=CLOUD.shadowSize
+  const sky=target('Cloud radiance + transmission to geometry',dw,dh)
+  const sea=target('Cloud radiance from sea reflection',dw,dh)
+  const shadow=target('Cloud transmitted sun',sn,sn)
+  const stop=target('Cloud integration endpoint',dw,dh),stopView=stop.createView()
+  const skyView=sky.createView(),seaView=sea.createView(),shadowView=shadow.createView()
+  const data=new Float32Array(32),settings=device.createBuffer({size:data.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
+  const ground=device.createBuffer({size:sn*sn*4,usage:GPUBufferUsage.STORAGE,mappedAtCreation:true})
+  const samples=new Float32Array(ground.getMappedRange()),step=region.size/sn
+  for(let y=0;y<sn;y++)for(let x=0;x<sn;x++)samples[y*sn+x]=region.heightAt(region.x0+(x+.5)*step,region.z0+(y+.5)*step)
+  ground.unmap()
+  const sampler=device.createSampler({addressModeU:'repeat',addressModeV:'repeat',addressModeW:'repeat',minFilter:'linear',magFilter:'linear',mipmapFilter:'linear'})
+  const group=(pipeline,which,resources)=>device.createBindGroup({layout:pipeline.getBindGroupLayout(which),
+    entries:resources.map((resource,binding)=>({resource,binding}))})
+  const base=[{buffer:settings},sampler,w.createView(),v.createView()]
+  const sunInput=group(sunPass,0,base)
+  const sunOutput=group(sunPass,1,[shadowView,{buffer:ground}])
+  let last=-1,rayGroup=null
+  return {
+    description:{id:CLOUD.id,preset:mode.name,coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
+      screen:[dw,dh],sunSteps:CLOUD.sunSteps,viewSteps:CLOUD.primarySteps,ambientSource:'Tarmac optical depth',shadowSteps:CLOUD.shadowSteps},
+    sky:skyView,sea:seaView,shadow:shadowView,stop:stopView,
+    bindDepth(view){rayGroup=group(ray,0,[...base,skyView,seaView,view,stopView])},
+    frame(uniforms){
+      data.set(uniforms.subarray(16,36))
+      const t=uniforms[35],shadowTick=Math.floor(t*8),old=shadowTick/8
+      data.set(sun,20);data[23]=mode.cover
+      data.set([mode.flatness,CLOUD.erosion,1.,old,8.,-1.6,.5,0.],24)
+      device.queue.writeBuffer(settings,0,data)
+      if(last!==shadowTick){
+        last=shadowTick
+        // This work deliberately precedes opaque rendering because the
+        // terrain pass needs stable absolute-world sun transmittance.
+        const enc=device.createCommandEncoder()
+        const pass=enc.beginComputePass({label:'Cloud solar transmission'})
+        pass.setPipeline(sunPass);pass.setBindGroup(0,sunInput);pass.setBindGroup(1,sunOutput)
+        pass.dispatchWorkgroups(Math.ceil(sn/8),Math.ceil(sn/8));pass.end()
+        device.queue.submit([enc.finish()])
+      }
+    },
+    encode(encoder){
+      if(!rayGroup)throw Error('Cloud transport has no opaque depth attachment')
+      const pass=encoder.beginComputePass({label:'Cloud view and sea radiation'})
+      pass.setPipeline(ray);pass.setBindGroup(0,rayGroup)
+      pass.dispatchWorkgroups(Math.ceil(dw/8),Math.ceil(dh/8));pass.end()
+    },
+    dispose(){for(const item of [v,w,sky,sea,shadow,stop,settings,ground])item.destroy()}
+  }
+}

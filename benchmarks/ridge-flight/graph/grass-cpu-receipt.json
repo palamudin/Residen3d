@@ -1,0 +1,42 @@
+{
+  "scope": "Cloud Node.js diagnostic: exact seeded output of 120 synthetic terrain tiles, CPU placement/packet preparation only; not route CPU/GPU/FPS",
+  "runtime": "24.24.0",
+  "typedPayloadSha256": "6a8c3010889e3f560d3349b00abf4b38da01fd3da775abfdcfb0b0ee4d51cda9",
+  "instancesPerRun": 1078878,
+  "warmupPasses": 4,
+  "gcBeforeRuns": true,
+  "data": [
+    {
+      "mode": "stock",
+      "ms": 446.8000629999997
+    },
+    {
+      "mode": "resident",
+      "ms": 147.32269399999996
+    },
+    {
+      "mode": "resident",
+      "ms": 152.726858
+    },
+    {
+      "mode": "stock",
+      "ms": 428.22657400000026
+    },
+    {
+      "mode": "resident",
+      "ms": 149.96312800000032
+    },
+    {
+      "mode": "stock",
+      "ms": 519.5233090000002
+    },
+    {
+      "mode": "stock",
+      "ms": 519.9225329999999
+    },
+    {
+      "mode": "resident",
+      "ms": 162.10851300000013
+    }
+  ]
+}

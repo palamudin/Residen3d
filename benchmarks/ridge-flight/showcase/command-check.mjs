@@ -1,0 +1,240 @@
+// Execute the real host branches and asset staging on stubbed GPU endpoints.
+// Nothing rasterizes, creates a real GPU device or presents any pixels.
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {readFile} from 'node:fs/promises'
+import {pathToFileURL} from 'node:url'
+import test from 'node:test'
+import {createResidentGraph} from '../graph/bridge.mjs'
+import {createPilot,IDLE} from '../flight/controller.mjs'
+import {expandedBackend} from './native.mjs'
+import {createRegion} from './region.mjs'
+import {buildTerrainTransport,lightOrigin} from './lighting/transport.mjs'
+
+const sha=b=>createHash('sha256').update(b).digest('hex'),bytes=a=>ArrayBuffer.isView(a)?new Uint8Array(a.buffer,a.byteOffset,a.byteLength):new Uint8Array(a)
+const naga=process.env.RESIDENT_WGSL_VALIDATOR_PATH
+  ? await import(pathToFileURL(process.env.RESIDENT_WGSL_VALIDATOR_PATH)):null
+const semantic=new Set()
+function validateModule({label='unnamed',code}){
+  const hash=sha(code)
+  if(!naga||semantic.has(hash))return
+  try{
+    const module=naga.parseWgsl(code)
+    try{naga.validate(module).free()}finally{module.free()}
+    semantic.add(hash)
+  }catch(e){throw Error(label+': '+(e.formatted??e.message))}
+}
+function fake(){
+  const commands=[]
+  const texture=d=>{
+    const size=d.size??[1920,1080,1]
+    return {...d,width:size.width??size[0],height:size.height??size[1],depthOrArrayLayers:size.depthOrArrayLayers??size[2]??1,
+      mipLevelCount:d.mipLevelCount??1,sampleCount:d.sampleCount??1,tag:d.label??d.format,
+      createView(options){return {tag:this.tag,options}},destroy(){}}
+  }
+  const pipeline=d=>({label:d.label??d.fragment?.module?.label,entry:d.compute?.entryPoint??'raster',getBindGroupLayout:i=>i})
+  const device={
+    addEventListener(){},removeEventListener(){},lost:new Promise(()=>{}),destroy(){},
+    features:new Set(['core-features-and-limits']),limits:{maxColorAttachments:8},
+    pushErrorScope(){},async popErrorScope(){return null},
+    createTexture:texture,
+    createBuffer(d){
+      const alloc=d.mappedAtCreation?new ArrayBuffer(d.size):null
+      return {...d,getMappedRange:()=>alloc,unmap(){this.sha=sha(bytes(alloc))},destroy(){}}
+    },
+    createSampler:x=>x,
+    createBindGroupLayout:x=>x,
+    createPipelineLayout:x=>x,
+    createBindGroup:x=>x,
+    createShaderModule:d=>{validateModule(d);commands.push(['shader',d.label??'unnamed',sha(d.code)]);return {...d,getCompilationInfo:async()=>({messages:[]})}},
+    createRenderPipeline:pipeline,createRenderPipelineAsync:async d=>pipeline(d),createComputePipelineAsync:async d=>pipeline(d),
+    createCommandEncoder(){
+      const state=[]
+      function pass(type,desc){
+        state.push([type,{...desc,colorAttachments:desc.colorAttachments?.map(x=>({...x})),
+          depthStencilAttachment:desc.depthStencilAttachment?{...desc.depthStencilAttachment}:undefined}])
+        return {setViewport(){},setScissorRect(){},setStencilReference(){},setBlendConstant(){},setPipeline:p=>state.push(['pipeline',p.label,p.entry]),setBindGroup:(id,bg)=>state.push(['bind',id,bg.entries.map(x=>[x.binding,x.resource?.tag??x.resource?.buffer?.size??null])]),
+          setVertexBuffer:(id,b)=>state.push(['vertex',id,b.sha,b.size]),setIndexBuffer:(b,f)=>state.push(['index',b.sha,f]),
+          draw:(n,inst=1,first=0)=>state.push(['draw',n,inst,first]),drawIndexed:(n,inst=1)=>state.push(['indices',n,inst]),dispatchWorkgroups:(x,y)=>state.push(['dispatch',x,y]),end(){}}
+      }
+      return {beginRenderPass:d=>pass('raster command descriptor',d),beginComputePass:d=>pass('compute command descriptor',d),finish:()=>state}
+    },
+    queue:{
+      submit(rows){commands.push([...rows])},
+      writeBuffer(buffer,offset,data){assert.equal(offset,0);commands.push(['write',buffer.size,sha(bytes(data))])},
+      writeTexture({texture:t,mipLevel},data,layout,ext){commands.push(['texture',t.tag,mipLevel,sha(bytes(data)),layout,ext])},
+      copyExternalImageToTexture({source},{texture:t}){commands.push(['bitmap',sha(source.bytes),t.tag])},
+      async onSubmittedWorkDone(){}
+    }
+  }
+  const canvas={width:1920,height:1080,style:{},addEventListener(){},removeEventListener(){},setAttribute(){},getContext:()=>({configure(){},getCurrentTexture:()=>texture({format:'bgra8unorm'})})}
+  return {device,canvas,commands}
+}
+test('20 km scene replays identical terrain, volume and pass inputs on JS and C host branches',async t=>{
+  globalThis.GPUTextureUsage={TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4,STORAGE_BINDING:8,COPY_SRC:16}
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,VERTEX:4,INDEX:8,UNIFORM:16}
+  globalThis.GPUShaderStage={VERTEX:1}
+  globalThis.Worker=class {terminate(){};postMessage(){throw Error('This test does not create authored atlases')}}
+  globalThis.createImageBitmap=async blob=>({width:64,height:64,bytes:bytes(await blob.arrayBuffer()),close(){}})
+  globalThis.fetch=async url=>new Response(await readFile(typeof url==='string'?
+    new URL(url.startsWith('./coast')?'../vendor/ridge/public/'+url.slice(2):url,import.meta.url):url))
+  const wasm=await readFile(new URL('../graph/graph.wasm',import.meta.url))
+  const region=createRegion(),giPage=buildTerrainTransport(region,lightOrigin(3180,7750),{flora:true})
+  for(const haveFFT of [false,true]){
+  const traces=[]
+  for(const branch of ['stock','resident']){
+    const {canvas,device,commands}=fake()
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{
+      requestAdapter:async()=>({info:{isFallbackAdapter:false},requestDevice:async()=>device}),
+      getPreferredCanvasFormat:()=> 'bgra8unorm'
+    }}})
+    const staged=[]
+    const oceanFactory=haveFFT?async gpu=>{
+      const buffer=()=>gpu.createBuffer({size:16})
+      return {profile:'command-fixture',params:buffer(),surface:buffer(),foam:[buffer(),buffer()],caustics:buffer(),release(){},
+        async advance(tick,x,z){staged.push([tick,x,z]);return {tick}}}
+    }:null
+    const backend=await expandedBackend(canvas,{wantProof:true,cloudPreset:1,region,giPage,oceanFactory,residentGraph:branch==='resident'?await createResidentGraph(wasm):null})
+    const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt})
+    const setup=[]
+    for(const s of commands)if(s[0]==='texture'||s[0]==='bitmap'||s[0]==='shader')setup.push(s)
+    const frames=[]
+    for(const target of [0,8,20,45]){
+      while(pilot.tick<target)pilot.step(pilot.tick>20?[24,-17,0,0,0,0,0,0,0]:IDLE)
+      commands.length=0
+      const proof=await backend.frame(pilot.pose(),pilot.tick/120,{workload:true,worldTick:pilot.tick})
+      const [last]=commands.slice(-1)
+      const commandsUsed=last[0]
+      if(haveFFT){
+        assert.equal(proof.water.tick,Math.floor(target/2))
+        const pass=commandsUsed.findIndex(x=>x[0]==='pipeline'&&x[1]==='weather')
+        assert.ok(pass>=0)
+        assert.deepEqual(commandsUsed[pass+1][2].map(x=>x[0]),[0,1,2,3,4,5,6,7,8])
+        assert.ok(commandsUsed.find(x=>x[0]==='bind'&&x[1]===0&&x[2].length===15))
+      }else assert.equal(proof.water,null)
+      const labels=commandsUsed.filter(x=>x[0]==='compute command descriptor').map(x=>x[1].label)
+      assert.deepEqual(labels,['Contact ambient horizon','Cloud view and sea radiation'])
+      const done=commands.filter(q=>Array.isArray(q[0])).flat(2).filter(c=>c[0]==='compute command descriptor').map(x=>x[1].label)
+      if(target===0||target>8)assert.ok(done.includes('Terrain diffuse bounce two'))
+      assert.ok(proof.lighting?.ready)
+      const shadows=commands.filter(q=>Array.isArray(q[0])).flat(2).filter(c=>c[0]==='raster command descriptor'&&c[1].label?.startsWith('World sun depth'))
+      assert.equal(shadows.length,2)
+      assert.deepEqual(shadows.map(x=>x[1].depthStencilAttachment.view.options.baseArrayLayer),[0,1])
+      assert.ok(proof.shadow.submitted.every(v=>v.cells>0))
+      const additional=commandsUsed.filter(x=>x[0]==='raster command descriptor'&&x[1].colorAttachments.length===2)
+      assert.deepEqual(additional.map(x=>x[1].colorAttachments[1].view.tag),
+        ['rgba8unorm','MSAA opaque ambient fraction','rgba16float'])
+      const formats=commandsUsed.filter(x=>x[0]==='raster command descriptor').map(x=>x[1].colorAttachments[0].view.tag)
+      assert.equal(formats.at(-1),'bgra8unorm')
+      assert.ok(formats.slice(0,-1).every(x=>x==='rgba16float'))
+      assert.ok(proof.stream.active>80&&proof.stream.triangles>5000)
+      assert.equal(proof.uniforms.length,3)
+      // Submission order of the same writes may differ; consumption follows
+      // each separated pass and the shader/terrain paths must match exactly.
+      frames.push({traceHash:sha(JSON.stringify(proof.trace)),input:proof.uniforms.map(sha),
+        stream:proof.stream,position:pilot.snapshot().position,shadow:proof.shadow,
+        hostDispatches:commands.flat(1).filter(a=>typeof a[0]==='object').map(a=>a.filter(x=>x[0]==='dispatch')),
+        textureIds:labels})
+    }
+    setup.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
+    const originalVol=setup.filter(x=>x[1]==='Tarmac 3D billow & pore density')
+    assert.equal(originalVol.length,6)
+    assert.equal(originalVol[0][3],'3441013b2811e84804da9b31f6a3a0bf7e839f836e3dfdc7837ea86e83370d17')
+    traces.push({setup,frames,staged,clouds:backend.clouds})
+    backend.dispose()
+  }
+  assert.deepEqual(traces[0],traces[1])
+  t.diagnostic(JSON.stringify({scope:'Host, command and attachment recording only, not WGSL execution, frame timing or pixels',
+    FFTBindings:haveFFT,frames:traces[0].frames.map(f=>({sha:f.traceHash,cells:f.stream.active,triangles:f.stream.triangles,dispatches:f.hostDispatches})),profile:traces[0].clouds}))
+  }
+  const {canvas,device,commands}=fake()
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{
+    requestAdapter:async()=>({info:{isFallbackAdapter:false},requestDevice:async()=>device}),
+    getPreferredCanvasFormat:()=> 'bgra8unorm'
+  }}})
+  const prepared=await expandedBackend(canvas,{wantProof:true,region,giPage,flora:true,meadowPool:async count=>({count,close(){}})})
+  const stages=['forest','author depth atlas','meadow','Foliage alpha sun caster',
+    'Foliage reconstructed depth sun caster','Meadow wind-bent sun caster']
+  for(const name of stages)assert.ok(commands.some(c=>c[0]==='shader'&&c[1]===name))
+  prepared.dispose()
+  if(naga)t.diagnostic('CPU Naga semantically validated '+semantic.size+' distinct modules, including actual foliage color and depth pipeline modules.')
+})
+
+test('real Three opaque draw and native post pipeline use the same live terrain geometry and targets',async()=>{
+  globalThis.GPUColorWrite={ALL:15,RED:1,GREEN:2,BLUE:4,ALPHA:8}
+  globalThis.GPURenderBundleEncoder=class {}
+  globalThis.self={requestAnimationFrame(){return 1},cancelAnimationFrame(){}}
+  const region=createRegion(),preset=0,data=buildTerrainTransport(region,lightOrigin(3180,7750))
+  const results=[],wasm=await readFile(new URL('../graph/graph.wasm',import.meta.url))
+  for(const threeOpaque of [false,true]){
+    const {device,canvas,commands}=fake()
+    globalThis.document={createElement:()=>canvas}
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{
+      requestAdapter:async()=>({info:{isFallbackAdapter:false},features:device.features,requestDevice:async()=>device}),
+      getPreferredCanvasFormat:()=> 'bgra8unorm'
+    }}})
+    const backend=await expandedBackend(canvas,{threeOpaque,region,cloudPreset:preset,giPage:data,wantProof:true,coreMatch:true,residentGraph:threeOpaque?null:await createResidentGraph(wasm)})
+    try{
+      assert.equal(Boolean(backend.engine),threeOpaque)
+      const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt})
+      for(const target of [0,8,45]){
+        while(pilot.tick<target)pilot.step(IDLE)
+        commands.length=0
+        const result=await backend.frame(pilot.pose(),pilot.tick/120,{workload:true,semanticOpaque:true})
+        const real=commands.filter(c=>Array.isArray(c[0]))
+        const blob=real.flat(2)
+        const heads=blob.reduce((a,q,i)=>Array.isArray(q)&&q[0]==='raster command descriptor'?a.concat(i):a,[])
+        // Native both stages index the same terrain position, irrespective
+        // of different Three pipeline cache/index-bind command elision.
+        const op=heads.find(i=>blob[i][1].colorAttachments[1]?.view.tag==='MSAA opaque ambient fraction')
+        assert.ok(Number.isInteger(op),JSON.stringify({threeOpaque,target,passes:heads.map(j=>blob[j][1].colorAttachments?.map(a=>a.view.tag))}))
+        const end=heads.find(i=>i>op)??blob.length
+        const opaque=blob.slice(op,end).filter(c=>c[0]==='indices'||c[0]==='vertex')
+        const signatures=opaque.map(q=>q[0]==='indices'?q.slice(0,3):q.slice(0,4))
+        results.push({threeOpaque,target,signature:sha(JSON.stringify(signatures)),draws:opaque.filter(q=>q[0]==='indices').length,
+          sharedTrace:sha(JSON.stringify(result.trace)),uniforms:result.uniforms.map(sha),shader:result.contact.id,pixels:false})
+      }
+    }finally{backend.dispose()}
+  }
+  for(let i=0;i<3;i++)assert.deepEqual({...results[i],threeOpaque:true},results[i+3])
+})
+
+test('coast review runs one lane at a time, checks complete staged work and detects a real pixel mismatch fixture',async()=>{
+  globalThis.document={hidden:false}
+  const {reviewExpanded}=await import('./review.mjs')
+  const {flightDomain}=await import('./world-flight.mjs')
+  const c={width:1920,height:1080},signal=new AbortController().signal,region=createRegion()
+  const init=new Uint8Array(c.width*c.height*4)
+  for(let i=0;i<init.length;i++)init[i]=(i*19+Math.floor(i/16))&255
+  const diff=init.slice();diff[48002]^=255
+  for(const engineProof of [false,true]){
+  const calls=[],plan={profile:'mock'},work={trace:[['drawIndexed',64]],uniforms:[new Uint8Array(160),new Uint8Array(160),new Uint8Array(80)]}
+  let active=0
+  const result=await reviewExpanded({canvas:()=>c,region,cloudPreset:1,flora:true,fft:true,engineProof,signal,capture:()=>new Blob([]),
+    makeGraph:async()=>({mock:true}),async backend(_view,{residentGraph,wantProof,threeOpaque,coreMatch}){
+      assert.ok(wantProof);assert.equal(++active,1)
+      assert.equal(coreMatch,engineProof)
+      const lane=residentGraph?'resident':threeOpaque?'three':'stock'
+      let records=0,last=-1
+      return {adapter:{isFallbackAdapter:false},domain:flightDomain(region,1,true,true),
+        reset(){last=-1},
+        async frame(_position,_clock,flags){
+          assert.ok(flags.settle)
+          assert.ok(flags.workload)
+          assert.equal(flags.semanticOpaque,engineProof)
+          assert.ok(flags.worldTick>last);last=flags.worldTick
+          const corrupt=flags.proof&&++records===6&&lane==='resident'
+          return {...work,width:c.width,height:c.height,format:'bgra8unorm',pixels:corrupt?diff:init,shadow:plan,contact:plan,
+            stream:{ready:true,active:3,triangles:48},lighting:{ready:true},flora:{missing:0},grass:{waiting:false}}
+        },
+        dispose(){active--;calls.push(lane)}
+      }
+    }})
+  const left=engineProof?'three':'stock'
+  assert.deepEqual(calls,[left,'resident'])
+  assert.equal(result.images[left].length,9)
+  assert.equal(result.images.resident.length,9)
+  assert.equal(result.receipt.proof.passed,false)
+  assert.deepEqual(result.receipt.proof.failures,['woodland / 270: pixels'])
+  }
+})

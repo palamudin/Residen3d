@@ -1,0 +1,138 @@
+import {openGPU} from '../vendor/ridge/src/coast/gpu.js?resident-bench'
+import {createStockCamera} from '../graph/camera-stock.mjs'
+import {createResidentCamera} from '../graph/camera-bridge.mjs'
+import {createRegion,WORLD} from './region.mjs'
+import {createTerrainPager,cellCasts,visibleCellIds} from './cells.mjs'
+import {createWorldIrradiance,worldIrradianceOptions} from './lighting/solver-gpu.mjs'
+import {createSceneSun,worldSunOptions} from './lighting/sun-gpu.mjs'
+import {createContact,contactWeather} from './lighting/contact-gpu.mjs'
+import contactOut from './lighting/contact-out.wgsl?raw'
+import {presentLinear} from './grade.mjs'
+import {createMeadowCover} from './meadow-gpu.mjs'
+import {createWorldPlants} from './plants-gpu.mjs'
+import {createCloudLayer} from './cloud-gpu.mjs'
+import {flightDomain} from './world-flight.mjs'
+import landShader from './terrain.wgsl?raw'
+import weatherShader from './weather.wgsl?raw'
+import oceanShader from './ocean/surface.wgsl?raw'
+import {withOpenOcean} from './ocean/weather-adapter.mjs'
+import defaultOceanFactory from 'resident-showcase-ocean'
+
+const lens={near:.8,far:34000}
+async function waitWorker(work,signal){
+  if(!work)throw Error('A required scene resource never entered the preparation queue')
+  signal?.throwIfAborted()
+  let stop
+  const stopped=signal&&new Promise((_,reject)=>{
+    stop=()=>reject(new DOMException('Stopped while preparing the authored scene','AbortError'))
+    signal.addEventListener('abort',stop,{once:true})
+  })
+  try{await (stopped?Promise.race([work,stopped]):work)}finally{if(stop)signal.removeEventListener('abort',stop)}
+}
+export async function expandedBackend(canvas,{residentGraph,region=createRegion(),wantProof=false,cloudPreset=0,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory}={}){
+  let clouds=null,contactStage=null,threeStage=null
+  if(threeOpaque&&residentGraph)throw Error('Three opaque is a separate experimental ownership mode')
+  const gpu=await openGPU(canvas,{residentGraph,wantProof,sceneLinear:true,presentLinear,requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
+  if(!gpu)throw Error('Terrain stage requires WebGPU')
+  let fatal=null,pager=null,plants=null,grass=null,lighting=null
+  gpu.device.addEventListener('uncapturederror',e=>{fatal=e.error})
+  gpu.device.lost.then(info=>{if(info.reason!=='destroyed')fatal=Error('WebGPU device lost: '+info.message)})
+  try{
+    const mats=['sward','strata','silt','scrub','sward-relief','strata-relief']
+    const [terrain,weather,maps,bin,volume]=await Promise.all([
+      gpu.pipeline('world terrain',landShader,[['vertex',3,3,3,3]],mats.length+1),
+      gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherShader):weatherShader,gpu.ocean?6:5),[],gpu.ocean?8:7),
+      Promise.all(mats.map(name=>gpu.texture(name+'.webp'))),
+      fetch(new URL('../graph/camera.wasm',import.meta.url)).then(res=>{if(!res.ok)throw Error('Missing Resident camera');return res.arrayBuffer()}),
+      createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset)
+    ])
+    const csr=createStockCamera(canvas.width,canvas.height,lens)
+    const c=await createResidentCamera(bin,canvas.width,canvas.height,lens)
+    clouds=volume
+    const fieldHeight=(x,z)=>Math.max(0,region.heightAt(x,z)),sun=await createSceneSun(gpu,fieldHeight)
+    const land=terrain.bind([...maps,clouds.shadow]),[scenery,reflection]=gpu.resize()
+    if(threeOpaque){
+      const factory=threeFactory??(await import('./engine-three/coast.mjs')).createCoastOpaque
+      const ownCanvas=Object.assign(document.createElement('canvas'),{width:canvas.width,height:canvas.height})
+      threeStage=await factory({canvas:ownCanvas,info:gpu.opaqueInfo(),terrain:terrain.program,material:land})
+      gpu.installExternalOpaque(draws=>threeStage.frame(draws))
+    }
+    const opaqueDepth=gpu.terrainDepth().createView()
+    clouds.bindDepth(opaqueDepth)
+    contactStage=await createContact(gpu,canvas.width,canvas.height,opaqueDepth)
+    if(liveGI||giPage)lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:giPage})
+    if(flora){
+      plants=await createWorldPlants(gpu,region,clouds,{signal,onProgress})
+      grass=await createMeadowCover(gpu,region,clouds,{workerCount,makePool:meadowPool})
+    }
+    const wet=weather.bind([scenery,reflection,clouds.sky,clouds.sea,clouds.stop,...(gpu.ocean?[clouds.shadow]:[]),contactStage.view,gpu.ambientFractions(),opaqueDepth])
+    const index=new Map()
+    pager=createTerrainPager(region,{upload(geometry){
+      let inds=index.get(geometry.lod)
+      if(!inds){inds=gpu.buffer(geometry.index,GPUBufferUsage.INDEX);index.set(geometry.lod,inds)}
+      return {id:geometry.id,lod:geometry.lod,mask:geometry.mask,x:WORLD.x0+geometry.i*WORLD.cell,z:WORLD.z0+geometry.j*WORLD.cell,low:geometry.low,high:geometry.high,vertices:gpu.buffer(geometry.float),inds,count:geometry.index.length}
+    },release:g=>g.vertices.destroy()})
+    let last=null,mode=residentGraph?'resident':'stock'
+    return {
+      domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean)),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
+      adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
+      interactiveSupported:gpu.interactiveSupported,
+      setRenderLane(lane){gpu.setRenderLane(lane);mode=lane},
+      async frame(pose,time,flags={}){
+        if(fatal)throw fatal
+        const interactive=Boolean(flags.interactive)
+        if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:true,cpuEncodeMs:null,gpuMs:null}
+        const begin=performance.now(),{clip,uniforms}= (mode==='resident'?c:csr).prepare(pose,time)
+        // The same visibility plan samples both the actual camera and its
+        // reflection. Keep coordinates stable even when switching graph lanes.
+        const primary=clip.elements,mirror=Array.from(primary)
+        for(let i=4;i<8;i++)mirror[i]*=-1
+        const contact=sun.prepare(pose,uniforms),bands=contact.frames.map(q=>q.light)
+        const viewers=[primary,mirror],all=[...viewers,...bands]
+        const shading=visibleCellIds(pose[0],pose[2],viewers)
+        const paging=pager.plan(pose[0],pose[2],all,{warm:last===null||Boolean(flags.warm)||Boolean(flags.settle)})
+        const drawn=paging.draws.filter(v=>shading.has(v.id))
+        const occluders=bands.map(m=>paging.draws.filter(v=>cellCasts(v,m)))
+        last=paging.stats
+        let crowns=plants?.prepare(pose,all,uniforms[39]),blades=grass?.prepare(pose)
+        // Review blocks on missing assets instead of comparing an in-flight
+        // upload in one scheduler with completed foliage in the other.
+        if(flags.settle){
+          while(crowns?.stats.missing){
+            await waitWorker(plants.wait(),signal)
+            crowns=plants.prepare(pose,all,uniforms[39])
+          }
+          while(blades?.stats.waiting){
+            await waitWorker(grass.wait(),signal)
+            blades=grass.prepare(pose)
+          }
+          if(lighting){
+            let job
+            while((job=lighting.waitFor(pose)))await waitWorker(job,signal)
+          }
+        }
+        const water=gpu.ocean?await gpu.ocean.advance(Math.floor(flags.worldTick===undefined?time*60:flags.worldTick/2),pose[0],pose[2],{signal,progress:onProgress}):null
+        clouds.frame(uniforms)
+        contactStage.write(uniforms)
+        const worldLight=lighting?.step(pose,time)??null
+        const shadow=sun.draw(contact,occluders,crowns,blades)
+        const landscape=[pass=>{
+          pass.setPipeline(terrain.program);pass.setBindGroup(1,land)
+          for(const p of drawn){pass.setVertexBuffer(0,p.vertices);pass.setIndexBuffer(p.inds,'uint16');pass.drawIndexed(p.count)}
+        }]
+        if(crowns)landscape.push(crowns.draw)
+        if(blades)landscape.push(blades.draw)
+        const outcome=await gpu.draw(uniforms,landscape,[pass=>{pass.setPipeline(weather.program);pass.setBindGroup(1,wet);pass.draw(3)}],{...flags,cpuStarted:begin})
+        if(fatal)throw fatal
+        if(flags.semanticOpaque){
+          const {exactOpaqueWork,blendOpaqueTrace}=await import('./engine-three/packets.mjs')
+          const opaque=await exactOpaqueWork(landscape,gpu.opaqueInfo())
+          outcome.trace=blendOpaqueTrace(outcome.trace,opaque)
+        }
+        return {...outcome,water,shadow,contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
+          active:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}
+      },
+      dispose(){threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager.dispose();clouds.dispose();contactStage?.dispose();gpu.device.destroy()}
+    }
+  }catch(error){threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager?.dispose();clouds?.dispose();contactStage?.dispose();gpu.device.destroy();throw error}
+}

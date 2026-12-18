@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resident dense vegetation • 4 vs 8 workers</title>
+<link rel="stylesheet" href="./style.css">
+<body>
+<main>
+<h1>Dense vegetation: 4 vs 8 workers</h1>
+<p>Resident C/Wasm only, on SamG’s original Ridge meadow and terrain triangles. Same blade and flower packets, with at least eight repeated batches. This does not measure renderer A/B, GPU time, FPS, or worker scaling on the future expanded world.</p>
+<p><a href="./wingsuit.html">Wingsuit</a> · <a href="./index.html">Renderer comparison</a> · <a href="./stock.html">Original Ridge</a></p>
+<section class="panel controls"><label>Repeat blocks <select id="blocks"><option value="2" selected>2 (8 trials)</option><option value="4">4 (16 trials)</option></select></label>
+<button id="run" type="button">Verify and compare</button>
+<button id="stop" type="button" disabled>Stop</button>
+<button id="save" type="button" disabled>Save JSON</button>
+</section><p id="status" role="status">Waiting. Use the local launcher for an isolated browser context.</p>
+<pre id="result" aria-live="polite"></pre>
+<small>Terrain, grass and flowers authored by <a href="https://github.com/SamG-Coder/Ridge">SamG-Coder (Ridge, MIT)</a>. Node/Vite runs locally; no terrain data or timings are uploaded.</small>
+</main>
+<script type="module" src="./stream/main.mjs"></script>
+</body>
+</html>

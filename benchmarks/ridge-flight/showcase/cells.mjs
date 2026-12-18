@@ -1,0 +1,181 @@
+import {WORLD,LODS,mix} from './region.mjs'
+
+export const EDGE=Object.freeze({west:1,east:2,south:4,north:8})
+const distances=Object.freeze([730,1490,2890,4900])
+export const VERTEX_FLOATS=12
+const clamp=(a,b,x)=>Math.min(b,Math.max(a,x))
+const key=(i,j)=>j*WORLD.side+i
+export const validCell=(i,j)=>Number.isInteger(i)&&Number.isInteger(j)&&i>=0&&j>=0&&i<WORLD.side&&j<WORLD.side
+export function cellAt(x,z){return [Math.floor((x-WORLD.x0)/WORLD.cell),Math.floor((z-WORLD.z0)/WORLD.cell)]}
+const origin=(i,j)=>[WORLD.x0+i*WORLD.cell,WORLD.z0+j*WORLD.cell]
+const edgeNeighbors=[[-1,0,EDGE.west],[1,0,EDGE.east],[0,-1,EDGE.south],[0,1,EDGE.north]]
+function lowerPlane(m,a,sign){
+  return [m[3]+sign*m[a],m[7]+sign*m[a+4],m[11]+sign*m[a+8],m[15]+sign*m[a+12]]
+}
+function frustum(clip){
+  if(!clip||clip.length!==16||!Array.prototype.every.call(clip,Number.isFinite))throw Error('Expected a finite WebGPU view-projection matrix')
+  return [lowerPlane(clip,0,1),lowerPlane(clip,0,-1),lowerPlane(clip,1,1),lowerPlane(clip,1,-1),
+    [clip[2],clip[6],clip[10],clip[14]],lowerPlane(clip,2,-1)]
+}
+function intersects(x,z,projections){
+  // Conservative box includes real terrain and Y-reflected terrain for the
+  // half-resolution specular pass. No separate, cheaper renderer choice.
+  const low=-2000,high=2000
+  return projections.some(planes=>planes.every(([a,b,c,d])=>
+    a*(a>0?x+WORLD.cell:x)+b*(b>0?high:low)+c*(c>0?z+WORLD.cell:z)+d>=0))
+}
+export function visibleCellIds(x,z,clips){
+  const projections=clips.map(frustum)
+  const ids=new Set()
+  for(let j=0;j<WORLD.side;j++)for(let i=0;i<WORLD.side;i++){
+    if(intersects(...origin(i,j),projections))ids.add(key(i,j))
+  }
+  return ids
+}
+export function cellCasts(g,light){
+  // The opaque view's conservative broad AABB admits resources for
+  // shadow-only cells; the actual uploaded height bounds avoid drawing
+  // unnecessary near-band geometry outside the orthographic sun volume.
+  if(![g.x,g.z,g.low,g.high].every(Number.isFinite))throw Error('Missing terrain world bounds')
+  const planes=frustum(light),low=[g.x,g.low,g.z],high=[g.x+WORLD.cell,g.high,g.z+WORLD.cell]
+  return planes.every(v=>v[0]*(v[0]>0?high[0]:low[0])+v[1]*(v[1]>0?high[1]:low[1])+v[2]*(v[2]>0?high[2]:low[2])+v[3]>=0)
+}
+export function planCells(x,z,clips=null,lodBias=0){
+  if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isInteger(lodBias)||lodBias<0||lodBias>2)throw Error('Bad world cell plan')
+  const projections=clips?.map(frustum),near=[...distances]
+  const tiles=Array.from({length:WORLD.side**2},(_,id)=>{
+    const i=id%WORLD.side,j=Math.floor(id/WORLD.side)
+    const [ox,oz]=origin(i,j)
+    const d=Math.hypot(x-clamp(ox,ox+WORLD.cell,x),z-clamp(oz,oz+WORLD.cell,z))
+    const group=near.findIndex(max=>d<max)
+    const lod=Math.min(LODS.length-1,(group<0?LODS.length-1:group)+lodBias)
+    return {id,i,j,x:ox,z:oz,d,lod,mask:0}
+  })
+  // Distances between thresholds exceed a cell, so edge neighbours are
+  // already at most a single level apart. Derive masks before culling.
+  for(const tile of tiles){
+    for(const [dx,dz,edge] of edgeNeighbors){
+      const i=tile.i+dx,j=tile.j+dz
+      if(!validCell(i,j))continue
+      const lod=tiles[key(i,j)].lod
+      if(Math.abs(tile.lod-lod)>1)throw Error('Adjacent tiles require two-to-one tessellation')
+      if(lod>tile.lod)tile.mask|=edge
+    }
+  }
+  return tiles.filter(tile=>!projections||intersects(tile.x,tile.z,projections)).sort((a,b)=>a.d-b.d||a.id-b.id)
+}
+function attributes(region,x,z){
+  const y=Math.fround(region.ground(x,z)),normal=region.normalAt(x,z),e=region.ecology(x,z,y,normal[1])
+  return [x,y,z,...normal,e.grass,e.sand,e.rock,e.trees,e.moisture,e.shrubs]
+}
+const indexCache=new Map()
+export function indices(lod){
+  if(indexCache.has(lod))return indexCache.get(lod)
+  const n=LODS[lod]
+  if(!n)throw Error('Unknown cell LOD')
+  const data=new Uint16Array(6*n*n),line=n+1
+  let k=0
+  for(let z=0;z<n;z++)for(let x=0;x<n;x++){
+    const a=z*line+x,b=a+1,c=a+line,d=c+1
+    data[k++]=a;data[k++]=d;data[k++]=b
+    data[k++]=a;data[k++]=c;data[k++]=d
+  }
+  indexCache.set(lod,data)
+  return data
+}
+export function cellMesh(region,i,j,lod,mask=0){
+  if(!validCell(i,j)||!LODS[lod]||!Number.isInteger(mask)||mask<0||mask>15)throw Error('Invalid terrain tile')
+  const [x0,z0]=origin(i,j),n=LODS[lod],s=WORLD.cell/n,float=new Float32Array((n+1)**2*VERTEX_FLOATS)
+  let low=Infinity,high=-Infinity
+  for(let z=0;z<=n;z++)for(let x=0;x<=n;x++){
+    const xx=x0+s*x,zz=z0+s*z
+    // A fine edge's odd vertices are exact linear interpolation of its two
+    // coarse neighbours. Both sides shade the same samples at shared points.
+    const alongZ=z%2&&((x===0&&(mask&EDGE.west))||(x===n&&(mask&EDGE.east)))
+    const alongX=x%2&&((z===0&&(mask&EDGE.south))||(z===n&&(mask&EDGE.north)))
+    let data
+    if(alongZ||alongX){
+      const a=attributes(region,xx-(alongX?s:0),zz-(alongZ?s:0))
+      const b=attributes(region,xx+(alongX?s:0),zz+(alongZ?s:0))
+      data=a.map((v,k)=>mix(Math.fround(v),Math.fround(b[k]),.5))
+    }else data=attributes(region,xx,zz)
+    float.set(data,(z*(n+1)+x)*VERTEX_FLOATS)
+    low=Math.min(low,data[1]);high=Math.max(high,data[1])
+  }
+  return {id:key(i,j),i,j,lod,mask,float,index:indices(lod),low,high}
+}
+
+// Shared slot semantics for either renderer: plan once in absolute metres,
+// generate only requested pages, never pin an out-of-view high-detail page.
+export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728}={}){
+  if(typeof upload!=='function'||typeof release!=='function'||!Number.isInteger(maxPages)||maxPages<WORLD.side**2||
+    !Number.isInteger(uploadsPerFrame)||uploadsPerFrame<5)throw Error('Bad terrain pager configuration')
+  const cache=new Map(),highest=LODS.length-1,levels=new Uint8Array(WORLD.side**2)
+  levels.fill(highest)
+  let counter=0,created=0,dropped=0
+  const addr=(id,lod,mask)=>id+':'+lod+':'+mask
+  function describe(id,nextId=-1,nextLod=0){
+    const i=id%WORLD.side,j=Math.floor(id/WORLD.side)
+    const lod=id===nextId?nextLod:levels[id]
+    let mask=0
+    for(const [dx,dz,edge] of edgeNeighbors){
+      const ni=i+dx,nj=j+dz
+      if(!validCell(ni,nj))continue
+      const other=key(ni,nj),level=other===nextId?nextLod:levels[other]
+      if(Math.abs(level-lod)>1)return null
+      if(level>lod)mask|=edge
+    }
+    return {id,i,j,lod,mask,address:addr(id,lod,mask)}
+  }
+  function ensure(tile){
+    if(cache.has(tile.address))return cache.get(tile.address)
+    const geometry=cellMesh(region,tile.i,tile.j,tile.lod,tile.mask)
+    const entry={address:tile.address,bytes:geometry.float.byteLength,lod:tile.lod,last:counter,resource:upload(geometry)}
+    cache.set(tile.address,entry);created++
+    return entry
+  }
+  function retire(address,entry){cache.delete(address);release(entry.resource);dropped++}
+  return Object.freeze({
+    plan(x,z,clips=null,{warm=false}={}){
+      counter++
+      const desired=planCells(x,z),visible=new Set((clips?planCells(x,z,clips):desired).map(t=>t.id))
+      let upgrades=0
+      if(warm){
+        for(const tile of desired)levels[tile.id]=tile.lod
+      }else{
+        // Upgrade near tiles first and release distant pages back to the
+        // base LOD. Each transition is atomic across affected visible edges.
+        // The far mesh stays complete; no whole-world low-quality flash.
+        const pending=desired.filter(t=>t.lod!==levels[t.id])
+        pending.sort((a,b)=>Number(visible.has(b.id))-Number(visible.has(a.id))||
+          Number(older(a))-Number(older(b))||(older(a)?b.d-a.d:a.d-b.d)||a.id-b.id)
+        function older(t){return levels[t.id]<t.lod}
+        for(const tile of pending){
+          const {id,i,j}=tile
+          const next=levels[id]+Math.sign(tile.lod-levels[id])
+          const affected=[id,...edgeNeighbors.flatMap(([di,dj])=>validCell(i+di,j+dj)?[key(i+di,j+dj)]:[])]
+          const packets=affected.map(k=>describe(k,id,next))
+          if(packets.some(p=>p===null))continue
+          const work=packets.filter(p=>visible.has(p.id)&&!cache.has(p.address))
+          if(upgrades+work.length>uploadsPerFrame)continue
+          work.forEach(ensure)
+          upgrades+=work.length;levels[id]=next
+        }
+      }
+      const active=desired.filter(t=>visible.has(t.id)).map(t=>{
+        const p=describe(t.id)
+        if(!p)throw Error('Visible terrain is not stitched')
+        const a=ensure(p);a.last=counter
+        return a
+      })
+      const oldest=[...cache.values()].filter(x=>x.last!==counter).sort((a,b)=>a.last-b.last||a.address.localeCompare(b.address))
+      for(const entry of oldest){if(cache.size<=maxPages)break;retire(entry.address,entry)}
+      if(cache.size>maxPages)throw Error('Configured page cache is smaller than the minimum visible tile set')
+      const missing=desired.filter(t=>visible.has(t.id)&&levels[t.id]!==t.lod).length
+      return {ready:missing===0,missing,upgrades,draws:active.map(e=>e.resource),stats:{
+        created,dropped,pages:cache.size,bytes:[...cache.values()].reduce((n,e)=>n+e.bytes,0),
+        lods:LODS.map((_,level)=>active.filter(e=>e.lod===level).length)}}
+    },
+    dispose(){for(const [address,entry] of cache)retire(address,entry)}
+  })
+}

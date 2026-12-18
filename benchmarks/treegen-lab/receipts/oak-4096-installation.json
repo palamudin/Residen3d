@@ -1,0 +1,8 @@
+{
+  "scope": "Actual original material/mesh/data objects; CPU ownership and invalid-index rejection only, no raster or timing",
+  "cases": 1,
+  "parts": 2,
+  "mipCount": 18,
+  "wallSeconds": 37.331,
+  "maxRssKiB": 1524160
+}

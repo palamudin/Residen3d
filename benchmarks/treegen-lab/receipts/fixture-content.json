@@ -1,0 +1,1385 @@
+{
+  "scope": "Host-side native asset transport against original JS fixtures, not GPU rendering or performance",
+  "pins": {
+    "web": {
+      "repo": "https://github.com/SamG-Coder/ProcThreeTree.git",
+      "revision": "8623be33d626b3e7d13900bdd4e1e981b9b01407",
+      "tag": "v2.19.0"
+    },
+    "native": {
+      "repo": "https://github.com/SamG-Coder/treegen-native.git",
+      "revision": "bd580c71343e392be4e3b0e17b71cc99918298d3"
+    },
+    "cases": [
+      "English Oak",
+      "Silver Birch",
+      "European Larch",
+      "Scots Pine",
+      "Common Poppy",
+      "Sea Holly",
+      "River Red Gum",
+      "Snow Gum"
+    ]
+  },
+  "passes": 8,
+  "reports": [
+    {
+      "name": "English Oak",
+      "settings": {
+        "detail": "closeup",
+        "resolution": "256",
+        "barkResolution": "256"
+      },
+      "referenceSha256": "ea821e8188eae0f5f6985fe1a9e5cddeeb74a6d756994abd90c445181fdb2547",
+      "packetSha256": "b09f98222954d49a3c8476679f92389246ea6a8271a31d28783a2174781ac283",
+      "packetBytes": 26714548,
+      "passed": true,
+      "failures": [],
+      "parts": [
+        {
+          "leaf": false,
+          "counts": {
+            "positions": {
+              "count": 176748,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 176748,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 176748,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 117832,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 268128,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        },
+        {
+          "leaf": true,
+          "counts": {
+            "positions": {
+              "count": 1157667,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 1157667,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 1157667,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 771778,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 1102560,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 65536,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16384,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4096,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 1024,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 256,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 64,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Silver Birch",
+      "settings": {
+        "detail": "closeup",
+        "resolution": "256",
+        "barkResolution": "256"
+      },
+      "referenceSha256": "f75ba7b3497d6fb25ae0143d9fe1962e7ea8edf16195d30b5884080ecbef3138",
+      "packetSha256": "aec631675a48c0ad6d0bf5babb5ebe491784c2040282e676474d467089824628",
+      "packetBytes": 16689332,
+      "passed": true,
+      "failures": [],
+      "parts": [
+        {
+          "leaf": false,
+          "counts": {
+            "positions": {
+              "count": 234930,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 234930,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 234930,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 156620,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 365436,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        },
+        {
+          "leaf": true,
+          "counts": {
+            "positions": {
+              "count": 539313,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 539313,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 539313,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 359542,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 552912,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 65536,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16384,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4096,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 1024,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 256,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 64,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "European Larch",
+      "settings": {
+        "detail": "closeup",
+        "resolution": "256",
+        "barkResolution": "256"
+      },
+      "referenceSha256": "e03709acd7922cac22b4baf25fa9e386317b95fd773d6978469dcea110a0855c",
+      "packetSha256": "a62a8d551ef7279b09f90b3bd745a4c3d63b4e0435384ce18a62257aef5cfc6f",
+      "packetBytes": 17343488,
+      "passed": true,
+      "failures": [],
+      "parts": [
+        {
+          "leaf": false,
+          "counts": {
+            "positions": {
+              "count": 237603,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 237603,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 237603,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 158402,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 373932,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        },
+        {
+          "leaf": true,
+          "counts": {
+            "positions": {
+              "count": 590703,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 590703,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 590703,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 393802,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 509724,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 65536,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16384,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4096,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 1024,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 256,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 64,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Scots Pine",
+      "settings": {
+        "detail": "closeup",
+        "resolution": "256",
+        "barkResolution": "256"
+      },
+      "referenceSha256": "ccfa33c604bfa94c7d60076caca7e159758b801fb0cafa8cdec9c94baaaa1639",
+      "packetSha256": "8d13b6b7459c310a1b48ea09ec7ee3c4c3d0ad4a7075cd0c161772610437c22d",
+      "packetBytes": 19208908,
+      "passed": true,
+      "failures": [],
+      "parts": [
+        {
+          "leaf": false,
+          "counts": {
+            "positions": {
+              "count": 172923,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 172923,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 172923,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 115282,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 269856,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        },
+        {
+          "leaf": true,
+          "counts": {
+            "positions": {
+              "count": 768570,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 768570,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 768570,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 512380,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 665136,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 65536,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16384,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4096,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 1024,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 256,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 64,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Common Poppy",
+      "settings": {
+        "detail": "closeup",
+        "resolution": "256",
+        "barkResolution": "256"
+      },
+      "referenceSha256": "bc5144a721a72d32f378a0dcb082b2a9c23259a5cec8f2d1abd9e417ef833e6d",
+      "packetSha256": "98b0f41c78de46dd21f8ff47b2196352dcd5cb27f3910cff266644923f03995d",
+      "packetBytes": 2547396,
+      "passed": true,
+      "failures": [],
+      "parts": [
+        {
+          "leaf": true,
+          "counts": {
+            "positions": {
+              "count": 86100,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 86100,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 86100,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 57400,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 102678,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 65536,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16384,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4096,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 1024,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 256,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 64,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sea Holly",
+      "settings": {
+        "detail": "closeup",
+        "resolution": "256",
+        "barkResolution": "256"
+      },
+      "referenceSha256": "5adcd4068cdebc03fff67bed8ae41b50548923a99be30465fdc215c78dd214bd",
+      "packetSha256": "e7671adaa5c53e705919e542a10f0a18b69e17192316726d931e9bb4c0c06b7e",
+      "packetBytes": 2615924,
+      "passed": true,
+      "failures": [],
+      "parts": [
+        {
+          "leaf": false,
+          "counts": {
+            "positions": {
+              "count": 89262,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 89262,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 89262,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 59508,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 108216,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 65536,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16384,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4096,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 1024,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 256,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 64,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "River Red Gum",
+      "settings": {
+        "detail": "closeup",
+        "resolution": "256",
+        "barkResolution": "256"
+      },
+      "referenceSha256": "7a8a7806afe9466aa334bf81e121815c6954e602b3319770578ab41cb736b694",
+      "packetSha256": "6864fbc9722816d82b6450d708b9d22bd50d0354a05c223327cbb41b13951ad0",
+      "packetBytes": 17765392,
+      "passed": true,
+      "failures": [],
+      "parts": [
+        {
+          "leaf": false,
+          "counts": {
+            "positions": {
+              "count": 147597,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 147597,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 147597,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 98398,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 240288,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        },
+        {
+          "leaf": true,
+          "counts": {
+            "positions": {
+              "count": 696129,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 696129,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 696129,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 464086,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 692304,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 65536,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16384,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4096,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 1024,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 256,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 64,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Snow Gum",
+      "settings": {
+        "detail": "closeup",
+        "resolution": "256",
+        "barkResolution": "256"
+      },
+      "referenceSha256": "2e5c32640b7f9232ebbe4e3f4d2bf99136e95fa41fa101507f3283d9a712e3fe",
+      "packetSha256": "007515209dc686e1d423abd5eb025d8a1d72a89a440fe48464ba76348ff8fb68",
+      "packetBytes": 18338304,
+      "passed": true,
+      "failures": [],
+      "parts": [
+        {
+          "leaf": false,
+          "counts": {
+            "positions": {
+              "count": 134019,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 134019,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 134019,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 89346,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 220512,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        },
+        {
+          "leaf": true,
+          "counts": {
+            "positions": {
+              "count": 742839,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "normals": {
+              "count": 742839,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "colors": {
+              "count": 742839,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "uvs": {
+              "count": 495226,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            "indices": {
+              "count": 733824,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          },
+          "images": [
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 65536,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16384,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4096,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 1024,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 256,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 64,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 16,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              },
+              {
+                "count": 4,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ],
+            [
+              {
+                "count": 262144,
+                "far": 0,
+                "notExact": 0,
+                "max": 0
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

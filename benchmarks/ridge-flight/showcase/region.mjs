@@ -1,0 +1,87 @@
+// Original Resident showcase terrain. No private game or external assets.
+// All addresses, climate and noise are in absolute metres. Camera-relative
+// coordinates are a rendering detail, never part of a seed or physics query.
+export const WORLD=Object.freeze({
+  id:'resident-coastal-range/1',seed:0x5a7d09,x0:-10000,x1:10000,z0:-10000,z1:10000,size:20000,
+  cell:500,side:40,areaKm2:400,sea:0,floor:-180,ceiling:3000
+})
+export const LODS=Object.freeze([64,32,16,8,4])
+export const BIOMES=Object.freeze(['water','dune','meadow','woodland','upland','alpine'])
+export const sat=x=>Math.max(0,Math.min(1,x))
+export const mix=(a,b,t)=>a+(b-a)*t
+export const smooth=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t)}
+const q5=x=>x*x*x*(x*(x*6-15)+10)
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+const validSeed=s=>Number.isInteger(s)&&s>=0&&s<=0x7fffffff
+export function hash2(x,z,seed=WORLD.seed){
+  let h=Math.imul(x^0x3ab16275,0x8da6b343)^Math.imul(z^0x97cd9a21,0xd8163841)^seed
+  h=Math.imul(h^(h>>>16),0x7feb352d);h=Math.imul(h^(h>>>15),0x846ca68b)
+  return ((h^(h>>>16))>>>0)/4294967296
+}
+export function value(x,z,seed=WORLD.seed){
+  const i=Math.floor(x),j=Math.floor(z),u=q5(x-i),v=q5(z-j)
+  return mix(mix(hash2(i,j,seed),hash2(i+1,j,seed),u),mix(hash2(i,j+1,seed),hash2(i+1,j+1,seed),u),v)
+}
+export function createRegion(seed=WORLD.seed){
+  if(!validSeed(seed))throw Error('World seed must be a nonnegative 31-bit integer')
+  const n=(x,z,k,offset=0)=>value(x*k,z*k,seed^offset)
+  const inside=(x,z)=>x>=WORLD.x0&&z>=WORLD.z0&&x<=WORLD.x1&&z<=WORLD.z1
+  const shoreZ=x=>-1600+1080*Math.sin((x+850)/3400)+460*Math.sin((x-510)/1370)+710*(n(x,0,.00027,921)-.5)
+  function ground(x,z){
+    const inland=z-shoreZ(x)
+    const sandy=n(x,z,.00092,937)
+    const terrace=(n(x,z,.0012,103)-.5)*16+(n(x,z,.0051,601)-.5)*2.1
+    if(inland<0){
+      // Continue smoothly from the tideline into the continental shelf.
+      return Math.max(WORLD.floor,inland*(.018+.033*sandy)+terrace*.09*Math.min(1,-inland/450))
+    }
+    const width=1+160*sandy
+    const crest=clamp(inland/width,0,1)
+    const foothills=smooth(40,3100,inland)
+    const range=smooth(340,6790,inland)
+    const warp=(n(x,z,.00044,211)-.5)*1180
+    const warpZ=(n(z,x,.00048,733)-.5)*610
+    const fold=1-Math.abs(2*n(x+warp,z+warpZ,.00039,777)-1)
+    const valleyCenter=-1300+1250*Math.sin((z+620)/3100)+260*Math.sin(z/990)
+    const valleyWidth=310+130*smooth(200,6300,inland)
+    const valley=1-.81*Math.exp(-(((x-valleyCenter)/valleyWidth)**2))
+    const hinterland=155+980*fold**3.5+395*n(x,z,.00022,111)
+    return inland*.022+crest*(6.2+terrace*.23)+foothills*(22+terrace)+
+      valley*range*hinterland+range*(29*(n(x,z,.0027,53)-.5)+7*(n(x,z,.012,83)-.5))
+  }
+  // A macro heightfield is authoritative at the finest tessellation spacing.
+  // The same diagonal in cell indices and this lookup makes close terrain
+  // collision sample the actual rendered triangle, not a different surface.
+  const step=WORLD.cell/LODS[0]
+  function heightAt(x,z){
+    if(!inside(x,z))return WORLD.floor
+    const ix=Math.floor((x-WORLD.x0)/step),iz=Math.floor((z-WORLD.z0)/step)
+    const a=WORLD.x0+ix*step,b=WORLD.z0+iz*step,u=(x-a)/step,v=(z-b)/step
+    const h00=Math.fround(ground(a,b)),h11=Math.fround(ground(a+step,b+step))
+    if(u>=v){const h10=Math.fround(ground(a+step,b));return h00*(1-u)+h10*(u-v)+h11*v}
+    const h01=Math.fround(ground(a,b+step));return h00*(1-v)+h01*(v-u)+h11*u
+  }
+  function normalAt(x,z){
+    const m=4
+    const sx=ground(x-m,z)-ground(x+m,z),sz=ground(x,z-m)-ground(x,z+m)
+    const len=Math.hypot(sx,sz,m*2)
+    return [sx/len,m*2/len,sz/len]
+  }
+  function ecology(x,z,y=heightAt(x,z),up=normalAt(x,z)[1]){
+    const inland=z-shoreZ(x)
+    const warm=1-smooth(360,1370,y)
+    const drainage=n(x,z,.00078,771)
+    const moisture=sat(.19+.39*drainage+.21*n(x,z,.00019,74)+.25*warm-.23*(1-up))
+    const mineral=smooth(.91,.6,up)+smooth(925,1310,y)
+    const sand=(1-smooth(6,37,y))*smooth(.61,.94,up)
+    const patches=n(x,z,.0034,39)*.64+n(x,z,.0107,339)*.27+n(x,z,.031,311)*.09
+    const cluster=smooth(.25,.69,patches+.15*(moisture-.5))
+    const trees=sat(smooth(14,75,y)*(1-smooth(730,1130,y))*smooth(.69,.96,up)*smooth(.51,.68,moisture)*cluster)
+    const grass=sat(smooth(2,20,y)*warm*smooth(.68,.965,up)*(1-.63*trees)*(.49+.51*cluster))
+    const flowers=sat(grass*(1-trees)*smooth(.59,.73,patches+.08*moisture))
+    const shrubs=sat(smooth(4,35,y)*warm*smooth(.64,.92,up)*(1-.7*trees)*smooth(.44,.76,patches)*(.52+.48*moisture))
+    const biome=y<.35?'water':sand>.5?'dune':y>=1050?'alpine':y>=610?'upland':trees>.26?'woodland':'meadow'
+    return {biome,moisture,sand,rock:sat(mineral),grass,trees,flowers,shrubs,warm,inland}
+  }
+  return Object.freeze({...WORLD,seed,inside,shoreZ,ground,heightAt,normalAt,ecology})
+}

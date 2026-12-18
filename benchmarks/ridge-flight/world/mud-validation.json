@@ -1,0 +1,15 @@
+{
+  "scope": "Author builds, actual-scene CPU camera/attachment and shader compiler validation only. No rendered Mud pixels, device-wide simulation, combined-lane validation, or timings.",
+  "originalMud": "3e440e034ce74adcdd35e0850c00fc0e4548a1bb",
+  "mudSourceSha256": "051dec6d113e02c1b7c18263363cf3ec1ef252e2fcf3933cdc9354f8d1f80b8d",
+  "worldCameraShaderSha256": "5b8a16c66debd8f8110954c841d4eb6f23a2b26bbe8faf2eb7cf5ed22cabebed",
+  "identicalOriginalNonrenderArtifacts": 16,
+  "authoredSlab": {"sizeMetres": [5, 5], "pose": 500, "anchor": [-6.5, 40.161833687547106, -6.25]},
+  "mudRasterShaderModulesValidated": 17,
+  "worldCompositorAndTemporalPipelinesValidated": true,
+  "materialBufferBytes": 268435452,
+  "worldComputeStorageSlots": 12,
+  "dawnNullCapability": {"maxStorageSlots": 8, "maxStorageBindingBytes": 134217728, "fullSizeRuntimeSupported": false},
+  "originalRidgeWithoutWorld": {"frames": 5580, "workloadMatches": 5580, "hash": "bb4d0feffd0f71a385d9ed4ec23d7de5b42ed08c2e5ae7fb5e3623db17b893f1"},
+  "unchangedReferenceBuilds": {"sandDune": {"testsPassed": 40, "productionBuild": true}, "mud": {"authorPagesBuild": true, "originalKernels": 17}, "clearwater": {"authorCheck": true, "authorPagesBuild": true}}
+}

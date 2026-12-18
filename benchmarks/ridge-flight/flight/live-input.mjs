@@ -1,0 +1,48 @@
+import {IDLE} from './controller.mjs'
+const keyset=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'])
+const q=x=>Math.round(Math.max(-1,Math.min(1,x))*127)
+export function liveControls(canvas){
+  const held=new Set(), release=new AbortController(),opt={signal:release.signal}
+  let aimYaw=0,aimPitch=0,lookYaw=0,lookPitch=0,dragging=false,looking=false
+  const control=[...IDLE], locked=()=>document.pointerLockElement===canvas
+  const armed=()=>!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName??'')
+  const clear=()=>{held.clear();aimYaw=aimPitch=lookYaw=lookPitch=0;dragging=false;looking=false}
+  addEventListener('keydown',e=>{if(armed()&&keyset.has(e.code)){held.add(e.code);e.preventDefault();}},opt)
+  addEventListener('keyup',e=>held.delete(e.code),opt)
+  addEventListener('blur',clear,opt)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()},opt)
+  document.addEventListener('pointerlockchange',()=>{if(!locked())clear()},opt)
+  const enterLook=()=>{looking=true;aimYaw=aimPitch=0}
+  const leaveLook=()=>{looking=false;lookYaw=lookPitch=0}
+  addEventListener('contextmenu',e=>{if(locked()||e.target===canvas)e.preventDefault()},opt)
+  canvas.addEventListener('pointerdown',e=>{
+    canvas.focus()
+    if(e.button===2){enterLook();e.preventDefault();}
+    if(e.button===0){
+      dragging=true;canvas.setPointerCapture(e.pointerId)
+      if(e.pointerType==='mouse'&&!locked()&&canvas.requestPointerLock){
+        try{canvas.requestPointerLock()?.catch(()=>{})}catch{/* Drag remains available. */}
+      }
+    }
+  },opt)
+  document.addEventListener('mousedown',e=>{if(locked()&&e.button===2){enterLook();e.preventDefault()}},opt)
+  document.addEventListener('mouseup',e=>{if(e.button===2)leaveLook();if(e.button===0)dragging=false},opt)
+  document.addEventListener('mousemove',e=>{
+    if(!locked()&&!dragging&&!looking)return
+    if(looking){lookYaw-=e.movementX*.034;lookPitch-=e.movementY*.035;}
+    else{aimYaw-=e.movementX*.020;aimPitch-=e.movementY*.023;}
+  },opt)
+  canvas.addEventListener('lostpointercapture',()=>{dragging=false},opt)
+  const any=(...keys)=>Number(keys.some(key=>held.has(key)))
+  return {
+    packet(){
+      control[0]=q(any('KeyS','ArrowDown')-any('KeyW','ArrowUp'));control[1]=q(any('KeyA','ArrowLeft')-any('KeyD','ArrowRight'));
+      control[2]=any('ShiftLeft','ShiftRight');control[3]=held.has('Space')?3:any('KeyQ')+2*any('KeyE');
+      control[4]=looking?0:q(aimYaw);control[5]=looking?0:q(aimPitch);
+      control[6]=looking?q(lookYaw):0;control[7]=looking?q(lookPitch):0;control[8]=+looking;
+      aimYaw*=.72;aimPitch*=.72;lookYaw*=.70;lookPitch*=.70
+      return control
+    },
+    dispose(){if(locked())document.exitPointerLock();clear();release.abort()}
+  }
+}

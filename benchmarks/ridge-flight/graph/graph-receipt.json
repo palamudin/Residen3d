@@ -1,0 +1,16 @@
+{
+  "pinnedRidgeGpuJsSha256": "94aec10ae02b10b9fbba2251f738100d09c29441bcef0eaf58000ba161ffef8a",
+  "routeFrames": 5580,
+  "orderPassChecks": 5580,
+  "exactUniformBlocksPerFrame": [
+    160,
+    160,
+    80
+  ],
+  "explicitCuts": 2,
+  "resizes": 2,
+  "deliberateStationaryPoses": 3,
+  "candidateFrames": 5580,
+  "trace": "actual original gpu.draw and instrumented C-owned gpu.draw on non-rendering recorder; stubbed landscape/weather payloads and wind decode",
+  "gpuRendered": false
+}

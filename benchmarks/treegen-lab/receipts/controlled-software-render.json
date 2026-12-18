@@ -1,0 +1,67 @@
+{
+  "scope": "Software WebGL2 QA for identical authored material objects after packet import, using same controlled lighting, not standalone Studio or hardware timing",
+  "results": [
+    {
+      "name": "Common Poppy",
+      "size": [
+        512,
+        288
+      ],
+      "geometryLedgersMatch": true,
+      "draws": 2,
+      "triangles": 68452,
+      "bytes": 589824,
+      "different": 0,
+      "large": 0,
+      "max": 0,
+      "mean": 0,
+      "frames": [
+        {
+          "mode": "author",
+          "digest": "d82c0e2a20f973595be2669b9b92bc2184f7c45bec39ecef3c61445a56730443",
+          "colors": 4836,
+          "draws": 2,
+          "triangles": 68452
+        },
+        {
+          "mode": "resident",
+          "digest": "d82c0e2a20f973595be2669b9b92bc2184f7c45bec39ecef3c61445a56730443",
+          "colors": 4836,
+          "draws": 2,
+          "triangles": 68452
+        }
+      ]
+    },
+    {
+      "name": "English Oak",
+      "size": [
+        512,
+        288
+      ],
+      "geometryLedgersMatch": true,
+      "draws": 4,
+      "triangles": 913792,
+      "bytes": 589824,
+      "different": 0,
+      "large": 0,
+      "max": 0,
+      "mean": 0,
+      "frames": [
+        {
+          "mode": "author",
+          "digest": "52a2b85b2948954f05563694f4fcff8782bfa48090005a163d1787e4478d461e",
+          "colors": 12349,
+          "draws": 4,
+          "triangles": 913792
+        },
+        {
+          "mode": "resident",
+          "digest": "52a2b85b2948954f05563694f4fcff8782bfa48090005a163d1787e4478d461e",
+          "colors": 12349,
+          "draws": 4,
+          "triangles": 913792
+        }
+      ]
+    }
+  ]
+}

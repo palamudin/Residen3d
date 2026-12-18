@@ -1,0 +1,246 @@
+{
+  "scope": "real authored closeup geometry and maximum texture size; compares content within original author tolerance, no rendering or performance",
+  "settings": "detail='closeup\nresolution=4096\nbarkResolution=4096\nspecies='English Oak\nseed=814",
+  "referenceSha256": "65762348e3fe3e9e1e69ba58ff8978d68259620fe23173d5f8d04093f6f6f2be",
+  "residentSha256": "1e3f2f1172ab0b17e3ca6c7557681c17a1a45bc8fce2454ee9dc275e84666458",
+  "sizes": [
+    450101276,
+    450101232
+  ],
+  "maps": [
+    [
+      [
+        4096,
+        4096,
+        1
+      ],
+      [
+        4096,
+        4096,
+        1
+      ],
+      [
+        4096,
+        4096,
+        1
+      ]
+    ],
+    [
+      [
+        4096,
+        4096,
+        13
+      ],
+      [
+        4096,
+        4096,
+        1
+      ],
+      [
+        4096,
+        4096,
+        1
+      ]
+    ]
+  ],
+  "proof": {
+    "passed": true,
+    "failures": [],
+    "parts": [
+      {
+        "leaf": false,
+        "counts": {
+          "positions": {
+            "count": 177123,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          },
+          "normals": {
+            "count": 177123,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          },
+          "colors": {
+            "count": 177123,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          },
+          "uvs": {
+            "count": 118082,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          },
+          "indices": {
+            "count": 268848,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          }
+        },
+        "images": [
+          [
+            {
+              "count": 67108864,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          ],
+          [
+            {
+              "count": 67108864,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          ],
+          [
+            {
+              "count": 67108864,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          ]
+        ]
+      },
+      {
+        "leaf": true,
+        "counts": {
+          "positions": {
+            "count": 1158531,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          },
+          "normals": {
+            "count": 1158531,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          },
+          "colors": {
+            "count": 1158531,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          },
+          "uvs": {
+            "count": 772354,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          },
+          "indices": {
+            "count": 1103328,
+            "far": 0,
+            "notExact": 0,
+            "max": 0
+          }
+        },
+        "images": [
+          [
+            {
+              "count": 67108864,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 16777216,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 4194304,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 1048576,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 262144,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 65536,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 16384,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 4096,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 1024,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 256,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 64,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 16,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            },
+            {
+              "count": 4,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          ],
+          [
+            {
+              "count": 67108864,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          ],
+          [
+            {
+              "count": 67108864,
+              "far": 0,
+              "notExact": 0,
+              "max": 0
+            }
+          ]
+        ]
+      }
+    ]
+  }
+}

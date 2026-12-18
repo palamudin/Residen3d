@@ -24,3 +24,10 @@ a{color:var(--mint)}
 footer{color:var(--dim);font-size:.85rem;margin:18px 0}
 summary{cursor:pointer}
 @media(max-width:700px){body{padding:10px}.tag{display:none}}
+
+[hidden]{display:none!important}
+
+.review-row {display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.review-row figure {margin:0;min-width:0}
+.review-row img {display:block;width:100%;height:auto;margin:.45rem 0;background:#0b1116}
+@media(max-width:650px){.review-row {grid-template-columns:1fr}}

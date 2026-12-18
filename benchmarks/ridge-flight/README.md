@@ -1,38 +1,114 @@
-# Resident Ridge Flight Bench
+# Resident Ridge: matched frame-graph benchmark
 
-One local page. No ZIPs, Python server, or copy steps. Requires **Node.js 24 LTS**, Git, and a WebGPU-capable Chrome or Edge for the Ridge lanes.
+First matched slice of the Resident world program. It is **not** the planned 20 × 20 km showcase or a standalone replacement for every Ridge renderer subsystem.
 
-From the **Resident repository root**, run:
+## Run
+
+In a Resident checkout, with Git and Node.js 24 LTS:
 
 ```powershell
-node benchmarks/ridge-flight/run.mjs
+node .\benchmarks\ridge-flight\run.mjs
 ```
 
-First start fetches ~90 MiB of original Ridge assets at the pinned commit and installs exact npm dependencies. It prints **http://127.0.0.1:8765/**. Open that URL in Chrome/Edge. Nothing installs globally or launches a browser automatically. Leave the terminal running; Ctrl+C stops the local server. After the first setup, the route, packages and assets are local.
+Open the URL printed by Vite in a WebGPU-enabled browser. Without an explicit port, Vite can choose the next free port. Use `--port=8766` to request a specific port. The first run uses the pinned clean upstream tree and installs the locked packages. Nothing needs to be copied into the checkout. Start with **Explore untouched Ridge**, which runs the original interactive scene and author defaults: the generated page relocates only the entry-module URL. The stock renderer and its imports from that page are never rewritten.
 
-- **System** switches the renderer at the first viewpoint.
-- Pick **15, 30, 60, or 93 seconds** and **Run selected**. All options cover the complete Lookout → Meadow → Gully → Beach → Cliffs → Cove → Boat → Harbour route.
-- **Run both (JS vs C/Wasm)** compares the original Ridge WebGPU renderer with two ways of supplying camera playback and tree-frustum planes. This is the equal-renderer comparison.
-- **Compare renderers** flies the reduced Three.js WebGL2 adapter and original Ridge WebGPU serially. The two use the same source terrain, world parts, seeded tree placement/geometry, seeded grass/flower tiles, and route. The Three.js material/sky/water implementation is simpler and lacks Ridge's exact reflection, baked diffuse GI, temporal and cloud passes. Treat this as a **functionality** comparison, not an equivalent-work renderer speedup claim.
-- **Save JSON** after a successful run. Keep the browser tab visible throughout; hidden-tab runs are rejected. The browser may redact adapter identity; check the browser's GPU info on the 4090 if necessary.
+1. **Preview selected** shows the same full-quality scene under the selected frame graph.
+2. **Verify pixels and draws** checks the two implementations at route checkpoints (no benchmark timings).
+3. **Verify and run both** on the **93 s · full pose stream** option runs the local checkpoint gate, continuous full-route gate and then four complete timed passes, stock / Resident / Resident / stock. Use the shorter routes for function checks only. Save the JSON. A software adapter is valid for correctness but never for hardware timing.
 
-At every duration, both lanes process the same fixed number of poses (nominal duration × 60). Each traverses the complete same route; shorter settings sample the original route more sparsely. No poses are skipped dynamically. Actual wall time can exceed the selected duration if the display or GPU cannot sustain the nominal cadence. Three warm-up frames are outside the results. Per-pose completion measures elapsed CPU + driver + serialized GPU completion, using `gl.finish` or `GPUQueue.onSubmittedWorkDone`, not raw GPU time. Timing includes visible-tab browser scheduling in wall elapsed, not in each completion sample. Try both orders by running an individual mode first if comparing cold runs; no hardware numbers are pre-filled.
+For portable static hosting: `node benchmarks/ridge-flight/run.mjs --build`. Serve the resulting `dist` directory through localhost or HTTPS. Do not open the HTML through a `file:` URL.
 
-## Ownership and provenance
+## What is held equal
 
-- [Ridge](https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036): New Zealand coast scene, source assets, terrain/world assembly, seed placement and original native WebGPU passes, by **SamG-Coder and contributors**, MIT. The launcher uses the unmodified pinned clone; Vite adds two adapter exports, uses an optional tree-frustum override, and exposes the adapter metadata. No original binary asset is duplicated into Resident Git.
-- [ProcThreeTree v2.14.0](https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.14.0): generated tree geometry by **SamG-Coder and contributors**, MIT.
-- [Three.js](https://github.com/mrdoob/three.js/tree/r187): MIT; used for GLTF loading and math in Ridge and actual rendering in the WebGL2 adapter.
-- Resident: the route, local bench host, reduced Three.js render adapter, and C/Wasm lanes. The C/Wasm lane selects poses from Wasm memory and feeds actual `dist/sim_st.wasm` frustum planes to original Ridge visibility tests. Sphere decisions, geometry submission and all shaders are still JS/Ridge WebGPU. This is **not** a standalone Resident renderer or evidence of a full-scene zero-copy pipeline.
+Pinned SamG-Coder Ridge [30f8c61](https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036). The harness uses the original glTF, baked diffuse and sky-visibility grids, weather, wind, fog, water, original mesh/detail/terrain draws, original tree seed/recipe, crown lighting, original grass population and draw path, 4× MSAA, half-resolution reflection and its original mip chain, and temporal AA. No WebGL substitute, no reduced shaders or geometry, no quality knob changed between lanes. Output is pinned to 1920×1080 in both bench lanes; the explorer still sizes to the user's display. The launcher verifies the exact upstream commit and refuses modified tracked files; the export identifies the pinned source/assets and exact pose schedule.
 
-Original notices: [SamG license](SamG-Ridge-LICENSE.txt) · [upstream project and dependency notices](upstream-notices.txt). Camera flight bytes and standalone CPU receipts are versioned with the bench.
+| Boundary | Original JS | Resident C/Wasm |
+|---|---|---|
+| Asset decoding, authored tree generation, grass tile streaming/order, draw callbacks, WebGPU/shaders | Original Ridge | Same original Ridge |
+| Author forest sphere tests and visible static instance payload | Original Three.js frustum and JS pack | `graph/forest.c`; doubles for author plane math, exact f32 instance bytes |
+| Reflection transform, previous-frame uniforms, TAA ping-pong, reflection/mip/opaque/weather/resolve order | Original JS schedule | `graph/graph.c` compiled to Wasm; host maps opcodes to WebGPU handles |
+| Author grass blade and flower candidate generation and f32 packing | Original JavaScript growTile | `graph/grass.c`; same 25² author height lattice, Mulberry32 sequence/count and device-native JS math primitives |
+| Camera transform, projection, culling matrix and eye data | Original Three.js camera at deterministic route pose | `graph/camera.c`: exact author f64/f32 view inputs from the same route |
+| Exposure, weather/simulation time and pass clock | Identical deterministic route inputs | Same |
 
-## No-render verification
+This is a **real frame-graph, camera and vegetation preparation port**, not a comparison of whole independent renderers. Resident constructs the full view/projection packet, including Three.js's scale removal, in C. It also owns whole-tree frustum selection and writes exact instance packets into persistent Wasm views; it preserves the author's negative-clip convention and order. Grass still streams the original tiles in the original order, but the C generator packs real authored blades/flowers for newly loaded tiles without per-tile JavaScript placement arrays. Browser uploads, stock tree assets, GPU draw routines, particles and shaders remain shared. This is an incremental ownership change, not a zero-GPU-copy claim or a measured speedup.
+
+## Validation and timing
+
+- The ordered proof poses are the eight authored landmarks plus the last pose. Each cut plays up to four exact predecessor samples to establish matching temporal state; output readback is not timed. The report includes SHA-256 for every checked pixel buffer, the ordered pass/draw trace with bound vertex/index/instance content digests, the three uniform blocks, route bytes/selection, asset tree manifest and adapter. If a captured buffer is uniform, any hashes disagree, or the adapter changes, the run cannot produce a qualified comparison. Local checkpoint proof is not sufficient for a timing comparison. The continuous gate follows the full route twice with the same 60-frame warmup and uninterrupted temporal/vegetation history as the timed runs. It compares the ordered workload and input uniforms on every pose and exact final pixels at each landmark in that uninterrupted replay. It does not claim every pixel along the flight was compared.
+- The offline C graph test checks 5,580 pose-driven schedules and all three uniform blocks against upstream JS **with scripted draw callbacks**. It is not rendering or geometry evidence. The separate full-workload test runs the original scene/resource callbacks against both graphs without rasterizing; it checks the complete 5,580-pose command/resource trace, the actual 360 authored trees, and that C builds their payload on every pose and regenerates the exact 454 actual grass/flower tiles. Whole-route camera checks compare every f64 clip and every f32 render input as well. A separate earlier browser smoke compared a real Harbour Finish frame on SwiftShader at 128×72 and returned identical pixels, draws and uniforms. That is not a full-resolution route check or hardware performance evidence. Each hardware host needs to qualify its own run.
+- A timed pass warms up the same first 60 stationary frames, invalidates temporal history and renders every selected pose, in order. The scheduler requests up to one new pose per visible browser animation frame, anchored at 60 poses/s. Slow systems take longer; the route never drops poses. Hidden tabs abort and discard the report. Do not change GPU/browser settings or load competing 3D apps between passes.
+- **GPU time** uses WebGPU timestamp queries from beginning of reflection to end of temporal resolve, when permitted; it excludes proof-only readback. **CPU encode** measures synchronous JS/Wasm and command staging. **Serialized completion** includes CPU and queue wait; **wall time** also includes browser pacing. A 60 fps refresh cap is not evidence of GPU speed. No claimed renderer or end-to-end speedup; compare repeat distributions and order stability on the same rig.
+- If optional GPU timestamps are absent or invalid, GPU timing is marked unavailable, not estimated from queue completion. Browser/driver may quantize timestamps or redact device metadata. The shortest replay is an untimed 900-pose smoke test, not a ranked result.
+
+## Dense vegetation worker scaling
+
+Open **Dense vegetation worker scaling** from Wingsuit or append `/stream.html` to the local URL. It runs a separate four-versus-eight **Web Worker** comparison, not an engine or GPU comparison. The local dev server sets COOP `same-origin` and COEP `require-corp`. To serve the built package locally, run the same launcher with `--build` first, then `--preview`; for a different static host, set those two headers and serve the files from one origin. If isolation or SharedArrayBuffer is missing, the test refuses to run. No Node server runs rendering or uses the network after local assets have loaded.
+
+The pinned 21-second meadow segment requests 454 unique 3 m terrain tiles. It uses the original exported triangles, original terrain/slope/height masks, author RNG and tile positions. Both worker counts reproduce the exact JS reference blade and flower packets for all 4,012,241 instances before the timer runs. The test prepares the same height lattices once, runs one full warm-up before each trial, then times CPU dispatch, native blade/flower placement and packing into disjoint shared result slots. Each worker owns one slot; each slot contains one job at a time. Tile output is copied once from each worker's private Wasm memory into the shared slot. No claim of zero-copy from Wasm or the GPU. The JSON saves runtime, pin, cells and output hashes, full run order, startup cost, per-worker real jobs, instance counts and queue occupancy for each run.
+
+Times are **dense-preparation throughput**, not interactive streaming latency, draw time, stutter measurements, frame rate, world-wide placement, or predicted scaling at 20 km. The interactive flight still uses the original frame-local vegetation scheduler; it is not switching worker count behind the scenes. Reference and worker output checks do not run inside measured batches. Other running applications, cooling, CPU count and browser timer precision can change the result. Use `npm run test:stream` for the native/shared-memory correctness test using actual Node WorkerThreads.
+
+## Expanded coast: development flight
+
+The **20 km coast (development)** profile in Wingsuit has an actual 20,000 × 20,000 m region, not a resized Ridge model. The immutable seed and absolute coordinates govern a tile grid of 1,600 500 m cells. Five terrain detail levels share the same edge vertices and blend fine edge vertices onto the adjacent coarser plane. The close collision lookup uses the same triangulation as the geometry. The physics, control bindings and input recording code are shared with Ridge, with region-sized bounds and separate deterministic wind, terrain and tape identity. An original Ridge recording cannot silently replay on the new coast.
+
+Both selectable frame-graph lanes receive the same authored terrain resource files, terrain cell packets, reflection/depth passes and atmosphere. JS and Resident here are scheduler/camera ownership modes, not two visually distinct engines. This profile is not qualified for performance comparison. Elevation, material masks, streaming transitions and replay are validated with non-raster tests. The default profile shows terrain and cloud transport. The optional Author-grown woodland mode stages original plant geometry and author depth-atlas baking as described below. The approved Tarmac cloud shape and optical ambient are active in this expanded profile only. The author's original Ridge remains selectable and unmodified. The cloud selector keeps coverage .37/.54/.75 and erosion 1.40 on both frame graphs. A 192² weather field and true 56³ two-channel 3D density volume use fixed author-noise inputs. View and water-reflection transport use 200 view/5 sun samples at half resolution, with depth-aware reconstruction; direct sunlight uses the same density sources, integrated into a world-space transmittance map. The default launch keeps the reference standing water; use the optional FFT launch below for the integrated open ocean.
+
+Cloud source/texture data, host command parity and coverage math are checked without rasterizing. `npm run test:showcase` executes the real host renderer submissions on mock WebGPU interfaces at 1920×1080, including uploaded noise/mips and compute ordering. It is not a driver compile, screenshot, performance measurement, or approval of the in-browser appearance.
+
+## Author-grown woodland development mode
+
+The expanded biome profile uses actual ProcThreeTree 2.14.0 species and Mesh LOD rules. Original Ridge is not changed. Global candidate placement separates native coastal, wet forest and upland species, shrubs and flowers, while the close grass band gets one packed blade submission and one seed-head submission per landscape pass. Root height uses the same triangulation as close terrain. The original Ridge blade bending, flutter and pigment shader runs with adapted cloud illumination and a wider close fade. The distant trees use the author’s default 5×5 hemisphere bake (192 pixels per view, 2× supersampled), premultiplied colour/coverage and relightable normal/depth/roughness with triangle interpolation and one parallax correction. A missing atlas is reported as pending, not claimed as loaded. The original author WebGL bake is run on the player’s machine by the feature when explicitly selected; later launches can reuse the completed local IndexedDB atlas. The expanded JS and Resident schedulers run the same shared shader, atlas, geometry and stream.
+
+CPU checks verify four full geometry hashes, exact author LOD triangle counts and all 25 atlas view directions, seven distinct tree recipes placed in the region, stable overlap of dense grass and true planting heights. The actual shader modules and production bundle pass CPU-only validation/build. Atlas generation, WebGPU bridge, authored foliage motion and combined pixel/performance parity have not been qualified on the target hardware. No renderer performance claim from this mode.
+
+## Shared showcase lighting
+
+The expanded scene keeps scene colour, reflection and temporal history in linear HDR. The presentation pass applies one neutral sRGB transform with a soft highlight knee and no per-effect colour filter. Aerial perspective uses height- and range-dependent extinction with a directional sun term. These are shared by both schedulers and do not change the original Ridge render.
+
+The world-space diffuse stage uses asynchronously prepared 512 m pages. They encode visible terrain patch exchanges and, with authored vegetation enabled, real planted-tree transforms as compact diffuse crown contributors. It injects sun, attenuated by the same Tarmac cloud map, and sky, then propagates two bounces. World-space sampling is independent of camera angle; it deliberately attenuates local data near the edge of the active page. Terrain, near meshes, distant depth impostors and grass sample the same page. The GPU path is a bounded radiosity/terrain approximation rather than full voxel RT or screen-space AO. A depth-reconstructed short-range ambient visibility pass reads actual opaque geometry and only dims the tracked local ambient contribution of each material. It does not darken direct sun, world bounce, water transmission or the sky. Screen-hidden contacts and reflection-only AO are not inferred. Cross-page lighting handoff, foliage motion, captured pixels and GPU cost still need driver validation. The expanded profile additionally rasterizes real terrain, alpha-cut tree/shrub meshes, reconstructed atlas depth and wind-bent near grass into stable near and distant sunlight maps. In coverage, these maps replace the coarse sun-horizon visibility rather than multiplying it. Receivers use one shader path and the same cloud attenuation. Host traces and projection math are verified, not captured pixels or GPU cost.
+
+The design review used [BakedVoxelLighting](https://github.com/SamG-Coder/BakedVoxelLighting/tree/22f3dc468c951707ef46e07113758336e98257d5) for stable prepared occupancy and live sun, [Solstice](https://github.com/SamG-Coder/solstice/tree/7f12a9e7e22088c67099092ba39b46b3bca509d1) for world-space radiance and short-range detail separation, and [pmndrs/gi](https://github.com/pmndrs/gi/tree/1f05d5dc21c6294c942d0856490b8575136ddf5a) as a later matched Three.js candidate. No claim that these renderers are running in Resident.
+
+## Expanded meadow workers
+
+In **20 km coast** with **Author-grown woodland**, **Meadow prep** selects four or eight persistent workers for the actual grass you fly past. The workers split the same globally seeded 48 m patches and update the same two GPU instance batches. They do not divide blade count or change the shader/geometry. The local launcher supplies COOP and COEP for shared-buffer access. The free-flight JSON includes per-patch worker ownership, row ranges, real candidate/blade counts and CPU preparation time; this is not GPU time, and other scene systems remain separately scheduled. The untimed visual proof locks one selected count in both frame-graph lanes.
+
+No comparison result comes from empty ocean. Run `node --test showcase/meadow-pool-test.mjs` to verify exact serial/4/8 blade and seed-head bytes at four actual close woodland flight positions. This test uses real Node workers and no graphics. Live browser pacing and full-scene scaling still need a matched flight on the review machine.
+
+## Open-ocean FFT development profile
+
+Launch from the repository root. No ZIPs or project-local assets are needed:
 
 ```powershell
+node .\benchmarks\ridge-flight\run.mjs --showcase-fft
+```
+
+Open **Wingsuit → 20 km coast (development)** and turn on **Author-grown woodland** for the full forest/grass profile. The original Ridge remains selectable and untouched. The first FFT launch downloads pinned sources and compiles [Clearwater 2D at 3bfdafc](https://github.com/SamG-Coder/clearwater/tree/3bfdafc15ccc47ab664b67d14ebabb4e04ba8a07) by Aurélien/Lumaris and its pinned SamG CUDA WebShader compiler. The static bundle carries the original Clearwater/ChromiumRTXCuda, Three.js, ProcThreeTree and Ridge notices. The same launch with `--build` makes a static bundle.
+
+Resident uses all three author FFT cascades (4.6, 37 and 293 m), including horizontal displacement, the real history-dependent foam solver and colour photon caustics. One ocean shading path refracts against the real terrain depth buffer, absorbs light by path length and reflects the shared volumetric sky and opaque scene. The caustic source uses the same sun direction as the land and cloud lighting; geometry and optical estimates use the integrated scene rather than a composited copy of the upstream demo. This is open-ocean FFT, not a physical beach rollover, backwash or shore simulation. Test evidence here is build, host command, physics clock and shader-source validation; no rendered matched comparison or GPU timings have been qualified.
+
+## One-click coast visual review
+
+A hardware WebGPU browser and WebGL2 (for the author's atlas bake) are required for the full visual review. First-time tree generation and atlas preparation can take a while; the page shows species and progress. On a later run the browser can reuse its local atlas cache. Do not close the tab or change quality while collecting the receipt.
+
+With the optional FFT command above, open `/wingsuit.html?showcase=1` on the printed local port. It preselects the expanded coast and authored trees. **Free Flight** is interactive. **Compare coast visuals** uses the actual flight controls for three repeatable motion cuts (uplands, woodland/grass, sea). It shows nine matched native 1080p image pairs and offers full-size PNGs and one JSON receipt. The comparison waits for matching terrain, grass, author atlas and indirect-light resources before rendering each step; a missing required field fails rather than becoming a lower-quality result.
+
+The recording runs at 120 Hz, the review renders a fixed sparse sequence at 15 poses/s of simulated flight, and the water advances all intervening 60 Hz steps. It records the rendered draw/geometry and view-uniform hashes, material/stream/shadow state, exact pixels at the nine stations, original source pin and adapter. This is an untimed proof for the two shared-quality frame graphs, not a complete visual benchmark, independent Three.js port, or 20 km frame-rate result. The full untouched Ridge and original standalone Mud, SandDune and Clearwater references remain separate. Mud, original SandDune deformation and forest fire are **not** part of this expanded coast visual pass. Live flight does not block on preparation and keeps its own late-frame record.
+
+## Source and tests
+
+```sh
 node benchmarks/ridge-flight/run.mjs --setup-only
-npm.cmd --prefix benchmarks/ridge-flight test
-node benchmarks/ridge-flight/run.mjs --build
+cd benchmarks/ridge-flight
+npm test
+node --loader ./graph/wgsl-loader.mjs ./graph/graph-check.mjs ./vendor/ridge ./ridge-route-1.f64le
+node --loader ./graph/wgsl-loader.mjs ./graph/full-workload-check.mjs
+# Optional isolated CPU tile-generation diagnostic, not route FPS:
+node --expose-gc --loader ./graph/wgsl-loader.mjs ./graph/grass-cpu-check.mjs
 ```
 
-These commands do not open a browser. They check route byte parity, full-range scheduling, timing calculation, the existing C renderer-input ABI, and bundling; GPU presentation and driver performance are measured only when you run the local page.
+`graph/build.sh` rebuilds the graph, camera, forest and grass modules from C using Clang with a wasm32 linker; compiled modules are included for normal use. See [the scoped upstream inventory](./UPSTREAM_REFERENCES.md) for the rest of the requested program. Those separate references are not passed off as Resident ports.
+
+Ridge is by SamG-Coder and contributors, under [MIT](./SamG-Ridge-LICENSE.txt); original [asset notices](./upstream-notices.txt) apply. The camera arithmetic derivative retains the project’s [Three.js MIT notice](./graph/Three-Math-LICENSE.txt). Trees are generated with the exact original [ProcThreeTree v2.14.0](https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.14.0); no upgrade or model substitution is silently baked into Ridge.
