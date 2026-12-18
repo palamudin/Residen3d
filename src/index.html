@@ -324,6 +324,10 @@ pre {
         <div class="tier-lbl"><span>4. Resident Ultra</span><span>0 B ever · Hi-Z</span></div>
         <div class="seg" id="modes-ultra"></div>
       </div>
+      <div class="tier">
+        <div class="tier-lbl"><span>5. Resident Raster</span><span>0 tris · 64-bit px</span></div>
+        <div class="seg" id="modes-raster"></div>
+      </div>
     </div>
 
     <div class="controls-bar">
@@ -349,7 +353,7 @@ pre {
           <option value="quick">Quick (0.6s + 1.4s)</option>
           <option value="std" selected>Standard (1.0s + 2.5s)</option>
           <option value="pub">Publication (1.5s + 4.0s)</option>
-          <option value="sweep">Scaling Sweep (25k → 1M)</option>
+          <option value="sweep">Scaling Sweep (25k → 64M)</option>
         </select>
       </div>
       <button id="run">Run Benchmark</button>
@@ -401,6 +405,9 @@ pre {
         <h2 style="margin-bottom:4px">Multi-Scale CPU Scaling Curve (ms / frame vs Object Count)</h2>
         <p class="small" style="margin:0 0 12px">Log-log scaling across object counts showing linear memory-bandwidth and SIMD slopes.</p>
         <div id="sweep-chart"></div>
+        <h2 style="margin:22px 0 4px">GPU Scaling Curve (GPU ms / frame vs Object Count)</h2>
+        <p class="small" style="margin:0 0 12px">Timestamp-query GPU time of the GPU-resident paths. Once CPU cost is ~0.08 ms, this is the frame.</p>
+        <div id="sweep-gpu"></div>
       </div>
     </div>
   </div>
@@ -518,13 +525,29 @@ const MODES = [
     id: 'ultra_box', tier: 'ultra', ultra: true, short: 'Ultra − Hex', tag: 'ablation', name: 'Ultra with 24-vertex boxes',
     simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '2-phase Indirect',
     desc: 'Ablation: Ultra with Hi-Z but ordinary 24-vertex / 36-index boxes. The gap to Ultra is what hexagon cubes buy.'
+  },
+  {
+    id: 'raster', tier: 'raster', ultra: true, raster: true, short: 'Raster', tag: 'compute', name: 'Resident Raster (compute rasterizer)',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '1 fused dispatch + resolve',
+    desc: 'No triangles for small cubes. One compute pass integrates every body and rasterizes its 3 visible faces itself, writing depth and colour per pixel with one 64-bit atomicMax (atomic-vec2u-min-max, Chrome 157+; 32-bit fallback). A per-pixel depth hint lets hidden pixels skip the atomic. Only cubes bigger than a 32×32 px box, or crossing the near plane, go to the hardware as hexagons. A fullscreen pass resolves the pixels.'
+  },
+  {
+    id: 'raster32', tier: 'raster', ultra: true, raster: true, short: 'Raster 32', tag: 'ablation', name: 'Raster with 32-bit atomics',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '1 fused dispatch + resolve',
+    desc: 'Ablation: Raster forced onto portable 32-bit atomics (20-bit depth, 5-bit palette, 7-bit shade per pixel). The gap to Raster is what 64-bit atomics buy (identical on GPUs without them).'
+  },
+  {
+    id: 'raster_noez', tier: 'raster', ultra: true, raster: true, short: 'Raster − EZ', tag: 'ablation', name: 'Raster without early-z',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '1 fused dispatch + resolve',
+    desc: 'Ablation: Raster without the per-pixel depth hint, so every covered pixel of every cube does an atomic. The gap to Raster is what early-z rejection buys.'
   }
 ];
 const CPU_MAX = 1 << 20;
-const capOf = m => m.id === 'mesh' ? MESH_MAX : m.ultra ? 8 * 1024 * 1024 : CPU_MAX;
+let RES_CAP = 8 * 1024 * 1024;   // GPU-created scenes: raised to whatever the device's buffer limits allow (32 B per body)
+const capOf = m => m.id === 'mesh' ? MESH_MAX : m.ultra ? RES_CAP : CPU_MAX;
 
-const COUNTS = [10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 4000000, 8000000];
-const SWEEP_COUNTS = [25000, 100000, 500000, 1000000, 2000000, 4000000, 8000000];
+const COUNTS = [10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 4000000, 8000000, 16000000, 32000000, 64000000];
+const SWEEP_COUNTS = [25000, 100000, 500000, 1000000, 2000000, 4000000, 8000000, 16000000, 32000000, 64000000];
 const MESH_MAX = 100000;
 const P = { G: 2500, soft: 4, wave: 3, vdamp: 0.995, dt: 1 / 60 };
 const BG = [11 / 255, 11 / 255, 16 / 255];
@@ -1093,13 +1116,24 @@ async function initGPU() {
   if (!navigator.gpu) throw new Error('WebGPU is not available in this browser.');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('No WebGPU adapter available.');
-  const device = await adapter.requestDevice({
-    requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
-    requiredLimits: {
-      maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, 1 << 30),
-      maxBufferSize: Math.min(adapter.limits.maxBufferSize, 1 << 30)
-    }
-  });
+  // Max out: every feature the adapter offers (64-bit atomics, subgroups, timestamps, ...) and
+  // every limit at the adapter's best value (buffer sizes decide how many cubes fit).
+  const allLimits = {};
+  for (const k in adapter.limits) if (typeof adapter.limits[k] === 'number') allLimits[k] = adapter.limits[k];
+  let device;
+  try { device = await adapter.requestDevice({ requiredFeatures: [...adapter.features], requiredLimits: allLimits }); }
+  catch (e) {
+    console.warn('Max-out device request refused, falling back to the minimal set:', e);
+    device = await adapter.requestDevice({
+      requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
+      requiredLimits: {
+        maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, 1 << 30),
+        maxBufferSize: Math.min(adapter.limits.maxBufferSize, 1 << 30)
+      }
+    });
+  }
+  RES_CAP = Math.floor(Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize) / 32);
+  refreshCountOptions();
   device.lost.then(i => {
     console.error('WebGPU device lost:', i.message);
     gpu = gpuP = null;
@@ -1454,7 +1488,7 @@ async function gpuPath(kind, S) {
       return compute ? `${S.n.toLocaleString()} vis · 1 disp + 1 draw` : `${S.n.toLocaleString()} vis · 1 draw`;
     },
     resize: mkDepth,
-    async readback(t) {
+    async readback(t, type = 'image/jpeg') {
       this.frame(t);
       const tex = ctx.getCurrentTexture(), w0 = tex.width, h0 = tex.height, bpr = Math.ceil(w0 * 4 / 256) * 256;
       const buf = device.createBuffer({ size: bpr * h0, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -1470,7 +1504,7 @@ async function gpuPath(kind, S) {
       buf.destroy();
       const c2 = document.createElement('canvas'); c2.width = w0; c2.height = h0;
       c2.getContext('2d').putImageData(img, 0, 0);
-      return c2.toDataURL('image/jpeg', 0.78);
+      return c2.toDataURL(type, 0.78);
     },
     dispose() {
       extra.forEach(x => x.dispose?.());
@@ -1510,14 +1544,31 @@ fn inFrustum(p: vec3f, rad: f32) -> bool {   // uses the module's uniform 's'
   if ((s.flags & 1u) == 0u) { return true; }
   for (var k = 0u; k < 6u; k++) { let pl = s.planes[k]; if (dot(pl.xyz, p) + pl.w < -rad) { return false; } }
   return true;
+}
+// One integration step, shared by Ultra and Raster so every path flies the identical scene
+fn advance(B: Body) -> Body {
+  var p = B.p; var v = B.v;
+  let r2 = dot(p, p) + s.soft; let r = sqrt(r2); let k = -s.G / (r2 * r);
+  let rip = s.wave * sin(TAU * fract((1.3 * s.t - 0.2 * r) / TAU));
+  v = vec3f(v.x + p.x * k * s.dt, (v.y + (p.y * k + rip) * s.dt) * s.vdamp, v.z + p.z * k * s.dt);
+  let ncmd = (s.flags >> 8u) & 0xffu;
+  for (var c = 0u; c < ncmd; c++) {
+    let cp = s.cmds[c].pos_rad; let pr = s.cmds[c].par;
+    let d = p - cp.xyz; let dr2 = dot(d, d) + 2.0;
+    let inv = 1.0 / (1.0 + dr2 / (cp.w * cp.w + 1e-4));
+    let fall = (inv * inv) * inverseSqrt(dr2);
+    let fr = fall * pr.x * s.dt; let fs = fall * pr.y * s.dt;
+    v.x += d.x * fr - d.z * fs; v.y += (d.y + 0.35 * cp.w) * fr * 0.45; v.z += d.z * fr + d.x * fs;
+  }
+  p += v * s.dt;
+  return Body(p, B.sp, v, B.ax);
 }`;
 
 const ULTRA_INIT_WGSL = ULTRA_COMMON_WGSL + `
 @group(0) @binding(0) var<uniform> s: SimCmds;
 @group(0) @binding(1) var<storage, read_write> b: array<Body>;
 @group(0) @binding(2) var<storage, read_write> col: array<u32>;
-@group(0) @binding(3) var<storage, read_write> vis: array<u32>;
-@group(0) @binding(4) var<storage, read> pal: array<u32, 32>;
+@group(0) @binding(3) var<storage, read> pal: array<u32, 32>;
 var<private> rs: u32;
 fn rnd() -> f32 {
   rs = rs * 747796405u + 2891336453u;
@@ -1529,8 +1580,9 @@ fn oct(n: vec3f) -> vec2f {
   if (n.z < 0.0) { p = (1.0 - abs(p.yx)) * select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0)); }
   return p;
 }
-@compute @workgroup_size(256) fn init(@builtin(global_invocation_id) g: vec3u) {
-  let i = g.x; if (i >= s.n) { return; }
+@compute @workgroup_size(256)
+fn init(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid; if (i >= s.n) { return; }   // 2D grid: >16M bodies
   rs = (i * 2654435761u) ^ 0x9E3779B9u; _ = rnd(); _ = rnd();
   // same distribution as makeScene(): disk, thickness, circular orbit velocity, random spin
   let rad = 4.0 + 56.0 * sqrt(rnd()); let th = rnd() * TAU;
@@ -1543,8 +1595,8 @@ fn oct(n: vec3f) -> vec2f {
   b[i] = Body(vec3f(rad * cos(th), gy, rad * sin(th)), pack2x16float(vec2f(sc, phase)),
               vec3f(-sin(th) * v, 0.0, cos(th) * v),
               (pack2x16float(vec2f(spin, 0.0)) & 0xffffu) | (pack4x8unorm(vec4f(o, 0.0, 0.0)) << 16u));
-  col[i] = pal[min(31u, u32((rad - 4.0) / 56.0 * 32.0))];
-  vis[i] = 0u;
+  let pk = min(31u, u32((rad - 4.0) / 56.0 * 32.0));
+  col[i] = (pal[pk] & 0x00ffffffu) | (pk << 24u);   // alpha byte carries the palette index (32-bit Raster resolve)
 }`;
 
 // Phase 1: integrate, frustum test, emit bodies that were visible last frame (or all, without Hi-Z)
@@ -1558,29 +1610,16 @@ override USE_HIZ: bool = true;
 var<workgroup> wg_cnt: atomic<u32>;
 var<workgroup> wg_base: u32;
 @compute @workgroup_size(256)
-fn step(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lid: u32) {
+fn step(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
   if (lid == 0u) { atomicStore(&wg_cnt, 0u); }
   workgroupBarrier();
-  let i = g.x;
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid;
   var emit = false;
   if (i < s.n) {
-    let B = b[i]; var p = B.p; var v = B.v;
-    let r2 = dot(p, p) + s.soft; let r = sqrt(r2); let k = -s.G / (r2 * r);
-    let rip = s.wave * sin(TAU * fract((1.3 * s.t - 0.2 * r) / TAU));
-    v = vec3f(v.x + p.x * k * s.dt, (v.y + (p.y * k + rip) * s.dt) * s.vdamp, v.z + p.z * k * s.dt);
-    let ncmd = (s.flags >> 8u) & 0xffu;
-    for (var c = 0u; c < ncmd; c++) {
-      let cp = s.cmds[c].pos_rad; let pr = s.cmds[c].par;
-      let d = p - cp.xyz; let dr2 = dot(d, d) + 2.0;
-      let inv = 1.0 / (1.0 + dr2 / (cp.w * cp.w + 1e-4));
-      let fall = (inv * inv) * inverseSqrt(dr2);
-      let fr = fall * pr.x * s.dt; let fs = fall * pr.y * s.dt;
-      v.x += d.x * fr - d.z * fs; v.y += (d.y + 0.35 * cp.w) * fr * 0.45; v.z += d.z * fr + d.x * fs;
-    }
-    p += v * s.dt;
-    b[i].p = p; b[i].v = v;
+    let B = advance(b[i]);
+    b[i] = B;
     let rad = unpack2x16float(B.sp).x * 0.8660254;
-    emit = inFrustum(p, rad) && (!USE_HIZ || vis[i] != 0u);
+    emit = inFrustum(B.p, rad) && (!USE_HIZ || vis[i] != 0u);
   }
   var slot = 0u;
   if (emit) { slot = atomicAdd(&wg_cnt, 1u); }
@@ -1650,10 +1689,10 @@ fn occluded(p: vec3f, rad: f32) -> bool {
   return zN > m;
 }
 @compute @workgroup_size(256)
-fn occ(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lid: u32) {
+fn occ(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
   if (lid == 0u) { atomicStore(&wg_cnt, 0u); }
   workgroupBarrier();
-  let i = g.x;
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid;
   var emit = false;
   if (i < s.n) {
     let B = b[i];
@@ -1746,6 +1785,12 @@ function viewMatrix(E) {
   const d = a => -(a[0] * E[0] + a[1] * E[1] + a[2] * E[2]);
   return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, d(x), d(y), d(z), 1];
 }
+// 2D dispatch, so more than 16M items stay under maxComputeWorkgroupsPerDimension (65535)
+function grid2(device, items, wg = 256) {
+  const g = Math.max(1, Math.ceil(items / wg)), lim = device.limits.maxComputeWorkgroupsPerDimension || 65535;
+  const y = Math.ceil(g / lim);
+  return [Math.ceil(g / y), y];
+}
 let ultraGPU = null;
 // Pipelines are compiled asynchronously and awaited before the path starts, so the first
 // measured frames never stall on shader compilation (FXC/DXC on Windows can take seconds).
@@ -1800,8 +1845,11 @@ async function ultraPath(kind, n) {
   ctx.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
   const S = GPUBufferUsage.STORAGE, D = GPUBufferUsage.COPY_DST;
   const buf = (size, usage) => device.createBuffer({ size: Math.max(16, size), usage });
-  const bodies = buf(n * 32, S), col = buf(n * 4, S), vis = buf(n * 4, S | GPUBufferUsage.COPY_SRC);
+  device.pushErrorScope('out-of-memory');
+  const bodies = buf(n * 32, S), col = buf(n * 4, S), vis = buf(n * 4, S | GPUBufferUsage.COPY_SRC);   // vis starts zeroed
   const listA = buf(n * 4, S), listB = buf(n * 4, S);
+  const oom = await device.popErrorScope();
+  if (oom) { [bodies, col, vis, listA, listB].forEach(b => b.destroy()); ctx.unconfigure(); throw new Error(`Not enough GPU memory for ${n.toLocaleString()} bodies: ${oom.message}`); }
   const mkArgs = () => { const a = buf(20, S | GPUBufferUsage.INDIRECT | D | GPUBufferUsage.COPY_SRC); device.queue.writeBuffer(a, 0, new Uint32Array([useHex ? 18 : 36, 0, 0, 0, 0])); return a; };
   const argsA = mkArgs(), argsB = mkArgs();
   const sbuf = buf(384, GPUBufferUsage.UNIFORM | D), vbufU = buf(208, GPUBufferUsage.UNIFORM | D);
@@ -1812,12 +1860,12 @@ async function ultraPath(kind, n) {
   const init = new ArrayBuffer(384), iF = new Float32Array(init), iU = new Uint32Array(init);
   iF[26] = P.G; iF[27] = P.soft; iU[30] = n;
   device.queue.writeBuffer(sbuf, 0, init);
-  const groups = Math.ceil(n / 256);
+  const grid = grid2(device, n);
   {
     const enc = device.createCommandEncoder(), p = enc.beginComputePass();
     p.setPipeline(U.init);
-    p.setBindGroup(0, device.createBindGroup({ layout: U.init.getBindGroupLayout(0), entries: [sbuf, bodies, col, vis, pal].map((b, i) => ({ binding: i, resource: { buffer: b } })) }));
-    p.dispatchWorkgroups(groups); p.end(); device.queue.submit([enc.finish()]);
+    p.setBindGroup(0, device.createBindGroup({ layout: U.init.getBindGroupLayout(0), entries: [sbuf, bodies, col, pal].map((b, i) => ({ binding: i, resource: { buffer: b } })) }));
+    p.dispatchWorkgroups(...grid); p.end(); device.queue.submit([enc.finish()]);
   }
   const stepPipe = useHiz ? U.stepHiz : U.stepAll;
   const stepBG = device.createBindGroup({ layout: stepPipe.getBindGroupLayout(0), entries: [sbuf, bodies, vis, listA, argsA].map((b, i) => ({ binding: i, resource: { buffer: b } })) });
@@ -1879,7 +1927,7 @@ async function ultraPath(kind, n) {
       const enc = device.createCommandEncoder();
       enc.clearBuffer(argsA, 4, 4); enc.clearBuffer(argsB, 4, 4);
       let cp = enc.beginComputePass(timer ? { timestampWrites: { querySet: timer.qs, beginningOfPassWriteIndex: 0 } } : undefined);
-      cp.setPipeline(stepPipe); cp.setBindGroup(0, stepBG); cp.dispatchWorkgroups(groups); cp.end();
+      cp.setPipeline(stepPipe); cp.setBindGroup(0, stepBG); cp.dispatchWorkgroups(...grid); cp.end();
 
       const colorView = ctx.getCurrentTexture().createView(), depthView = depth.createView();
       const last = !useHiz;
@@ -1893,7 +1941,7 @@ async function ultraPath(kind, n) {
       if (useHiz) {
         cp = enc.beginComputePass();
         for (const h of hzPasses) { cp.setPipeline(h.pipe); cp.setBindGroup(0, h.bg); cp.dispatchWorkgroups(h.x, h.y); }
-        cp.setPipeline(U.occ); cp.setBindGroup(0, occBG); cp.dispatchWorkgroups(groups);
+        cp.setPipeline(U.occ); cp.setBindGroup(0, occBG); cp.dispatchWorkgroups(...grid);
         cp.end();
         pass = enc.beginRenderPass({
           colorAttachments: [{ view: colorView, loadOp: 'load', storeOp: 'store' }],
@@ -1937,7 +1985,7 @@ async function ultraPath(kind, n) {
       const r = { W, H, covered: lt1 / (W * H), minDepth: mn, meanDepth: sum / (W * H), visible: vs / n, visA, visB };
       hb.unmap(); vb.unmap(); hb.destroy(); vb.destroy(); return r;
     },
-    async readback(t) {
+    async readback(t, type = 'image/jpeg') {
       this.frame(t);
       const tex = ctx.getCurrentTexture(), w0 = tex.width, h0 = tex.height, bpr = Math.ceil(w0 * 4 / 256) * 256;
       const rbuf = device.createBuffer({ size: bpr * h0, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -1953,13 +2001,382 @@ async function ultraPath(kind, n) {
       rbuf.destroy();
       const c2 = document.createElement('canvas'); c2.width = w0; c2.height = h0;
       c2.getContext('2d').putImageData(img, 0, 0);
-      return c2.toDataURL('image/jpeg', 0.78);
+      return c2.toDataURL(type, 0.78);
     },
     dispose() {
       dead = true; timer?.dispose();
       [bodies, col, vis, listA, listB, argsA, argsB, sbuf, vbufU, pal].forEach(b => b.destroy());
       if (countRb.mapState === 'unmapped') countRb.destroy();
       depth?.destroy(); hz?.destroy(); ctx.unconfigure();
+    }
+  };
+}
+
+/* =====================================================================================
+   RESIDENT RASTER — the triangle front end never sees a small cube.
+   Ultra at 8M still pushes ~4M hexagons (~24M triangles of 1–5 px) through the fixed-function
+   front end every frame. Raster replaces that with ONE fused compute pass: each thread
+   integrates its body and, if the cube is in view and fits a 32×32 px box, rasterizes its
+   3 visible faces itself (exact perspective edge functions), writing (1/w | colour) per pixel with one 64-bit atomicMax
+   (atomic-vec2u-min-max, new in Chrome 157-160) — or a 32-bit (20-bit depth | 12-bit colour)
+   atomicMax where the adapter lacks it. A plain per-pixel depth hint lets hidden pixels skip
+   the atomic entirely (most of them: depth complexity at 8M is in the hundreds).
+   Cubes too big for one thread, or crossing the near plane, go to an indirect list drawn as
+   hardware hexagons. A fullscreen pass resolves the buffer, depth-tested against them.
+   ===================================================================================== */
+const RASTER_MAX_AREA = 1024;   // px² of screen bounding box (32×32) above which a cube goes to the hardware rasterizer
+const RASTER_VIEW_WGSL = `
+struct View { vp: mat4x4f, view: mat4x4f, eye: vec4f, light: vec4f, proj: vec4f, hz: vec4u, nf: vec4f }`;
+// hz = (unused, width, height, max box area) · nf = (near, far, unused, 1048574 / far)
+const rasterWGSL = r64 => (r64 ? 'enable atomic_vec2u_min_max;\n' : '') + ULTRA_COMMON_WGSL + RASTER_VIEW_WGSL + `
+struct RArgs { indexCount: u32, instanceCount: atomic<u32>, firstIndex: u32, baseVertex: u32, firstInstance: u32,
+               splat: atomic<u32>, touched: atomic<u32>, pad: u32 }
+override EARLY_Z: bool = true;
+@group(0) @binding(0) var<uniform> s: SimCmds;
+@group(0) @binding(1) var<uniform> u: View;
+@group(0) @binding(2) var<storage, read_write> b: array<Body>;
+@group(0) @binding(3) var<storage, read> col: array<u32>;
+@group(0) @binding(4) var<storage, read_write> fb: array<atomic<${r64 ? 'vec2u' : 'u32'}>>;
+@group(0) @binding(5) var<storage, read_write> hint: array<u32>;
+@group(0) @binding(6) var<storage, read_write> list: array<u32>;
+@group(0) @binding(7) var<storage, read_write> args: RArgs;
+var<workgroup> wg_big: atomic<u32>;
+var<workgroup> wg_spl: atomic<u32>;
+var<workgroup> wg_tch: atomic<u32>;
+var<workgroup> wg_base: u32;
+fn octdec(e: vec2f) -> vec3f {
+  var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y));
+  let t = max(-n.z, 0.0);
+  n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0);
+  return normalize(n);
+}
+fn cross2(a: vec2f, c: vec2f) -> f32 { return a.x * c.y - a.y * c.x; }
+fn screen(c: vec4f) -> vec2f { let q = c.xy / c.w; return vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5) * u.proj.zw; }
+// Face colour: exactly the hardware path's lighting (its provoking vertex), packed for the resolve
+fn payload(k: u32, n: vec3f) -> u32 {
+  let sh = max(dot(normalize(n), u.light.xyz), 0.0);
+  ${r64 ? 'return pack4x8unorm(vec4f(unpack4x8unorm(k).rgb * (0.32 + 0.78 * sh), 0.0));'
+        : 'return ((k >> 24u) << 7u) | u32(round(sh * 127.0));'}
+}
+fn plot(idx: u32, key: u32, iw: f32, pay: u32) {
+  ${r64 ? 'atomicStoreMax(&fb[idx], vec2u(pay, key));            // high word = 1/w (nearer is larger), low word = colour'
+        : 'atomicMax(&fb[idx], ((0xFFFFFu - min(u32(u.nf.w / iw), 0xFFFFEu)) << 12u) | pay);   // 20-bit linear depth | 12-bit colour'}
+}
+// Screen-space edge function E(p) = dot(E, vec3(p, 1)): >= 0 left of a->b
+fn edgeFn(a: vec2f, b: vec2f) -> vec3f { return vec3f(a.y - b.y, b.x - a.x, a.x * b.y - a.y * b.x); }
+// 1/w is exactly affine in screen space over a planar face: fit it through 3 of the face's corners
+fn plane(p0: vec2f, p1: vec2f, p2: vec2f, z0: f32, z1: f32, z2: f32) -> vec3f {
+  let d1 = p1 - p0; let d2 = p2 - p0; let ar = cross2(d1, d2);
+  let ia = select(0.0, 1.0 / ar, abs(ar) > 1e-12);
+  let gx = ((z1 - z0) * d2.y - (z2 - z0) * d1.y) * ia;
+  let gy = ((z2 - z0) * d1.x - (z1 - z0) * d2.x) * ia;
+  return vec3f(gx, gy, z0 - gx * p0.x - gy * p0.y);
+}
+// 0: covers no pixel centre · 1: rasterized · 2: rasterized and won a pixel · 3: hand to the hardware
+fn raster(i: u32, c: vec3f, B: Body) -> u32 {
+  let sp = unpack2x16float(B.sp); let spin = unpack2x16float(B.ax).x;
+  let a = octdec(unpack4x8unorm(B.ax >> 16u).xy * 2.0 - 1.0);
+  let h = TAU * fract((spin * s.t + sp.y) / (2.0 * TAU));
+  let q = vec4f(a * sin(h), cos(h)); let hs = 0.5 * sp.x;
+  let x2 = q.x + q.x; let y2 = q.y + q.y; let z2 = q.z + q.z;
+  let xx = q.x * x2; let xy = q.x * y2; let xz = q.x * z2; let yy = q.y * y2; let yz = q.y * z2; let zz = q.z * z2;
+  let wx = q.w * x2; let wy = q.w * y2; let wz = q.w * z2;
+  let X = vec3f(1.0 - (yy + zz), xy + wz, xz - wy) * hs;
+  let Y = vec3f(xy - wz, 1.0 - (xx + zz), yz + wx) * hs;
+  let Z = vec3f(xz + wy, yz - wx, 1.0 - (xx + yy)) * hs;
+  let d = u.eye.xyz - c;   // the 3 camera-facing faces, exactly as the hexagon vertex shader picks them
+  let SX = select(-X, X, dot(X, d) > 0.0); let SY = select(-Y, Y, dot(Y, d) > 0.0); let SZ = select(-Z, Z, dot(Z, d) > 0.0);
+  // The 7 visible corners in clip space, exact (projection is linear before the divide):
+  // 0 = nearest corner, 4/5/6 = silhouette corners, 1/2/3 = far corner of face X/Y/Z
+  let C0 = u.vp * vec4f(c + SX + SY + SZ, 1.0);
+  let cX = u.vp * vec4f(-2.0 * SX, 0.0); let cY = u.vp * vec4f(-2.0 * SY, 0.0); let cZ = u.vp * vec4f(-2.0 * SZ, 0.0);
+  if (C0.w + min(cX.w, 0.0) + min(cY.w, 0.0) + min(cZ.w, 0.0) < 2.0 * u.nf.x) { return 3u; }   // near plane: hardware clips
+  let C4 = C0 + cZ; let C5 = C0 + cY; let C6 = C0 + cX;
+  let P0 = screen(C0); let P4 = screen(C4); let P5 = screen(C5); let P6 = screen(C6);
+  let P1 = screen(C5 + cZ); let P2 = screen(C6 + cZ); let P3 = screen(C6 + cY);
+  let mn = min(min(min(P0, P1), min(P2, P3)), min(min(P4, P5), P6));
+  let mx = max(max(max(P0, P1), max(P2, P3)), max(max(P4, P5), P6));
+  let lo = max(vec2i(ceil(mn - 0.5)), vec2i(0));
+  let hi = min(vec2i(floor(mx - 0.5)), vec2i(u.hz.yz) - 1);
+  if (any(hi < lo)) { return 0u; }
+  let ext = hi - lo + 1;
+  if (ext.x * ext.y > i32(u.hz.w)) { return 3u; }
+  let k = col[i];
+  let pX = payload(k, SX); let pY = payload(k, SY); let pZ = payload(k, SZ);
+  // Faces are convex quads: X = 0-4-1-5, Y = 0-4-2-6, Z = 0-5-3-6. Inside = same side of all 4 edges.
+  let aX = cross2(P4 - P0, P1 - P0) + cross2(P1 - P0, P5 - P0);
+  let aY = cross2(P4 - P0, P2 - P0) + cross2(P2 - P0, P6 - P0);
+  let aZ = cross2(P5 - P0, P3 - P0) + cross2(P3 - P0, P6 - P0);
+  let okX = abs(aX) > 1e-3; let okY = abs(aY) > 1e-3; let okZ = abs(aZ) > 1e-3;
+  let sX = sign(aX); let sY = sign(aY); let sZ = sign(aZ);
+  let E04 = edgeFn(P0, P4); let E05 = edgeFn(P0, P5); let E06 = edgeFn(P0, P6);
+  let E41 = edgeFn(P4, P1) * sX; let E15 = edgeFn(P1, P5) * sX;
+  let E42 = edgeFn(P4, P2) * sY; let E26 = edgeFn(P2, P6) * sY;
+  let E53 = edgeFn(P5, P3) * sZ; let E36 = edgeFn(P3, P6) * sZ;
+  let i0 = 1.0 / C0.w; let i4 = 1.0 / C4.w; let i5 = 1.0 / C5.w; let i6 = 1.0 / C6.w;
+  let zX = plane(P0, P4, P5, i0, i4, i5); let zY = plane(P0, P4, P6, i0, i4, i6); let zZ = plane(P0, P5, P6, i0, i5, i6);
+  let W = u.hz.y;
+  var won = false;
+  for (var y = lo.y; y <= hi.y; y++) {
+    for (var x = lo.x; x <= hi.x; x++) {
+      let p = vec3f(f32(x) + 0.5, f32(y) + 0.5, 1.0);
+      let e04 = dot(E04, p); let e05 = dot(E05, p); let e06 = dot(E06, p);
+      var iw = 0.0; var pay = 0u;
+      if (okX && min(min(sX * e04, -sX * e05), min(dot(E41, p), dot(E15, p))) >= 0.0) { iw = dot(zX, p); pay = pX; }
+      else if (okY && min(min(sY * e04, -sY * e06), min(dot(E42, p), dot(E26, p))) >= 0.0) { iw = dot(zY, p); pay = pY; }
+      else if (okZ && min(min(sZ * e05, -sZ * e06), min(dot(E53, p), dot(E36, p))) >= 0.0) { iw = dot(zZ, p); pay = pZ; }
+      else { continue; }
+      let idx = u32(y) * W + u32(x);
+      let key = bitcast<u32>(max(iw, 1e-30));    // 1/w: larger = nearer, 0 = empty
+      if (EARLY_Z) { if (key < hint[idx]) { continue; } }   // a nearer cube already owns this pixel
+      plot(idx, key, iw, pay);
+      if (EARLY_Z) { hint[idx] = key; }          // racy but safe: every value ever written is <= the atomic
+      won = true;
+    }
+  }
+  return select(1u, 2u, won);
+}
+@compute @workgroup_size(256)
+fn main(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
+  if (lid == 0u) { atomicStore(&wg_big, 0u); atomicStore(&wg_spl, 0u); atomicStore(&wg_tch, 0u); }
+  workgroupBarrier();
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid;
+  var big = false;
+  if (i < s.n) {
+    let B = advance(b[i]);
+    b[i] = B;
+    if (inFrustum(B.p, unpack2x16float(B.sp).x * 0.8660254)) {
+      let res = raster(i, B.p, B);
+      big = res == 3u;
+      if (!big) { atomicAdd(&wg_spl, 1u); }
+      if (res == 2u) { atomicAdd(&wg_tch, 1u); }
+    }
+  }
+  var slot = 0u;
+  if (big) { slot = atomicAdd(&wg_big, 1u); }
+  workgroupBarrier();
+  if (lid == 0u) {
+    let cb = atomicLoad(&wg_big); wg_base = select(0u, atomicAdd(&args.instanceCount, cb), cb > 0u);
+    let cs = atomicLoad(&wg_spl); if (cs > 0u) { atomicAdd(&args.splat, cs); }
+    let ct = atomicLoad(&wg_tch); if (ct > 0u) { atomicAdd(&args.touched, ct); }
+  }
+  workgroupBarrier();
+  if (big) { list[wg_base + slot] = i; }
+}`;
+// Per-frame clear of the pixel buffer and depth hint, inside the timed compute pass
+const rasterClearWGSL = r64 => `
+@group(0) @binding(0) var<storage, read_write> fb: array<${r64 ? 'vec2u' : 'u32'}>;
+@group(0) @binding(1) var<storage, read_write> hint: array<u32>;
+@compute @workgroup_size(256)
+fn main(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid;
+  if (i < arrayLength(&hint)) { hint[i] = 0u; fb[i] = ${r64 ? 'vec2u(0u)' : '0u'}; }
+}`;
+// Fullscreen resolve: pixel buffer -> colour + depth, depth-tested against the hardware-drawn big cubes
+const rasterResolveWGSL = r64 => RASTER_VIEW_WGSL + `
+@group(0) @binding(0) var<uniform> u: View;
+@group(0) @binding(1) var<storage, read> fb: array<${r64 ? 'vec2u' : 'u32'}>;
+@group(0) @binding(2) var<storage, read> pal: array<u32, 32>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
+}
+struct FO { @location(0) c: vec4f, @builtin(frag_depth) d: f32 }
+fn ndc(z: f32) -> f32 { let n = u.nf.x; let f = u.nf.y; return clamp(f / (f - n) - n * f / ((f - n) * z), 0.0, 1.0); }
+@fragment fn fs(@builtin(position) pos: vec4f) -> FO {
+  let v = fb[u32(pos.y) * u.hz.y + u32(pos.x)];
+  var o: FO;
+  ${r64 ? `if (v.y == 0u) { discard; }
+  o.c = vec4f(unpack4x8unorm(v.x).rgb, 1.0);
+  o.d = ndc(1.0 / bitcast<f32>(v.y));`
+        : `if (v == 0u) { discard; }
+  o.c = vec4f(unpack4x8unorm(pal[(v >> 7u) & 31u]).rgb * (0.32 + 0.78 * f32(v & 127u) / 127.0), 1.0);
+  o.d = ndc(f32(0xFFFFFu - (v >> 12u)) / u.nf.w);`}
+  return o;
+}`;
+
+let rasterGPU = null;
+async function getRasterPipes(device, format) {
+  if (rasterGPU?.device === device) return rasterGPU;
+  const C = GPUShaderStage.COMPUTE, F = GPUShaderStage.FRAGMENT;
+  const bgl = entries => device.createBindGroupLayout({ entries });
+  const rasterLayout = bgl([
+    { binding: 0, visibility: C, buffer: { type: 'uniform' } }, { binding: 1, visibility: C, buffer: { type: 'uniform' } },
+    { binding: 2, visibility: C, buffer: { type: 'storage' } }, { binding: 3, visibility: C, buffer: { type: 'read-only-storage' } },
+    { binding: 4, visibility: C, buffer: { type: 'storage' } }, { binding: 5, visibility: C, buffer: { type: 'storage' } },
+    { binding: 6, visibility: C, buffer: { type: 'storage' } }, { binding: 7, visibility: C, buffer: { type: 'storage' } }]);
+  const clearLayout = bgl([{ binding: 0, visibility: C, buffer: { type: 'storage' } }, { binding: 1, visibility: C, buffer: { type: 'storage' } }]);
+  const resolveLayout = bgl([{ binding: 0, visibility: F, buffer: { type: 'uniform' } },
+    { binding: 1, visibility: F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: F, buffer: { type: 'read-only-storage' } }]);
+  const PL = l => device.createPipelineLayout({ bindGroupLayouts: [l] });
+  const build = async r64 => {
+    const rm = device.createShaderModule({ code: rasterWGSL(r64) });
+    const cm = device.createShaderModule({ code: rasterClearWGSL(r64) });
+    const vm = device.createShaderModule({ code: rasterResolveWGSL(r64) });
+    const cp = (module, constants) => device.createComputePipelineAsync({ layout: PL(module === rm ? rasterLayout : clearLayout), compute: { module, entryPoint: 'main', constants } });
+    const [ez, noez, clear, resolve] = await Promise.all([
+      cp(rm, { EARLY_Z: 1 }), cp(rm, { EARLY_Z: 0 }), cp(cm),
+      device.createRenderPipelineAsync({
+        layout: PL(resolveLayout), vertex: { module: vm, entryPoint: 'vs' },
+        fragment: { module: vm, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less' }
+      })]);
+    return { r64, ez, noez, clear, resolve };
+  };
+  const r32 = await build(false);
+  let r64 = null, err64 = device.features.has('atomic-vec2u-min-max') ? null : 'adapter has no atomic-vec2u-min-max';
+  if (!err64) {
+    try { r64 = await build(true); }
+    catch (e) { err64 = e.message || String(e); console.warn('64-bit atomic raster unavailable, using 32-bit:', e); }
+  }
+  rasterGPU = { device, r32, r64, err64, rasterLayout, clearLayout, resolveLayout };
+  return rasterGPU;
+}
+
+async function rasterPath(kind, n) {
+  const g = await getGPU();
+  const { device, format } = g;
+  const [U, R, w] = await Promise.all([getUltraPipes(device, format), getRasterPipes(device, format), getWasm()]);
+  const set = kind !== 'raster32' && R.r64 ? R.r64 : R.r32;
+  const earlyZ = kind !== 'raster_noez';
+  const pipe = earlyZ ? set.ez : set.noez;
+  const lim = device.limits;
+  if (n * 32 > Math.min(lim.maxStorageBufferBindingSize, lim.maxBufferSize))
+    throw new Error(`${n.toLocaleString()} bodies need ${(n * 32 / 2 ** 20).toFixed(0)} MiB buffers; this GPU allows ${(Math.min(lim.maxStorageBufferBindingSize, lim.maxBufferSize) / 2 ** 20).toFixed(0)} MiB.`);
+  const cv = freshCanvas(), ctx = cv.getContext('webgpu');
+  ctx.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  const S = GPUBufferUsage.STORAGE, D = GPUBufferUsage.COPY_DST;
+  const buf = (size, usage) => device.createBuffer({ size: Math.max(16, size), usage });
+  device.pushErrorScope('out-of-memory');
+  const bodies = buf(n * 32, S), col = buf(n * 4, S), list = buf(n * 4, S);
+  const args = buf(32, S | GPUBufferUsage.INDIRECT | D | GPUBufferUsage.COPY_SRC);
+  const sbuf = buf(384, GPUBufferUsage.UNIFORM | D), vbufU = buf(208, GPUBufferUsage.UNIFORM | D), pal = buf(128, S | D);
+  const owned = [bodies, col, list, args, sbuf, vbufU, pal];
+  const oom = await device.popErrorScope();
+  if (oom) { owned.forEach(b => b.destroy()); ctx.unconfigure(); throw new Error(`Not enough GPU memory for ${n.toLocaleString()} bodies: ${oom.message}`); }
+  device.queue.writeBuffer(args, 0, new Uint32Array([18, 0, 0, 0, 0, 0, 0, 0]));
+  device.queue.writeBuffer(pal, 0, new Uint32Array(PALETTE.map(c => (c[0] * 255 | 0) | (c[1] * 255 | 0) << 8 | (c[2] * 255 | 0) << 16 | 255 << 24)));
+
+  // Same GPU-side scene creation as Ultra: nothing about the bodies ever crosses the bus
+  const init = new ArrayBuffer(384), iF = new Float32Array(init), iU = new Uint32Array(init);
+  iF[26] = P.G; iF[27] = P.soft; iU[30] = n;
+  device.queue.writeBuffer(sbuf, 0, init);
+  const grid = grid2(device, n);
+  {
+    const enc = device.createCommandEncoder(), p = enc.beginComputePass();
+    p.setPipeline(U.init);
+    p.setBindGroup(0, device.createBindGroup({ layout: U.init.getBindGroupLayout(0), entries: [sbuf, bodies, col, pal].map((b, i) => ({ binding: i, resource: { buffer: b } })) }));
+    p.dispatchWorkgroups(...grid); p.end(); device.queue.submit([enc.finish()]);
+  }
+  const hexBG = device.createBindGroup({ layout: U.hex.getBindGroupLayout(0), entries: [vbufU, bodies, col, list].map((b, i) => ({ binding: i, resource: { buffer: b } })) });
+
+  // Size-dependent: the pixel buffer (8 B or 4 B per pixel), the depth hint, the depth target
+  let fb = null, hint = null, depth = null, rasterBG = null, clearBG = null, resolveBG = null, pixGrid = [1, 1];
+  const mkTargets = () => {
+    fb?.destroy(); hint?.destroy(); depth?.destroy();
+    const px = cv.width * cv.height;
+    fb = buf(px * (set.r64 ? 8 : 4), S | GPUBufferUsage.COPY_SRC); hint = buf(px * 4, S);
+    depth = device.createTexture({ size: [cv.width, cv.height], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    pixGrid = grid2(device, px);
+    const B = (layout, list) => device.createBindGroup({ layout, entries: list.map((r, i) => ({ binding: i, resource: { buffer: r } })) });
+    rasterBG = B(R.rasterLayout, [sbuf, vbufU, bodies, col, fb, hint, list, args]);
+    clearBG = B(R.clearLayout, [fb, hint]);
+    resolveBG = B(R.resolveLayout, [vbufU, fb, pal]);
+  };
+  mkTargets();
+
+  const timer = gpuTimer(device);
+  const V = new ArrayBuffer(208), VF = new Float32Array(V), VU = new Uint32Array(V);
+  VF.set(LIGHT, 36); VF[48] = NEAR; VF[49] = FAR; VF[51] = 1048574 / FAR; VU[47] = RASTER_MAX_AREA;
+  const vpWasm = new Float32Array(w.memory.buffer, w.vp_ptr(), 16), cmdPtr = w.cmd_ptr();
+  const statRb = device.createBuffer({ size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  let rbBusy = false, tick = 0, dead = false, nBig = 0, nSplat = n, nWon = 0;
+  const bits = set.r64 ? 64 : 32;
+
+  return {
+    canvas: cv, threads: 1, uploadBytes: 384 + 208, variant: { atomics: bits, earlyZ, fallback: kind !== 'raster32' && !R.r64 ? R.err64 : null },
+    frame(t) {
+      const E = eyePos(t), VP = makeViewProj(E, cv.width / cv.height);
+      const a = performance.now();
+      w.tick_director(t, P.dt, directorLive ? 1 : 0);           // C/wasm: gameplay director
+      vpWasm.set(VP);
+      w.build_cmd_frame(t, P.dt, P.G, P.soft, P.wave, P.vdamp, n, 1);  // C/wasm: frustum planes + commands
+      const b0 = performance.now();
+      device.queue.writeBuffer(sbuf, 0, w.memory.buffer, cmdPtr, 384);
+      const f = 1 / Math.tan(FOV * Math.PI / 360);
+      VF.set(VP, 0); VF.set(viewMatrix(E), 16); VF[32] = E[0]; VF[33] = E[1]; VF[34] = E[2]; VF[35] = t;
+      VF[40] = f / (cv.width / cv.height); VF[41] = f; VF[42] = cv.width; VF[43] = cv.height; VU[45] = cv.width; VU[46] = cv.height;
+      device.queue.writeBuffer(vbufU, 0, V);
+      const c0 = performance.now();
+
+      const enc = device.createCommandEncoder();
+      enc.clearBuffer(args, 4, 28);
+      const cp = enc.beginComputePass(timer ? { timestampWrites: { querySet: timer.qs, beginningOfPassWriteIndex: 0 } } : undefined);
+      cp.setPipeline(set.clear); cp.setBindGroup(0, clearBG); cp.dispatchWorkgroups(...pixGrid);
+      cp.setPipeline(pipe); cp.setBindGroup(0, rasterBG); cp.dispatchWorkgroups(...grid);
+      cp.end();
+      const pass = enc.beginRenderPass({
+        colorAttachments: [{ view: ctx.getCurrentTexture().createView(), clearValue: { r: BG[0], g: BG[1], b: BG[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+        depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+        timestampWrites: timer ? { querySet: timer.qs, endOfPassWriteIndex: 1 } : undefined
+      });
+      pass.setPipeline(U.hex); pass.setBindGroup(0, hexBG); pass.setIndexBuffer(U.hexIbuf, 'uint16'); pass.drawIndexedIndirect(args, 0);
+      pass.setPipeline(set.resolve); pass.setBindGroup(0, resolveBG); pass.draw(3);
+      pass.end();
+      if (!rbBusy && ++tick % 8 === 0) { rbBusy = true; enc.copyBufferToBuffer(args, 0, statRb, 0, 32); }
+      const rb = timer?.resolve(enc);
+      device.queue.submit([enc.finish()]);
+      timer?.collect(rb);
+      if (rbBusy && statRb.mapState === 'unmapped') {
+        statRb.mapAsync(GPUMapMode.READ).then(() => {
+          if (dead) return;
+          const c = new Uint32Array(statRb.getMappedRange()); nBig = c[1]; nSplat = c[5]; nWon = c[6]; statRb.unmap(); rbBusy = false;
+        }).catch(() => { rbBusy = false; });
+      }
+      const d0 = performance.now();
+      return [b0 - a, c0 - b0, d0 - c0];
+    },
+    gpuMs: () => timer ? timer.ms : NaN,
+    stats: () => ({ drawn: nSplat + nBig, hardware: nBig, won: nWon, atomics: bits, earlyZ }),
+    calls() {
+      const drawn = nSplat + nBig, pct = n ? (100 * (1 - drawn / n)).toFixed(0) : 0;
+      return `${drawn.toLocaleString()} drawn (${pct}% culled) · ${nBig.toLocaleString()} HW · ${bits}-bit${earlyZ ? '' : ' · no EZ'}`;
+    },
+    resize: mkTargets,
+    async debug() { // test hook: how many pixels the compute rasterizer filled
+      const px = cv.width * cv.height, bytes = px * (set.r64 ? 8 : 4);
+      const fbR = device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const aR = device.createBuffer({ size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder(); enc.copyBufferToBuffer(fb, 0, fbR, 0, bytes); enc.copyBufferToBuffer(args, 0, aR, 0, 32); device.queue.submit([enc.finish()]);
+      await Promise.all([fbR.mapAsync(GPUMapMode.READ), aR.mapAsync(GPUMapMode.READ)]);
+      const v = new Uint32Array(fbR.getMappedRange()), c = new Uint32Array(aR.getMappedRange()); let filled = 0;
+      if (set.r64) { for (let i = 1; i < v.length; i += 2) if (v[i]) filled++; } else { for (let i = 0; i < v.length; i++) if (v[i]) filled++; }
+      const r = { W: cv.width, H: cv.height, filled: filled / px, rasterized: c[5], hardware: c[1], won: c[6], atomics: bits, earlyZ, fallback: this.variant.fallback };
+      fbR.unmap(); fbR.destroy(); aR.unmap(); aR.destroy();
+      return r;
+    },
+    async readback(t, type = 'image/jpeg') {
+      this.frame(t);
+      const tex = ctx.getCurrentTexture(), w0 = tex.width, h0 = tex.height, bpr = Math.ceil(w0 * 4 / 256) * 256;
+      const rbuf = device.createBuffer({ size: bpr * h0, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      enc.copyTextureToBuffer({ texture: tex }, { buffer: rbuf, bytesPerRow: bpr }, [w0, h0]);
+      device.queue.submit([enc.finish()]);
+      await rbuf.mapAsync(GPUMapMode.READ);
+      const src = new Uint8Array(rbuf.getMappedRange()), img = new ImageData(w0, h0), bgra = format === 'bgra8unorm';
+      for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) {
+        const i = y * bpr + x * 4, o = (y * w0 + x) * 4;
+        img.data[o] = src[i + (bgra ? 2 : 0)]; img.data[o + 1] = src[i + 1]; img.data[o + 2] = src[i + (bgra ? 0 : 2)]; img.data[o + 3] = 255;
+      }
+      rbuf.destroy();
+      const c2 = document.createElement('canvas'); c2.width = w0; c2.height = h0;
+      c2.getContext('2d').putImageData(img, 0, 0);
+      return c2.toDataURL(type, 0.78);
+    },
+    dispose() {
+      dead = true; timer?.dispose();
+      owned.forEach(b => b.destroy());
+      if (statRb.mapState === 'unmapped') statRb.destroy();
+      fb?.destroy(); hint?.destroy(); depth?.destroy(); ctx.unconfigure();
     }
   };
 }
@@ -2009,9 +2426,10 @@ let token = 0, cur = null, curId = null, t = 0, last = 0, acc = null, sampler = 
 const resetAcc = () => (acc = { n: 0, ft: 0, s: 0, y: 0, r: 0, g: 0, gn: 0, t0: performance.now() });
 
 let frameCount = 0;
+let paused = false;   // test hook: freeze the animation so two paths can render the identical frame
 function loop(now) {
   requestAnimationFrame(loop);
-  if (!cur) return;
+  if (!cur || paused) return;
   frameCount++;
   if (resized) { resized = false; sizeCanvas(); cur.resize(); }
   const ft = last ? now - last : 0; last = now; t += P.dt;
@@ -2051,7 +2469,8 @@ async function setMode(id) {
   if (mInfo0 && n > capOf(mInfo0)) {
     $('msg').textContent = id === 'mesh'
       ? `three.js Mesh is capped at ${MESH_MAX.toLocaleString()} objects to keep the browser responsive. Lower count or use InstancedMesh.`
-      : `${mInfo0.name} is capped at ${capOf(mInfo0).toLocaleString()} objects (CPU-side scene). Use a Resident Ultra path above 1M.`;
+      : mInfo0.ultra ? `${n.toLocaleString()} bodies need ${(n * 32 / 2 ** 20).toFixed(0)} MiB; this GPU's buffer limits allow ${capOf(mInfo0).toLocaleString()} bodies.`
+      : `${mInfo0.name} is capped at ${capOf(mInfo0).toLocaleString()} objects (CPU-side scene). Use a Resident Ultra or Raster path above 1M.`;
     return false;
   }
   const my = ++token;
@@ -2064,7 +2483,7 @@ async function setMode(id) {
   if (!isUltra && (!sceneCache || sceneCache.n !== n)) sceneCache = makeScene(n);
   const isThree = id === 'mesh' || id === 'inst' || id === 'instc' || id === 'twgpu';
   let p;
-  try { p = await (isUltra ? ultraPath(id, n) : (isThree ? threePath : gpuPath)(id, sceneCache)); }
+  try { p = await (isUltra ? (mInfo0.raster ? rasterPath : ultraPath)(id, n) : (isThree ? threePath : gpuPath)(id, sceneCache)); }
   catch (e) { if (my === token) fail(e); return false; }
   if (my !== token) { try { p.dispose(); } catch {} return false; }
 
@@ -2281,7 +2700,8 @@ async function runSingleCountBench(n, warmMs, measMs, labelPrefix = '') {
       uploadGBs: (upBytes * fps) / 1e9,
       threads: cur?.threads ?? 1,
       transport: $('transport').value,
-      drawn: cur?.stats?.().drawn
+      drawn: cur?.stats?.().drawn,
+      ...(cur?.variant ? { atomics: cur.variant.atomics, earlyZ: cur.variant.earlyZ, hardware: cur.stats?.().hardware, fallback: cur.variant.fallback || undefined } : {})
     });
     drawResults(out, n, false);
   }
@@ -2305,10 +2725,11 @@ async function bench() {
 
   if (isSweep) {
     sweepHistory.clear();
-    for (let idx = 0; idx < SWEEP_COUNTS.length; idx++) {
+    const counts = SWEEP_COUNTS.filter(c => c <= RES_CAP);
+    for (let idx = 0; idx < counts.length; idx++) {
       if (abortBench) break;
-      lastN = SWEEP_COUNTS[idx];
-      lastOut = await runSingleCountBench(lastN, warm, meas, `[Sweep ${idx + 1}/${SWEEP_COUNTS.length}] `);
+      lastN = counts[idx];
+      lastOut = await runSingleCountBench(lastN, warm, meas, `[Sweep ${idx + 1}/${counts.length}] `);
       drawSweepChart();
     }
   } else {
@@ -2394,13 +2815,14 @@ function drawResults(out, n, done) {
   const gct = ok.find(r => r.id === 'gct');
   const hyb = ok.find(r => r.id === 'hybrid') || ok.find(r => r.id === 'gpu');
   const ult = ok.find(r => r.id === 'ultra');
+  const ras = ok.find(r => r.id === 'raster');
 
   const gOk = ok.filter(r => r.gpu != null), maxG = Math.max(...gOk.map(r => r.gpu), 1e-6);
   $('gpuchart').innerHTML = gOk.length ? gOk.map(r => `
     <div class="row">
       <div class="lab">
         <span class="rname">${r.name}</span>
-        <span class="rmeta"><b>${fmt(r.gpu)} ms GPU</b>${r.drawn != null ? ` · drew ${r.drawn.toLocaleString()} of ${n.toLocaleString()} (${fmt(100 * (1 - r.drawn / n), 0)}% culled)` : ''}</span>
+        <span class="rmeta"><b>${fmt(r.gpu)} ms GPU</b>${r.drawn != null ? ` · ${r.atomics ? 'rasterized' : 'drew'} ${r.drawn.toLocaleString()} of ${n.toLocaleString()} (${fmt(100 * (1 - r.drawn / n), 0)}% culled)` : ''}${r.atomics ? ` · ${r.atomics}-bit atomics` : ''}</span>
       </div>
       <div class="track"><i style="width:${(r.gpu / maxG * 100).toFixed(2)}%;background:var(--c-rend)"></i></div>
     </div>`).join('') : '<div class="row"><div class="lab"><span class="mute">No GPU timings: this adapter does not expose timestamp-query.</span></div></div>';
@@ -2427,11 +2849,14 @@ function drawResults(out, n, done) {
 
     const ref = ok.find(r => r.id === 'mesh') || inst;
     const hero = hyb || bestCpu;
-    if (!ref && ult) {
-      $('headline').textContent = `${n.toLocaleString()} cubes`;
-      $('sub').textContent = `Above 1M only GPU-created scenes run. Resident Ultra: ${fmt(ult.fps, 1)} fps, ${fmt(ult.cpu)} ms CPU` +
-        (ult.gpu != null ? `, ${fmt(ult.gpu)} ms GPU` : '') + (ult.drawn != null ? `, ${ult.drawn.toLocaleString()} cubes drawn after culling.` : '.') +
-        ok.filter(r => r.id !== 'ultra' && r.gpu != null).map(r => ` ${r.name}: ${fmt(r.gpu)} ms GPU.`).join('');
+    const top = ras || ult;
+    if (!ref && top) {
+      $('headline').textContent = ras && ult && ras.gpu != null && ult.gpu != null
+        ? `${n.toLocaleString()} cubes · ${fmt(ult.gpu / Math.max(ras.gpu, 0.001), 1)}× less GPU time`
+        : `${n.toLocaleString()} cubes`;
+      $('sub').textContent = `Above 1M only GPU-created scenes run. ${top.name}: ${fmt(top.fps, 1)} fps, ${fmt(top.cpu)} ms CPU` +
+        (top.gpu != null ? `, ${fmt(top.gpu)} ms GPU` : '') + (top.drawn != null ? `, ${top.drawn.toLocaleString()} cubes ${top === ras ? 'rasterized' : 'drawn after culling'}.` : '.') +
+        ok.filter(r => r.id !== top.id && r.gpu != null).map(r => ` ${r.name}: ${fmt(r.gpu)} ms GPU.`).join('');
     }
     if (ref && hero) {
       $('headline').textContent = `${fmt(ref.cpu / Math.max(hero.cpu, 0.005), 1)}× less CPU`;
@@ -2441,7 +2866,8 @@ function drawResults(out, n, done) {
         (gc16 ? `Raw WebGPU + 16-byte packed C/Wasm used ${fmt(gc16.cpu)} ms (${fmt(gc16.uploadMB, 1)} MB/frame)` : '') +
         (gct ? `, scaling to ${fmt(gct.sim)} ms sim across ${gct.threads} Wasm threads. ` : '. ') +
         (hyb ? `${hyb.name} eliminated per-body uploads (384 B command frame) for ${fmt(hyb.cpu)} ms total CPU. ` : '') +
-        (ult && ult.gpu != null ? `Resident Ultra then attacked the GPU floor: ${fmt(ult.gpu)} ms GPU` + (hyb?.gpu != null ? ` vs ${fmt(hyb.gpu)} ms (${fmt(hyb.gpu / ult.gpu, 1)}× less)` : '') + (ult.drawn != null ? `, drawing ${ult.drawn.toLocaleString()} of ${n.toLocaleString()} cubes.` : '.') : '');
+        (ult && ult.gpu != null ? `Resident Ultra then attacked the GPU floor: ${fmt(ult.gpu)} ms GPU` + (hyb?.gpu != null ? ` vs ${fmt(hyb.gpu)} ms (${fmt(hyb.gpu / ult.gpu, 1)}× less)` : '') + (ult.drawn != null ? `, drawing ${ult.drawn.toLocaleString()} of ${n.toLocaleString()} cubes. ` : '. ') : '') +
+        (ras && ras.gpu != null ? `Resident Raster skipped the triangle pipeline for small cubes: ${fmt(ras.gpu)} ms GPU` + (ult?.gpu != null ? ` (${fmt(ult.gpu / ras.gpu, 1)}× less than Ultra).` : '.') : '');
     }
   }
 }
@@ -2450,21 +2876,30 @@ function drawResults(out, n, done) {
 function drawSweepChart() {
   if (sweepHistory.size < 2) { $('sweep-box').style.display = 'none'; return; }
   $('sweep-box').style.display = 'block';
-  const counts = [...sweepHistory.keys()].sort((a, b) => a - b);
-  const seriesDefs = [
+  sweepSVG('sweep-chart', 'cpu', [
     { id: 'inst', label: 'Three.js Instanced (JS)', color: '#94a3b8' },
     { id: 'instc', label: 'Three.js + C/Wasm', color: '#f59e0b' },
     { id: 'gc', label: 'WebGPU + C/Wasm 32B', color: '#38bdf8' },
     { id: 'gc16', label: 'WebGPU + C/Wasm 16B', color: '#34d399' },
     { id: 'gct', label: 'WebGPU + C Threads', color: '#a3e635' },
     { id: 'hybrid', label: 'Hybrid C + Indirect', color: '#fb7185' }
-  ];
-
+  ]);
+  sweepSVG('sweep-gpu', 'gpu', [
+    { id: 'hybrid', label: 'Hybrid C + Indirect', color: '#fb7185' },
+    { id: 'ultra_nohz', label: 'Ultra − HiZ', color: '#c084fc' },
+    { id: 'ultra', label: 'Resident Ultra', color: '#a855f7' },
+    { id: 'raster_noez', label: 'Raster − early-z', color: '#67e8f9' },
+    { id: 'raster32', label: 'Raster 32-bit', color: '#22d3ee' },
+    { id: 'raster', label: 'Resident Raster', color: '#facc15' }
+  ]);
+}
+function sweepSVG(el, key, seriesDefs) {
+  const counts = [...sweepHistory.keys()].sort((a, b) => a - b);
   const W = 640, H = 250, padL = 52, padR = 20, padT = 16, padB = 34;
   const xLog = c => Math.log10(c);
   const xMin = xLog(counts[0]), xMax = xLog(counts[counts.length - 1]);
   let maxY = 1;
-  counts.forEach(c => sweepHistory.get(c).forEach(r => { if (!r.skipped && r.id !== 'mesh') maxY = Math.max(maxY, r.cpu); }));
+  counts.forEach(c => sweepHistory.get(c).forEach(r => { if (!r.skipped && r.id !== 'mesh' && seriesDefs.some(d => d.id === r.id) && Number.isFinite(r[key])) maxY = Math.max(maxY, r[key]); }));
   const yLog = v => Math.log10(Math.max(0.03, v));
   const yMin = Math.log10(0.03), yMax = Math.log10(maxY * 1.25);
 
@@ -2488,8 +2923,8 @@ function drawSweepChart() {
   seriesDefs.forEach(s => {
     const pts = [];
     counts.forEach(c => {
-      const rec = sweepHistory.get(c)?.find(r => r.id === s.id && !r.skipped);
-      if (rec) pts.push([sx(c), sy(rec.cpu), rec.cpu]);
+      const rec = sweepHistory.get(c)?.find(r => r.id === s.id && !r.skipped && Number.isFinite(r[key]));
+      if (rec) pts.push([sx(c), sy(rec[key]), rec[key]]);
     });
     if (pts.length < 2) return;
     paths += `<polyline fill="none" stroke="${s.color}" stroke-width="2.2" points="${pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}"/>`;
@@ -2497,9 +2932,9 @@ function drawSweepChart() {
     leg += `<span style="--c:${s.color}">${s.label}</span>`;
   });
 
-  $('sweep-chart').innerHTML = `
+  $(el).innerHTML = `
     <div class="legend" style="margin-bottom:8px">${leg}</div>
-    <svg id="sweep-svg" viewBox="0 0 ${W} ${H}">${grid}${paths}</svg>`;
+    <svg viewBox="0 0 ${W} ${H}">${grid}${paths}</svg>`;
 }
 
 /* ---------- Publication Exports (JSON, Markdown, CSV) ---------- */
@@ -2554,20 +2989,23 @@ function updateEnvUI() {
   const info = gpu?.adapter?.info;
   const gpuStr = info ? `${info.vendor || ''} ${info.architecture || ''} ${info.device || ''} ${info.description || ''}`.trim() : (hasGPU ? 'pending adapter' : 'unavailable');
   const tsStr = gpu ? (gpu.device.features.has('timestamp-query') ? 'enabled' : 'not supported by adapter') : 'pending';
+  const L = gpu?.device.limits, mib = v => `${Math.round(v / 2 ** 20).toLocaleString()} MiB`;
+  const capStr = gpu ? `\nDevice (maxed out): ${gpu.device.features.size} features · max buffer ${mib(L.maxBufferSize)} · max storage binding ${mib(L.maxStorageBufferBindingSize)} · ` +
+    `cube ceiling ${RES_CAP.toLocaleString()} · 64-bit atomics: ${gpu.device.features.has('atomic-vec2u-min-max') ? 'yes' : 'no'} · subgroups: ${gpu.device.features.has('subgroups') ? 'yes' : 'no'}` : '';
   $('env').textContent =
     `User-Agent: ${navigator.userAgent}\n` +
-    `WebGPU: ${gpuStr}  |  Timestamp Queries: ${tsStr}\n` +
+    `WebGPU: ${gpuStr}  |  Timestamp Queries: ${tsStr}${capStr}\n` +
     `Cross-Origin Isolated (SharedArrayBuffer + Wasm Threads): ${iso ? `yes (${cores} logical cores)` : 'no — run: python3 serve.py -> http://localhost:8080'}`;
 }
 
-for (const tier of ['three', 'cpu', 'gpu', 'ultra']) {
+for (const tier of ['three', 'cpu', 'gpu', 'ultra', 'raster']) {
   $(`modes-${tier}`).innerHTML = MODES.filter(m => m.tier === tier)
     .map(m => `<button data-id="${m.id}" aria-pressed="false">${m.short}<span class="tag">${m.tag}</span></button>`).join('');
 }
 
 $('arch-tbody').innerHTML = MODES.map(m => {
   const up1M = m.bytesPerObj > 0 ? `${(m.bytesPerObj * 1000000 / (1024 * 1024)).toFixed(1)} MiB` : `${m.fixedBytes} B`;
-  const rec = m.bytesPerObj === 64 ? '64 B (f32×16 mat4)' : m.bytesPerObj === 32 ? '32 B (f32×8 pos+quat)' : m.bytesPerObj === 16 ? '16 B (f16×4 + snorm16×4)' : m.ultra ? 'GPU-created, 32 B packed body' : 'GPU-resident (48 B SoA/AoS)';
+  const rec = m.bytesPerObj === 64 ? '64 B (f32×16 mat4)' : m.bytesPerObj === 32 ? '32 B (f32×8 pos+quat)' : m.bytesPerObj === 16 ? '16 B (f16×4 + snorm16×4)' : m.raster ? 'GPU-created 32 B body + 8 B/pixel' : m.ultra ? 'GPU-created, 32 B packed body' : 'GPU-resident (48 B SoA/AoS)';
   return `<tr data-id="${m.id}">
     <td><b>${m.name}</b></td>
     <td class="mono">${m.simLbl}</td>
@@ -2580,6 +3018,10 @@ $('arch-tbody').innerHTML = MODES.map(m => {
 }).join('');
 
 $('count').innerHTML = COUNTS.map(c => `<option value="${c}"${c === 100000 ? ' selected' : ''}>${c.toLocaleString()}</option>`).join('');
+// Counts above what this GPU's buffer limits hold (32 B per body) are greyed out once the device exists
+function refreshCountOptions() {
+  for (const o of $('count').options) { const over = +o.value > RES_CAP; o.disabled = over; o.textContent = (+o.value).toLocaleString() + (over ? ' (over GPU limit)' : ''); }
+}
 {
   const maxC = Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 32));
   const opts = [];
@@ -2595,7 +3037,7 @@ document.querySelector('.tier-grid').addEventListener('click', e => {
 $('count').addEventListener('change', () => {
   if (!curId || busy) return;
   const nn = +$('count').value, cm = MODES.find(m => m.id === curId);
-  setMode(cm && nn > capOf(cm) ? (navigator.gpu ? (nn > CPU_MAX ? 'ultra' : 'gc16') : 'instc') : curId);
+  setMode(cm && nn > capOf(cm) ? (navigator.gpu ? (nn > CPU_MAX ? 'raster' : 'gc16') : 'instc') : curId);
 });
 $('transport').addEventListener('change', () => {
   if (!busy && (curId === 'gjs' || curId === 'gc' || curId === 'gc16' || curId === 'gct')) setMode(curId);
@@ -2609,16 +3051,19 @@ requestAnimationFrame(loop);
 setMode(navigator.gpu ? 'gc16' : 'instc');
 
 window.__bench = { debug: () => cur?.debug?.(),
+  pause: v => { paused = !!v; last = 0; },
+  zoom: v => { camState.zoomed = !!v; syncCamButtons(); },
+  info: () => gpu && { features: [...gpu.device.features], limits: Object.fromEntries(Object.keys(Object.getPrototypeOf(gpu.device.limits)).filter(k => typeof gpu.device.limits[k] === 'number').map(k => [k, gpu.device.limits[k]])), cap: RES_CAP, raster64: rasterGPU ? !!rasterGPU.r64 : null, raster64Error: rasterGPU?.err64 ?? null },
   bench,
   setMode,
   pulse: () => triggerPulseAt(22, 0, 18),
   freezeFrustum: () => $('btn-frustum').click(),
   get results() { return results; },
-  async snap() {
+  async snap(type) {
     if (!cur) return null;
-    if (cur.readback) return cur.readback(t);
+    if (cur.readback) return cur.readback(t, type);
     cur.frame(t);
-    return canvas.toDataURL('image/jpeg', 0.78);
+    return canvas.toDataURL(type || 'image/jpeg', 0.78);
   }
 };
 }

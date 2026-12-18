@@ -188,6 +188,32 @@ What the numbers say:
 - **Hexagon cubes save 9 to 22% of GPU time** at every count (Ultra with boxes against Ultra).
 - **Hi-Z occlusion only pays off once the scene is dense.** At 100k and 500k its passes cost more than they save. It cuts GPU time by 5% at 2M, 11% at 4M and **23% at 8M**, where it skips nearly half the cubes.
 
+## Resident Raster: Skipping the Triangle Pipeline
+
+At 8M cubes, Ultra still feeds about 4M hexagons to the hardware rasterizer every frame: 24M triangles, most of them covering 1 to 5 pixels. Six triangles, 7 vertex invocations and a trip through the fixed-function front end, to light up 3 pixels, is a poor trade. Resident Raster (tier 5 in the page) draws small cubes with no triangles at all:
+
+| Technique | What it does |
+|---|---|
+| **One fused compute pass** | Each thread integrates its body (the same `advance()` step Ultra uses), frustum-tests it and, if the cube's screen box is at most 32×32 px, rasterizes the cube's 3 visible faces itself. Every body is read once and written once per frame, and there is no vertex, index or instance traffic. |
+| **Exact perspective edge functions** | The 7 visible corners are projected exactly (clip space is linear, so they are sums of 4 projected vectors). Each face is a convex quad tested with 4 edge functions, and depth is `1/w`, which is exactly affine across a planar face. Face choice and lighting are the hexagon vertex shader's. |
+| **64-bit atomic pixels** | `atomic-vec2u-min-max` (new in Chrome 157–160): one `atomicStoreMax` per pixel writes `1/w` in the high word and 8-bit RGB in the low word. Adapters without it fall back to a 32-bit `atomicMax` of 20-bit linear depth, 5-bit palette index and 7-bit shade. |
+| **Per-pixel early-z hint** | A plain `u32` per pixel holds a lower bound of the depth already stored. A covered pixel that is behind it skips the atomic. Writes to it race on purpose, and stay safe: every value ever written is at most what the atomic holds. |
+| **Hardware only for big cubes** | Cubes bigger than a 32×32 px box, or crossing the near plane, go to an indirect list and are drawn as Ultra's hexagons. A fullscreen pass resolves the pixel buffer with `frag_depth`, depth-tested against them. |
+
+Two **ablation paths** isolate the new pieces: **Raster 32** forces the 32-bit atomics, and **Raster − EZ** drops the early-z hint so every covered pixel does an atomic.
+
+**Checked headless** (Chrome 158 with SwiftShader, so correctness and work counts only, not speed):
+- At 1M cubes the Raster frame matches Ultra's hardware frame on **99.2% of pixels** (within 6 of 765 RGB levels) with identical coverage. In the zoomed camera it is 99.6%, with **4,005 of 593,091** in-view cubes left to the hardware. The remaining differences are single pixels on cube edges. The colour differences inside faces come from the 32-bit fallback's 7-bit shade, which SwiftShader forces. The 64-bit path stores exact 8-bit colour.
+- The early-z hint keeps **81% of cubes at 1M, and 97.6% at 17M,** from ever reaching an atomic.
+
+### Maxing out the device
+
+- The device is requested with **every feature the adapter offers and every limit at its best value**, falling back to the old minimal request if the browser refuses. The environment box lists what you got: feature count, buffer limits, cube ceiling, 64-bit atomics, subgroups.
+- The cube ceiling now follows the device: `maxStorageBufferBindingSize / 32 B`. The Objects selector goes to **16M, 32M and 64M** and greys out what your GPU can't hold, and every Ultra and Raster pass dispatches a 2D grid, so more than 16M bodies stay under the 65,535-workgroup limit.
+- The **Scaling Sweep runs 25k → 64M** (up to your ceiling) and now draws a **GPU-time scaling curve** next to the CPU one.
+
+Real-GPU numbers for Raster come from your next Scaling Sweep.
+
 ## Quick Start & Usage
 
 ### 1. Run Locally (Full Wasm Threads Enabled — Zero Build Required)
@@ -216,7 +242,7 @@ Then open **`http://localhost:8080`** in Chrome, Edge, or any WebGPU-capable bro
   - Click **⚡ Shockwave** or **Shift + Click** anywhere on the 3D orbital disk to raycast-inject a C-authored radial gravitational shockwave & vortex across all paths.
   - Toggle **C-Director: Live** to let C/Wasm autonomously spawn orbiting gravity anomalies.
 - **Benchmark Suites & One-Click Publication Exports**:
-  - Choose **Quick**, **Standard**, **Publication**, or **Scaling Sweep (25k → 1M)** (which plots an interactive log-log multi-scale SVG chart), then export results via **Copy JSON**, **Copy Markdown Table**, or **Download CSV**.
+  - Choose **Quick**, **Standard**, **Publication**, or **Scaling Sweep (25k → 64M, up to your GPU's ceiling)** (which plots interactive log-log CPU and GPU scaling charts), then export results via **Copy JSON**, **Copy Markdown Table**, or **Download CSV**.
 
 ### 3. Rebuilding from C Source
 
@@ -233,13 +259,14 @@ sh build.sh
 ### 4. Programmatic / Headless Automation API
 
 ```js
-await window.__bench.setMode('ultra');  // 'mesh'|'inst'|'instc'|'twgpu'|'gjs'|'gc'|'gc16'|'gct'|'gpu'|'hybrid'|'ultra'|'ultra_nohz'|'ultra_box'
+await window.__bench.setMode('raster'); // 'mesh'|'inst'|'instc'|'twgpu'|'gjs'|'gc'|'gc16'|'gct'|'gpu'|'hybrid'|'ultra'|'ultra_nohz'|'ultra_box'|'raster'|'raster32'|'raster_noez'
 window.__bench.pulse();                 // Spawn a C-authored gravitational shockwave
 window.__bench.freezeFrustum();         // Toggle 3D wireframe frozen-frustum culling view
 await window.__bench.bench();           // Run the active benchmark suite
 console.log(window.__bench.results);    // Full structured JSON telemetry
 const jpegDataUrl = await window.__bench.snap(); // Read back current WebGL/WebGPU frame
-console.log(await window.__bench.debug()); // Ultra: Hi-Z coverage + visibility stats
+console.log(await window.__bench.debug()); // Ultra: Hi-Z coverage + visibility stats · Raster: filled pixels, HW cubes, early-z survivors
+console.log(window.__bench.info());       // Device features + limits as granted, cube ceiling, 64-bit atomics
 ```
 
 ---
