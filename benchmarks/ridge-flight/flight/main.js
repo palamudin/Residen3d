@@ -1,7 +1,7 @@
 import {nativeBackend} from '../native.js'
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,MAX_TICKS,DT,SIM_HZ} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,DT,SIM_HZ} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {frameTrace} from './trace.mjs'
 import {liveControls} from './live-input.mjs'
@@ -27,7 +27,7 @@ const expanded=()=>$('world').value!=='ridge'
 const value=new URLSearchParams(location.search),rangeFlag=value.get('showcase')==='1',threeFlag=value.get('three')==='1'
 $('world').value=rangeFlag?(value.get('terrain')==='original'?'range':'watershed'):'ridge'
 if(['lake','road'].includes(value.get('site')))$('terrain-site').value=value.get('site')
-if(rangeFlag&&!watershed())$('flora').value='on'
+if(rangeFlag&&value.get('flora')!=='0')$('flora').value='on'
 function reflectMode(){
   $('pair').disabled=expanded();$('replay').disabled=expanded()&&!loaded
   $('review').hidden=!expanded()
@@ -64,9 +64,12 @@ async function scene(view,signal){
 }
 async function runLive(signal,record,span=null){
   const view=canvas(),backend=await scene(view,signal)
+  await backend.prepareFlight?.()
   const trace=frameTrace(),replay=record?replayer(record,backend.heightAt,backend.domain):null
   const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain})
-  const recorder=replay?null:createRecorder({start:pilot.start,environment:pilot.environment,domain:backend.domain})
+  const recorder=replay?null:createRecorder({start:pilot.start,environment:pilot.environment,domain:backend.domain,profile:pilot.profile})
+  const marker=document.createElement('i');marker.className='flight-aim';marker.hidden=true
+  marker.setAttribute('aria-hidden','true');$('viewport').append(marker)
   const controls=record?null:liveControls(view)
   const limit=span?.toTick??record?.ticks??MAX_TICKS
   if(span)replay.advance(span.fromTick)
@@ -91,14 +94,16 @@ async function runLive(signal,record,span=null){
       const pose=pilot.pose(),clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
       const render=await backend.frame(pose,clock,{worldTick:pilot.tick,...(backend.interactiveSupported?{interactive:true}:{})})
       const {submitted=true,backpressure=false,cpuEncodeMs=null}=render??{}
-      const state=pilot.snapshot()
+      const state=pilot.snapshot(),aim=state.rightLook?null:projectAim(pose,state.aimYaw,state.aimPitch)
+      marker.hidden=!aim
+      if(aim){marker.style.left=aim.x*100+'%';marker.style.top=aim.y*100+'%';marker.classList.toggle('at-edge',aim.edge)}
       trace.record(timestamp,{tick:state.tick,position:state.position,renderer,submitted,backpressure,cpuEncodeMs,gpuMs:null,
         solver:{water:pilot.environment.water,skySeconds:clock,showcase:Boolean(backend.domain),stream:render?.stream??null,flora:render?.flora??null,grass:render?.grass??null,lighting:render?.lighting??null,meadowPreparation:render?.grassPreparation??null,ocean:render?.water??null}})
-      if(frames++%20===0)status((span?'Fresh-history bookmark':record?'Replay':'Free Flight')+' · '+renderer+' · '+state.seconds.toFixed(1)+'s · '+state.position[1].toFixed(1)+' m · '+(state.airSpeed*3.6).toFixed(0)+' km/h air · boost '+Math.round(state.fuel*100)+'%'+(state.rightLook?' · freelook':'')+' · '+trace.lateCount+' markers'+(render?.stream?' · '+render.stream.active+' terrain cells':'')+(render?.flora?' · '+render.flora.readySpecies+' authored atlases, '+render.flora.missing+' placements waiting':'')+(backend.interactiveSupported?'':' · software rendering, no timing qualification'))
+      if(frames++%20===0)status((span?'Fresh-history bookmark':record?'Replay':'Free Flight')+' · '+renderer+' · '+state.seconds.toFixed(1)+'s · '+state.position[1].toFixed(1)+' m · '+(state.airSpeed*3.6).toFixed(0)+' km/h air · boost '+Math.round(state.fuel*100)+'%'+(state.rightLook?' · freelook':'')+' · '+trace.lateCount+' markers'+(render?.stream?' · '+render.stream.active+' terrain cells':'')+(render?.flora?' · '+render.flora.impostors.toLocaleString()+' impostors · '+render.flora.staticDraws+' static foliage batches':'')+(backend.interactiveSupported?'':' · software rendering, no timing qualification'))
     }
   }catch(e){if(e.name!=='AbortError')throw e;trace.discontinuity('user stop or tab hidden',pilot.tick)}
   finally{
-    controls?.dispose()
+    controls?.dispose();marker.remove()
     const saved=record??recorder.export()
     if(saved.ticks>0){
       report={kind:'resident-wingsuit-review/1',scope:record?'Input replay diagnostics':'Live input diagnostics',recording:saved,

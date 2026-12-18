@@ -98,13 +98,14 @@ export function createRegion(seed=WORLD.seed,profile='original'){
     const patches=n(x,z,.0034,39)*.64+n(x,z,.0107,339)*.27+n(x,z,.031,311)*.09
     const cluster=smooth(.25,.69,patches+.15*(moisture-.5))
     const treePotential=sat(smooth(14,75,y)*(1-smooth(730,1130,y))*smooth(.69,.96,up)*smooth(.51,.68,moisture)*cluster)
-    const excluded=feature?Math.max(feature.road,feature.parcel*.92,smooth(0,.16,feature.waterDepth)):0
+    const noFoliage=feature?feature.waterDepth>.012||feature.road>.15||feature.parcel>.12:false
+    const excluded=noFoliage?1:feature?Math.max(feature.road,feature.parcel*.92,smooth(0,.16,feature.waterDepth)):0
     const trees=treePotential*(1-excluded)
     const grass=(1-excluded)*sat(smooth(2,20,y)*warm*smooth(.68,.965,up)*(1-.63*trees)*(.49+.51*cluster))
     const flowers=sat(grass*(1-trees)*smooth(.59,.73,patches+.08*moisture))
     const shrubs=(1-excluded)*sat(smooth(4,35,y)*warm*smooth(.64,.92,up)*(1-.7*trees)*smooth(.44,.76,patches)*(.52+.48*moisture))
     const biome=y<.35||feature?.waterDepth>.035?'water':sand>.5?'dune':y>=1050?'alpine':y>=610?'upland':trees>.26?'woodland':'meadow'
-    return {biome,moisture,sand,rock:sat(mineral),grass,trees,flowers,shrubs,warm,inland}
+    return {biome,moisture,sand,rock:sat(mineral),grass,trees,flowers,shrubs,warm,inland,noFoliage}
   }
   return Object.freeze({...WORLD,id,profile,seed,inside,shoreZ,ground,heightAt,bedHeightAt,surfaceAt,normalAt,ecology,watershed})
 }

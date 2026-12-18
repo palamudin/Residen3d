@@ -1,4 +1,4 @@
-import {createPilot,SIM_HZ} from '../flight/controller.mjs'
+import {createPilot,SIM_HZ,LEGACY_PROFILE} from '../flight/controller.mjs'
 import {createRecorder,replayer} from '../flight/tape.mjs'
 
 export const REVIEW_CASES=Object.freeze([
@@ -34,7 +34,9 @@ export function reviewPath(id,domain,heightAt){
   if(!fixture||!domain||!design.start||typeof heightAt!=='function')throw Error('Unsupported integrated review route')
   const start={...domain.start,...design.start}
   if(design.height)start.y=heightAt(start.x,start.z)+design.height
-  const recorder=createRecorder({domain,start})
+  // Freeze already-reviewed camera paths while the new mouse controls
+  // are tried in Free Flight. Persisted inputs continue to name v3.
+  const recorder=createRecorder({domain,start,profile:LEGACY_PROFILE})
   for(let i=0;i<fixture.seconds*SIM_HZ;i++)recorder.record(design.input(i,i/SIM_HZ))
   return recorder.export()
 }

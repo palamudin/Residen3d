@@ -31,7 +31,7 @@ async function waitWorker(work,signal){
   })
   try{await (stopped?Promise.race([work,stopped]):work)}finally{if(stop)signal.removeEventListener('abort',stop)}
 }
-export async function expandedBackend(canvas,{residentGraph,region=createRegion(),wantProof=false,cloudPreset=0,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory}={}){
+export async function expandedBackend(canvas,{residentGraph,region=createRegion(),wantProof=false,cloudPreset=0,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory}={}){
   let clouds=null,contactStage=null,threeStage=null
   if(threeOpaque&&residentGraph)throw Error('Three opaque is a separate experimental ownership mode')
   const gpu=await openGPU(canvas,{residentGraph,wantProof,sceneLinear:true,presentLinear,requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
@@ -71,7 +71,7 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
     contactStage=await createContact(gpu,canvas.width,canvas.height,opaqueDepth)
     if(liveGI||giPage)lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:giPage})
     if(flora){
-      plants=await createWorldPlants(gpu,region,clouds,{signal,onProgress})
+      plants=await createWorldPlants(gpu,region,clouds,{signal,onProgress,makeForest:forestFactory,makeAsset:plantAssetFactory&&((role,pipes)=>plantAssetFactory(role,gpu,pipes))})
       grass=await createMeadowCover(gpu,region,clouds,{workerCount,makePool:meadowPool})
     }
     const wet=weather.bind([scenery,reflection,clouds.sky,clouds.sea,clouds.stop,...(gpu.ocean?[clouds.shadow]:[]),contactStage.view,gpu.ambientFractions(),opaqueDepth])
@@ -87,9 +87,11 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
       surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
       interactiveSupported:gpu.interactiveSupported,
+      async prepareFlight(){if(plants&&!plants.ready)await plants.prime()},
       setRenderLane(lane){gpu.setRenderLane(lane);mode=lane},
       async frame(pose,time,flags={}){
         if(fatal)throw fatal
+        if(plants&&!plants.ready)await plants.prime()
         const interactive=Boolean(flags.interactive)
         if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:true,cpuEncodeMs:null,gpuMs:null}
         const begin=performance.now(),{clip,uniforms}= (mode==='resident'?c:csr).prepare(pose,time)

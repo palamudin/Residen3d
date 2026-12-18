@@ -292,3 +292,53 @@ test('watershed profile supplies identical new mesh and PBR inputs to JS, Reside
   assert.deepEqual(lanes[0],lanes[1]);assert.deepEqual(lanes[0],lanes[2])
   if(naga)t.diagnostic('CPU Naga accepted '+semantic.size+' modules including the candidate material and vertex-stride paths')
 })
+
+for(const profile of ['original','watershed'])test(profile+' woodland submits the same real far records and cascade subsets across host lanes',async()=>{
+  const {forestRow}=await import('./forest-pages.mjs')
+  const region=createRegion(undefined,profile),world=forestRow(region,15,12,14),giPage=buildTerrainTransport(region,lightOrigin(3180,7750))
+  const wasm=await readFile(new URL('../graph/graph.wasm',import.meta.url)),lanes=[]
+  globalThis.GPUTextureUsage={TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4,STORAGE_BINDING:8,COPY_SRC:16}
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,VERTEX:4,INDEX:8,UNIFORM:16}
+  globalThis.GPUShaderStage={VERTEX:1}
+  for(const branch of ['stock','resident','three']){
+    const {canvas,device,commands}=fake()
+    globalThis.document={createElement:()=>canvas}
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
+      features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
+    const backend=await expandedBackend(canvas,{
+      wantProof:true,region,giPage,flora:true,coreMatch:true,threeOpaque:branch==='three',residentGraph:branch==='resident'?await createResidentGraph(wasm):null,
+      meadowPool:async count=>({count,close(){}}),
+      forestFactory:(seed,_signal,_progress,want)=>{
+        assert.equal(seed,region.seed);assert.equal(want,profile)
+        return world.map(p=>({...p,entries:p.entries.map(v=>({...v}))}))
+      },
+      plantAssetFactory(_role,gpu,{depthPipeline,atlasSun}){
+        const phantom=device.createTexture({label:'non-raster fixture atlas'}).createView()
+        return {packets:[],choose:()=>3,threshold:6,atlasBounds:[0,.5,0,1],
+          depth:depthPipeline.bind([phantom,phantom,phantom]),shadow:atlasSun.bind([phantom,phantom]),dispose(){}}
+      }
+    })
+    try{
+      await backend.prepareFlight()
+      const pilot=createPilot({heightAt:backend.heightAt,domain:backend.domain}),frames=[]
+      for(const tick of [0,80,175]){
+        while(pilot.tick<tick)pilot.step([0,0,0,0,-29,0,0,0,0])
+        commands.length=0
+        const out=await backend.frame(pilot.pose(),tick/120,{worldTick:tick,workload:true,semanticOpaque:true})
+        assert.ok(out.flora.pastOldRadius>0&&out.flora.staticDraws>0)
+        const exact=out.trace.filter(v=>Array.isArray(v)&&v[0]==='opaque-draw'&&v[1]==='author depth atlas')
+        assert.ok(exact.length>0)
+        const sun=[]
+        for(const q of commands.filter(v=>Array.isArray(v[0])).flat(2)){
+          if(q[0]==='raster command descriptor'&&q[1].label?.startsWith('World sun depth'))sun.push({pass:q[1].label,ops:[]})
+          if(q[0]==='raster command descriptor'&&!q[1].label?.startsWith('World sun depth'))break
+          if(sun.length&&['draw','indices','vertex','pipeline'].includes(q[0]))sun.at(-1).ops.push(q)
+        }
+        assert.equal(sun.length,2)
+        frames.push({ticks:tick,exact,stats:out.flora,sun,uniforms:out.uniforms.map(sha)})
+      }
+      lanes.push(frames)
+    }finally{backend.dispose()}
+  }
+  assert.deepEqual(lanes[0],lanes[1]);assert.deepEqual(lanes[0],lanes[2])
+})

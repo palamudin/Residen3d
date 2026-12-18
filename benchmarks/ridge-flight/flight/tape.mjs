@@ -1,7 +1,8 @@
-import {RIDGE_DOMAIN,PROFILE,SIM_HZ,MAX_TICKS,inputPacket,validateStart,validateEnvironment,createPilot} from './controller.mjs'
+import {RIDGE_DOMAIN,PROFILE,validProfile,SIM_HZ,MAX_TICKS,inputPacket,validateStart,validateEnvironment,createPilot} from './controller.mjs'
 const same=(a,b)=>b.every((value,i)=>a[i+1]===value)
 export const TAPE_KIND='resident-flight-controls/v1'
-export function createRecorder({domain=RIDGE_DOMAIN,start=domain.start,environment=domain.environment}={}){
+export function createRecorder({domain=RIDGE_DOMAIN,start=domain.start,environment=domain.environment,profile=PROFILE}={}){
+  if(!validProfile(profile))throw Error('Unsupported flight controller')
   const segments=[]
   start=validateStart(start,domain);environment=validateEnvironment(environment,domain)
   let ticks=0
@@ -15,14 +16,14 @@ export function createRecorder({domain=RIDGE_DOMAIN,start=domain.start,environme
       else segments.push([count,...input])
       ticks+=count
     },
-    export(){return {kind:TAPE_KIND,worldRevision:domain.id,profile:PROFILE,hz:SIM_HZ,ticks,start,environment,segments:segments.map(row=>row.slice())}}
+    export(){return {kind:TAPE_KIND,worldRevision:domain.id,profile,hz:SIM_HZ,ticks,start,environment,segments:segments.map(row=>row.slice())}}
   })
 }
 export function validateTape(record,domain=RIDGE_DOMAIN){
-  if(!record||record.kind!==TAPE_KIND||record.worldRevision!==domain.id||record.profile!==PROFILE||record.hz!==SIM_HZ||
+  if(!record||record.kind!==TAPE_KIND||record.worldRevision!==domain.id||!validProfile(record.profile)||record.hz!==SIM_HZ||
      !Number.isInteger(record.ticks)||record.ticks<1||record.ticks>MAX_TICKS||!Array.isArray(record.segments)||record.segments.length>record.ticks||
      !record.start||!record.environment)throw Error('This file is not a compatible Resident flight recording')
-  const out=createRecorder({domain,start:record.start,environment:record.environment})
+  const out=createRecorder({domain,start:record.start,environment:record.environment,profile:record.profile})
   for(const row of record.segments){
     if(!Array.isArray(row)||row.length!==10)throw Error('Invalid recorded command run')
     out.record(row.slice(1),row[0])
@@ -31,7 +32,7 @@ export function validateTape(record,domain=RIDGE_DOMAIN){
   return out.export()
 }
 export function replayer(raw,heightAt,domain=RIDGE_DOMAIN){
-  const record=validateTape(raw,domain),pilot=createPilot({domain,heightAt,start:record.start,environment:record.environment})
+  const record=validateTape(raw,domain),pilot=createPilot({domain,heightAt,start:record.start,environment:record.environment,profile:record.profile})
   let row=0,used=0,input=record.segments[0].slice(1)
   return Object.freeze({record,pilot,
     advance(to){

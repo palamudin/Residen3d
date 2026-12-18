@@ -4,14 +4,14 @@ import {readFile,writeFile} from 'node:fs/promises'
 import {gunzipSync} from 'node:zlib'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {assemble} from '../vendor/ridge/src/coast/scene.js'
-import {createPilot,SIM_HZ} from './controller.mjs'
+import {createPilot,SIM_HZ,LEGACY_PROFILE} from './controller.mjs'
 import {createRecorder} from './tape.mjs'
 import {terrainHeight} from './terrain.mjs'
 const bytes=gunzipSync(await readFile(new URL('../vendor/ridge/public/coast/coast.glb.bin',import.meta.url)))
 const gltf=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'./')
 gltf.scene.updateMatrixWorld()
 const heightAt=terrainHeight(assemble(gltf,()=>{}))
-const recorder=createRecorder(),pilot=createPilot({heightAt})
+const recorder=createRecorder({profile:LEGACY_PROFILE}),pilot=createPilot({heightAt,profile:LEGACY_PROFILE})
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2])
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 const angle=r=>Math.atan2(Math.sin(r),Math.cos(r))
@@ -49,4 +49,4 @@ if(climb)unpoweredClimbs.push(climb)
 const strongest=unpoweredClimbs.map(v=>({...v,rise:v.end[1]-v.start[1]})).sort((a,b)=>b.rise-a.rise)[0]
 const fixture=recorder.export(),destination=new URL('./ridge-flight-controls.json',import.meta.url)
 await writeFile(destination,JSON.stringify(fixture)+'\n')
-console.log(JSON.stringify({scope:'Authored automatic driver recorded quantized input only. Playback uses the same controller as live hands-on flight.',hits,strongestUnpoweredThermal:strongest,pose:pilot.pose(),state:pilot.snapshot(),ticks:fixture.ticks,inputRuns:fixture.segments.length},null,2))
+console.log(JSON.stringify({scope:'Authored automatic driver recorded quantized input only. Playback uses the original v3 controller; current v4 live controls are not silently substituted.',hits,strongestUnpoweredThermal:strongest,pose:pilot.pose(),state:pilot.snapshot(),ticks:fixture.ticks,inputRuns:fixture.segments.length},null,2))

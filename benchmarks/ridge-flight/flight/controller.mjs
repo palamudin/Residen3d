@@ -5,7 +5,9 @@ import {integrateVelocity} from './integrator.mjs'
 // Wind-driven pockets and the short thruster tune a game, not a flight trainer.
 export const SIM_HZ=120
 export const DT=1/SIM_HZ
-export const PROFILE='ridge-wing-flight/v3'
+export const LEGACY_PROFILE='ridge-wing-flight/v3'
+export const PROFILE='ridge-wing-flight/v4'
+export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE
 export const RIDGE_REV='30f8c61b7792fc2c0132566a1474a122bf1fc036'
 export const MAX_TICKS=SIM_HZ*300
 const trim=optimum()
@@ -36,7 +38,7 @@ export function validateStart(input,domain=RIDGE_DOMAIN){
     !bounded(s.pitch,-.86,.65)||!bounded(s.bank,-.9,.9)||!bounded(s.speed,12,75)||!bounded(s.fuel,0,1))throw Error('Unsupported wingsuit start state')
   return Object.freeze(Object.fromEntries(Object.keys(DEFAULT_START).map(k=>[k,s[k]])))
 }
-// [pitch, bank, boost, brake bits, aim yaw/pitch, look yaw/pitch, right-look flag].
+// [pitch, strafe (v3: bank), boost, brake bits, aim yaw/pitch, look yaw/pitch, right-look].
 export function inputPacket(input){
   if(!input||input.length!==9||!flag(input[2],1)||!flag(input[8],1)||!Number.isInteger(input[3])||input[3]<0||input[3]>3)throw Error('Invalid boost, camera or airbrake command')
   if(input[8]&&(input[4]||input[5])||!input[8]&&(input[6]||input[7]))throw Error('Aim and right-drag view inputs cannot both control an aircraft tick')
@@ -52,7 +54,9 @@ function rotationProduct(p,q){
   const [x,y,z,w]=p,[a,b,c,d]=q
   return [x*d+w*a+y*c-z*b,y*d+w*b+z*a-x*c,z*d+w*c+x*b-y*a,w*d-x*a-y*b-z*c]
 }
-export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.environment,start=domain.start}={}){
+export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.environment,start=domain.start,profile=PROFILE}={}){
+  if(!validProfile(profile))throw Error('Unsupported flight controller')
+  const legacy=profile===LEGACY_PROFILE
   if(typeof heightAt!=='function')throw Error('Flight needs the same authoritative surface height lookup')
   const env=validateEnvironment(environment,domain),origin=validateStart(start,domain),initial=trimAtSpeed(origin.speed)
   const upper=(x,z)=>{const y=heightAt(x,z);return Number.isFinite(y)?Math.max(0,y):0}
@@ -65,20 +69,38 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   let leftBrake=0,rightBrake=0,rollRate=0,yawRate=0,headYaw=0,headPitch=0,aimYaw=origin.yaw,aimEngaged=false,rightLook=false
   let updraft=0,boosting=false,contact=false,contactTicks=0,boostTicks=0,pulses=0,updraftTicks=0,positiveThermalTicks=0,minHeight=y,maxHeight=y
   let airSpeed=origin.speed,flightPitch=-Math.asin(initial.s)
+  let aimPitch=flightPitch+pitch*.43,strafeSpeed=0,viewYaw=yaw,viewPitch=aimPitch
   return Object.freeze({
-    start:origin,environment:env,profile:PROFILE,
+    start:origin,environment:env,profile,
     get tick(){return tick},
     step(input){
       const [elevate,lean,boost,airbrakes,aimX,aimY,lookX,lookY,look]=inputPacket(input)
       rightLook=Boolean(look)
-      if(aimX){aimYaw=angle((aimEngaged?aimYaw:yaw)+(aimX/127)*1.45*DT);aimEngaged=true}
-      if(lean&&!rightLook&&aimEngaged)aimYaw=angle(aimYaw+(lean/127)*.86*DT)
-      pitch=clamp(pitch+((elevate/127)*.66+(aimY/127)*.91)*DT,-.86,.65)
+      if(legacy){
+        if(aimX){aimYaw=angle((aimEngaged?aimYaw:yaw)+(aimX/127)*1.45*DT);aimEngaged=true}
+        if(lean&&!rightLook&&aimEngaged)aimYaw=angle(aimYaw+(lean/127)*.86*DT)
+        pitch=clamp(pitch+((elevate/127)*.66+(aimY/127)*.91)*DT,-.86,.65)
+      }else{
+        // Mouse specifies a persistent world bearing and glide angle. A/D
+        // never feeds either target; holding RMB sends only head deltas.
+        if(aimX){
+          aimYaw=angle(yaw+clamp(angle(aimYaw-yaw)+(aimX/127)*2.8*DT,-1.35,1.35))
+          aimEngaged=true
+        }
+        if(aimY||elevate)aimPitch=clamp(aimPitch+((aimY/127)*2.2+(elevate/127)*.72)*DT,-1.09,.42)
+        const liftDemand=clamp((aimPitch-flightPitch)*1.55+(elevate/127)*.23,-.86,.65)
+        pitch=mix(pitch,liftDemand,1-Math.exp(-4.8*DT))
+      }
       leftBrake=mix(leftBrake,(airbrakes&1)?1:0,DT*7.5)
       rightBrake=mix(rightBrake,(airbrakes&2)?1:0,DT*7.5)
       const brake=(leftBrake+rightBrake)*.5,differential=leftBrake-rightBrake
-      const steer=aimEngaged?clamp(angle(aimYaw-yaw)*.9,-.55,.55):0
-      const bankCommand=clamp((lean/127)*.82+differential*.22+steer,-.88,.88)
+      const sideXBody=Math.cos(yaw),sideZBody=-Math.sin(yaw)
+      const sideForce=legacy?0:clamp((-(lean/127)*6.6-strafeSpeed)*2.5,-7.6,7.6)
+      const airTrack=Math.atan2(-(v.x-airX-strafeSpeed*sideXBody),-(v.z-airZ-strafeSpeed*sideZBody))
+      const error=angle(aimYaw-airTrack)
+      const steer=legacy?(aimEngaged?clamp(angle(aimYaw-yaw)*.9,-.55,.55):0):
+        clamp(error*3.5-Math.sin(bank)*.48,-.67,.67)
+      const bankCommand=clamp((legacy?(lean/127)*.82:0)+differential*.22+steer,-.88,.88)
       rollRate+=((bankCommand-bank)*14.4-rollRate*4.9)*DT
       bank=clamp(bank+rollRate*DT,-.92,.92)
       // RMB camera motion has no effect on force, desired heading or trim.
@@ -95,7 +117,10 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       if(boosting)boostTicks++
       updraft=wind.vertical(x,y,z)
       if(updraft>3)updraftTicks++
-      const rx=v.x-airX,ry=v.y-updraft,rz=v.z-airZ
+      // The independent lateral command is still integrated into world
+      // momentum. Key-induced sideslip is not mistaken for a yaw request.
+      const rx=legacy?v.x-airX:v.x-airX-strafeSpeed*sideXBody,ry=v.y-updraft,
+        rz=legacy?v.z-airZ:v.z-airZ-strafeSpeed*sideZBody
       airSpeed=Math.max(.001,Math.hypot(rx,ry,rz))
       const dx=rx/airSpeed,dy=ry/airSpeed,dz=rz/airSpeed
       const h=Math.max(.000001,Math.hypot(dx,dz)),turnDirection=Math.atan2(-rx,-rz)
@@ -115,6 +140,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       acceleration.x=l*lX-drag*dx+thrust*fX*.62-lateral*sideX
       acceleration.y=l*lY-drag*dy-FIT.g+thrust*.7846018
       acceleration.z=l*lZ-drag*dz+thrust*fZ*.62-lateral*sideZ
+      if(!legacy){acceleration.x+=sideForce*sideXBody;acceleration.z+=sideForce*sideZBody;strafeSpeed+=sideForce*DT}
       integrateVelocity(v,acceleration,DT)
       if(!boosting&&updraft>3&&v.y>.2)positiveThermalTicks++
       flightPitch=Math.asin(clamp(dy,-1,1))
@@ -122,14 +148,32 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       const ny=clamp(y+v.y*DT,Math.max(1.25,domain.y[0]),domain.y[1])
       if(laneFloor>y+1.2){v.x*=.43;v.z*=.43;v.y=Math.max(0,v.y);contact=true}
       else{x=nx;z=nz;y=Math.max(ny,laneFloor);contact=ny<laneFloor;if(contact){v.y=Math.max(0,v.y);v.x*=.97;v.z*=.97;}}
-      if(contact)contactTicks++
+      if(contact){contactTicks++;if(!legacy)strafeSpeed*=laneFloor>y+1.2?.43:.97}
+      if(!legacy){
+        const nextYaw=angle(yaw+clamp(angle(aimYaw-yaw)*.60,-.44,.44))
+        const nextPitch=clamp(flightPitch+pitch*.43+clamp((aimPitch-flightPitch)*.56,-.29,.29),-1.35,1)
+        const follow=1-Math.exp(-5.9*DT)
+        viewYaw=angle(viewYaw+angle(nextYaw-viewYaw)*follow);viewPitch=mix(viewPitch,nextPitch,follow)
+      }
       if(y>=domain.y[1])v.y=Math.min(v.y,0)
       minHeight=Math.min(minHeight,y);maxHeight=Math.max(maxHeight,y)
       tick++
     },
-    pose(){const body=quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75),head=quaternion(headYaw,headPitch,0);
+    pose(){const body=legacy?quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75):quaternion(viewYaw,viewPitch,bank*.23),head=quaternion(headYaw,headPitch,0);
       return [x,y,z,...rotationProduct(body,head),53.13010419938223]},
-    snapshot(){return {tick,seconds:tick*DT,position:[x,y,z],yaw,pitch,bank,velocity:[v.x,v.y,v.z],airSpeed,aimYaw,aimEngaged,rightLook,head:[headYaw,headPitch],airbrakes:[leftBrake,rightBrake],rollRate,yawRate,
+    snapshot(){return {tick,seconds:tick*DT,position:[x,y,z],yaw,pitch,bank,velocity:[v.x,v.y,v.z],airSpeed,aimYaw,...(!legacy&&{aimPitch,strafeSpeed}),aimEngaged,rightLook,head:[headYaw,headPitch],airbrakes:[leftBrake,rightBrake],rollRate,yawRate,
       fuel:fuelSeconds/boostCapacity,updraft,boosting,contact,contactTicks,boostTicks,pulses,updraftTicks,positiveThermalTicks,minHeight,maxHeight}}
   })
+}
+
+// Project the *same* world aim ray used by the physics into the actual
+// camera (including roll/inertia). Plain values keep the HUD deterministic.
+export function projectAim(pose,aimYaw,aimPitch,aspect=16/9){
+  if(!Number.isFinite(aimPitch))return null
+  const [,,,x,y,z,w,fov]=pose,c=Math.cos(aimPitch)
+  const dir=[-Math.sin(aimYaw)*c,Math.sin(aimPitch),-Math.cos(aimYaw)*c,0]
+  const [rx,ry,rz]=rotationProduct(rotationProduct([-x,-y,-z,w],dir),[x,y,z,w])
+  const f=1/Math.tan(fov*Math.PI/360),depth=Math.max(.025,-rz)
+  const nx=rx*f/(depth*aspect),ny=ry*f/depth
+  return {x:.5+.5*clamp(nx,-.94,.94),y:.5-.5*clamp(ny,-.90,.90),edge:rz>=0||Math.abs(nx)>.94||Math.abs(ny)>.90}
 }

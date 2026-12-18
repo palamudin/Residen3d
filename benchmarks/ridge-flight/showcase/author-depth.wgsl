@@ -49,11 +49,12 @@ fn unfold(o:vec2f)->vec3f {
   n=vec3f(xy,n.z);
   return normalize(n);
 }
-fn coord(id:vec2f,v:vec2f)->vec2f {
-  return (id+clamp(v*.5+.5,vec2f(.5/tile),vec2f(1.-.5/tile)))/grid;
+fn coord(id:vec2f,v:vec2f,lod:f32)->vec2f {
+  let inset=.5*exp2(ceil(lod))/tile;
+  return (id+clamp(v*.5+.5,vec2f(inset),vec2f(1.-inset)))/grid;
 }
 struct Tap { normal:vec3f, color:vec3f, depth:f32, rough:f32, coverage:f32 }
-fn tap(id:vec2f,weight:f32,point:vec3f,ray:vec3f)->Tap {
+fn tap(id:vec2f,weight:f32,point:vec3f,ray:vec3f,lod:f32)->Tap {
   if weight<.001 { return Tap(vec3f(0.),vec3f(0.),0.,0.,0.); }
   let k=id/(grid-1.);
   let h=vec2f(k.x+k.y-1.,k.x-k.y);
@@ -61,15 +62,15 @@ fn tap(id:vec2f,weight:f32,point:vec3f,ray:vec3f)->Tap {
   let capture=transpose(basis(d));
   let q=capture*point;
   let v=capture*ray;
-  let uv=coord(id,q.xy);
-  var c=textureSampleLevel(pigment,linearRepeat,uv,0.);
-  var s=textureSampleLevel(details,linearRepeat,uv,0.);
+  let uv=coord(id,q.xy,lod);
+  var c=textureSampleLevel(pigment,linearRepeat,uv,lod);
+  var s=textureSampleLevel(details,linearRepeat,uv,lod);
   let denom=max(.35,v.z);
   var w=weight;
   let z=select(0.,1.-2.*s.b/max(.0001,c.a),c.a>.06);
-  let probe=coord(id,q.xy+v.xy*((z-q.z)/denom));
-  let correctedC=textureSampleLevel(pigment,linearRepeat,probe,0.);
-  let correctedS=textureSampleLevel(details,linearRepeat,probe,0.);
+  let probe=coord(id,q.xy+v.xy*((z-q.z)/denom),lod);
+  let correctedC=textureSampleLevel(pigment,linearRepeat,probe,lod);
+  let correctedS=textureSampleLevel(details,linearRepeat,probe,lod);
   if correctedC.a>.05 { c=correctedC; s=correctedS; } else { w*=.72; }
   if c.a<.004 { return Tap(vec3f(0.),vec3f(0.),0.,0.,0.); }
   s/=c.a;
@@ -77,9 +78,9 @@ fn tap(id:vec2f,weight:f32,point:vec3f,ray:vec3f)->Tap {
   let col=c.rgb/c.a;
   return Tap(unfold(s.rg)*w,col*col*w,clamp((1.-2.*s.b-q.z)/denom,-1.,1.)*w,s.a*w,w);
 }
-struct CrownSample { @location(0) color:vec4f, @location(1) share:vec4f, @builtin(frag_depth) depth:f32 }
-struct CrownHit { normal:vec3f, world:vec3f, rough:f32, albedo:vec3f }
-fn crownHit(s:Quad)->CrownHit {
+struct CrownSample { @location(0) color:vec4f, @location(1) share:vec4f, @builtin(frag_depth) depth:f32, @builtin(sample_mask) sampleMask:u32 }
+struct CrownHit { normal:vec3f, world:vec3f, rough:f32, albedo:vec3f, coverage:f32 }
+fn crownHit(s:Quad,lod:f32,threshold:f32)->CrownHit {
   let toward=normalize(s.eye);
   var oct=normalize(vec3f(toward.x,max(0.,toward.y),toward.z)+vec3f(0.,.00001,0.));
   oct/=dot(abs(oct),vec3f(1.));
@@ -87,31 +88,36 @@ fn crownHit(s:Quad)->CrownHit {
   let a=min(floor(d),vec2f(grid-2.));
   let f=clamp(d-a,vec2f(0.),vec2f(1.));
   let ray=normalize(s.eye-s.p*s.radius);
-  let L=tap(a,1.-max(f.x,f.y),s.p,ray);
-  let M=tap(a+select(vec2f(0.,1.),vec2f(1.,0.),f.x>f.y),abs(f.x-f.y),s.p,ray);
-  let H=tap(a+1.,min(f.x,f.y),s.p,ray);
+  let L=tap(a,1.-max(f.x,f.y),s.p,ray,lod);
+  let M=tap(a+select(vec2f(0.,1.),vec2f(1.,0.),f.x>f.y),abs(f.x-f.y),s.p,ray,lod);
+  let H=tap(a+1.,min(f.x,f.y),s.p,ray,lod);
   let coverage=L.coverage+M.coverage+H.coverage;
-  if coverage<.39 { discard; }
+  if coverage<threshold { discard; }
   let rot=orientation(s.turn);
   let n=normalize(rot*((L.normal+M.normal+H.normal)/s.scale));
   let world=s.center+rot*((s.p+ray*((L.depth+M.depth+H.depth)/coverage))*s.radius*s.scale);
   let base=(L.color+M.color+H.color)/coverage;
   let rough=clamp((L.rough+M.rough+H.rough)/coverage,.12,1.);
-  return CrownHit(n,world,rough,base);
+  return CrownHit(n,world,rough,base,coverage);
 }
 @fragment fn shadowPixel(s:Quad)->@builtin(frag_depth) f32{
-  let h=crownHit(s);
+  let h=crownHit(s,0.,.39);
   let clip=frame.clip*vec4f(h.world,1.);
   return clamp(clip.z/clip.w,0.,1.);
 }
 @fragment fn pixel(s:Quad)->CrownSample{
-  let h=crownHit(s);
+  // Footprint on the actual billboard plane, independent of camera
+  // distance unit and atlas view. Original near/depth casters are unchanged.
+  let footprint=max(length(dpdx(s.p)),length(dpdy(s.p)))*tile*.5;
+  let lod=clamp(log2(max(1.,footprint))-.4,0.,6.);
+  let far=smoothstep(.75,2.5,lod);
+  let h=crownHit(s,lod,mix(.39,.11,far));
   let n=h.normal;let world=h.world;let rough=h.rough;let base=h.albedo;
   let clip=frame.clip*vec4f(world,1.);
   let V=normalize(frame.eye-world);
   let sun=vec3f(.49010709,.45404007,-.74407168);
   let uv=clamp((world.xz+10000.)/20000.,vec2f(.00196),vec2f(.99804));
-  let trans=textureSampleLevel(directCloud,linearRepeat,uv,0.).r;
+  let trans=textureSampleLevel(directCloud,linearRepeat,uv,lod).r;
   let facing=max(0.,dot(n,sun));
   let local=worldLight(world);
   let direct=sampledSun(world,n,local.direct);
@@ -119,5 +125,7 @@ fn crownHit(s:Quad)->CrownHit {
   let diffuse=sky+local.bounce+vec3f(1.18,1.073,.895)*(.125+.74*facing)*trans*direct;
   let spec=pow(max(0.,dot(n,normalize(V+sun))),2./pow(rough,4.))*.014*facing*trans*direct;
   let value=contactColor(max(vec3f(0.),base*diffuse)*s.shade+spec,base*sky*s.shade);
-  return CrownSample(value.color,value.ambientShare,clamp(clip.z/clip.w,0.,1.));
+  let masks=array<u32,5>(0u,1u,9u,13u,15u);
+  let screenCoverage=mix(1.,min(1.,h.coverage*1.65),far);
+  return CrownSample(value.color,value.ambientShare,clamp(clip.z/clip.w,0.,1.),masks[u32(round(screenCoverage*4.))]);
 }

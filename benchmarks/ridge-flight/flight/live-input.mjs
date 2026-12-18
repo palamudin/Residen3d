@@ -1,6 +1,7 @@
 import {IDLE} from './controller.mjs'
 const keyset=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'])
 const q=x=>Math.round(Math.max(-1,Math.min(1,x))*127)
+const cap=x=>Math.max(-4,Math.min(4,x))
 export function liveControls(canvas){
   const held=new Set(), release=new AbortController(),opt={signal:release.signal}
   let aimYaw=0,aimPitch=0,lookYaw=0,lookPitch=0,dragging=false,looking=false
@@ -29,8 +30,9 @@ export function liveControls(canvas){
   document.addEventListener('mouseup',e=>{if(e.button===2)leaveLook();if(e.button===0)dragging=false},opt)
   document.addEventListener('mousemove',e=>{
     if(!locked()&&!dragging&&!looking)return
-    if(looking){lookYaw-=e.movementX*.034;lookPitch-=e.movementY*.035;}
-    else{aimYaw-=e.movementX*.020;aimPitch-=e.movementY*.023;}
+    const x=e.movementX??0,y=e.movementY??0
+    if(looking){lookYaw=cap(lookYaw-x*.105);lookPitch=cap(lookPitch-y*.111)}
+    else{aimYaw=cap(aimYaw-x*.071);aimPitch=cap(aimPitch-y*.082)}
   },opt)
   canvas.addEventListener('lostpointercapture',()=>{dragging=false},opt)
   const any=(...keys)=>Number(keys.some(key=>held.has(key)))
@@ -40,7 +42,10 @@ export function liveControls(canvas){
       control[2]=any('ShiftLeft','ShiftRight');control[3]=held.has('Space')?3:any('KeyQ')+2*any('KeyE');
       control[4]=looking?0:q(aimYaw);control[5]=looking?0:q(aimPitch);
       control[6]=looking?q(lookYaw):0;control[7]=looking?q(lookPitch):0;control[8]=+looking;
-      aimYaw*=.72;aimPitch*=.72;lookYaw*=.70;lookPitch*=.70
+      // Consume normalized deltas once; event batching does not reweight
+      // motion and a queued delta cannot outlive entering or leaving RMB.
+      aimYaw-=control[4]/127;aimPitch-=control[5]/127
+      lookYaw-=control[6]/127;lookPitch-=control[7]/127
       return control
     },
     dispose(){if(locked())document.exitPointerLock();clear();release.abort()}

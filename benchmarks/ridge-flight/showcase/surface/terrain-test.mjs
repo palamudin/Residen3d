@@ -116,3 +116,30 @@ test('procedural material roles are reproducible and normal/roughness/AO survive
     assert.ok(a.material[i+3]>=200&&a.colour[i+3]===255)
   }
 })
+
+test('same new directional input replays deterministically in both terrain profiles without reusing their IDs',async()=>{
+  const {createPilot,PROFILE,IDLE}=await import('../../flight/controller.mjs')
+  const {createRecorder,replayer}=await import('../../flight/tape.mjs')
+  const identities=[]
+  for(const terrain of [old,profile]){
+    const domain=flightDomain(terrain),heightAt=(x,z)=>Math.max(0,terrain.heightAt(x,z))
+    const pilot=createPilot({domain,heightAt}),tape=createRecorder({domain,profile:pilot.profile})
+    assert.equal(pilot.profile,PROFILE)
+    for(const [input,steps] of [
+      [[0,0,0,0,-100,0,0,0,0],22],
+      [[0,127,0,0,0,0,0,0,0],170],
+      [[0,0,0,0,0,0,46,-28,1],75],
+      [IDLE,190]
+    ]){
+      for(let k=0;k<steps;k++)pilot.step(input)
+      tape.record(input,steps)
+    }
+    const record=tape.export(),one=replayer(record,heightAt,domain)
+    for(const tick of [19,128,263,record.ticks])one.advance(tick)
+    assert.deepEqual(one.pilot.pose(),pilot.pose())
+    assert.deepEqual(one.pilot.snapshot(),pilot.snapshot())
+    assert.ok(pilot.snapshot().aimYaw<-.35&&pilot.snapshot().yaw<-.04&&pilot.snapshot().contactTicks===0)
+    identities.push(record.worldRevision)
+  }
+  assert.notEqual(...identities)
+})

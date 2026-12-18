@@ -44,6 +44,7 @@ export function plantPlot(region,east,north,kind='tree'){
       const y=region.heightAt(x,z)
       if(y<1.9||y>1270)continue
       const up=region.normalAt(x,z)[1],e=region.ecology(x,z,y,up),choice=next(i,j,675,seed)
+      if(e.noFoliage)continue
       const cohort=value(x*.0062,z*.0062,seed^3127)
       const fit=kind==='tree'?
         Math.max(e.trees*.94, e.sand*.13*smooth(2.2,16,y)*smooth(.65,.82,cohort)) :
@@ -70,6 +71,7 @@ export function grassCoverage(region,x,z){
   const y=region.heightAt(x,z)
   if(y<1.1)return 0
   const e=region.ecology(x,z,y),spots=value(x*.074,z*.074,region.seed^671)
+  if(e.noFoliage)return 0
   const open=.44+.56*smooth(.14,.64,e.grass)
   return Math.max(0,e.grass*(open+.13*(spots-.5)))
 }
