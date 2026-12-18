@@ -3,48 +3,17 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {CLOUD_MARCH,cloudBins,cloudIntervals,cloudLod,cloudDiagnostics,noSkyHistory} from './cloud-march.mjs'
+import {neutralSdr} from './grade.mjs'
+import {cloudBaseProfile,cloudBaseReview,underbaseStart} from './cloud-underbase.mjs'
+import {ridgeWorldDomain} from './ridge-region.mjs'
+import {createPilot,PITCH_PROFILE} from '../flight/controller.mjs'
 import {createRegion} from './region.mjs'
 import {terrainSite} from './world-flight.mjs'
 import {CLOUD,CLOUD_PRESETS,cloudTextures,cloudRatio,smooth,saturate,lerp,cloudSlab,cloudSun} from './cloud-field.mjs'
 
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
-const wrap=(i,n)=>(i%n+n)%n
-function sample(data,n,x,y,z,c){
-  const u=x*n-.5,v=y*n-.5,w=z===null?0:z*n-.5
-  const i=Math.floor(u),j=Math.floor(v),k=Math.floor(w),a=u-i,b=v-j,d=w-k
-  const t=(s,t,l)=>data[(((z===null?0:wrap(l,n))*n+wrap(t,n))*n+wrap(s,n))*4+c]/255
-  return lerp(lerp(lerp(t(i,j,k),t(i+1,j,k),a),lerp(t(i,j+1,k),t(i+1,j+1,k),a),b),
-    lerp(lerp(t(i,j,k+1),t(i+1,j,k+1),a),lerp(t(i,j+1,k+1),t(i+1,j+1,k+1),a),b),d)
-}
-function opticalDensity(t,x,y,z,preset,{baseline=false,coarse=0,detail=.85}={}){
-  // Independently evaluate the accepted laboratory RIGHT formula at LOD0.
-  const {cover:baseCover,flatness}=cloudRatio(preset,baseline)
-  const field=(u,v,i)=>sample(t.weather,t.weatherSize,u,v,null,i)
-  const profile=(h,base,peak,top,low)=>h<=base||h>=top?1:lerp(low,1,1-smooth(base,peak,h)+saturate((h-peak)/(top-peak))**1.33)
-  const raw=(a,b)=>{
-    const u=a/32,v=b/32,ox=.361,oy=.217
-    const m=Array.from({length:4},(_,i)=>field(u+ox,v+oy,i))
-    const n=Array.from({length:4},(_,i)=>field(2*u-ox+.034*m[2],2*v-oy+.034*m[3],i))
-    const q=Array.from({length:2},(_,i)=>field(5*u+ox+.042*n[0],5*v+oy+.042*n[1],1-i))
-    return q.map((w,i)=>saturate(.5+1.30*(.61*m[i]+.31*n[2+i]+.08*w-.5)))
-  }
-  const cover=baseCover+(preset===1&&!baseline?lerp(-.19,.06,smooth(.35,.57,.1*field(x/26+.071,z/26+.685,0)+.9*field(x/26+.071,z/26+.685,1))):0)
-  const p=[profile(y,1.08,1.44,3.48-1.42*flatness,.42),profile(y,3.54,3.80,4.78,.44)]
-  const w=raw(x,z),shape=[.50-cover,.66-cover*.88].map((b,i)=>smooth(-.18,.18,w[i]-p[i]-b)*(1-smooth(.97,1,p[i])))
-  const [dx,dy]=[0,1].map(i=>field(x*.125+.10,y*.125+.10,i)-.5)
-  const [ex,ez]=[2,3].map(i=>field(x*.15625+.37,z*.15625+.37,i)-.5)
-  const v=[x+(dx+ex)*.7071*.22,y+dy*.22,z+ez*.22]
-  const volume=(scale,coords,lod,i)=>{
-    const low=Math.floor(lod),mip=t.volume[low],high=t.volume[Math.min(t.volume.length-1,low+1)]
-    const c=coords.map(x=>x*scale)
-    return lerp(sample(mip.data,mip.size,...c,i),sample(high.data,high.size,...c,i),lod-low)
-  }
-  const bill=[0,1].map(i=>volume(.28125,v,Math.min(t.volume.length-1,coarse),i))
-  const fine=[0,1].map(i=>volume(1.09375,[v[2],v[0],v[1]],Math.min(t.volume.length-1,detail),i))
-  const edge=Math.max(.075,Math.min(.96,.48+(.5-bill[0])*1.13+(.5-bill[1])*.53+(.5-fine[0])*.34+(.5-fine[1])*.24))*1.40
-  const g=.31*(.97-flatness*.12)
-  return Math.max(smooth(edge,edge+g,shape[0]),.53*smooth(edge,edge+g,shape[1]))
-}
+import {opticalDensity,remapLowerDeck} from './cloud-oracle.mjs'
+
 test('Tarmac cloud weather and exact RIGHT volume data are immutable pins',()=>{
   const t=cloudTextures()
   assert.equal(digest(t.weather),'a29ef5acf9386a5f7acf99d08138583a9aa1878229ecf8ebad2985ecc2ba9242')
@@ -179,4 +148,206 @@ test('Dawn-safe cloud ray hash groups every multiply before XOR without changing
     const grouped=factors.reduce((n,f,k)=>(n^Math.imul(xyz[k],Number(f[2])))>>>0,0)
     assert.equal(grouped,before)
   }
+})
+
+test('cloud-base axes are independent, dark-sky preserved and current defaults unmodified',()=>{
+  assert.deepEqual(cloudDiagnostics('?cloudbase=both&cloudhistory=off'),{
+    baseline:false,fullResolution:false,separateSkyHistory:true,baseVariant:'both'})
+  assert.deepEqual(cloudDiagnostics('?cloudbase=light&cloudres=full'),{
+    baseline:false,fullResolution:true,separateSkyHistory:false,baseVariant:'light'})
+  assert.deepEqual(cloudDiagnostics('?cloudbase=bogus'),cloudDiagnostics(''))
+  assert.deepEqual(cloudBaseProfile().pipeline('rayField'),{})
+  assert.deepEqual(cloudBaseProfile().pipeline('sunMap'),{})
+  assert.deepEqual(cloudBaseProfile('both').pipeline('rayField'),{constants:{CLOUD_BASE_SHAPE:1,CLOUD_BASE_LIGHT:1}})
+  assert.deepEqual(cloudBaseProfile('both').pipeline('sunMap'),{constants:{CLOUD_BASE_SHAPE:1}})
+  assert.deepEqual(cloudBaseProfile('light').pipeline('sunMap'),{})
+  assert.equal(cloudBaseReview('?cloudbase=both'),null)
+  assert.equal(cloudBaseReview('?cloudview=underside&cloudpreset=cloudy').preset,1)
+  assert.equal(cloudBaseReview('?cloudview=underside&cloudpreset=__proto__').preset,2)
+  const domain=ridgeWorldDomain(2,true,true),heightAt=()=>100
+  const start=underbaseStart(domain,heightAt,false)
+  const pilot=createPilot({domain,start,heightAt,profile:PITCH_PROFILE})
+  assert.equal(pilot.snapshot().position[1],1220)
+  assert.equal(pilot.start.z,175)
+  const [qx,qy,qz,qw]=pilot.pose().slice(3,7)
+  const centreY=2*(qw*qx-qy*qz)
+  assert.ok(centreY>-.11&&centreY<.02,'comparison looks nearly along the horizon')
+  assert.throws(()=>underbaseStart(domain,()=>1190,false),/clear air launch/)
+  assert.equal(domain.start.y,187)
+  const shader=readFileSync(new URL('./cloud-kernel.wgsl',import.meta.url),'utf8')
+  assert.match(shader,/override CLOUD_BASE_SHAPE:bool=false;/)
+  assert.match(shader,/override CLOUD_BASE_LIGHT:bool=false;/)
+  assert.match(shader,/let remap=lowDeckCoordinate\(h,p\.xz,flatness\);/)
+  assert.match(shader,/\.115\*\(\.47\+\.78\*flatness\)/)
+  assert.match(shader,/\.23\*\(1\.-smoothstep\(1300\.,2020\.,p.y\)\)\*day\*\(open-\.50\)/)
+  assert.match(shader,/sunMap\([\s\S]*cloudDensityAt\(point,/)
+  const incident=shader.slice(shader.indexOf('fn cloudIncident('),shader.indexOf('fn transport('))
+  assert.equal(incident.match(/cloudDensityAt\(/g).length,1)
+  assert.match(incident,/j<5u/)
+  assert.match(incident,/vec3f\(1\.,\.94,\.83\).*exp\(-tau\)\*phase\*day\*2\.1/)
+})
+
+test('base relief is monotonic inside the unchanged slab and preserves vertical optical mass',t=>{
+  let minJac=Infinity,maxJac=-Infinity
+  for(const {flatness} of CLOUD_PRESETS)for(const climate of [0,.29,.42,.5,.67,.72,1]){
+    assert.deepEqual(remapLowerDeck(1.08,climate,flatness),[1.08,1])
+    assert.deepEqual(remapLowerDeck(2.02,climate,flatness),[2.02,1])
+    for(let h=1.095;h<2.01;h+=.019){
+      const [warp,jac]=remapLowerDeck(h,climate,flatness)
+      const dh=.0000001
+      const numeric=(remapLowerDeck(h+dh,climate,flatness)[0]-remapLowerDeck(h-dh,climate,flatness)[0])/(2*dh)
+      assert.ok(Math.abs(jac-numeric)<1e-7)
+      assert.ok(warp>1.08&&warp<2.02&&Math.abs(warp-h)<.066)
+      minJac=Math.min(minJac,jac);maxJac=Math.max(maxJac,jac)
+    }
+  }
+  assert.ok(minJac>=.58&&maxJac<=1.42)
+  const optics=cloudTextures(),mass=[]
+  for(let preset=0;preset<3;preset++){
+    let plain=0,folded=0
+    for(let x=-2.37;x<18;x+=1.18)for(let z=1.23;z<20;z+=1.18){
+      for(let y=.921;y<4.82;y+=.02){
+        const a=opticalDensity(optics,x,y,z,preset)
+        const b=opticalDensity(optics,x,y,z,preset,{fold:true})
+        if(y<=1.08||y>=2.02)assert.equal(a,b)
+        plain+=a;folded+=b
+      }
+    }
+    const delta=(folded-plain)/plain
+    assert.ok(Math.abs(delta)<.0015)
+    mass.push(delta)
+  }
+  t.diagnostic(JSON.stringify({scope:'vertical extinction integral at matched LOD; not pixel coverage',massChange:mass,minJac,maxJac}))
+})
+
+const qray=(yaw,pitch)=>[-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)]
+const at=(p,v,t)=>p.map((a,i)=>a+v[i]*t)
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0)
+function phaseHash(ray,i){
+  const [x,y,z]=ray.map(x=>Math.floor((x+1)*1019))
+  let n=(Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1446647037)^Math.imul(i,1274126177))>>>0
+  n=Math.imul(n^(n>>>13),1597334677)>>>0
+  return ((n^(n>>>16))&65535)/65535
+}
+function reviewRay(eye,ray,preset,{fold=false,light=false,time=0,elevation=27,range=36000}={}){
+  const map=cloudTextures(),sun=cloudSun(elevation),day=smooth(-.035,.12,sun[1])
+  const rayLobe=.24+.17*Math.max(0,dot(ray,sun))**3
+  const density=(p,footprint)=>{
+    const [coarse,detail]=cloudLod(Math.hypot(p[0]-eye[0],p[2]-eye[2]),footprint)
+    const h=p[1]*.001,motion=time*.001*(1+.24*smooth(3.54,3.80,h))
+    return opticalDensity(map,p[0]*.001+4.7+8*motion,h,-p[2]*.001+10.8+1.6*motion,preset,{coarse,detail,fold})
+  }
+  let T=1
+  const L=[0,0,0],samples=cloudBins(eye[1],ray[1],range,cloudRatio(preset).flatness)
+  const radiance=(p,rho,footprint)=>{
+    let tau=0,near=0
+    for(let j=0;j<5;j++){
+      const q=density(at(p,sun,90+j*190+j*j*45),footprint)
+      if(!j)near=q
+      tau+=q*(.16+j*.065)
+    }
+    tau*=5.6
+    const h=saturate((p[1]-1000)/2650),eta=(.66+.42*Math.exp(-.27*tau))*lerp(.26,1,day)
+    const factor=light?1+.23*(1-smooth(1300,2020,p[1]))*day*(Math.exp(-1.55*(.60*rho+.40*near))-.50):1
+    return [.18,.23,.31].map((v,i)=>lerp(v,[.52,.62,.76][i],h)*eta*factor+
+      lerp([1,.54,.29][i],[1,.94,.83][i],smooth(0,.6,sun[1]))*Math.exp(-tau)*rayLobe*day*2.1)
+  }
+  for(const cell of samples){
+    const step=cell.end-cell.begin,next=CLOUD_MARCH.scale*Math.expm1((cell.i+1)*CLOUD_MARCH.growth)
+    const prev=CLOUD_MARCH.scale*Math.expm1(cell.i*CLOUD_MARCH.growth),foot=next-prev
+    const k=.5+(phaseHash(ray,cell.i)-.5)*.66*smooth(38,190,foot)
+    const p=at(eye,ray,lerp(cell.begin,cell.end,k)),rho=density(p,foot)
+    if(rho<.003)continue
+    const alpha=-Math.expm1(-rho*.0086*step),c=radiance(p,rho,foot)
+    for(let i=0;i<3;i++)L[i]+=T*alpha*c[i]
+    T*=1-alpha
+    if(T<.007)break
+  }
+  // Identical backdrop and transfer in both modeled states. This is the
+  // reflection's labSky background, not a readback of the main compositor.
+  const sky=[.57,.71,.85].map((c,i)=>lerp(c,[.14,.37,.63][i],Math.max(0,ray[1])**.49)+
+    [.40,.24,.12][i]*Math.max(0,dot(ray,sun))**23*.34)
+  const pixels=neutralSdr(L.map((c,i)=>c+sky[i]*T))
+  return {alpha:1-T,L,luma:dot(pixels,[.2126,.7152,.0722])}
+}
+const benchModes=[{}, {fold:true}, {light:true}, {fold:true,light:true}]
+function skyProbe(eye,preset,elevations,{time=0,yaw=.85}={}){
+  const samples=elevations.flatMap(el=>Array.from({length:19},(_,i)=>qray(yaw+.069*(i-9),el)))
+  const cases=benchModes.map(mode=>samples.map(ray=>reviewRay(eye,ray,preset,{time,...mode})))
+  const average=a=>a.reduce((s,d)=>s+d.alpha,0)/a.length
+  const dense=a=>a.filter(r=>r.alpha>.76)
+  const open=a=>a.filter(r=>r.alpha<.12).length
+  const contrast=a=>{
+    const values=a.map(r=>r.luma).sort((x,y)=>x-y),q=p=>values[Math.floor((values.length-1)*p)]
+    return a.length>3?(q(.95)-q(.05))/q(.50):null
+  }
+  const sameDensityIndex=cases[0].map((x,i)=>x.alpha>.76&&cases[3][i].alpha>.76?i:-1).filter(i=>i>=0)
+  return {eyes:eye,preset,time,n:samples.length,coverage:cases.map(average),dense:cases.map(a=>dense(a).length),
+    open:cases.map(open),denseContrast:cases.map(a=>contrast(sameDensityIndex.map(i=>a[i]))),
+    sameOpacity:cases[0].every((r,i)=>r.alpha===cases[2][i].alpha)&&cases[1].every((r,i)=>r.alpha===cases[3][i].alpha)}
+}
+test('underbase optical range adds structure without indiscriminately filling clear sides',t=>{
+  const stations=[[250,1080,970],[250,1220,970],[250,1220,175],[3150,1080,7750],[-6150,90,4300]]
+  const rows=[]
+  for(const eye of stations)for(let p=0;p<3;p++){
+    const y=eye[1],time=eye[0]===250?0:63
+    rows.push(skyProbe(eye,p,y===90?[.14,.22,.36,.58,.84]:[.002,.008,.016,.031,.058],{time}))
+  }
+  for(const row of rows){
+    assert.ok(row.sameOpacity,'ambient must not affect extinction')
+    const [before,,,candidate]=row.coverage
+    const [dense,,,folded]=row.dense
+    assert.ok(candidate-before<.065&&folded-dense<=7,JSON.stringify(row))
+    assert.ok(row.open[0]-row.open[3]<=7,JSON.stringify(row))
+  }
+  const overcast=rows.find(x=>x.eyes[1]===1220&&x.eyes[2]===970&&x.preset===2)
+  assert.ok(overcast.denseContrast[3]>overcast.denseContrast[0]+.01,JSON.stringify(overcast))
+  const ridge=rows.find(x=>x.eyes[1]===1220&&x.eyes[2]===175&&x.preset===2)
+  assert.ok(ridge.denseContrast[3]>ridge.denseContrast[0]+.01&&ridge.dense[0]===ridge.dense[3],JSON.stringify(ridge))
+  const slope=rows.find(x=>x.eyes[1]===1080&&x.eyes[2]===970&&x.preset===2)
+  assert.equal(slope.dense[0],slope.dense[3])
+  assert.ok(Math.abs(slope.coverage[0]-slope.coverage[3])<.009)
+  // Path stays above the deformed deck. Below the solar horizon the new
+  // diffuse correction must be exactly off (the existing sky isn't retuned).
+  for(let p=0;p<3;p++){
+    assert.deepEqual(reviewRay([250,3490,175],qray(.85,.093),p),
+      reviewRay([250,3490,175],qray(.85,.093),p,{fold:true,light:true}))
+    const ray=qray(.85,.02)
+    assert.deepEqual(reviewRay([250,1120,175],ray,p,{elevation:-11,fold:true}),
+      reviewRay([250,1120,175],ray,p,{elevation:-11,fold:true,light:true}))
+  }
+  // Two inverse look rays traverse lower support from above and resolve
+  // non-zero lighting; a planet-wide cutoff/opacity adjustment would fail.
+  for(const mode of benchModes){
+    const r=reviewRay([250,2650,175],qray(.85,-.39),2,mode)
+    assert.ok(r.alpha>.55&&r.L.every(c=>Number.isFinite(c)&&c>0))
+  }
+  t.diagnostic(JSON.stringify({scope:'Matched CPU volume and SDR optical proxies, not pixels or timing',modes:['off','shape','light','both'],rows}))
+})
+
+test('terrain-clipped cloud view preserves low gaps across two world seeds and weather phases',t=>{
+  const receipts=[]
+  for(const seed of [519,1741]){
+    const region=createRegion(seed,'rocky'),site=terrainSite(region,'rock')
+    const eye=[site.x,Math.max(1080,site.y),site.z],result=[]
+    for(const elevation of [-.12,0,.037,.12,.25,.42,.61])for(let i=-4;i<=4;i++){
+      const ray=qray(site.yaw+i*.144,elevation)
+      let range=34000
+      for(let step=20;step<34000;step*=1.073){
+        const [x,y,z]=at(eye,ray,step)
+        if(y<=region.heightAt(x,z)){range=step;break}
+      }
+      const time=seed===519?13:101
+      const slots=[0,1,2].map(preset=>benchModes.filter((_,i)=>i===0||i===3)
+        .map(mode=>reviewRay(eye,ray,preset,{...mode,time,range}).alpha))
+      result.push({slots,range})
+    }
+    const land=result.filter(r=>r.range<34000).length
+    assert.ok(land>0&&land<result.length,JSON.stringify({seed,eye,land}))
+    const covered=[0,1,2].map(p=>[0,1].map(i=>result.filter(r=>r.slots[p][i]>.5).length))
+    assert.ok(covered.map(r=>r[1]-r[0]).every(d=>d<=4),JSON.stringify({seed,covered}))
+    assert.ok(covered[0][1]<=covered[1][1]&&covered[1][1]<=covered[2][1],JSON.stringify({seed,covered}))
+    receipts.push({seed,eye,stops:land,rays:result.length,covered})
+  }
+  t.diagnostic(JSON.stringify({scope:'terrain seeds filter view depth; the approved weather texture seed itself is unchanged',receipts}))
 })

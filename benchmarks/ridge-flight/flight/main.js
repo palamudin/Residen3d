@@ -18,6 +18,7 @@ import {flightGate,pauseControls,coveredAim,deskEscape} from './session.mjs'
 import authored from './ridge-flight-controls.json'
 import {createRegion} from '../showcase/region.mjs'
 import {cloudDiagnostics} from '../showcase/cloud-march.mjs'
+import {cloudBaseReview,underbaseStart} from '../showcase/cloud-underbase.mjs'
 import {flightDomain} from '../showcase/world-flight.mjs'
 
 const $=id=>document.getElementById(id)
@@ -49,6 +50,8 @@ if(['ridge','lake','road','thermal'].includes(value.get('site')))$('terrain-site
 if(value.get('start')==='ground')$('launch-mode').value='ground'
 $('flora').value=value.get('flora')==='0'?'off':'on'
 const cloudOpts=cloudDiagnostics(value),cloudQA=Object.values(cloudOpts).some(Boolean)?cloudOpts:null
+const baseReview=cloudBaseReview(value)
+if(baseReview)$('cloud').value=String(baseReview.preset)
 const pages=['flight','benchmark','tech','credits']
 const pageTitle={flight:'Flight setup',benchmark:'Render benchmark',tech:'Rendering',credits:'Credits'}
 const pageTip={flight:'Choose your world and launch settings.',benchmark:'Record a repeatable flight through authored Ridge.',
@@ -132,7 +135,9 @@ function reflectMode({keepStatus=false}={}){
   const rockOption=$('terrain-site').querySelector('[value=rock]');rockOption.hidden=rockOption.disabled=!rock()
   if((!watershed()&&['lake','road'].includes($('terrain-site').value))||(!rock()&&$('terrain-site').value==='rock'))$('terrain-site').value='ridge'
   $('system').options[0].textContent='JS frame graph'
-  if(!keepStatus)status(coast?
+  const cloudStation=baseReview&&terrainSite()==='ridge'
+  $('launch-mode').options[0].textContent=cloudStation?'Air launch · 1,220 m cloud-base review':'Air launch · selected station'
+  if(!keepStatus)status(cloudStation?'Cloud-base review · same opening pose · use Free Flight and Air launch':coast?
     (rock()?'Rock relief':watershed()?'Coastal watershed':'Original 20 km coast')+' · '+(__RESIDENT_FFT__?'Native FFT water':'Reference water'):
     'Authored Ridge · Cloudsurf lighting and vegetation · '+(__RESIDENT_FFT__?'FFT sea':'reference sea'))
 }
@@ -194,6 +199,8 @@ function renderTelemetry({renderer,backend,view,live}){
   if(failed.length||gpu.foreign)known.push(['GPU sample caveats',[...failed,...(gpu.foreign?[gpu.foreign+' unattributed command buffers']:[])].join(' · ')])
   for(const p of live.gpu.passes)known.push(['GPU · '+p.name,rowStat(p)+(p.share===null?'':' · '+pct(p.share)+' of measured pass time')])
   known.push(['Clouds',backend.clouds?backend.clouds.preset+' · '+backend.clouds.screen?.join(' × ')+' · '+backend.clouds.integration:'Authored Ridge'],
+    ['Cloud base',backend.clouds?.baseTreatment??'Authored vertical profile · stock optical ambient'],
+    ...(backend.clouds?[['Cloud settings','Coverage '+backend.clouds.coverage+' · '+(backend.clouds.skyHistory?'sky history on':'sky history off')]]:[]),
     ['Water',backend.ocean?.name??'Authored / reference water'])
   const nodes=[]
   for(const [label,data] of known){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=data;nodes.push(dt,dd)}
@@ -294,6 +301,7 @@ function warmTitle(){
 }
 async function runLive(job,record,span=null){
   const signal=job.controller.signal,gate=job.gate,options=sceneOptions()
+  const cloudLaunch=Boolean(baseReview&&!record&&options.site==='ridge'&&$('launch-mode').value==='air')
   const staged=await title.take(options.key,signal),view=staged?.view??canvas()
   if(staged)adoptCurrent(staged.backend,staged.release)
   const {backend,pilot,replay,opening}=await prepareLive(()=>staged?.backend??scene(view,signal,{demoTelemetry:true}),backend=>{
@@ -302,7 +310,8 @@ async function runLive(job,record,span=null){
     const pad=useGround&&!backend.groundStart?region().watershed?.pads[0]:null
     const x=pad?.x??2200,z=pad?.z??1540
     const start=useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}):
-      !replay&&!options.coast&&options.site==='thermal'?ridgeThermalStart(backend.heightAt,backend.domain):undefined
+      !replay&&!options.coast&&options.site==='thermal'?ridgeThermalStart(backend.heightAt,backend.domain):
+      cloudLaunch?underbaseStart(backend.domain,backend.heightAt,options.coast):undefined
     const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?PITCH_PROFILE:RIDGE_PITCH_PROFILE})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot}
@@ -326,7 +335,8 @@ async function runLive(job,record,span=null){
     else gpuMeter?.disable()
   }
   $('capture-perf').onclick=()=>downloadJSON({...livePerf.export(gpuMeter?.status()),adapter:backend.adapter,
-    renderer,worldRevision:backend.domain?.id??'original Ridge',pilotTick:pilot.tick},'cloudsurf-live-performance.json')
+    renderer,worldRevision:backend.domain?.id??'original Ridge',pilotTick:pilot.tick,
+    clouds:backend.clouds??null,cloudBaseReview:cloudLaunch?{...baseReview,opening:pilot.start}:null},'cloudsurf-live-performance.json')
   const unlock=pauseControls({gate,document,canvas:view,controls,onPause(){
     trace.discontinuity('manual pause',pilot.tick);prevPaint=null
     livePerf.cut('manual pause',pilot.tick);gpuMeter?.disable()

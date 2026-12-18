@@ -9,6 +9,8 @@ import {createResidentGraph} from '../graph/bridge.mjs'
 import {createPilot,IDLE} from '../flight/controller.mjs'
 import {expandedBackend} from './native.mjs'
 import {ridgeShowcase} from './ridge.mjs'
+import {createCloudLayer} from './cloud-gpu.mjs'
+import {underbaseStart} from './cloud-underbase.mjs'
 import {RIDGE_MATERIALS,ridgeMaterialArrays} from './ridge-materials.mjs'
 import {RIDGE_ROSTER,RIDGE_SURFACE,ridgeThermalStart} from './ridge-region.mjs'
 import {openGPU} from '../vendor/ridge/src/coast/gpu.js?resident-bench'
@@ -55,7 +57,7 @@ function fake({timestamps=false}={}){
   const pipeline=d=>{
     const stages={}
     for(const name of ['vertex','fragment','compute'])if(d[name])stages[name]=pipelineStage(name,d[name])
-    commands.push(['pipeline-descriptor',d.label??d.fragment?.module?.label,stages,d.fragment?.entryPoint,d.layout?.bindGroupLayouts?.[1]?.entries])
+    commands.push(['pipeline-descriptor',d.label??d.fragment?.module?.label,stages,d.fragment?.entryPoint,d.layout?.bindGroupLayouts?.[1]?.entries,d.compute?.constants])
     return {label:d.label??d.fragment?.module?.label,entry:d.compute?.entryPoint??'raster',getBindGroupLayout:i=>i}
   }
   const device={
@@ -605,6 +607,8 @@ test('integrated Ridge first visible view submits real authored geometry, popula
     assert.ok(landmarks.every(p=>p.every(Number.isFinite)&&p[1]>=backend.heightAt(p[0],p[2])))
     assert.equal(route.pilot.tick,11160)
     const dry=backend.groundStart()
+    const underbase=underbaseStart(backend.domain,backend.heightAt,false)
+    assert.ok(underbase.y-backend.heightAt(underbase.x,underbase.z)>500)
     assert.ok(backend.heightAt(dry.x,dry.z)>=4)
     const setup=commands.filter(x=>x[0]==='bitmap'&&/^Authored Ridge/.test(x[2]))
     assert.equal(setup.length,15)
@@ -646,4 +650,36 @@ test('integrated Ridge first visible view submits real authored geometry, popula
       'Terrain diffuse bounce two'])assert.ok(pipes.includes(label)||actual.some(q=>q[1]?.label===label),label+' '+pipes.join(', '))
     t.diagnostic(JSON.stringify({scope:'original GLB/material bytes, exact authored terrain and placement; fake GPU, atlas pixel fixtures; no rendering',open,outcomes}))
   }finally{backend.dispose()}
+})
+
+
+test('cloud-base pipeline shares densities with direct sunlight and changes no live command budget',async()=>{
+  globalThis.GPUTextureUsage={TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4,STORAGE_BINDING:8,COPY_SRC:16}
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,VERTEX:4,INDEX:8,UNIFORM:16}
+  const region={size:20000,x0:-10000,z0:-10000,heightAt:()=>0}
+  const outcomes=[]
+  for(const variant of [null,'shape','light','both']){
+    const {device,commands}=fake(),clouds=await createCloudLayer(device,region,1920,1080,2,{baseVariant:variant})
+    const pipeline=name=>commands.find(q=>q[0]==='pipeline-descriptor'&&q[1].includes(name))
+    const ray=pipeline('supported volume'),ground=pipeline('cloud-to-ground')
+    const tinted=variant==='light'||variant==='both',fold=variant==='shape'||variant==='both'
+    assert.deepEqual(ray[2],{compute:'rayField'})
+    assert.deepEqual(ground[2],{compute:'sunMap'})
+    assert.deepEqual(ray[5],variant?{...(fold?{CLOUD_BASE_SHAPE:1}:null),...(tinted?{CLOUD_BASE_LIGHT:1}:null)}:undefined)
+    assert.deepEqual(ground[5],fold?{CLOUD_BASE_SHAPE:1}:undefined)
+    assert.equal(clouds.description.baseRelief,fold)
+    assert.equal(clouds.description.baseDiffuse,tinted)
+    assert.equal(clouds.description.coverage,.75)
+    assert.deepEqual(clouds.description.screen,[960,540])
+    clouds.bindDepth(device.createTexture({label:'Opaque fixture'}).createView())
+    const uniform=new Float32Array(40)
+    uniform[35]=7/8
+    clouds.frame(uniform)
+    const enc=device.createCommandEncoder()
+    clouds.encode(enc)
+    device.queue.submit([enc.finish()])
+    outcomes.push(commands.filter(c=>c[0]!=='pipeline-descriptor'))
+    clouds.dispose()
+  }
+  outcomes.slice(1).forEach(rows=>assert.deepEqual(rows,outcomes[0]))
 })

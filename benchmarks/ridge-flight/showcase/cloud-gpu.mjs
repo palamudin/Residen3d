@@ -1,15 +1,16 @@
 import {CLOUD,cloudTextures,cloudRatio,cloudSun} from './cloud-field.mjs'
 import shader from './cloud-kernel.wgsl?raw'
+import {cloudBaseProfile} from './cloud-underbase.mjs'
 
-export async function createCloudLayer(device,region,width,height,preset,{baseline=false,fullResolution=false,separateSkyHistory=false}={}){
-  const mode=cloudRatio(preset,baseline),sun=cloudSun()
+export async function createCloudLayer(device,region,width,height,preset,{baseline=false,fullResolution=false,separateSkyHistory=false,baseVariant=null}={}){
+  const mode=cloudRatio(preset,baseline),sun=cloudSun(),baseProfile=cloudBaseProfile(baseVariant)
   const sh=device.createShaderModule({label:'Tarmac optical cloud transport',code:shader})
   const info=await sh.getCompilationInfo()
   const invalid=info.messages.find(x=>x.type==='error')
   if(invalid)throw Error('Tarmac cloud port line '+invalid.lineNum+': '+invalid.message)
   const [ray,sunPass]=await Promise.all(['rayField','sunMap'].map(entryPoint=>device.createComputePipelineAsync({
     label:entryPoint==='rayField'?'Tarmac supported volume ray and water reflection':'Tarmac cloud-to-ground transmission',
-    layout:'auto',compute:{module:sh,entryPoint}
+    layout:'auto',compute:{module:sh,entryPoint,...baseProfile.pipeline(entryPoint)}
   })))
   const source=cloudTextures()
   const create=(label,w,h=1,d=1,kind='2d',format='rgba8unorm',levels=1,storage=false)=>
@@ -40,7 +41,8 @@ export async function createCloudLayer(device,region,width,height,preset,{baseli
   const sunOutput=group(sunPass,1,[shadowView,{buffer:ground}])
   let last=-1,rayGroup=null
   return {
-    description:{id:baseline?'tarmac-optical-clouds/1':CLOUD.id,preset:mode.name,coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
+    description:{id:(baseline?'tarmac-optical-clouds/1':CLOUD.id)+baseProfile.suffix,preset:mode.name,
+      ...baseProfile.description,coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
       screen:[dw,dh],sunSteps:CLOUD.sunSteps,viewSteps:CLOUD.primarySteps,ambientSource:'Tarmac optical depth',shadowSteps:CLOUD.shadowSteps,
       integration:baseline?'uniform aligned midpoint':'fixed metre cells + footprint LOD',skyHistory:!separateSkyHistory},
     sky:skyView,sea:seaView,shadow:shadowView,stop:stopView,

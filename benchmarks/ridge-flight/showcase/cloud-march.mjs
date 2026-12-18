@@ -35,8 +35,10 @@ export function cloudLod(metres,step){
 }
 export function cloudDiagnostics(search){
   const q=search instanceof URLSearchParams?search:new URLSearchParams(search)
+  const variant=q.get('cloudbase')
+  const baseVariant=['shape','light','both'].includes(variant)?variant:null
   return Object.freeze({baseline:q.get('cloudmarch')==='old',fullResolution:q.get('cloudres')==='full',
-    separateSkyHistory:q.get('cloudhistory')==='off'})
+    separateSkyHistory:q.get('cloudhistory')==='off',...(baseVariant?{baseVariant}:{})})
 }
 export function noSkyHistory(source){
   const old='  if previousDepth>0. && all(pastUV>'

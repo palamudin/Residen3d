@@ -149,7 +149,7 @@ Times are **dense-preparation throughput**, not interactive streaming latency, d
 
 The **20 km coast (development)** profile in Wingsuit has an actual 20,000 × 20,000 m region, not a resized Ridge model. The immutable seed and absolute coordinates govern a tile grid of 1,600 500 m cells. Five terrain detail levels share the same edge vertices and blend fine edge vertices onto the adjacent coarser plane. The close collision lookup uses the same triangulation as the geometry. The physics, control bindings and input recording code are shared with Ridge, with region-sized bounds and separate deterministic wind, terrain and tape identity. An original Ridge recording cannot silently replay on the new coast.
 
-Both selectable frame-graph lanes receive the same authored terrain resource files, terrain cell packets, reflection/depth passes and atmosphere. JS and Resident here are scheduler/camera ownership modes, not two visually distinct engines. This profile is not qualified for performance comparison. Elevation, material masks, streaming transitions and replay are validated with non-raster tests. The default profile shows terrain and cloud transport. The optional Author-grown woodland mode stages original plant geometry and author depth-atlas baking as described below. The Tarmac cloud shape and optical ambient also run on integrated Ridge. The author's original reference remains untouched and is separate from the Cloudsurf menu. The cloud selector keeps coverage .37/.54/.75 and erosion 1.40 on both frame graphs. A 192² weather field and true 56³ two-channel 3D density volume use fixed author-noise inputs. View and water-reflection transport use 200 view/5 sun samples at half resolution, with depth-aware reconstruction; direct sunlight uses the same density sources, integrated into a world-space transmittance map. The default launch keeps the reference standing water; use the optional FFT launch below for the integrated open ocean.
+Both selectable frame-graph lanes receive the same authored terrain resource files, terrain cell packets, reflection/depth passes and atmosphere. JS and Resident here are scheduler/camera ownership modes, not two visually distinct engines. This profile is not qualified for performance comparison. Elevation, material masks, streaming transitions and replay are validated with non-raster tests. The default profile shows terrain and cloud transport. The optional Author-grown woodland mode stages original plant geometry and author depth-atlas baking as described below. The Tarmac cloud shape and optical ambient also run on integrated Ridge. The author's original reference remains untouched and is separate from the Cloudsurf menu. The cloud selector keeps coverage .37/.525/.75 (with broader holes in Cloudy) and erosion 1.40 on both frame graphs. A 192² weather field and true 56³ two-channel 3D density volume use fixed author-noise inputs. View and water-reflection transport use 200 view/5 sun samples at half resolution, with depth-aware reconstruction; direct sunlight uses the same density sources, integrated into a world-space transmittance map. The default launch keeps the reference standing water; use the optional FFT launch below for the integrated open ocean.
 
 Cloud source/texture data, host command parity and coverage math are checked without rasterizing. `npm run test:showcase` executes the real host renderer submissions on mock WebGPU interfaces at 1920×1080, including uploaded noise/mips and compute ordering. It is not a driver compile, screenshot, performance measurement, or approval of the in-browser appearance.
 
@@ -338,6 +338,34 @@ the previous aligned march and coverage, `&cloudres=full` isolates the
 half-resolution reconstruction, and `&cloudhistory=off` disables sky history
 without changing opaque reprojection. **H** identifies the active settings.
 These are diagnostic Free Flight/replay options, not benchmark changes.
+
+For a same-pose underside check on an actual WebGPU adapter, launch the usual
+`node ./benchmarks/ridge-flight/run.mjs --showcase-fft` and use its URL:
+
+- Stock: `/wingsuit.html?cloudview=underside&cloudpreset=overcast`
+- Candidate: `/wingsuit.html?cloudview=underside&cloudpreset=overcast&cloudbase=both`
+
+On both links select **Air launch** and **Free Flight** at the default
+station. Gameplay opens at 1,220 m in the same heading and weather. The
+title's introductory camera and the **Fly the Thermals** launch remain their
+own views. Use the same elapsed clock or save the first
+flight and replay it on the second link for a frame-matched check. Keep the
+same viewport and render settings; **H** identifies the treatment, and the
+performance JSON includes exact cloud settings. `cloudbase=shape` and
+`cloudbase=light` isolate the two changes. `cloudpreset=partly` or `cloudy` tests
+clear gaps; `cloudres=full&cloudhistory=off` can diagnose contribution from
+reconstruction using the same settings in both views. Do not add
+`cloudmarch=old` to this comparison: its legacy mode also changes Cloudy
+coverage. The default and timed benchmark do not enable this candidate.
+
+The candidate bends density only inside the established lower layer and
+preserves its vertical extinction integral, instead of filling a new lower
+slab. The same density feeds view, water reflection and sunlight transmission.
+Local diffuse contrast reuses the closest of the five existing sun samples;
+it does not change cloud alpha, sun direct light, terrain shade or night
+ambient on its own. There are no extra passes or ray steps. Shape adds a
+weather-map lookup inside the modified altitude band. CPU ray and source tests
+are not captured-pixel or GPU cost evidence.
 
 ### Live woodland relighting
 
