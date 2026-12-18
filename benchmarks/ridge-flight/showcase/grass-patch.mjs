@@ -1,7 +1,7 @@
 import {WORLD,LODS,hash2,smooth,mix} from './region.mjs'
 import {grassCoverage} from './planting.mjs'
 
-export const PATCH_STEP=4
+export const PATCH_STEP=4,MEADOW_MAX_AGL=39
 const radius=24,stride=.047,tileSpacing=2
 export const grassAnchor=(x,z)=>[PATCH_STEP*Math.round(x/PATCH_STEP),PATCH_STEP*Math.round(z/PATCH_STEP)]
 const h=(i,j,k,seed)=>hash2(i,j,seed^k)

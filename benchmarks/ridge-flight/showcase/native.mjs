@@ -36,7 +36,9 @@ async function waitWorker(work,signal){
   })
   try{await (stopped?Promise.race([work,stopped]):work)}finally{if(stop)signal.removeEventListener('abort',stop)}
 }
-export async function expandedBackend(canvas,{residentGraph,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,createLiveMeter=null}={}){
+export async function expandedBackend(canvas,{residentGraph,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
+  if(coastBenchmark&&(!residentGraph||!flora||!liveGI||cloudQA||heat||threeOpaque||workerCount!==4))
+    throw Error('Rocky timing requires the fixed Resident scene, live GI, full vegetation, four meadow workers and no diagnostic effects')
   if(wantProof&&cloudQA)throw Error('Cloud diagnostics are separate from matched visual proof and timing')
   if(heat&&wantProof)throw Error('Live thermal vision is separate from exact visual proof and timing')
   let clouds=null,contactStage=null,threeStage=null
@@ -88,7 +90,7 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
       if(!inds){inds=gpu.buffer(geometry.index,GPUBufferUsage.INDEX);index.set(geometry.lod,inds)}
       return {id:geometry.id,lod:geometry.lod,mask:geometry.mask,x:WORLD.x0+geometry.i*WORLD.cell,z:WORLD.z0+geometry.j*WORLD.cell,low:geometry.low,high:geometry.high,vertices:gpu.buffer(geometry.float),inds,count:geometry.index.length}
     },release:g=>g.vertices.destroy()})
-    let last=null,mode=residentGraph?'resident':'stock'
+    let last=null,allPlantRoles=null,mode=residentGraph?'resident':'stock'
     function viewGeometry(clip,uniforms,pose){
       // The same visibility plan samples both the actual camera and its
       // reflection. Keep coordinates stable even when switching graph lanes.
@@ -103,11 +105,17 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
       surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
       interactiveSupported:gpu.interactiveSupported,liveMeter:gpu.liveMeter,
+      lightReceipt:()=>lighting?.workerReceipt()??[],
+      ...(coastBenchmark?{coastWorkload:Object.freeze({workers:grass.workers,stagesAllPlantRoles:true})}:null),
       async prepareFlight(start){
         if(plants&&!plants.ready)await plants.prime()
         if(!start)return
         const {pose,clock,worldTick,onProgress:note}=start
         signal?.throwIfAborted()
+        if(coastBenchmark){
+          note?.('Staging all woodland and flower species before timing')
+          allPlantRoles=await plants.prepareAllRoles()
+        }
         note?.('Staging launch terrain, lighting and sea')
         const {clip,uniforms}=(mode==='resident'?c:csr).prepare(pose,clock)
         const {all}=viewGeometry(clip,uniforms,pose)
@@ -132,7 +140,8 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
         note?.(flora?'Submitting initial terrain, trees, lighting and water…':'Submitting the terrain-only opening view…')
         const ready=await this.frame(pose,clock,{worldTick,settle:true,startup:true})
         signal?.throwIfAborted()
-        return openingWorld(ready,{flora,ocean:Boolean(gpu.ocean),tick:worldTick})
+        const opening=openingWorld(ready,{flora,ocean:Boolean(gpu.ocean),tick:worldTick})
+        return coastBenchmark?{...opening,allPlantRoles,meadowWorkers:ready.grass.workers}:opening
       },
       setRenderLane(lane){gpu.setRenderLane(lane);mode=lane},
       async frame(pose,time,flags={}){
@@ -198,7 +207,7 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
           const opaque=await exactOpaqueWork(landscape,gpu.opaqueInfo())
           outcome.trace=blendOpaqueTrace(outcome.trace,opaque)
         }
-        return {...outcome,water,shadow,heat:heatStatus,...(perf?{queueDepth:checkedDepth,perfWork:{foliagePending:crowns?.stats.missing??null,meadowPending:blades?.stats.waiting??null,giReady:worldLight?.ready??null,waterSteps:water?.prepared??null,terrainPending:paging.missing},perfCounters:{foliage:crowns?.stats??null,grass:blades?.stats??null,terrain:{cells:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}}:null),...(flags.startup?{openingPass,cloudReady:clouds.description.id}:null),contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
+        return {...outcome,water,shadow,heat:heatStatus,...(perf?{queueDepth:checkedDepth,perfWork:{foliagePending:crowns?.stats.missing??null,meadowPending:blades?.stats.waiting??null,giReady:worldLight?.ready??null,giAge:worldLight?.ageTicks??null,giOrigin:worldLight?.origin??null,waterSteps:water?.prepared??null,terrainPending:paging.missing},perfCounters:{foliage:crowns?.stats??null,grass:blades?.stats??null,terrain:{cells:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}}:null),...(flags.startup?{openingPass}:null),cloudReady:clouds.description.id,contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
           active:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}
       },
       dispose(){gpu.liveMeter?.close();threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager.dispose();clouds.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy()}

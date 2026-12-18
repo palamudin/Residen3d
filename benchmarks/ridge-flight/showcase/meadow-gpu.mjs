@@ -1,4 +1,4 @@
-import {grassAnchor} from './grass-patch.mjs'
+import {grassAnchor,MEADOW_MAX_AGL} from './grass-patch.mjs'
 import {createMeadowPool} from './meadow-pool.mjs'
 import {meadowShading} from './shader-sources.mjs'
 import original from '../vendor/ridge/src/coast/meadow.wgsl?raw'
@@ -18,6 +18,7 @@ export async function createMeadowCover(gpu,region,cloud,{workerCount=4,makePool
       .finally(()=>{loading=false;ready=null})
   }
   return {
+    get workers(){return pool.count},
     wait(){return ready},
     prepare(pose){
       if(error)throw error
@@ -26,7 +27,7 @@ export async function createMeadowCover(gpu,region,cloud,{workerCount=4,makePool
       const where=grassAnchor(x,z),same=(a,b)=>a&&b&&a[0]===b[0]&&a[1]===b[1]
       let audit=null
       if(latest){
-        if(agl<39&&same(latest.anchor,where)){
+        if(agl<MEADOW_MAX_AGL&&same(latest.anchor,where)){
           blades?.destroy();heads?.destroy()
           const {parts,heads:detail,...result}=latest
           n=result.blades;m=detail.reduce((sum,v)=>sum+v.length/8,0);anchor=result.anchor
@@ -38,8 +39,8 @@ export async function createMeadowCover(gpu,region,cloud,{workerCount=4,makePool
         }
         latest=null
       }
-      if(agl<39&&!loading&&!same(where,anchor))load(where)
-      const show=agl<39&&anchor&&Math.hypot(x-anchor[0],z-anchor[1])<6
+      if(agl<MEADOW_MAX_AGL&&!loading&&!same(where,anchor))load(where)
+      const show=agl<MEADOW_MAX_AGL&&anchor&&Math.hypot(x-anchor[0],z-anchor[1])<6
       return {stats:{active:show===true,primaryBlades:show?n:0,heads:show?m:0,waiting:Boolean(loading),draws:show?Number(n>0)+Number(m>0):0,workers:pool.count},
         preparation:audit,
         draw:pass=>draw(pass,false),depthDraw:pass=>draw(pass,true)}

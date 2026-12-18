@@ -64,24 +64,33 @@ frame-graph tool remain historical and separate from the Cloudsurf menu.
 
 ## Benchmark the integrated game
 
-Use the same `--showcase-fft` launch above. In **Settings → Benchmark**, leave **93 s · full
-coast route** selected and choose **Run integrated Ridge benchmark**. Leave
-the tab visible until it finishes; Escape or hiding it during measurement
-discards partial data. **Save benchmark JSON** downloads a single
-`cloudsurf-ridge-performance.json`. The 30-second option exercises the first
-part of the route and is labeled a diagnostic, not a separate comparable
-score. No audio runs. There is no standalone Sam comparison in this menu.
+Use the same `--showcase-fft` launch above. Open **Settings → Benchmark** or
+`/wingsuit.html?menu=benchmark` (also linked from the archived Ridge tool).
+**Run Ridge → Coast** runs the full 93-second Ridge tape, tears down that
+renderer, and follows it with the 90-second Rocky coast tape. You can run
+either separately. Ridge's optional 30-second diagnostic is a short prefix,
+not another comparable score. Escape or hiding the tab during measurement
+discards the current run; if Ridge finished first, you can still save it.
+**Save benchmark JSON** exports each route separately in one file for a
+complete two-route session. There is no audio, Three.js comparison, or
+standalone Sam renderer in this workflow.
 
-The benchmark uses the actual playable Ridge with 60 untimed stationary frames
-at the initial pose. Resolution is fixed to
-1920×1080; Cloudy, authored woodland and meadow, live lighting/shadows,
-contact, atmosphere and FFT water are all required. The pinned original
-flight tape drives the pilot at 120 Hz and supplies one pose per two physics
-ticks; its legacy controller is explicit in the receipt. All 5,580 scheduled
-poses must submit for a full report. Timing uses the interactive two-slot
-queue, not a wait on GPU completion for each measured frame. A slower
-browser can take longer than the simulated 93 seconds. The deliberate
-60-pose/s scheduler and browser callbacks are not a display FPS measurement.
+Both use the playable Resident C/Wasm scene with 60 untimed stationary
+frames at the starting pose. Internal resolution is 1920×1080; Cloudy,
+woodland, native meadow, live light/shadows, contact, atmosphere and FFT water
+are required. Menu/URL settings, opt-in cloud diagnostics and worker-count
+experiments do not alter the fixed workload. Rocky preloads all plant
+species, then uses the ordinary terrain/foliage streams and four meadow
+workers. The continuous Rocky route is divided into a low wooded approach,
+a high ridge survey, a low valley crossing and a second high pass. The route
+flies part of the 20 × 20 km world, not every tile. Evidence includes actual
+clearance, travel distance, native meadow draws and streaming counters per run.
+
+Input tapes drive the real 120 Hz pilot and supply one pose per two physics
+ticks. Ridge must submit 5,580 poses and Rocky 5,400 for full reports.
+Timing uses the interactive two-slot queue rather than waiting on GPU
+completion each frame. Slower browsers take longer than the simulated
+flight duration. The deliberate cap and browser callbacks are not display FPS.
 
 The compact export ties each submission to the actual render callback, pose
 tick, per-pass GPU query and app phase. It includes source/asset/route hashes,

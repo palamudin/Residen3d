@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {COAST_BENCH,COAST_LEGS,COAST_SECONDS,coastBenchmarkTape,coastLeg,describeCoastRoute,runCoastBenchmark} from './coast-benchmark.mjs'
+import {ridgeBenchmarkSchedule} from './ridge-benchmark.mjs'
+import {PITCH_PROFILE} from './controller.mjs'
+import {replayer} from './tape.mjs'
+import {createRegion} from '../showcase/region.mjs'
+import {flightDomain} from '../showcase/world-flight.mjs'
+import {grassAnchor,meadowPatch,MEADOW_MAX_AGL} from '../showcase/grass-patch.mjs'
+import {TREE_ROLES} from '../showcase/forest-pages.mjs'
+
+const region=createRegion(undefined,'rocky'),heightAt=(x,z)=>Math.max(0,region.heightAt(x,z))
+const domain=flightDomain(region,1,true,true)
+const ticks=ridgeBenchmarkSchedule(COAST_SECONDS,coastBenchmarkTape,COAST_BENCH)
+test('one 90 s Rocky V8 input tape keeps all 5,400 flight poses and safe low–high–low–high AGL',()=>{
+  const sim=replayer(coastBenchmarkTape,heightAt,domain)
+  const positions=ticks.map(t=>sim.advance(t).slice(0,3))
+  const r=describeCoastRoute(ticks,i=>positions[i],heightAt),final=sim.pilot.snapshot()
+  assert.equal(coastBenchmarkTape.profile,PITCH_PROFILE)
+  assert.equal(final.tick,10800)
+  assert.equal(final.contactTicks,0)
+  assert.equal(final.pulses,3)
+  assert.ok(final.positiveThermalTicks>2000)
+  assert.equal(final.boostTicks,288)
+  assert.equal(r.cameraCuts,0)
+  assert.deepEqual(r.worldSizeMetres,[20000,20000])
+  assert.equal(r.areaKm2,400)
+  assert.ok(r.travelledMetres>3900&&r.travelledMetres<4700)
+  assert.deepEqual(r.legs.map(l=>l.submitted),[1350,1350,1350,1350])
+  assert.deepEqual(r.legs.map(l=>l.name),COAST_LEGS)
+  const meadow=positions.filter(([x,y,z])=>y-heightAt(x,z)<MEADOW_MAX_AGL)
+  assert.equal(meadow.length,r.legs[2].meadowAltitudePoses)
+  assert.ok(meadow.length>=60)
+  const [x,,z]=meadow[Math.floor(meadow.length/2)]
+  assert.ok(meadowPatch(region,...grassAnchor(x,z)).blades.length/8>300000)
+  assert.deepEqual([1,2700,2701,5400,5401,8100,8101,10800].map(coastLeg),[0,0,1,1,2,2,3,3])
+  assert.throws(()=>describeCoastRoute(ticks.slice(1),i=>positions[i],heightAt),/every prescribed pose/)
+  assert.throws(()=>describeCoastRoute(ticks,i=>[positions[i][0],-10,positions[i][2]],heightAt),/left its safe route/)
+})
+
+function fixture(){
+  const page=new EventTarget(),abort=new AbortController(),events=[]
+  let clock=0,tag=null,nextId=0,warmed=0,reject=true
+  page.hidden=false
+  const backend={adapter:{description:'CPU fixture only',isFallbackAdapter:false},interactiveSupported:true,
+    liveMeter:{open(id){tag={id,passes:[],submissions:[]}},phase(){},end(){return tag},status:()=>({timestamps:false,reason:'Fixture without timestamps'}),
+      async drain(){events.push('drain')}},
+    clouds:{id:'tarmac-optical-clouds/2',preset:'Cloudy'},ocean:{name:'clearwater-fft/1'},surfaceProfile:region.id,
+    domain,heightAt,coastWorkload:{workers:4,stagesAllPlantRoles:true},setRenderLane:lane=>events.push(lane),
+    prepareFlight(){events.push('prepared')},
+    prepareOpeningView(){events.push('opening');return {stage:'opening-view/1',terrainCells:34,woodland:{placed:1000},
+      water:'clearwater-fft/1',allPlantRoles:TREE_ROLES.length+2,meadowWorkers:4}},
+    dispose(){events.push('disposed')},
+    lightReceipt:()=>[{id:1,computeMs:34}],
+    async frame(pose,time,opts){
+      if(!opts.interactive){warmed++;assert.equal(opts.worldTick,0);return {}}
+      assert.equal(warmed,COAST_BENCH.warmupFrames);assert.ok(opts.presentPermit())
+      if(reject){reject=false;return {submitted:false,backpressure:true,queueDepth:2}}
+      const id=++nextId,tick=opts.worldTick,n=coastLeg(tick)
+      tag.submissions.push({id,at:clock+.2,label:'Main draw encode + submit',commandBuffers:1,passIds:[],foreign:0})
+      return {submitted:true,submitAt:clock+.2,queueDepth:1,cloudReady:'tarmac-optical-clouds/2',water:{tick:tick/2},
+        shadow:{submitted:[{},{}]},grass:{workers:4},flora:{missing:0},stream:{ready:n!==2,active:34},
+        perfWork:{giReady:true,waterSteps:1,terrainPending:n===2?5:0,foliagePending:0,meadowPending:n===2},
+        perfCounters:{terrain:{cells:34,triangles:93000},grass:{draws:n===2?2:0}}}
+    }
+  }
+  return {page,backend,events,abort,options:{makeBackend:async()=>backend,viewport:[1920,1080],manifest:{version:'host test'},
+    page,signal:abort.signal,frame:async s=>{s.throwIfAborted();return clock+=1000/120}}}
+}
+
+test('streamed receipt keeps ordered poses, partial page upgrades, worker waits, and backpressure separate',async()=>{
+  const f=fixture(),r=await runCoastBenchmark(f.options)
+  assert.deepEqual(f.events,['resident','prepared','opening','drain','disposed'])
+  assert.equal(r.protocol,COAST_BENCH.id)
+  assert.equal(r.route.expected,5400);assert.equal(r.route.submitted,5400)
+  assert.equal(r.route.legs[0].queueRejected,1)
+  assert.equal(r.route.legs[2].terrainPendingFrames,1350)
+  assert.equal(r.route.legs[2].meadowPendingFrames,1350)
+  assert.equal(r.route.meadow.drawnFrames,1350)
+  assert.equal(r.timing.gpuPassTimingsAvailable,false)
+  assert.equal(r.timing.fullWorkload,true)
+  assert.equal(r.opening.allPlantRoles,TREE_ROLES.length+2)
+  assert.ok(r.journal.columns.frames.includes('visible-terrain-cells'))
+  assert.deepEqual(r.journal.frames[0].slice(0,2),[1,2])
+  assert.deepEqual(r.journal.frames[1].slice(0,2),[2,2])
+  assert.equal(r.journal.submissions.length,5400)
+  assert.deepEqual(r.workers.GI,[{id:1,computeMs:34,observed:'before timing'}])
+})
+test('fixed Rocky benchmark disallows styling variants, partial opening and hidden timing',async()=>{
+  const off=fixture()
+  off.backend.clouds={id:'tarmac-optical-clouds/2+underbase-both',preset:'Cloudy'}
+  await assert.rejects(runCoastBenchmark(off.options),/fixed Rocky/)
+  assert.deepEqual(off.events,['disposed'])
+  const noPlants=fixture()
+  noPlants.backend.prepareOpeningView=()=>({stage:'opening-view/1',terrainCells:34,woodland:{placed:1000},
+    water:'clearwater-fft/1',allPlantRoles:TREE_ROLES.length,meadowWorkers:4})
+  await assert.rejects(runCoastBenchmark(noPlants.options),/missing the populated world or FFT/)
+  const hidden=fixture()
+  hidden.options.frame=async()=>{
+    hidden.page.hidden=true
+    hidden.page.dispatchEvent(new Event('visibilitychange'))
+    return 20
+  }
+  await assert.rejects(runCoastBenchmark(hidden.options),/Partial timing discarded/)
+  assert.deepEqual(hidden.events,['resident','prepared','opening','disposed'])
+  const bad=fixture()
+  bad.options.viewport=[3840,2160]
+  await assert.rejects(runCoastBenchmark(bad.options),/unexpected internal extent/)
+  assert.deepEqual(bad.events,[])
+})

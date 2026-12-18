@@ -1,0 +1,94 @@
+import pinned from './coast-benchmark-controls.json' with {type:'json'}
+import {RIDGE_BENCH,runFlightBenchmark} from './ridge-benchmark.mjs'
+import {SIM_HZ,PITCH_PROFILE} from './controller.mjs'
+import {WORLD} from '../showcase/region.mjs'
+import {MEADOW_MAX_AGL} from '../showcase/grass-patch.mjs'
+import {TREE_ROLES} from '../showcase/forest-pages.mjs'
+
+export const COAST_SECONDS=90
+export const COAST_BENCH=Object.freeze({...RIDGE_BENCH,id:'cloudsurf-rocky-continuous/1',
+  duration:Object.freeze([COAST_SECONDS]),surface:'resident-coastal-rocky/1',workers:4,seed:WORLD.seed})
+export const COAST_LEGS=Object.freeze(['Low · wooded approach','High · first ridge',
+  'Low · valley crossing','High · outward survey'])
+const legTicks=COAST_SECONDS*SIM_HZ/COAST_LEGS.length
+export function coastLeg(tick){
+  return Math.max(0,Math.min(COAST_LEGS.length-1,Math.floor((tick-1)/legTicks)))
+}
+export function describeCoastRoute(ticks,position,heightAt){
+  if(ticks.length!==COAST_SECONDS*COAST_BENCH.hz||ticks.some((t,i)=>t!==(i+1)*SIM_HZ/COAST_BENCH.hz))
+    throw Error('The 90 s coast launch did not submit every prescribed pose')
+  const legs=COAST_LEGS.map((name,i)=>({name,startSeconds:i*legTicks/SIM_HZ,
+    endSeconds:(i+1)*legTicks/SIM_HZ,values:[],distanceMetres:0,meadowAltitudePoses:0}))
+  let last=null
+  ticks.forEach((tick,i)=>{
+    const p=position(i),[x,y,z]=p,h=heightAt(x,z),agl=y-h,leg=legs[coastLeg(tick)]
+    if(!p.every(Number.isFinite)||!Number.isFinite(h)||agl<10||x<=WORLD.x0||x>=WORLD.x1||z<=WORLD.z0||z>=WORLD.z1)
+      throw Error('Rocky benchmark flight left its safe route at tick '+tick)
+    leg.values.push(agl)
+    if(agl<MEADOW_MAX_AGL)leg.meadowAltitudePoses++
+    if(last)leg.distanceMetres+=Math.hypot(x-last[0],y-last[1],z-last[2])
+    last=p
+  })
+  const measured=legs.map(({values,...rest})=>{
+    values.sort((a,b)=>a-b)
+    const middle=values.length/2
+    return {...rest,submitted:values.length,minAGL:values[0],maxAGL:values.at(-1),
+      medianAGL:(values[Math.floor(middle)]+values[Math.ceil(middle)-1])/2}
+  })
+  if(!(measured[1].medianAGL>measured[0].medianAGL+130&&
+       measured[1].medianAGL>measured[2].medianAGL+130&&
+       measured[3].medianAGL>measured[2].medianAGL+160&&
+       measured[0].minAGL<100&&measured[2].meadowAltitudePoses>=30))
+    throw Error('The Rocky flight did not retain its low–high–low–high altitude profile')
+  return {worldSizeMetres:[WORLD.size,WORLD.size],areaKm2:WORLD.areaKm2,legs:measured,
+    travelledMetres:measured.reduce((sum,q)=>sum+q.distanceMetres,0),cameraCuts:0}
+}
+
+const course=Object.freeze({
+  title:'Rocky coast',kind:'cloudsurf-rocky-performance/1',streamed:true,
+  source:'one continuous recorded V8 wing flight with two native thermals and three short boost inputs',
+  domain:backend=>backend.domain,
+  checkScene(backend){
+    if(backend.surfaceProfile!==COAST_BENCH.surface||backend.domain?.environment.seed!==COAST_BENCH.seed||
+      backend.domain?.site!=='ridge'||backend.clouds?.id!=='tarmac-optical-clouds/2'||backend.clouds?.preset!=='Cloudy'||
+      backend.ocean?.name!=='clearwater-fft/1'||backend.coastWorkload?.workers!==4||
+      !backend.coastWorkload?.stagesAllPlantRoles)
+      throw Error('This run needs the fixed Rocky 20 km, full vegetation, four-worker, Cloudy and FFT profile.')
+  },
+  checkOpening(opening){
+    if(opening.stage!=='opening-view/1'||!(opening.terrainCells>0)||
+      !(opening.woodland?.placed>0)||opening.water!=='clearwater-fft/1'||
+      opening.allPlantRoles!==TREE_ROLES.length+2||opening.meadowWorkers!==COAST_BENCH.workers)
+      throw Error('The timed Rocky opening is missing the populated world or FFT.')
+  },
+  checkFrame(outcome,tick){
+    if(!(outcome.stream?.active>0)||outcome.grass?.workers!==COAST_BENCH.workers)
+      throw Error('Missing visible Rocky terrain or meadow worker receipt at world tick '+tick)
+    // Optional fine streaming jobs can run just as they do in play. Their
+    // pending counters are exported; a missing crown role fails in the shared runner.
+  },
+  routeEvidence({backend,final,ticks,posed,samples}){
+    if(final.contactTicks||final.pulses!==3)
+      throw Error('The fixed Rocky tape no longer follows the verified wing physics')
+    const path=describeCoastRoute(ticks,i=>[posed.getFloat64(i*72+8,true),posed.getFloat64(i*72+16,true),posed.getFloat64(i*72+24,true)],
+      backend.heightAt)
+    const pressure=path.legs.map(()=>({terrainPendingFrames:0,meadowPendingFrames:0,queueRejected:0}))
+    for(const frame of samples){
+      const p=pressure[coastLeg(frame.endTick)]
+      if(frame.outcome==='queue backpressure')p.queueRejected++
+      if(frame.outcome!=='submitted')continue
+      if(frame.work?.terrainPending>0)p.terrainPendingFrames++
+      if(frame.work?.meadowPending)p.meadowPendingFrames++
+    }
+    path.legs.forEach((leg,i)=>Object.assign(leg,pressure[i]))
+    path.meadow={altitudeLimitMetres:MEADOW_MAX_AGL,drawnFrames:samples.filter(f=>f.outcome==='submitted'&&f.counters?.grass?.draws>0).length,
+      completedPatches:samples.filter(f=>f.outcome==='submitted'&&f.worker).map(f=>({tick:f.endTick,...f.worker}))}
+    path.pinnedScene={...COAST_BENCH,foliageRoles:TREE_ROLES.length+2,camera:'pilot pose, 53.13° vertical',thermalVision:false,cloudDiagnostics:false}
+    return path
+  }
+})
+export const coastBenchmarkTape=pinned
+export function runCoastBenchmark(options){
+  if(pinned.profile!==PITCH_PROFILE||pinned.ticks!==COAST_SECONDS*SIM_HZ)throw Error('Invalid pinned coast flight')
+  return runFlightBenchmark({...options,record:pinned,seconds:COAST_SECONDS,settings:COAST_BENCH,course})
+}

@@ -73,12 +73,17 @@
       <p id="help" class="chord-help"><kbd>WASD</kbd> Run on foot / W nose down, S up, A/D strafe · <kbd>SHIFT</kbd> Tap for jetpack · recharges while idle · <kbd>SPACE</kbd> Jump while running / airbrakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Thermal vision · <kbd>H</kbd> Render data</p>
     </section>
     <section class="menu-page" id="pane-benchmark" aria-label="Benchmark choices" hidden>
-      <article class="mode-card"><span class="section-index">RESIDENT / INTEGRATED RIDGE</span><h2>Render benchmark</h2>
-        <p>Same Ridge as Free Flight, locked to Resident C/Wasm, 1080p, Cloudy, full woodland and FFT water. Replays actual controls, not a camera rail. Leave this tab visible. Escape cancels and discards partial data.</p>
+      <article class="mode-card"><span class="section-index">RESIDENT C/WASM</span><h2>Render benchmark</h2>
+        <p>Both tests match the playable worlds at fixed 1080p, Cloudy, full woodland and FFT sea. They replay pilot controls, not a camera rail. Keep this tab visible. Escape cancels the current run.</p>
         <div id="bench-settings" class="flight-settings">
-          <label>Route length<select id="bench-duration"><option value="93" selected>93 s · full coast route</option><option value="30">30 s · first section, diagnostics</option></select></label>
+          <label>Route length<select id="bench-duration"><option value="93" selected>93 s · full Ridge route</option><option value="30">30 s · first section, diagnostics</option></select></label>
         </div>
-        <button class="primary" id="benchmark" type="button">Run integrated Ridge benchmark</button>
+        <div class="benchmark-actions">
+          <button id="benchmark" type="button">Run Ridge</button>
+          <button id="coast-benchmark" type="button">Run Rocky coast · 90 s</button>
+          <button class="primary" id="suite-benchmark" type="button">Run Ridge → Coast</button>
+        </div>
+        <p>Rocky flies low, high, low and high across the 20 × 20 km world. The combined run flies all 93 s of Ridge first, then Rocky, and keeps separate timing records.</p>
         <output id="bench-report" class="bench-report" hidden aria-live="polite"></output>
         <button id="pair" type="button" hidden disabled>Archived Ridge run</button><span id="pair-route" hidden></span>
         <button id="review" type="button" hidden disabled>Archived coast review</button>

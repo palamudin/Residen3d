@@ -26,7 +26,8 @@ let operation=null,current=null,report=null,loaded=null,marked=null,pendingMode=
 let screen='welcome',menuPage='flight',showTelemetry=false,telemetryRows=null
 let currentRelease=null,currentRetire=Promise.resolve(),selectedTitle='free'
 const status=message=>{$('status').textContent=message}
-const buttons=['free','replay','benchmark','bench-duration','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
+const timedActions=['benchmark','coast-benchmark','suite-benchmark']
+const buttons=['free','replay',...timedActions,'bench-duration','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
 let originalRegion=null,watershedRegion=null,rockyRegion=null
 const rock=()=>$('world').value==='rocky'
 const watershed=()=>rock()||$('world').value==='watershed'
@@ -54,7 +55,7 @@ const baseReview=cloudBaseReview(value)
 if(baseReview)$('cloud').value=String(baseReview.preset)
 const pages=['flight','benchmark','tech','credits']
 const pageTitle={flight:'Flight setup',benchmark:'Render benchmark',tech:'Rendering',credits:'Credits'}
-const pageTip={flight:'Choose your world and launch settings.',benchmark:'Record a repeatable flight through authored Ridge.',
+const pageTip={flight:'Choose your world and launch settings.',benchmark:'Record repeatable Ridge and Rocky coast flights.',
   tech:'Choose the renderer and inspect the scene workload.',credits:'The artwork, code and systems behind this build.'}
 const dialog=$('flight-menu'),viewport=$('viewport'),surface=$('render-surface')
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -88,7 +89,7 @@ function state(next,{focus=true}={}){
   $('stop').textContent=loading?'Cancel':paused?'End flight':'Stop'
   $('setup').hidden=paused
   $('bench-settings').hidden=paused
-  $('benchmark').hidden=paused
+  for(const id of timedActions)$(id).hidden=paused
   $('pitch-welcome-help').hidden=paused
   $('journeys').hidden=paused
   $('load').parentElement.hidden=paused
@@ -119,8 +120,10 @@ function reflectMode({keepStatus=false}={}){
   const coast=expanded()
   $('pair').hidden=true;$('pair').disabled=true
   $('pair-route').hidden=true
-  $('benchmark').disabled=Boolean(operation)||!__RESIDENT_FFT__
-  $('benchmark').title=__RESIDENT_FFT__?'':'Restart the Cloudsurf launcher with --showcase-fft'
+  for(const id of timedActions){
+    $(id).disabled=Boolean(operation)||!__RESIDENT_FFT__
+    $(id).title=__RESIDENT_FFT__?'':'Restart the Cloudsurf launcher with --showcase-fft'
+  }
   $('replay').disabled=Boolean(operation)||(coast&&!loaded)
   $('replay').textContent=loaded?'Replay loaded flight':'Replay the 93 s flight'
   $('review').hidden=true
@@ -433,56 +436,101 @@ async function runLive(job,record,span=null){
     }else status('Flight ended before the first simulation tick.')
   }
 }
-async function benchRidge(job){
-  const signal=job.controller.signal,view=canvas(),seconds=Number($('bench-duration').value)
+function benchmarkUI(title,seconds){
+  return {
+    onReady(){
+      showTelemetry=false;telemetryRows=null
+      $('flight-mode').textContent=title.toUpperCase()+' · BENCHMARK'
+      $('flight-meta').textContent='Starting '+seconds+' s of recorded flight'
+      state('benchmarking')
+    },
+    onSample({tick,accepted,goal,leg}){
+      $('flight-meta').textContent=(leg?leg+' · ':'')+Math.floor(tick/SIM_HZ)+' / '+seconds+' s · '+
+        accepted.toLocaleString()+' / '+goal.toLocaleString()+' submitted'
+    }
+  }
+}
+async function benchRidge(job,{full=false}={}){
+  const signal=job.controller.signal,view=canvas()
   const {runRidgeBenchmark,RIDGE_BENCH}=await launchStage('Integrated benchmark module',()=>import('./ridge-benchmark.mjs'))
-  const [w,h]=[view.width,view.height]
-  if(w!==RIDGE_BENCH.width||h!==RIDGE_BENCH.height)throw Error('The timed profile has an unexpected internal extent')
-  const result=await runRidgeBenchmark({
-    record:authored,manifest:benchIdentity,seconds,signal,viewport:[w,h],progress:status,
+  const seconds=full?Math.max(...RIDGE_BENCH.duration):Number($('bench-duration').value)
+  return runRidgeBenchmark({
+    record:authored,manifest:benchIdentity,seconds,signal,viewport:[view.width,view.height],progress:status,
     makeBackend:async()=>{
       await releaseCurrent()
-      $('bench-report').hidden=true
       const {ridgeShowcase}=await launchStage('Ridge renderer module',()=>import('../showcase/ridge.mjs'))
       const residentGraph=await createResidentGraph(await wasm(signal))
       return launchStage('Ridge timed renderer initialization',()=>ridgeShowcase(view,{
         residentGraph,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:status,createLiveMeter:createLiveGpuMeter
       }))
-    },
-    onReady(){
-      showTelemetry=false;telemetryRows=null
-      $('flight-mode').textContent='RENDER BENCHMARK'
-      $('flight-meta').textContent='Starting '+seconds+' s of recorded flight'
-      state('benchmarking')
-    },
-    onSample({tick,accepted,goal}){
-      $('flight-meta').textContent=Math.floor(tick/SIM_HZ)+' / '+seconds+' s · '+accepted.toLocaleString()+' / '+goal.toLocaleString()+' submitted'
-    }
+    },...benchmarkUI('Ridge',seconds)
   })
-  const s=result.summary,g=s.gpu
-  const render='Submitted '+s.accepted.toLocaleString()+' frames · '+ms(s.submitted.mean)+' mean submit interval'+
-    ' · 1% / 0.1% lows '+fps(s.submitted.low1)+' / '+fps(s.submitted.low01)+
-    ' · '+(g.complete?ms(g.frame.mean)+' measured GPU pass sum ('+g.complete.toLocaleString()+' complete frames)':
-      g.status?.reason??'No complete GPU samples')
-  $('bench-report').textContent=render
+}
+async function benchCoast(job){
+  const signal=job.controller.signal,view=canvas()
+  const {runCoastBenchmark,COAST_BENCH,COAST_SECONDS,COAST_LEGS,coastLeg}=await launchStage('Rocky benchmark module',()=>import('./coast-benchmark.mjs'))
+  const ui=benchmarkUI('Rocky coast',COAST_SECONDS)
+  return runCoastBenchmark({
+    manifest:benchIdentity,signal,viewport:[view.width,view.height],progress:status,
+    makeBackend:async()=>{
+      await releaseCurrent()
+      const {expandedBackend}=await launchStage('Rocky renderer module',()=>import('../showcase/native.mjs'))
+      const residentGraph=await createResidentGraph(await wasm(signal))
+      return launchStage('Rocky timed renderer initialization',()=>expandedBackend(view,{
+        residentGraph,region:rockyRegion??=createRegion(COAST_BENCH.seed,'rocky'),site:'ridge',
+        cloudPreset:COAST_BENCH.cloudPreset,flora:true,workerCount:COAST_BENCH.workers,coastBenchmark:true,
+        signal,onProgress:status,createLiveMeter:createLiveGpuMeter
+      }))
+    },
+    onReady:ui.onReady,onSample:sample=>ui.onSample({...sample,leg:COAST_LEGS[coastLeg(sample.tick)]})
+  })
+}
+function showBenchmarkReport(parts){
+  $('bench-report').textContent=parts.map(({name,result})=>{
+    const s=result.summary,g=s.gpu
+    return name+' · '+s.accepted.toLocaleString()+' submissions · '+ms(s.submitted.mean)+' mean submit interval'+
+      ' · 1% / 0.1% lows '+fps(s.submitted.low1)+' / '+fps(s.submitted.low01)+
+      ' · '+(result.timing.gpuPassTimingsAvailable?ms(g.frame.mean)+' measured GPU pass sum ('+g.complete.toLocaleString()+' complete frames)':
+        g.status?.reason??'No qualified GPU timestamps')
+  }).join('\n')
   $('bench-report').hidden=false
-  status((result.timing.fullWorkload?'Full route complete.':'First section complete.')+' Save the performance JSON.')
-  return result
+}
+async function benchAll(job){
+  const ridge=await benchRidge(job,{full:true})
+  // The first runner drains its timestamps and destroys its renderer before
+  // the larger world is allocated; these runs do not compete on one adapter.
+  report=ridge
+  showBenchmarkReport([{name:'Ridge',result:ridge}])
+  job.controller.signal.throwIfAborted()
+  status('Ridge complete. Preparing the full Rocky 20 km workload…');state('loading')
+  const coast=await benchCoast(job)
+  showBenchmarkReport([{name:'Ridge',result:ridge},{name:'Rocky coast',result:coast}])
+  return {kind:'cloudsurf-ridge-coast-performance/1',scope:'Two sequential independent recorded flights, no cross-scene speed comparison',
+    ridge,coast}
 }
 async function start(kind){
   if(operation)return
-  if(kind==='bookmark'&&!marked||kind==='benchmark'&&!__RESIDENT_FFT__)return
+  const timed=timedActions.includes(kind)
+  if(kind==='bookmark'&&!marked||timed&&!__RESIDENT_FFT__)return
   if(expanded()&&(kind==='pair'||kind==='replay'&&!loaded)||!expanded()&&['review','engine'].includes(kind))return
   const isLive=['free','replay','bookmark'].includes(kind),controller=new AbortController()
-  const job={kind,controller,gate:isLive?flightGate():null,input:null,visibility:null}
+  const job={kind,timed,controller,gate:isLive?flightGate():null,input:null,visibility:null}
   operation=job;buttons.forEach(id=>$(id).disabled=true);$('bookmark').disabled=true
-  $('stop').disabled=false;$('system').disabled=!isLive;$('save').disabled=true;$('save').textContent=kind==='benchmark'?'Save benchmark JSON':'Save flight / evidence'
-  report=null;status(isLive?'Preparing launch assets…':kind==='benchmark'?'Preparing the fixed integrated Ridge workload…':'Preparing controlled rendering lanes…');state('loading')
+  $('stop').disabled=false;$('system').disabled=!isLive;$('save').disabled=true;$('save').textContent=timed?'Save benchmark JSON':'Save flight / evidence'
+  report=null;$('bench-report').hidden=true
+  status(isLive?'Preparing launch assets…':timed?'Preparing the fixed renderer and recorded route…':'Preparing controlled rendering lanes…');state('loading')
   clearPictures?.();clearPictures=null;$('comparison').hidden=true;$('comparison').replaceChildren()
   try{
     if(!isLive)await title.release()
-    if(kind==='benchmark')report=await benchRidge(job)
-    else if(kind==='review'||kind==='engine'){
+    if(timed){
+      if(kind==='suite-benchmark')report=await benchAll(job)
+      else {
+        const ridge=kind==='benchmark'
+        report=await (ridge?benchRidge(job):benchCoast(job))
+        showBenchmarkReport([{name:ridge?'Ridge':'Rocky coast',result:report}])
+      }
+      status((kind==='suite-benchmark'?'Both routes complete.':report.timing.fullWorkload?'Full route complete.':'First section complete.')+' Save the performance JSON.')
+    }else if(kind==='review'||kind==='engine'){
       await releaseCurrent()
       const {reviewExpanded,displayReview}=await import('../showcase/review.mjs')
       const output=await reviewExpanded({canvas,region:region(),site:terrainSite(),cloudPreset:cloudPreset(),flora:flora(),workerCount:meadowWorkers(),fft:__RESIDENT_FFT__,
@@ -499,15 +547,16 @@ async function start(kind){
     }else if(kind==='bookmark')await runLive(job,marked.tape,marked.span)
     else await runLive(job,kind==='replay'?(loaded??authored):null)
   }catch(error){
-    status(error.name==='AbortError'&&!/timed tab|timing discarded/i.test(error.message)?'Stopped.':error.message)
+    const reason=error.name==='AbortError'&&!/timed tab|timing discarded/i.test(error.message)?'Stopped.':error.message
+    status(kind==='suite-benchmark'&&report?'Ridge complete and ready to save. Rocky was not recorded: '+reason:reason)
     if(error.name!=='AbortError')console.error(error)
     await releaseCurrent()
   }finally{
     operation=null;buttons.forEach(id=>$(id).disabled=false);$('system').disabled=false;$('stop').disabled=true;$('save').disabled=!report;$('bookmark').disabled=!marked
-    reflectMode({keepStatus:true});pickPage(isLive?'flight':'benchmark');state(!isLive&&report&&kind!=='benchmark'?'review':'welcome')
+    reflectMode({keepStatus:true});pickPage(isLive?'flight':'benchmark');state(!isLive&&report&&!timed?'review':'welcome')
   }
 }
-for(const id of ['free','replay','benchmark','pair','bookmark','review','engine'])$(id).onclick=()=>start(id)
+for(const id of ['free','replay',...timedActions,'pair','bookmark','review','engine'])$(id).onclick=()=>start(id)
 function settingsChanged(){
   loaded=null;marked=null;$('bookmark').disabled=true;$('load').value=''
   releaseCurrent();reflectMode()
@@ -567,7 +616,7 @@ function resume(){
   job.input.resume();state('flight',{focus:!document.hidden})
 }
 $('resume').onclick=resume
-$('hud-menu').onclick=()=>{if(operation?.kind==='benchmark')operation.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'));else operation?.input?.pause()}
+$('hud-menu').onclick=()=>{if(operation?.timed)operation.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'));else operation?.input?.pause()}
 $('hud-tech').onclick=toggleTelemetry
 const updateTitleMotion=()=>title.setAnimation(canAnimateTitle())
 reducedMotion.addEventListener('change',updateTitleMotion)
@@ -594,7 +643,7 @@ addEventListener('keydown',e=>{
   }
   if(e.key!=='Escape')return
   if(exitDesk()){e.preventDefault();return}
-  if(job?.kind==='benchmark'){e.preventDefault();job.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'));return}
+  if(job?.timed){e.preventDefault();job.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'));return}
   if(job?.input)job.input.key(e)
   else if(job?.gate){e.preventDefault();job.gate.pause();status('Loading continues. Flight will wait for Resume.')}
 })
@@ -614,6 +663,8 @@ $('load').onchange=async()=>{
 $('save').onclick=()=>{
   if(!report)return
   downloadJSON(report,report.kind==='cloudsurf-integrated-ridge-performance/1'?'cloudsurf-ridge-performance.json':
+    report.kind==='cloudsurf-rocky-performance/1'?'cloudsurf-rocky-performance.json':
+    report.kind==='cloudsurf-ridge-coast-performance/1'?'cloudsurf-ridge-coast-performance.json':
     report.kind==='resident-expanded-visual-review/1'?'resident-coast-visual-review.json':'resident-wingsuit-evidence.json')
 }
 

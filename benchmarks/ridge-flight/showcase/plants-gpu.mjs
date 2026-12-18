@@ -148,26 +148,26 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       if(closed)asset.dispose();else assets.set(role,asset)
     }).catch(e=>{if(!closed&&!halt.signal.aborted)error=e}).finally(()=>{outstanding=null})
   }
+  async function acquireRoles(roles){
+    for(const role of roles){
+      halt.signal.throwIfAborted()
+      while(!assets.has(role)){
+        if(error)throw error
+        start(role)
+        const waiting=outstanding?.promise
+        if(!waiting)throw Error('Required flower/forest atlas did not start: '+role)
+        await waiting
+        halt.signal.throwIfAborted()
+      }
+    }
+  }
   function prime(){
     if(primeJob)return primeJob
     primeJob=(async()=>{
-      let waiting=null
       const placed=Promise.resolve(makeForest(region.seed,halt.signal,onProgress,region.profile))
       // Prepare pinned species in a separate worker while placements build.
       // Every whole-world atlas is ready before the first moving frame.
-      const acquire=(async()=>{
-        for(const role of requiredRoles){
-          halt.signal.throwIfAborted()
-          while(!assets.has(role)){
-            if(error)throw error
-            start(role)
-            waiting=outstanding?.promise
-            if(!waiting)throw Error('Required forest atlas did not start: '+role)
-            await waiting
-          }
-        }
-      })()
-      const [pages]=await Promise.all([placed,acquire])
+      const [pages]=await Promise.all([placed,acquireRoles(requiredRoles)])
       let expected=0
       for(const p of pages)for(const q of p.entries){
         if(q.records.length!==q.count*TREE_FLOATS||!assets.has(q.role))throw Error('Invalid or missing static crown inputs')
@@ -266,6 +266,11 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
   }
   return {
     prime,
+    async prepareAllRoles(){
+      await prime()
+      await acquireRoles(Object.keys(KINDS))
+      return assets.size
+    },
     get ready(){return worldPages!==null},
     wait(){if(error)throw error;return outstanding?.promise??null},
     prepare(pose,clips,focal){

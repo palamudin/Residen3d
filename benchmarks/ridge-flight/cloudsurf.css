@@ -221,3 +221,6 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
   .flight-menu .menu-header{padding:.48rem .85rem .3rem}
   .flight-menu .menu-footer{padding-block:.34rem}
 }
+
+.benchmark-actions{display:flex;flex-wrap:wrap;gap:.45rem}
+.bench-report{white-space:pre-line}

@@ -453,7 +453,7 @@ test('the hidden opening frame consumes ready seeded near trees, far impostors a
   globalThis.requestAnimationFrame=()=>assert.fail('Opening frame must not depend on RAF')
   globalThis.document={hidden:true}
   const {Worker}=await import('node:worker_threads')
-  const {forestRow}=await import('./forest-pages.mjs')
+  const {forestRow,TREE_ROLES}=await import('./forest-pages.mjs')
   const {createMeadowPool}=await import('./meadow-pool.mjs')
   const region=createRegion(undefined,'rocky'),world=[11,10,9].flatMap(z=>forestRow(region,z,11,14))
   // Exact locally seeded patch and a v5 camera checkpoint, exercised at a
@@ -464,8 +464,14 @@ test('the hidden opening frame consumes ready seeded near trees, far impostors a
   const {canvas,device,commands}=fake()
   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
     features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
-  const renderer=await expandedBackend(canvas,{region,giPage:page,flora:true,cloudPreset:1,
-    residentGraph:await createResidentGraph(wasm),oceanFactory:null,
+  const readyRoles=[]
+  const renderer=await expandedBackend(canvas,{region,giPage:page,flora:true,cloudPreset:1,coastBenchmark:true,
+    residentGraph:await createResidentGraph(wasm),
+    oceanFactory:async gpu=>{
+      const buffer=()=>gpu.createBuffer({size:16})
+      return {profile:{name:'clearwater-fft/1'},params:buffer(),surface:buffer(),foam:[buffer(),buffer()],caustics:buffer(),release(){},
+        advance:async tick=>({tick,profile:'clearwater-fft/1',cascades:[0,1,2]})}
+    },
     forestFactory:()=>world.map(p=>({...p,entries:p.entries.map(v=>({...v}))})),
     meadowPool:count=>createMeadowPool(count,{requireIsolation:false,makeWorker(){
       const worker=new Worker(new URL('./meadow-node-worker.mjs',import.meta.url),{execArgv:[]})
@@ -473,7 +479,8 @@ test('the hidden opening frame consumes ready seeded near trees, far impostors a
       worker.on('error',e=>error?.(e));worker.on('message',e=>message?.(e))
       return {send:v=>worker.postMessage(v),onError:fn=>{error=fn},onMessage:fn=>{message=fn},close:()=>worker.terminate()}
     }}),
-    plantAssetFactory(_role,gpu,{depthPipeline,atlasSun,meshPipeline,meshSun}){
+    plantAssetFactory(role,gpu,{depthPipeline,atlasSun,meshPipeline,meshSun}){
+      readyRoles.push(role)
       const t=device.createTexture({label:'non-raster startup texture'}).createView()
       const vertex=gpu.buffer(new Float32Array(36)),index=gpu.buffer(new Uint16Array([0,1,2]),GPUBufferUsage.INDEX)
       const packet={vertex,index,indexType:'uint16',count:3,material:{main:meshPipeline.bind([t,t,t,t]),sun:meshSun.bind([t])}}
@@ -488,8 +495,20 @@ test('the hidden opening frame consumes ready seeded near trees, far impostors a
     assert.equal(draws().length,0)
     const first=await renderer.prepareOpeningView(staged)
     assert.equal(first.worldTick,0)
+    assert.deepEqual(readyRoles,[...TREE_ROLES,'meadowFlower','alpineFlower'])
+    assert.equal(first.allPlantRoles,readyRoles.length)
+    assert.equal(first.meadowWorkers,4)
+    assert.equal(first.water,'clearwater-fft/1')
     assert.ok(first.woodland.near>0&&first.woodland.impostors>0&&first.woodland.farPages>0&&first.woodland.grassBlades>100000)
     assert.ok(draws().length>first.woodland.viewDraws*2)
+    const moving=await renderer.frame(pose,2/120,{worldTick:2,interactive:true,perf:{
+      span(_name,fn){return fn()},wait(_name,fn){return fn()}
+    }})
+    assert.equal(moving.cloudReady,first.cloud)
+    assert.equal(moving.water.tick,1)
+    assert.equal(moving.shadow.submitted.length,2)
+    assert.equal(moving.grass.workers,4)
+    assert.ok(moving.stream.active>0)
     t.diagnostic(JSON.stringify({scope:'Submitted non-raster opening frame; no hardware pixels',...first}))
   }finally{renderer.dispose();globalThis.requestAnimationFrame=previous;globalThis.document=doc}
 })
