@@ -6,7 +6,7 @@ export function transformRidgeGpu(source) {
     if(source.split(old).length!==2)throw Error('Pinned Ridge GPU source anchor missing or ambiguous');
     source=source.replace(old,()=>next);
   }
-  one('export async function openGPU(canvas) {','export async function openGPU(canvas, {residentGraph, wantProof=false, timedFrames=0, worldDeviceLimits=null, worldHistory=null, afterOpaque=null, sceneLinear=false, presentLinear=null, worldIrradiance=null, worldOcean=null, worldSunSpec=null, worldContact=null, requireCore=false}={}) {');
+  one('export async function openGPU(canvas) {','export async function openGPU(canvas, {residentGraph, wantProof=false, timedFrames=0, worldDeviceLimits=null, worldHistory=null, afterOpaque=null, sceneLinear=false, presentLinear=null, worldIrradiance=null, worldOcean=null, worldSunSpec=null, worldContact=null, requireCore=false, heatFactory=null, heatCode=null}={}) {');
   one('  const device = await adapter.requestDevice()',`  const availableGraph=residentGraph
   let activeGraph=residentGraph
   let inFlight=0
@@ -192,8 +192,11 @@ export function transformRidgeGpu(source) {
     return typeof value==='function'?value.bind(target):value
   }}) : device
   function buffer(data, usage = GPUBufferUsage.VERTEX) {`)
-  one("{ binding: 3, visibility: 2, buffer: { type: 'uniform' } }\n    ]", "{ binding: 3, visibility: 2, buffer: { type: 'uniform' } },\n      ...(worldDeviceLimits?[{ binding: 4, visibility: 2, buffer: { type: 'read-only-storage' } }]:[])\n    ]");
-  one("label: 'Temporal AA', code: shared+'\\n'+temporal", "label: 'Temporal AA', code: shared+'\\n'+(presentLinear?presentLinear(worldHistory?worldHistory(temporal):temporal):worldHistory?worldHistory(temporal):temporal)");
+  one('  const temporalLayout = device.createBindGroupLayout({', `  const heat=heatFactory?await heatFactory({device,format,shared,uniformLayout}):null
+  if(Boolean(heat)!==Boolean(heatCode)||heat&&!sceneLinear)throw Error('Thermal overlay needs a shared linear scene')
+  const temporalLayout = device.createBindGroupLayout({`)
+  one("{ binding: 3, visibility: 2, buffer: { type: 'uniform' } }\n    ]", "{ binding: 3, visibility: 2, buffer: { type: 'uniform' } },\n      ...(worldDeviceLimits?[{ binding: 4, visibility: 2, buffer: { type: 'read-only-storage' } }]:[]),\n      ...(heat?[{binding:5,visibility:2,buffer:{type:'uniform'}},{binding:6,visibility:2,texture:{viewDimension:'3d'}}]:[])\n    ]");
+  one("label: 'Temporal AA', code: shared+'\\n'+temporal", "label: 'Temporal AA', code: shared+'\\n'+(presentLinear?presentLinear(worldHistory?worldHistory(temporal):temporal,heatCode):worldHistory?worldHistory(temporal):temporal)");
   one('  function group(layout, resources) {',`  function bufferParts(parts,usage=GPUBufferUsage.VERTEX){
     const size=parts.reduce((n,v)=>n+v.byteLength,0)
     if(!size||size%4||parts.some(p=>!(p instanceof Float32Array)))throw Error('Invalid streamed vertex spans')
@@ -275,7 +278,7 @@ export function transformRidgeGpu(source) {
   one('    })\n    pass.setPipeline(resolve)',`    }),['temporal',read,write])
     pass.setPipeline(resolve)`)
   one('history[1-index].createView()','history[read].createView()');
-  one('sceneDepth.createView(), { buffer: previous }','sceneDepth.createView(), { buffer: previous }, ...(worldDeviceLimits?[{ buffer: worldLayer.surfaceDepth }]:[])');
+  one('sceneDepth.createView(), { buffer: previous }','sceneDepth.createView(), { buffer: previous }, ...(worldDeviceLimits?[{ buffer: worldLayer.surfaceDepth }]:[]), ...(heat?[...(!worldDeviceLimits?[null]:[]),{buffer:heat.visual},heat.volume]:[])');
   one('      current.createView(), history[read].createView()', '      worldView ?? current.createView(), history[read].createView()');
   one('    index = 1-index\n    if (software) {',`    }
     if (activeGraph) {
@@ -301,6 +304,7 @@ export function transformRidgeGpu(source) {
       resolveFrame(1-index,index)
       index=1-index
     }
+    heat?.encode(encoder,display,sceneDepth,common)
     if(stamp)encoder.resolveQuerySet(queries,0,2,timeBuffer,256*timedCount++)
     const collect=async()=>({
       trace:await Promise.all(trace.map(async row=>!Array.isArray(row)?row:Promise.all(row.map(async item=>Array.isArray(item)?[item[0],await item[1]]:item)))),
@@ -360,7 +364,7 @@ export function transformRidgeGpu(source) {
       '    worldLayer?.resize(canvas.width,canvas.height)\n    return [scenery.createView(), reflection.createView()]');
   one('  function group(layout, resources) {\n    return device.createBindGroup({\n      layout, entries: resources.map((resource, binding) => ({ binding, resource }))\n    })\n  }',`  const opaquePrograms=new WeakMap(),opaqueGroups=new WeakMap()
   function group(layout,resources){
-    const group=device.createBindGroup({layout,entries:resources.map((resource,binding)=>({binding,resource}))})
+    const group=device.createBindGroup({layout,entries:resources.map((resource,binding)=>({binding,resource})).filter(entry=>entry.resource!=null)})
     opaqueGroups.set(group,{layout,group})
     return group
   }`)
@@ -372,7 +376,7 @@ export function transformRidgeGpu(source) {
     const module = device.createShaderModule({label,code:exactCode})`)
   one('    return { program, bind: views => group(textureLayout, views) }',`    opaquePrograms.set(program,{source:exactCode,name:label,attributes,topology})
     return { program, bind: views => group(textureLayout, views) }`)
-  one('device, buffer, pipeline, texture, resize, draw,','device: sceneDevice, adapterInfo: adapter.info, gpuSamples, buffer, bufferParts, pipeline, depthPipeline, texture, textureData, worldLighting, worldSun, ocean, opaqueInfo:()=>({device,common:opaqueGroups.get(common),program:p=>opaquePrograms.get(p),group:g=>opaqueGroups.get(g),bufferHash:b=>bufferDigest?.get(b),targets:{color:scenery,ambient:contactAmounts,depth}}), ambientFractions:()=>contactAmounts?.createView(), resize, draw, installWorldLayer, installExternalOpaque, setWorldGraph, setRenderLane, residentActive:()=>!!activeGraph, interactiveSupported:!software, canPresentInteractive:()=>!software&&inFlight<2,');
+  one('device, buffer, pipeline, texture, resize, draw,','device: sceneDevice, adapterInfo: adapter.info, gpuSamples, buffer, bufferParts, pipeline, depthPipeline, texture, textureData, worldLighting, worldSun, ocean, heat, opaqueInfo:()=>({device,common:opaqueGroups.get(common),program:p=>opaquePrograms.get(p),group:g=>opaqueGroups.get(g),bufferHash:b=>bufferDigest?.get(b),targets:{color:scenery,ambient:contactAmounts,depth}}), ambientFractions:()=>contactAmounts?.createView(), resize, draw, installWorldLayer, installExternalOpaque, setWorldGraph, setRenderLane, residentActive:()=>!!activeGraph, interactiveSupported:!software, canPresentInteractive:()=>!software&&inFlight<2,');
   one('resetHistory() { previousClip = null }','resetHistory() { previousClip = null; activeGraph?.cut() }');
   return source;
 }

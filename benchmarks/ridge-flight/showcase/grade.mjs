@@ -21,8 +21,9 @@ fn neutralSdr(linear:vec3f)->vec3f {
   return select(1.055*pow(gamut,vec3f(1./2.4))-.055,12.92*gamut,gamut<=vec3f(.0031308));
 }
 `
-export function presentLinear(source){
+export function presentLinear(source,heatCode=null){
   const original='return Result(vec4f(result,1.),vec4f(result,linearDepth));'
   if(source.split(original).length!==2)throw Error('Temporal output anchor changed; cannot apply one presentation transform')
-  return code+'\n'+source.replace(original,'return Result(vec4f(neutralSdr(result),1.),vec4f(result,linearDepth));')
+  const display=heatCode?'displayThermals(neutralSdr(result),hit,depth)':'neutralSdr(result)'
+  return code+'\n'+(heatCode??'')+'\n'+source.replace(original,'return Result(vec4f('+display+',1.),vec4f(result,linearDepth));')
 }

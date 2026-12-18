@@ -259,21 +259,21 @@ test('coast review runs one lane at a time, checks complete staged work and dete
   }
 })
 
-test('watershed profile supplies identical new mesh and PBR inputs to JS, Resident, and actual Three opaque setup',async t=>{
+for(const profile of ['watershed','rocky'])test(profile+' profile supplies identical mesh and PBR inputs to JS, Resident, and actual Three opaque setup',async t=>{
   globalThis.GPUColorWrite={ALL:15,RED:1,GREEN:2,BLUE:4,ALPHA:8}
   globalThis.GPURenderBundleEncoder=class {}
   globalThis.self={requestAnimationFrame(){return 1},cancelAnimationFrame(){}}
-  const region=createRegion(undefined,'watershed'),data=buildTerrainTransport(region,lightOrigin(3180,7750))
+  const region=createRegion(undefined,profile),data=buildTerrainTransport(region,lightOrigin(3180,7750))
   const wasm=await readFile(new URL('../graph/graph.wasm',import.meta.url)),lanes=[]
   for(const mode of ['stock','resident','three']){
     const {canvas,device,commands}=fake(),isThree=mode==='three'
     globalThis.document={createElement:()=>canvas}
     Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
       features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
-    const backend=await expandedBackend(canvas,{region,giPage:data,wantProof:true,coreMatch:true,threeOpaque:isThree,
+    const backend=await expandedBackend(canvas,{region,site:profile==='rocky'?'rock':'ridge',giPage:data,wantProof:true,coreMatch:true,threeOpaque:isThree,
       residentGraph:mode==='resident'?await createResidentGraph(wasm):null})
     try{
-      assert.equal(backend.domain.surfaceProfile,'watershed')
+      assert.equal(backend.domain.surfaceProfile,profile)
       const atlases=commands.filter(c=>c[0]==='texture'&&c[1]?.startsWith('Watershed'))
       assert.equal(atlases.length,2)
       assert.ok(atlases[0][3]!==atlases[1][3])
@@ -341,4 +341,47 @@ for(const profile of ['original','watershed'])test(profile+' woodland submits th
     }finally{backend.dispose()}
   }
   assert.deepEqual(lanes[0],lanes[1]);assert.deepEqual(lanes[0],lanes[2])
+})
+
+test('coast heat vision follows the resolved depth, does no GPU scene work with Ctrl released, and both graph lanes submit the same diagnostic',async t=>{
+  const {SURF_PROFILE}=await import('../flight/controller.mjs')
+  const wasm=await readFile(new URL('../graph/graph.wasm',import.meta.url)),region=createRegion(undefined,'rocky'),lanes=[]
+  for(const lane of ['stock','resident']){
+    const {canvas,device,commands}=fake()
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
+      features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
+    const backend=await expandedBackend(canvas,{region,site:'thermal',heat:true,liveGI:false,oceanFactory:null,
+      residentGraph:lane==='resident'?await createResidentGraph(wasm):null})
+    const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt,profile:SURF_PROFILE}),records=[]
+    try{
+      assert.ok(commands.some(c=>c[0]==='shader'&&c[1]==='Thermal navigation streaks'))
+      assert.ok(commands.some(c=>c[0]==='shader'&&c[1]==='Temporal AA'))
+      const cmd=()=>commands.filter(v=>Array.isArray(v[0])).flat(2)
+      commands.length=0
+      await backend.frame(pilot.pose(),0)
+      assert.ok(!cmd().some(c=>c[0]==='raster command descriptor'&&c[1].label?.startsWith('Thermal navigation')))
+      assert.ok(!commands.some(c=>c[0]==='texture'&&c[1]==='Pilot vertical wind volume'))
+      for(let f=1;f<=9;f++){
+        commands.length=0
+        const out=await backend.frame(pilot.pose(),f/60,{heatWind:pilot.wind})
+        const heatDraw=cmd().findIndex(c=>c[0]==='raster command descriptor'&&c[1].label==='Thermal navigation after history')
+        const up=commands.find(c=>c[0]==='texture'&&c[1]==='Pilot vertical wind volume')
+        assert.equal(Boolean(up),f===8)
+        if(f>=8){
+          assert.ok(out.heat.ready&&out.heat.particles>20&&heatDraw>0)
+          assert.ok(cmd().slice(0,heatDraw).some(c=>c[0]==='pipeline'&&c[1]==='Temporal AA'),'Motes must not enter temporal history')
+          assert.ok(cmd().slice(heatDraw).some(c=>c[0]==='draw'&&c[1]===6&&c[2]===out.heat.particles))
+        }else assert.equal(heatDraw,-1)
+        records.push({status:out.heat,texture:up?.[3],moteDraw:heatDraw!==-1})
+      }
+      commands.length=0
+      assert.equal((await backend.frame(pilot.pose(),.165)).heat,null)
+      assert.ok(!cmd().some(c=>c[0]==='raster command descriptor'&&c[1].label?.startsWith('Thermal navigation')))
+      assert.ok(!commands.some(c=>c[0]==='texture'&&c[1]==='Pilot vertical wind volume'))
+      assert.ok(cmd().some(c=>c[0]==='bind'&&c[1]===1&&c[2].some(b=>b[0]===5&&b[1]===48)&&c[2].some(b=>b[0]===6&&b[1]==='Pilot vertical wind volume')))
+      lanes.push(records)
+    }finally{backend.dispose()}
+  }
+  assert.deepEqual(lanes[0],lanes[1])
+  if(naga)t.diagnostic('CPU Naga validated heat-volume composite and the independently depth-clipped streak stages.')
 })

@@ -1,4 +1,5 @@
 import {buildWatershed} from './surface/watershed.mjs'
+import {buildRockRelief} from './surface/rock-relief.mjs'
 // Original Resident showcase terrain. No private game or external assets.
 // All addresses, climate and noise are in absolute metres. Camera-relative
 // coordinates are a rendering detail, never part of a seed or physics query.
@@ -23,7 +24,7 @@ export function value(x,z,seed=WORLD.seed){
   const i=Math.floor(x),j=Math.floor(z),u=q5(x-i),v=q5(z-j)
   return mix(mix(hash2(i,j,seed),hash2(i+1,j,seed),u),mix(hash2(i,j+1,seed),hash2(i+1,j+1,seed),u),v)
 }
-export const SURFACE_PROFILES=Object.freeze({original:'coastal-range/1',watershed:'coastal-watershed/1'})
+export const SURFACE_PROFILES=Object.freeze({original:'coastal-range/1',watershed:'coastal-watershed/1',rocky:'coastal-rocky/1'})
 export function createRegion(seed=WORLD.seed,profile='original'){
   if(!Object.hasOwn(SURFACE_PROFILES,profile))throw Error('Unsupported terrain surface profile')
   if(!validSeed(seed))throw Error('World seed must be a nonnegative 31-bit integer')
@@ -55,13 +56,16 @@ export function createRegion(seed=WORLD.seed,profile='original'){
     return inland*.022+crest*(6.2+terrace*.23)+foothills*(22+terrace)+
       valley*range*hinterland+range*(29*(n(x,z,.0027,53)-.5)+7*(n(x,z,.012,83)-.5))
   }
-  const watershed=profile==='watershed'?buildWatershed({base:originalGround,shoreZ,seed}):null
+  const watershed=profile!=='original'?buildWatershed({base:originalGround,shoreZ,seed}):null
+  const rock=profile==='rocky'?buildRockRelief({base:originalGround,watershed,seed}):null
   const id=watershed?'resident-'+SURFACE_PROFILES[profile]:WORLD.id
   // The bed, water level and transport masks stay separate. The top
   // contact/render surface is flattened only at genuine standing/flowing
   // source water texels. The open sea is still the original FFT interface.
   function surfaceAt(x,z){
-    return watershed?.sample(x,z)??{height:originalGround(x,z),water:null,waterDepth:0,drainage:null,sediment:0,road:0,parcel:0,roadId:null,padId:null}
+    const field=watershed?.sample(x,z)??{height:originalGround(x,z),water:null,waterDepth:0,drainage:null,sediment:0,road:0,parcel:0,roadId:null,padId:null}
+    if(rock){const delta=rock.modify(x,z,field);if(delta)field.height+=delta}
+    return field
   }
   function ground(x,z){
     if(!watershed)return originalGround(x,z)
@@ -107,5 +111,5 @@ export function createRegion(seed=WORLD.seed,profile='original'){
     const biome=y<.35||feature?.waterDepth>.035?'water':sand>.5?'dune':y>=1050?'alpine':y>=610?'upland':trees>.26?'woodland':'meadow'
     return {biome,moisture,sand,rock:sat(mineral),grass,trees,flowers,shrubs,warm,inland,noFoliage}
   }
-  return Object.freeze({...WORLD,id,profile,seed,inside,shoreZ,ground,heightAt,bedHeightAt,surfaceAt,normalAt,ecology,watershed})
+  return Object.freeze({...WORLD,id,profile,seed,inside,shoreZ,ground,heightAt,bedHeightAt,surfaceAt,normalAt,ecology,watershed,rock})
 }

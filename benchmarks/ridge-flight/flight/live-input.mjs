@@ -1,5 +1,5 @@
 import {IDLE} from './controller.mjs'
-const keyset=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space'])
+const keyset=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space'])
 const q=x=>Math.round(Math.max(-1,Math.min(1,x))*127)
 const cap=x=>Math.max(-4,Math.min(4,x))
 export function liveControls(canvas){
@@ -37,6 +37,7 @@ export function liveControls(canvas){
   canvas.addEventListener('lostpointercapture',()=>{dragging=false},opt)
   const any=(...keys)=>Number(keys.some(key=>held.has(key)))
   return {
+    get heat(){return Boolean(any('ControlLeft','ControlRight'))},
     packet(){
       control[0]=q(any('KeyS','ArrowDown')-any('KeyW','ArrowUp'));control[1]=q(any('KeyA','ArrowLeft')-any('KeyD','ArrowRight'));
       control[2]=any('ShiftLeft','ShiftRight');control[3]=held.has('Space')?3:any('KeyQ')+2*any('KeyE');

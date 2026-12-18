@@ -1,7 +1,7 @@
 import {nativeBackend} from '../native.js'
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,projectAim,MAX_TICKS,DT,SIM_HZ} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,DT,SIM_HZ,SURF_PROFILE} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {frameTrace} from './trace.mjs'
 import {liveControls} from './live-input.mjs'
@@ -15,18 +15,24 @@ let operation=null,current=null,report=null,loaded=null,marked=null,pendingMode=
 const status=message=>{$('status').textContent=message}
 const buttons=['free','replay','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site']
 const originalRegion=createRegion()
-let watershedRegion=null
-const watershed=()=>$('world').value==='watershed'
-const region=()=>watershed()?(watershedRegion??=createRegion(undefined,'watershed')):originalRegion
-const terrainSite=()=>watershed()?$('terrain-site').value:'ridge'
+let watershedRegion=null,rockyRegion=null
+const rock=()=>$('world').value==='rocky'
+const watershed=()=>rock()||$('world').value==='watershed'
+const region=()=>rock()?(rockyRegion??=createRegion(undefined,'rocky')):watershed()?(watershedRegion??=createRegion(undefined,'watershed')):originalRegion
+const terrainSite=()=>{
+  const site=$('terrain-site').value
+  if(site==='thermal'&&expanded())return site
+  return watershed()&&(site!=='rock'||rock())?site:'ridge'
+}
 const cloudPreset=()=>Number($('cloud').value)
 const flora=()=>$('flora').value==='on'
 const meadowWorkers=()=>Number($('meadow-workers').value)
 const rangeDomain=()=>flightDomain(region(),cloudPreset(),flora(),__RESIDENT_FFT__,terrainSite())
 const expanded=()=>$('world').value!=='ridge'
 const value=new URLSearchParams(location.search),rangeFlag=value.get('showcase')==='1',threeFlag=value.get('three')==='1'
-$('world').value=rangeFlag?(value.get('terrain')==='original'?'range':'watershed'):'ridge'
-if(['lake','road'].includes(value.get('site')))$('terrain-site').value=value.get('site')
+$('world').value=rangeFlag?(value.get('terrain')==='original'?'range':value.get('terrain')==='rocky'?'rocky':'watershed'):'ridge'
+if(rock())$('terrain-site').value='rock'
+if(['ridge','lake','road','thermal'].includes(value.get('site')))$('terrain-site').value=value.get('site')
 if(rangeFlag&&value.get('flora')!=='0')$('flora').value='on'
 function reflectMode(){
   $('pair').disabled=expanded();$('replay').disabled=expanded()&&!loaded
@@ -34,10 +40,13 @@ function reflectMode(){
   $('engine').hidden=!expanded()||!threeFlag
   $('cloud-options').hidden=$('flora-options').hidden=!expanded()
   $('worker-options').hidden=!expanded()||!flora()
-  $('terrain-stations').hidden=!watershed()
+  $('terrain-stations').hidden=!expanded()
+  for(const id of ['lake','road']){const e=$('terrain-site').querySelector('[value='+id+']');e.hidden=e.disabled=!watershed()}
+  const rockOption=$('terrain-site').querySelector('[value=rock]');rockOption.hidden=rockOption.disabled=!rock()
+  if((!watershed()&&['lake','road'].includes($('terrain-site').value))||(!rock()&&$('terrain-site').value==='rock'))$('terrain-site').value='ridge'
   $('system').options[0].textContent=expanded()?'JS frame graph':'Original Ridge JS'
   $('pair').title=expanded()?'Expanded terrain does not qualify for performance timing yet.':''
-  if(expanded())status((watershed()?'Watershed terrain · choose a launch station':'Original 20 km coast')+' · Free Flight or Compare coast visuals (untimed)'+(__RESIDENT_FFT__?' · native FFT':' · reference water'))
+  if(expanded())status((rock()?'Rock relief terrain · same watershed structure':watershed()?'Watershed terrain · choose a launch station':'Original 20 km coast')+' · Free Flight or Compare coast visuals (untimed)'+(__RESIDENT_FFT__?' · native FFT':' · reference water'))
 }
 reflectMode()
 async function wasm(){
@@ -54,7 +63,7 @@ async function scene(view,signal){
   if(expanded()){
     status('Preparing the 20 × 20 km coastal terrain…')
     const {expandedBackend}=await import('../showcase/native.mjs')
-    current=await expandedBackend(view,{residentGraph:graph,region:region(),site:terrainSite(),cloudPreset:cloudPreset(),flora:flora(),workerCount:meadowWorkers(),signal,onProgress:status})
+    current=await expandedBackend(view,{residentGraph:graph,region:region(),site:terrainSite(),cloudPreset:cloudPreset(),flora:flora(),workerCount:meadowWorkers(),heat:true,signal,onProgress:status})
   }else{
     status('Preparing the full authored Ridge')
     current=await nativeBackend(view,{residentGraph:graph})
@@ -66,11 +75,15 @@ async function runLive(signal,record,span=null){
   const view=canvas(),backend=await scene(view,signal)
   await backend.prepareFlight?.()
   const trace=frameTrace(),replay=record?replayer(record,backend.heightAt,backend.domain):null
-  const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain})
+  const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,...(backend.domain?.convective?{profile:SURF_PROFILE}:null)})
   const recorder=replay?null:createRecorder({start:pilot.start,environment:pilot.environment,domain:backend.domain,profile:pilot.profile})
   const marker=document.createElement('i');marker.className='flight-aim';marker.hidden=true
   marker.setAttribute('aria-hidden','true');$('viewport').append(marker)
   const controls=record?null:liveControls(view)
+  const heatReadout=document.createElement('aside');heatReadout.className='heat-readout';heatReadout.hidden=true
+  const legend=document.createElement('small'),heatValue=document.createElement('strong')
+  legend.textContent='4 red · 14 orange · 28 amber · 43 yellow · 55+ white (m/s)'
+  heatReadout.append(heatValue,legend);$('viewport').append(heatReadout)
   const limit=span?.toTick??record?.ticks??MAX_TICKS
   if(span)replay.advance(span.fromTick)
   let debt=0,last=null,renderer=$('system').value,frames=0
@@ -92,18 +105,24 @@ async function runLive(signal,record,span=null){
         const input=controls.packet();pilot.step(input);recorder.record(input)
       }
       const pose=pilot.pose(),clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
-      const render=await backend.frame(pose,clock,{worldTick:pilot.tick,...(backend.interactiveSupported?{interactive:true}:{})})
+      const heatWind=controls?.heat&&pilot.profile===SURF_PROFILE?pilot.wind:undefined
+      const render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,...(backend.interactiveSupported?{interactive:true}:{})})
+      heatReadout.hidden=!heatWind
+      if(heatWind){
+        const wind=heatWind.vertical(...pose.slice(0,3))
+        heatValue.textContent='THERMAL VISION  /  '+wind.toFixed(1)+' m/s here'+(render?.heat?.refilling?' · mapping nearby air':'')
+      }
       const {submitted=true,backpressure=false,cpuEncodeMs=null}=render??{}
       const state=pilot.snapshot(),aim=state.rightLook?null:projectAim(pose,state.aimYaw,state.aimPitch)
       marker.hidden=!aim
       if(aim){marker.style.left=aim.x*100+'%';marker.style.top=aim.y*100+'%';marker.classList.toggle('at-edge',aim.edge)}
       trace.record(timestamp,{tick:state.tick,position:state.position,renderer,submitted,backpressure,cpuEncodeMs,gpuMs:null,
-        solver:{water:pilot.environment.water,skySeconds:clock,showcase:Boolean(backend.domain),stream:render?.stream??null,flora:render?.flora??null,grass:render?.grass??null,lighting:render?.lighting??null,meadowPreparation:render?.grassPreparation??null,ocean:render?.water??null}})
+        solver:{water:pilot.environment.water,skySeconds:clock,showcase:Boolean(backend.domain),stream:render?.stream??null,flora:render?.flora??null,grass:render?.grass??null,lighting:render?.lighting??null,meadowPreparation:render?.grassPreparation??null,ocean:render?.water??null,thermalVision:render?.heat??null}})
       if(frames++%20===0)status((span?'Fresh-history bookmark':record?'Replay':'Free Flight')+' · '+renderer+' · '+state.seconds.toFixed(1)+'s · '+state.position[1].toFixed(1)+' m · '+(state.airSpeed*3.6).toFixed(0)+' km/h air · boost '+Math.round(state.fuel*100)+'%'+(state.rightLook?' · freelook':'')+' · '+trace.lateCount+' markers'+(render?.stream?' · '+render.stream.active+' terrain cells':'')+(render?.flora?' · '+render.flora.impostors.toLocaleString()+' impostors · '+render.flora.staticDraws+' static foliage batches':'')+(backend.interactiveSupported?'':' · software rendering, no timing qualification'))
     }
   }catch(e){if(e.name!=='AbortError')throw e;trace.discontinuity('user stop or tab hidden',pilot.tick)}
   finally{
-    controls?.dispose();marker.remove()
+    controls?.dispose();marker.remove();heatReadout.remove()
     const saved=record??recorder.export()
     if(saved.ticks>0){
       report={kind:'resident-wingsuit-review/1',scope:record?'Input replay diagnostics':'Live input diagnostics',recording:saved,

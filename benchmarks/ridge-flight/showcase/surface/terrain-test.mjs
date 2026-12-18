@@ -143,3 +143,69 @@ test('same new directional input replays deterministically in both terrain profi
   }
   assert.notEqual(...identities)
 })
+
+test('rocky terrain cuts asymmetric gullies without replacing the watershed, roads, shore or prior terrain',t=>{
+  const rocky=createRegion(undefined,'rocky'),w=profile.watershed
+  assert.notEqual(rocky.id,profile.id)
+  assert.deepEqual(rocky.watershed.report,w.report)
+  assert.deepEqual(rocky.watershed.lake,w.lake)
+  assert.ok(rocky.rock.report.incisions>=60&&rocky.rock.report.attachedSpurs>=100)
+  let protectedSamples=0
+  function unchanged(x,z){
+    const before=profile.surfaceAt(x,z),after=rocky.surfaceAt(x,z)
+    assert.deepEqual(after,before)
+    protectedSamples++
+  }
+  for(const line of [...w.roads,...w.channels])for(const u of [0,.3,.6,1]){
+    const [x,z]=point(line.a,line.b,u)
+    const s=profile.surfaceAt(x,z)
+    if(s.water!==null||s.roadId!==null)unchanged(x,z)
+  }
+  for(const p of w.pads)for(const [x,z] of [[p.x,p.z],[p.x-8,p.z+8],[p.x+8,p.z-8]])unchanged(x,z)
+  for(let x=-9500;x<=9500;x+=500)for(const z of [-110,0,18,80].map(k=>profile.shoreZ(x)+k))unchanged(x,z)
+  assert.ok(protectedSamples>=1000)
+
+  let weakestDryDrop=Infinity,localReverse=0,maxLocalReverse=0
+  for(const g of rocky.rock.segments){
+    weakestDryDrop=Math.min(weakestDryDrop,g.a.y-g.b.y)
+    const rise=rocky.heightAt(g.b.x,g.b.z)-rocky.heightAt(g.a.x,g.a.z)
+    if(rise>0){localReverse++;maxLocalReverse=Math.max(maxLocalReverse,rise)}
+  }
+  assert.ok(weakestDryDrop>=2.7&&localReverse<=9&&maxLocalReverse<6)
+  const sample=rocky.rock.segments.filter(g=>g.mode==='main').sort((g,h)=>{
+    const dst=p=>Math.hypot((p.a.x+p.b.x)*.5-2422,(p.a.z+p.b.z)*.5-8089)
+    return dst(g)-dst(h)
+  })[0]
+  const [x,z]=point(sample.a,sample.b,.5),L=Math.hypot(sample.b.x-sample.a.x,sample.b.z-sample.a.z)
+  const nx=(sample.a.z-sample.b.z)/L,nz=(sample.b.x-sample.a.x)/L
+  const section=[-1.3,-.65,0,.65,1.3].map(u=>{
+    const X=x+nx*u*sample.w,Z=z+nz*u*sample.w
+    return f(rocky.heightAt(X,Z)-profile.heightAt(X,Z))
+  })
+  assert.ok(section[2]<-22&&Math.abs(section[1]-section[3])>5&&section[0]>0&&section[4]>0,section.join())
+  const [cx,cz]=cellAt(x,z),mesh=cellMesh(rocky,cx,cz,0)
+  for(let i=0;i<mesh.float.length;i+=mesh.stride){
+    const [x,y,z]=mesh.float.subarray(i,i+3)
+    assert.equal(rocky.heightAt(x,z),y)
+  }
+  t.diagnostic(JSON.stringify({...rocky.rock.report,protectedSamples,rawMinimumDownhillMetres:f(weakestDryDrop),
+    reverseDrySegmentsAfterAllCuts:localReverse,worstDryReverseMetres:f(maxLocalReverse),crossSectionMetres:section}))
+})
+
+test('rock station keeps a safe sightline, records a new revision, and preserves existing route inputs',t=>{
+  const rocky=createRegion(undefined,'rocky'),ride=(r,site)=>flightDomain(r,0,false,true,site)
+  const domain=ride(rocky,'rock'),prior=ride(profile,'ridge')
+  const paths=reviewCases(domain).map(c=>reviewSequence(c.id,domain,(x,z)=>Math.max(0,rocky.heightAt(x,z))))
+  const clearance=Object.fromEntries(paths.map(p=>[p.id,f(Math.min(...p.sequence.map(v=>v.agl)))]))
+  assert.equal(Object.keys(clearance).length,5)
+  assert.ok(paths.every(p=>p.final.contactTicks===0&&clearance[p.id]>12))
+  assert.ok(domain.start.pitch<-.30&&domain.start.y-rocky.heightAt(domain.start.x,domain.start.z)>=118-1e-6)
+  const h=(x,z)=>Math.max(0,profile.heightAt(x,z))
+  for(const p of paths.filter(p=>p.id!=='rock')){
+    const priorTape=reviewSequence(p.id,prior,h).tape
+    assert.deepEqual(p.tape.segments,priorTape.segments)
+    assert.equal(p.tape.ticks,priorTape.ticks)
+    assert.throws(()=>validateTape(p.tape,prior),/compatible/)
+  }
+  t.diagnostic(JSON.stringify({clearanceMetres:clearance,rockStart:domain.start}))
+})

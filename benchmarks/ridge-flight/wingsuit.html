@@ -6,8 +6,8 @@
 <p>Fly the untouched Ridge or the 20 km coastal landscape. Each profile uses the same visual work under both frame graphs.</p>
 </div><nav><a href="./stock.html">Unchanged author explorer</a> · <a href="./stream.html">Dense vegetation worker scaling (4 vs 8)</a></nav></header>
 <main><section class="panel controls">
-<label>World<select id="world"><option value="ridge">Original Ridge</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option></select></label>
-<label id="terrain-stations" hidden>Terrain start<select id="terrain-site"><option value="ridge">Upland skyline</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></label>
+<label>World<select id="world"><option value="ridge">Original Ridge</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></label>
+<label id="terrain-stations" hidden>Terrain start<select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></label>
 <label id="cloud-options" hidden>Cloud coverage<select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></label>
 <label id="flora-options" hidden>Vegetation<select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland (development)</option></select></label>
 <label id="worker-options" hidden>Meadow prep<select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></label>
@@ -19,6 +19,6 @@
 <button id="bookmark" disabled>Replay last marked spot</button><button id="stop" disabled>Stop</button><button id="save" disabled>Save flight / evidence</button>
 </section><section class="viewport" id="viewport"><div class="placeholder">Choose Free Flight or replay the saved controls.</div></section>
 <section id="comparison" class="panel" hidden aria-label="Matched coast captures"></section>
-<section class="panel"><strong id="status" role="status">Ready</strong><p id="help">W / S pitch · A / D strafe · Shift short boost · Space both airbrakes · Q / E left / right airbrake. Mouse moves the flight aim marker. Hold the right button to look around without changing your aim. Control recordings retain up to five minutes per flight.</p></section>
+<section class="panel"><strong id="status" role="status">Ready</strong><p id="help">W / S pitch · A / D strafe · Shift short boost · Space both airbrakes · Q / E left / right airbrake. Hold Ctrl on a coastal flight to see lift. Mouse moves the flight aim marker. Hold the right button to look around without changing your aim. Control recordings retain up to five minutes per flight.</p></section>
 <footer>Coast, visual water and authored assets: <a href="https://github.com/SamG-Coder/Ridge">SamG-Coder · Ridge</a>. The untouched author explorer and the expanded coast are separate. Coast visual comparison uses both frame graphs at native 1920 × 1080, without timing.</footer>
 </main><script type="module" src="./flight/main.js"></script></body></html>

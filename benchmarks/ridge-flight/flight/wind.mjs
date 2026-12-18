@@ -17,12 +17,24 @@ function draft(x,z,agl,seed){
   }
   return main*(.62+.38*Math.exp(-((agl-74)**2)/24900))
 }
-export function createWind(environment,upper,draftAt=draft){
+export function createWind(environment,upper,draftAt=draft,lift=null){
   const {windSpeed,windYaw,thermalStrength,seed}=environment
   const x=-Math.sin(windYaw)*windSpeed,z=-Math.cos(windYaw)*windSpeed
   const sx=windSpeed>.01?x/windSpeed*16:0,sz=windSpeed>.01?z/windSpeed*16:0
-  return Object.freeze({x,z,
+  function column(px,pz){
+    const floor=upper(px,pz)
+    const slope=windSpeed>.01?clamp((upper(px+sx,pz+sz)-upper(px-sx,pz-sz))/32,0,1.5):0
+    const thermal=lift?.column(px,pz,seed)
+    return Object.freeze({floor,vertical(py){
+      const agl=Math.max(0,py-floor),orographic=slope*windSpeed*.88*Math.exp(-agl/114)
+      const convection=thermal?thermal(agl,py):draftAt(px,pz,agl,seed)
+      return clamp(orographic+convection*thermalStrength,0,lift?.maxWind??39)
+    }})
+  }
+  return Object.freeze({x,z,column,
     vertical(px,py,pz){
+      if(lift)return column(px,pz).vertical(py)
+
       const slope=windSpeed>.01?clamp((upper(px+sx,pz+sz)-upper(px-sx,pz-sz))/32,0,1.5):0
       const agl=Math.max(0,py-upper(px,pz))
       const orographic=slope*windSpeed*.88*Math.exp(-agl/114)

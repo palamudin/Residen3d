@@ -184,11 +184,15 @@ test('browser input emits separate signed packets for mouse aim, held right look
     send(doc,'mousemove',{movementX:8,movementY:-2})
     let p=live.packet().slice()
     assert.ok(p[1]>0&&p[4]<0&&p[5]>0)
+    send(context,'keydown',{code:'ControlLeft'})
+    assert.equal(live.heat,true)
     send(doc,'mousedown',{button:2})
     send(doc,'mousemove',{movementX:-10,movementY:3})
     p=live.packet().slice()
     assert.deepEqual(p.slice(4,6),[0,0]);assert.equal(p[8],1)
     assert.ok(p[6]>0&&p[7]<0&&p[1]>0)
+    assert.equal(live.heat,true)
+    assert.equal(p.length,9)
     send(doc,'mouseup',{button:2})
     p=live.packet().slice()
     assert.deepEqual(p.slice(4),[0,0,0,0,0])
@@ -196,6 +200,7 @@ test('browser input emits separate signed packets for mouse aim, held right look
     send(context,'keydown',{code:'KeyD'})
     assert.ok(live.packet()[1]<0)
     send(context,'blur',{})
+    assert.equal(live.heat,false)
     assert.deepEqual(live.packet(),IDLE)
   }finally{
     live.dispose();globalThis.document=previous.document;globalThis.addEventListener=previous.addEventListener

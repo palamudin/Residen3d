@@ -13,7 +13,10 @@ const WATERSHED_CASES=[
   {id:'road',name:'Graded corridor and reserved parcel',seconds:4,checkpoints:[90,240,420]},
   REVIEW_CASES[2]
 ]
-export const reviewCases=domain=>domain?.surfaceProfile==='watershed'?WATERSHED_CASES:REVIEW_CASES
+const ROCKY_CASES=[WATERSHED_CASES[0],
+  {id:'rock',name:'Incised upland rock and dry tributaries',seconds:4,checkpoints:[90,240,420]},
+  ...WATERSHED_CASES.slice(1)]
+export const reviewCases=domain=>domain?.surfaceProfile==='rocky'?ROCKY_CASES:domain?.surfaceProfile==='watershed'?WATERSHED_CASES:REVIEW_CASES
 
 // These are input tapes compiled by the live controller, not a sequence of
 // teleported camera poses. Starts differ between the three independent cuts.
@@ -32,7 +35,7 @@ const guide={
 export function reviewPath(id,domain,heightAt){
   const fixture=reviewCases(domain).find(q=>q.id===id),design=guide[id]??{start:domain.locators?.[id],input:()=>[0,0,0,0,0,0,0,0,0]}
   if(!fixture||!domain||!design.start||typeof heightAt!=='function')throw Error('Unsupported integrated review route')
-  const start={...domain.start,...design.start}
+  const start={...domain.start,...design.start,...(id==='rock'?{pitch:-.18}:null)}
   if(design.height)start.y=heightAt(start.x,start.z)+design.height
   // Freeze already-reviewed camera paths while the new mouse controls
   // are tried in Free Flight. Persisted inputs continue to name v3.

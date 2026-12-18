@@ -7,7 +7,8 @@ export const SIM_HZ=120
 export const DT=1/SIM_HZ
 export const LEGACY_PROFILE='ridge-wing-flight/v3'
 export const PROFILE='ridge-wing-flight/v4'
-export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE
+export const SURF_PROFILE='ridge-wing-flight/v5'
+export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||p===SURF_PROFILE
 export const RIDGE_REV='30f8c61b7792fc2c0132566a1474a122bf1fc036'
 export const MAX_TICKS=SIM_HZ*300
 const trim=optimum()
@@ -56,11 +57,12 @@ function rotationProduct(p,q){
 }
 export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.environment,start=domain.start,profile=PROFILE}={}){
   if(!validProfile(profile))throw Error('Unsupported flight controller')
-  const legacy=profile===LEGACY_PROFILE
+  const legacy=profile===LEGACY_PROFILE,surf=profile===SURF_PROFILE
+  if(surf&&!domain.convective)throw Error('This flight needs a compatible coast thermals profile')
   if(typeof heightAt!=='function')throw Error('Flight needs the same authoritative surface height lookup')
   const env=validateEnvironment(environment,domain),origin=validateStart(start,domain),initial=trimAtSpeed(origin.speed)
   const upper=(x,z)=>{const y=heightAt(x,z);return Number.isFinite(y)?Math.max(0,y):0}
-  const wind=createWind(env,upper,domain.thermal),airX=wind.x,airZ=wind.z
+  const wind=createWind(env,upper,domain.thermal,surf?domain.convective:null),airX=wind.x,airZ=wind.z
   let tick=0,x=origin.x,y=Math.max(origin.y,upper(origin.x,origin.z)+env.groundClearance),z=origin.z
   let yaw=origin.yaw,pitch=origin.pitch,bank=origin.bank
   const v={x:-Math.sin(yaw)*initial.horizontalSpeed+airX,z:-Math.cos(yaw)*initial.horizontalSpeed+airZ,y:-initial.sink}
@@ -71,7 +73,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   let airSpeed=origin.speed,flightPitch=-Math.asin(initial.s)
   let aimPitch=flightPitch+pitch*.43,strafeSpeed=0,viewYaw=yaw,viewPitch=aimPitch
   return Object.freeze({
-    start:origin,environment:env,profile,
+    start:origin,environment:env,profile,wind,
     get tick(){return tick},
     step(input){
       const [elevate,lean,boost,airbrakes,aimX,aimY,lookX,lookY,look]=inputPacket(input)
@@ -136,7 +138,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       // Unequal wing drag adds a real side force in addition to the yaw/roll
       // moments, not a camera-only kick or a velocity multiplier.
       const lateral=FIT.density*airSpeed*airSpeed*.012*differential/FIT.mass
-      const thrust=14*(burn/DT),fX=-Math.sin(yaw),fZ=-Math.cos(yaw)
+      const thrust=(surf?domain.convective.boostThrust:14)*(burn/DT),fX=-Math.sin(yaw),fZ=-Math.cos(yaw)
       acceleration.x=l*lX-drag*dx+thrust*fX*.62-lateral*sideX
       acceleration.y=l*lY-drag*dy-FIT.g+thrust*.7846018
       acceleration.z=l*lZ-drag*dz+thrust*fZ*.62-lateral*sideZ

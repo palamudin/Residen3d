@@ -1,6 +1,8 @@
 import {cloudRatio} from './cloud-field.mjs'
 import {WORLD,hash2,sat} from './region.mjs'
 import {DEFAULT_ENV,DEFAULT_START} from '../flight/controller.mjs'
+import {SURF,surfColumn,surfStation} from './surf-thermal.mjs'
+const convective=Object.freeze({...SURF,column:surfColumn})
 
 // Play-tuned steep ridge lift, not meteorological ground truth. These unpowered
 // pockets are a stable world-space field; they do not track or tow the pilot.
@@ -19,7 +21,24 @@ function thermal(x,z,agl,seed){
   return up*(.34+.66*Math.exp(-((agl-134)**2)/54000))
 }
 export function terrainSite(region,name='ridge'){
+  if(name==='thermal')return surfStation(region)?.start??terrainSite(region,'ridge')
   if(!region.watershed||name==='ridge')return {x:3180,y:1050,z:7750,yaw:-.01}
+  if(name==='rock'&&region.rock){
+    let best=null
+    for(const g of region.rock.segments){
+      if(g.mode!=='main'||g.d<23)continue
+      const x=(g.a.x+g.b.x)*.5,z=(g.a.z+g.b.z)*.5,s=region.surfaceAt(x,z)
+      const cut=-region.rock.modify(x,z,s)
+      if(cut<18)continue
+      const cost=Math.hypot(x-3180,z-7750)-cut*9
+      if(!best||cost<best.cost)best={x,z,g,cost}
+    }
+    if(!best)return terrainSite(region,'ridge')
+    const dx=best.g.b.x-best.g.a.x,dz=best.g.b.z-best.g.a.z,len=Math.hypot(dx,dz)
+    const x=best.x+(dx*.64-dz*.77)*182/len,z=best.z+(dz*.64+dx*.77)*182/len
+    const y=Math.max(region.heightAt(x,z)+118,region.heightAt(best.x,best.z)+92)
+    return {x,z,y,yaw:Math.atan2(x-best.x,z-best.z),pitch:Math.atan2(region.heightAt(best.x,best.z)-y,182)*.82}
+  }
   const chosen=name==='lake'&&region.watershed.lake
     ? {x:region.watershed.lake.centre[0],z:region.watershed.lake.centre[1],offset:245,look:-.32}
     : name==='road'&&region.watershed.pads[0]
@@ -31,9 +50,10 @@ export function terrainSite(region,name='ridge'){
 }
 export function flightDomain(region,cloudPreset=0,flora=false,ocean=false,site='ridge'){
   cloudRatio(cloudPreset)
-  return Object.freeze({id:region.id+'/seed-'+region.seed+'/cloud-'+cloudPreset+'/flora-'+Number(flora)+'/fft-'+Number(ocean)+(region.watershed?'/site-'+site:''),thermal,
+  return Object.freeze({id:region.id+'/seed-'+region.seed+'/cloud-'+cloudPreset+'/flora-'+Number(flora)+'/fft-'+Number(ocean)+(region.watershed||site==='thermal'?'/site-'+site:''),thermal,convective,
     surfaceProfile:region.profile,site,
-    locators:region.watershed?Object.freeze({lake:terrainSite(region,'lake'),road:terrainSite(region,'road')}):null,
+    locators:region.watershed?Object.freeze({lake:terrainSite(region,'lake'),road:terrainSite(region,'road'),
+      ...(region.rock?{rock:terrainSite(region,'rock')}:null)}):null,
     start:Object.freeze({...DEFAULT_START,...terrainSite(region,site)}),
     environment:Object.freeze({...DEFAULT_ENV,seed:region.seed,windYaw:.23,
       water:ocean?'Clearwater native three-cascade open-ocean FFT':'terrain-stage reference water',

@@ -126,3 +126,43 @@ node --expose-gc --loader ./graph/wgsl-loader.mjs ./graph/grass-cpu-check.mjs
 `graph/build.sh` rebuilds the graph, camera, forest and grass modules from C using Clang with a wasm32 linker; compiled modules are included for normal use. See [the scoped upstream inventory](./UPSTREAM_REFERENCES.md) for the rest of the requested program. Those separate references are not passed off as Resident ports.
 
 Ridge is by SamG-Coder and contributors, under [MIT](./SamG-Ridge-LICENSE.txt); original [asset notices](./upstream-notices.txt) apply. The camera arithmetic derivative retains the project’s [Three.js MIT notice](./graph/Three-Math-LICENSE.txt). Trees are generated with the exact original [ProcThreeTree v2.14.0](https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.14.0); no upgrade or model substitution is silently baked into Ridge.
+
+### Rock relief review
+
+Launch the same FFT showcase, then open
+`/wingsuit.html?showcase=1&terrain=rocky`. Its initial **Incised ridge and
+tributary** station faces a cut from across the flank. Choose the existing lake,
+road, or ridge stations to compare another part of the map; remove
+`&terrain=rocky` for the previous watershed. The different profile IDs keep
+flight tapes from certifying the wrong terrain.
+
+This first shape pass derives seeded asymmetric gullies and coherent bedrock
+bands from the existing relief. Its dry incisions are not a second water
+simulation and may have local hollows. Actual wet channels, lake levels, road
+grades, pads and shore are still authored by the previous watershed. Geometry,
+normals, plant eligibility and wing contact consume the shared surface; the
+material atlas is unchanged. No reference image or heightmap is included. The
+CPU terrain suite checks cross-sections, protected samples and safe scripted
+routes; the visual look still needs hardware review. This is not a timed
+benchmark.
+
+### Fly the thermals
+
+Run the same local FFT launcher, then open
+`/wingsuit.html?showcase=1&terrain=rocky&site=thermal` and choose **Free Flight**.
+This starts near the lower cloud layer in a strong rising pocket. Hold **Ctrl**
+for thermal vision; the ordinary scene desaturates and rising air appears
+warm. The fixed scale reaches red at 4 m/s, orange at 14, amber at 28, yellow
+at 43 and white at 55+. Bright flecks move upward at the air speed sampled
+there. Mouse remains steering and **right mouse** remains independent look.
+Boost is still a short pulse with finite charge: tap **Shift**, release it and
+only then tap it again. Three full pulses are available.
+
+Coastal Free Flight uses the versioned v5 gameplay profile. The lift is a
+seeded play-tuned field that tapers above the cloud base, not a real weather
+solver. The same field drives the flight dynamics, view aid and local m/s
+readout. Ctrl does not enter the flight recording or change forces. Terrain
+and sea occlude the view aid; it is added after the temporal history, so
+release does not leave warm trails there. The original Ridge, earlier tapes,
+and untimed visual review retain their existing controller versions and
+do not require thermal vision. GPU pixels and cost still need a hardware run.
