@@ -2,12 +2,19 @@ import {Matrix4,Quaternion,Vector3} from 'three'
 import code from './first-person.wgsl?raw'
 import {createCloudsurfFlyer,updateCloudsurfFlyer} from './flyer.mjs'
 
-const STRIDE=13,FLOAT_BYTES=4
+const STRIDE=17,FLOAT_BYTES=4
 const flutter=/^(ArmMembrane_[LR]|Tail(Centre|Left|Right))$/
 function interiorPart(mesh){
   if(!mesh.isMesh||Array.isArray(mesh.material))return false
   for(let node=mesh;node;node=node.parent)if(node.name==='Helmet')return false
   return true
+}
+// Map materials to a stable textile frequency in the authored mesh space.
+function textureKind(name){
+  if(/ripstop|cloth|membrane|lining/i.test(name))return 1
+  if(/shell|reinforce|weave|nylon|fabric/i.test(name))return 2
+  if(/harness|web|strap|tape|binding/i.test(name))return 3
+  return 0
 }
 export function packFlyer(root){
   const parts=[]
@@ -22,10 +29,10 @@ export function packFlyer(root){
     for(let k=0;k<(g.index?.count??count);k++)indices[at++]=first+(g.index?.getX(k)??k)
     first+=count
     const {color,roughness,metalness,emissiveIntensity=0,emissive}=mesh.material
+    const kind=textureKind(mesh.material.name),tint=g.attributes.color,rest=g.attributes.position
     for(let i=0,o=start;i<count;i++,o+=STRIDE){
-      const tint=g.attributes.color
       meshData.set([color.r*(tint?.getX(i)??1),color.g*(tint?.getY(i)??1),color.b*(tint?.getZ(i)??1),
-        roughness,metalness,emissive&&emissive.getHex()!==0?emissiveIntensity:0,id],o+6)
+        roughness,metalness,emissive&&emissive.getHex()!==0?emissiveIntensity:0,id,rest.getX(i),rest.getY(i),rest.getZ(i),kind],o+6)
     }
     const dynamic=flutter.test(mesh.name)
     if(dynamic)cloth+=count
@@ -71,7 +78,8 @@ export async function createFlyerStage(gpu,signal){
       label:'Cloudsurf first-person flyer',layout:'auto',
       vertex:{module,entryPoint:'vertex',buffers:[{arrayStride:STRIDE*FLOAT_BYTES,attributes:[
         {shaderLocation:0,offset:0,format:'float32x3'},{shaderLocation:1,offset:12,format:'float32x3'},
-        {shaderLocation:2,offset:24,format:'float32x3'},{shaderLocation:3,offset:36,format:'float32x4'}]}]},
+        {shaderLocation:2,offset:24,format:'float32x3'},{shaderLocation:3,offset:36,format:'float32x4'},
+        {shaderLocation:4,offset:52,format:'float32x4'}]}]},
       fragment:{module,entryPoint:'pixel',targets:[{format:presentationFormat}]},
       primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'}})
     signal?.throwIfAborted()
