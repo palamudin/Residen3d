@@ -123,8 +123,10 @@ test('the timed qualification waits on a visibility event after setup, while men
   const ids=new Set()
   for(const m of html.matchAll(/ id="([^"]+)"/g)){assert.ok(!ids.has(m[1]),m[1]);ids.add(m[1])}
   for(const m of src.matchAll(/\$\('([a-z-]+)'\)/g))assert.ok(ids.has(m[1]),m[1])
-  assert.ok(html.includes('href="./wingsuit.html?menu=benchmark"'))
-  assert.ok(html.includes('full-coast timed benchmark is not enabled'))
+  assert.match(html,/data-page="benchmark"[^>]*>Benchmark/)
+  assert.match(html,/data-page="credits"[^>]*>Credits/)
+  assert.doesNotMatch(html,/href="\.\/stock\.html"/)
+  assert.match(src,/import\('\.\.\/showcase\/ridge\.mjs'\)/)
   assert.ok(html.includes('aria-keyshortcuts="Escape"')&&html.includes('aria-keyshortcuts="H"'))
 })
 
@@ -137,6 +139,7 @@ test('initial canopy, grass, sky and sea must be submitted before opening is acc
     grass:{primaryBlades:310,heads:20,draws:2,waiting:false},openingPass:[{crowns:14,meadow:2},{crowns:14,meadow:2}]}
   const expect={flora:true,ocean:true,tick:0}
   assert.deepEqual(openingWorld(ready,expect).woodland,{placed:830,primaryEligible:62,near:10,impostors:52,farPages:2,viewDraws:14,grassBlades:310,seedHeads:20})
+  assert.doesNotThrow(()=>openingWorld({...ready,flora:{...ready.flora,overlap:2,impostors:70}},expect))
   assert.throws(()=>openingWorld({...ready,openingPass:[{crowns:14,meadow:2},{crowns:0,meadow:2}]},expect),/not submitted/)
   assert.throws(()=>openingWorld({...ready,flora:{...ready.flora,missing:1}},expect),/incomplete/)
   assert.throws(()=>openingWorld({...ready,grass:{...ready.grass,waiting:true}},expect),/incomplete/)
@@ -171,4 +174,25 @@ test('the opt-in atlas material output and fenced readback carry intrinsic data 
   }}
   const result=await readAuthorAtlas(renderer,{target,size:2},signal,async()=>{},true)
   assert.deepEqual(events,[0,1,2]);assert.equal(result.material[0],24)
+})
+
+test('asset startup reports the local source on failure, rejects HTML masquerading as an asset and retries a transient local failure only once',async()=>{
+  const {fetchAsset,launchStage}=await import('./asset-fetch.mjs')
+  const original=globalThis.location
+  globalThis.location={href:'http://127.0.0.1:8773/wingsuit.html',origin:'http://127.0.0.1:8773'}
+  try{
+    const seen=[]
+    const res=await fetchAsset('./graph/graph.wasm',{},async(_u,o)=>{
+      seen.push(o.cache);if(seen.length===1)throw TypeError('Failed to fetch')
+      return new Response(new Uint8Array(4),{headers:{'content-type':'application/wasm'}})
+    })
+    assert.equal((await res.arrayBuffer()).byteLength,4)
+    assert.deepEqual(seen,[undefined,'reload'])
+    await assert.rejects(launchStage('Boot scene',()=>fetchAsset('./coast/coast.glb.bin',{},async()=>{
+      throw TypeError('Failed to fetch')
+    })),/Boot scene: http:\/\/127.0.0.1:8773\/coast\/coast.glb.bin: request failed twice/)
+    await assert.rejects(()=>fetchAsset('./coast/sward.webp',{},async()=>new Response('<html>',{headers:{'content-type':'text/html'}})),/instead of the requested asset/)
+    await assert.rejects(()=>fetchAsset('./graph/graph.wasm',{},async()=>new Response('',{status:404})),/HTTP 404/)
+    await assert.rejects(()=>fetchAsset('./graph/graph.wasm',{},async()=>{throw new DOMException('cancelled','AbortError')}),{name:'AbortError'})
+  }finally{globalThis.location=original}
 })

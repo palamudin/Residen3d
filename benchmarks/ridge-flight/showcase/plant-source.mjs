@@ -3,7 +3,7 @@ import {grow,rules,createMeshLOD,planTreeLODs,selectTreeLOD,atlasInfo} from 'thr
 import {recipe as ridgeRecipe} from '../vendor/ridge/src/coast/species.js'
 import {KINDS} from './planting.mjs'
 
-const ridge={coast:'pohutukawa',cabbage:'ti',scrub:'manuka'}
+const ridge={coast:'pohutukawa',cabbage:'ti',scrub:'manuka',ridgeRim:'rim',ridgeGully:'gully'}
 const seeds={lowerForest:67331,wetForest:70591,uplandForest:55473,ridgeForest:79921,meadowFlower:12517,alpineFlower:55621}
 // Keep ProcThreeTree's full-preset mesh and original screen-height/hysteresis
 // defaults. The depth atlas's levels are available only after an actual bake.
@@ -12,8 +12,8 @@ export const plantAtlasInfo=Object.freeze(atlasInfo(atlasOptions))
 export const authoredAtlasOptions=atlasOptions
 
 export function authorRecipe(role){
+  if(Object.hasOwn(ridge,role))return ridgeRecipe(ridge[role])
   if(!Object.hasOwn(KINDS,role))throw Error('No exact ProcThreeTree role '+role)
-  if(ridge[role])return ridgeRecipe(ridge[role])
   const spec=rules({species:KINDS[role],seed:seeds[role],detail:'closeup',resolution:4096,barkResolution:4096})
   if(spec.species!==KINDS[role])throw Error('ProcThreeTree changed species '+KINDS[role])
   return spec

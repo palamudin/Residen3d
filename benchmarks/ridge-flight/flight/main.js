@@ -1,12 +1,13 @@
-import {nativeBackend} from '../native.js'
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,projectAim,MAX_TICKS,SIM_HZ,PITCH_PROFILE,RIDGE_PITCH_PROFILE,thermalProfile} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,SIM_HZ,PITCH_PROFILE,RIDGE_PITCH_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {pitchMenus} from './pitch-mode.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {frameTrace} from './trace.mjs'
 import {createFlightPerformance} from './performance.mjs'
+import {ridgeWorldDomain} from '../showcase/ridge-region.mjs'
+import {fetchAsset,launchStage} from './asset-fetch.mjs'
 import {createLiveGpuMeter} from './live-gpu-meter.mjs'
 import {liveControls} from './live-input.mjs'
 import {buildFlightPath,pairedFlight} from './paired.mjs'
@@ -37,14 +38,16 @@ const cloudPreset=()=>Number($('cloud').value)
 const flora=()=>$('flora').value==='on'
 const meadowWorkers=()=>Number($('meadow-workers').value)
 const rangeDomain=()=>flightDomain(region(),cloudPreset(),flora(),__RESIDENT_FFT__,terrainSite())
+const selectedDomain=()=>expanded()?rangeDomain():ridgeWorldDomain(cloudPreset(),flora(),__RESIDENT_FFT__)
+const tapeDomain=(record,domain)=>record?.worldRevision===RIDGE_DOMAIN.id?RIDGE_DOMAIN:domain
 const value=new URLSearchParams(location.search),rangeFlag=value.get('showcase')==='1',threeFlag=value.get('three')==='1'
 $('world').value=rangeFlag?(value.get('terrain')==='original'?'range':value.get('terrain')==='rocky'?'rocky':'watershed'):'ridge'
 if(rock())$('terrain-site').value='rock'
 if(['ridge','lake','road','thermal'].includes(value.get('site')))$('terrain-site').value=value.get('site')
-if(rangeFlag&&value.get('start')==='ground')$('launch-mode').value='ground'
-if(rangeFlag&&value.get('flora')!=='0')$('flora').value='on'
+if(value.get('start')==='ground')$('launch-mode').value='ground'
+$('flora').value=value.get('flora')==='0'?'off':'on'
 const cloudOpts=cloudDiagnostics(value),cloudQA=Object.values(cloudOpts).some(Boolean)?cloudOpts:null
-const pages=['flight','benchmark','tech']
+const pages=['flight','benchmark','tech','credits']
 const dialog=$('flight-menu')
 const selectedPitch=pitchMenus([$('pitch-welcome'),$('pitch-mode')])
 const pickPage=page=>{
@@ -59,7 +62,7 @@ function state(next,{focus=true}={}){
   const loading=next==='loading',paused=next==='paused',flying=next==='flight'
   $('menu-lead').textContent=loading?'Preparing the airspace.':paused?'Flight paused.':next==='review'?'Matched render inspection.':'Take the ridge. Find the lift.'
   $('menu-nav').hidden=loading
-  $('pair-route').textContent=paused?'Leave flight for the Ridge benchmark':'Open Ridge benchmark'
+  $('pair-route').hidden=true
   $('flight-actions').hidden=!loading&&!paused
   $('resume').hidden=!paused
   $('stop').textContent=loading?'Cancel':paused?'End flight':'Stop'
@@ -84,23 +87,23 @@ function state(next,{focus=true}={}){
 }
 function reflectMode({keepStatus=false}={}){
   const coast=expanded()
-  $('pair').hidden=coast;$('pair').disabled=coast||Boolean(operation)
-  $('pair-route').hidden=!coast
+  $('pair').hidden=true;$('pair').disabled=true
+  $('pair-route').hidden=true
   $('replay').disabled=Boolean(operation)||(coast&&!loaded)
   $('replay').textContent=loaded?'Replay loaded flight':'Replay the 93 s flight'
-  $('review').hidden=!coast
-  $('engine').hidden=!coast||!threeFlag
-  $('cloud-options').hidden=$('flora-options').hidden=!coast
+  $('review').hidden=true
+  $('engine').hidden=true
+  $('cloud-options').hidden=$('flora-options').hidden=false
   $('worker-options').hidden=!coast||!flora()
   $('terrain-stations').hidden=!coast
-  $('launch-options').hidden=!coast
+  $('launch-options').hidden=false
   for(const id of ['lake','road']){const e=$('terrain-site').querySelector('[value='+id+']');e.hidden=e.disabled=!watershed()}
   const rockOption=$('terrain-site').querySelector('[value=rock]');rockOption.hidden=rockOption.disabled=!rock()
   if((!watershed()&&['lake','road'].includes($('terrain-site').value))||(!rock()&&$('terrain-site').value==='rock'))$('terrain-site').value='ridge'
-  $('system').options[0].textContent=coast?'JS frame graph':'Original Ridge JS'
+  $('system').options[0].textContent='JS frame graph'
   if(!keepStatus)status(coast?
     (rock()?'Rock relief':watershed()?'Coastal watershed':'Original 20 km coast')+' · '+(__RESIDENT_FFT__?'Native FFT water':'Reference water'):
-    'Untouched Ridge assets · Native WebGPU')
+    'Authored Ridge · Cloudsurf lighting and vegetation · '+(__RESIDENT_FFT__?'FFT sea':'reference sea'))
 }
 function syncTelemetry(){
   $('telemetry').hidden=!(showTelemetry&&screen==='flight'&&telemetryRows)
@@ -138,14 +141,14 @@ function renderTelemetry({renderer,backend,view,live}){
     ['GPU SM occupancy','Unavailable in WebGPU · use vendor profiler for hardware occupancy'],
     ['CPU frame wall (incl. awaits)',rowStat(live.frameWall)]]
   for(const p of live.cpu)known.push([(p.scope==='elapsed'?'Elapsed · ':'CPU · ')+p.name,rowStat(p)])
-  if(terrain)known.push(['Terrain submission',num(terrain.cells)+' cells · '+num(terrain.triangles)+' triangles'])
+  if(terrain)known.push(['Terrain submission',num(terrain.cells)+(terrain.authored?' authored batches · ':' cells · ')+num(terrain.triangles)+' triangles'])
   else if(!backend.domain)known.push(['Terrain submission','Authored Ridge terrain draw in shared opaque pass'])
   if(foliage)known.push(['Foliage submission',Number.isFinite(foliage.crowns)?num(foliage.crowns)+' trees · '+num(foliage.draws)+' draws':
     num(foliage.primaryImpostors)+' primary impostors · '+num(foliage.primaryMesh)+' primary mesh crowns'])
   if(grass)known.push(['Meadow submission',num(grass.primaryBlades)+' blades · '+num(grass.heads)+' seed heads · '+num(grass.draws)+' draws'])
   if(real?.work)known.push(['Stream work (not punctual timings)',
     (real.work.terrainPending??0)+' terrain cells pending · '+(real.work.foliagePending??0)+' foliage pending · meadow '+(real.work.meadowPending?'pending':'settled')+' · GI '+(real.work.giReady?'ready':'pending')+' · '+(real.work.waterSteps??0)+' FFT steps'])
-  if(backend.domain)known.push(['Meadow worker duty (proxy)',workers?pct(workers.duty)+' of job wall × workers · '+workers.jobs+' jobs':'No finished meadow worker job in this window'])
+  if(backend.domain&&!backend.name)known.push(['Meadow worker duty (proxy)',workers?pct(workers.duty)+' of job wall × workers · '+workers.jobs+' jobs':'No finished meadow worker job in this window'])
   if(workers){
     known.push(['Meadow job wall',rowStat(workers.jobWall)])
     for(const w of workers.perWorker)known.push(['Meadow worker '+w.worker+' compute',rowStat(w)])
@@ -168,7 +171,7 @@ state('welcome')
 dialog.addEventListener('cancel',e=>e.preventDefault())
 for(const b of $('menu-nav').querySelectorAll('[data-page]'))b.addEventListener('click',()=>pickPage(b.dataset.page))
 async function wasm(signal){
-  const response=await fetch(new URL('../graph/graph.wasm',import.meta.url),{signal});if(!response.ok)throw Error('Missing Resident frame graph')
+  const response=await fetchAsset(new URL('../graph/graph.wasm',import.meta.url),{signal})
   return await response.arrayBuffer()
 }
 function canvas(){
@@ -180,11 +183,13 @@ async function scene(view,signal,{demoTelemetry=false}={}){
   const graph=await createResidentGraph(await wasm(signal))
   if(expanded()){
     status('Preparing the 20 × 20 km coastal terrain…')
-    const {expandedBackend}=await import('../showcase/native.mjs')
-    current=await expandedBackend(view,{residentGraph:graph,...(demoTelemetry?{createLiveMeter:createLiveGpuMeter}:null),region:region(),site:terrainSite(),cloudPreset:cloudPreset(),cloudQA,flora:flora(),workerCount:meadowWorkers(),heat:true,signal,onProgress:status})
+    const {expandedBackend}=await launchStage('Coast renderer module',()=>import('../showcase/native.mjs'))
+    current=await launchStage('Coast WebGPU initialization',()=>expandedBackend(view,{residentGraph:graph,...(demoTelemetry?{createLiveMeter:createLiveGpuMeter}:null),region:region(),site:terrainSite(),cloudPreset:cloudPreset(),cloudQA,flora:flora(),workerCount:meadowWorkers(),heat:true,signal,onProgress:status}))
   }else{
-    status('Preparing the full authored Ridge…')
-    current=await nativeBackend(view,{residentGraph:graph,...(demoTelemetry?{createLiveMeter:createLiveGpuMeter}:null)})
+    status('Preparing authored Ridge with Cloudsurf lighting…')
+    const {ridgeShowcase}=await launchStage('Ridge renderer module',()=>import('../showcase/ridge.mjs'))
+    current=await launchStage('Ridge Cloudsurf initialization',()=>ridgeShowcase(view,{residentGraph:graph,cloudPreset:cloudPreset(),cloudQA,flora:flora(),
+      signal,onProgress:status,...(demoTelemetry?{createLiveMeter:createLiveGpuMeter}:null)}))
   }
   signal?.throwIfAborted()
   current.setRenderLane($('system').value)
@@ -193,12 +198,12 @@ async function scene(view,signal,{demoTelemetry=false}={}){
 async function runLive(job,record,span=null){
   const signal=job.controller.signal,view=canvas(),gate=job.gate
   const {backend,pilot,replay,opening}=await prepareLive(()=>scene(view,signal,{demoTelemetry:true}),backend=>{
-    const replay=record?replayer(record,backend.heightAt,backend.domain):null
-    const coast=Boolean(backend.domain?.convective),useGround=coast&&$('launch-mode').value==='ground'
-    const pad=useGround?region().watershed?.pads[0]:null
+    const replay=record?replayer(record,backend.heightAt,tapeDomain(record,backend.domain)):null
+    const useGround=typeof backend.domain?.convective==='object'&&$('launch-mode').value==='ground'
+    const pad=useGround&&!backend.groundStart?region().watershed?.pads[0]:null
     const x=pad?.x??2200,z=pad?.z??1540
-    const start=useGround?{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}:undefined
-    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:coast?PITCH_PROFILE:RIDGE_PITCH_PROFILE})
+    const start=useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}):undefined
+    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?PITCH_PROFILE:RIDGE_PITCH_PROFILE})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot}
   },signal,status)
@@ -386,7 +391,7 @@ $('load').onchange=async()=>{
     if(!file){loaded=null;if(expanded())$('replay').disabled=true;return}
     if(file.size>24*1024*1024)throw Error('This flight export is too large')
     const raw=JSON.parse(await file.text())
-    loaded=validateTape(raw.recording??raw,expanded()?rangeDomain():undefined);$('replay').disabled=false
+    loaded=validateTape(raw.recording??raw,tapeDomain(raw.recording??raw,selectedDomain()));$('replay').disabled=false
     const span=selectBookmark(raw,loaded);marked=span?{tape:loaded,span}:null
     $('bookmark').disabled=!marked
     $('replay').textContent='Replay loaded flight'

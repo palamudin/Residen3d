@@ -15,6 +15,7 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
   const sampler=device.createSampler()
   const props=device.createBuffer({size:64,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
   const worker=prebuilt?null:new Worker(new URL('./worker.mjs',import.meta.url),{type:'module'})
+  if(worker&&region.ridgeGrid)worker.postMessage({ridgeGrid:region.ridgeGrid})
   const words=new Uint32Array(16),scalars=new Float32Array(words.buffer)
   scalars.set(GI_AXIS,4);scalars.set(GI_SUN,8);scalars.set(GI_SKY,12)
   let inbox=prebuilt,underway=null,ready=null,last=-1,err=null,finished=null,waiting=null

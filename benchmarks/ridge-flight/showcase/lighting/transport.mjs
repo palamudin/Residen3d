@@ -94,8 +94,13 @@ export function buildTerrainTransport(region,origin,{side=LIGHT_GRID.side,spacin
   if(flora){
     const [a,b]=plotAt(west,south),[e,f]=plotAt(west+side*spacing,south+side*spacing)
     const maxPlot=WORLD.size/PLOT-1
-    for(let k=Math.max(0,b);k<=Math.min(maxPlot,f);k++)for(let m=Math.max(0,a);m<=Math.min(maxPlot,e);m++){
-      for(const tree of plantPlot(region,m,k)){
+    const plants=region.diffuseCrowns?.(west,south,side*spacing)??(()=>{
+      const out=[]
+      for(let k=Math.max(0,b);k<=Math.min(maxPlot,f);k++)for(let m=Math.max(0,a);m<=Math.min(maxPlot,e);m++)
+        for(const tree of plantPlot(region,m,k))out.push(tree)
+      return out
+    })()
+    for(const tree of plants){
         const [x,y,z,h]=tree.transform
         const i=Math.floor((x-west)/spacing),j=Math.floor((z-south)/spacing)
         if(i<0||j<0||i>=side||j>=side)continue
@@ -112,7 +117,6 @@ export function buildTerrainTransport(region,origin,{side=LIGHT_GRID.side,spacin
           const id=patches.length-1
           group.push(id);footprint.set(id,[i,j])
         }
-      }
     }
   }
   const close=[-2,-1,0,1,2]

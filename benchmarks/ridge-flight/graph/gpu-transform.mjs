@@ -6,7 +6,7 @@ export function transformRidgeGpu(source) {
     if(source.split(old).length!==2)throw Error('Pinned Ridge GPU source anchor missing or ambiguous');
     source=source.replace(old,()=>next);
   }
-  one('export async function openGPU(canvas) {','export async function openGPU(canvas, {residentGraph, wantProof=false, timedFrames=0, worldDeviceLimits=null, worldHistory=null, afterOpaque=null, sceneLinear=false, presentLinear=null, worldIrradiance=null, worldOcean=null, worldSunSpec=null, worldContact=null, requireCore=false, heatFactory=null, heatCode=null, createLiveMeter=null}={}) {');
+  one('export async function openGPU(canvas) {','export async function openGPU(canvas, {residentGraph, wantProof=false, timedFrames=0, worldDeviceLimits=null, worldHistory=null, afterOpaque=null, sceneLinear=false, presentLinear=null, worldIrradiance=null, worldOcean=null, worldSunSpec=null, worldContact=null, requireCore=false, heatFactory=null, heatCode=null, createLiveMeter=null, fetchAsset=null, launchStage=null}={}) {');
   one('  const device = await adapter.requestDevice()',`  const availableGraph=residentGraph
   let activeGraph=residentGraph
   let inFlight=0
@@ -56,6 +56,10 @@ export function transformRidgeGpu(source) {
   const sceneFormat=sceneLinear?'rgba16float':format
   if(sceneLinear&&!presentLinear)throw Error('Linear scene requires an explicit display transform')
 `)
+  one("const response = await fetch('./coast/' + file, { cache })",
+    "const response = await (fetchAsset??fetch)('./coast/' + file, { cache })");
+  one("const [wind, irradiance] = await Promise.all([texture('wind.png'),loadProbes(device)])",
+    "const [wind, irradiance] = await Promise.all([texture('wind.png'),launchStage?launchStage('Ridge irradiance (coast/irradiance.bin)',()=>loadProbes(device)):loadProbes(device)])");
   one("  const reflectionPipeline = format === 'rgba8unorm' ? mipPipeline : makeMipPipeline(format)",
       "  const reflectionPipeline = sceneFormat === 'rgba8unorm' ? mipPipeline : makeMipPipeline(sceneFormat)")
   one(`        format,
@@ -125,7 +129,7 @@ export function transformRidgeGpu(source) {
       depthStencil: { format: 'depth24plus'`)
   one("          texture: label === 'weather' && binding === 0",`          texture: label === 'weather' && (binding === 0 || (worldContact&&binding===maps-1))`)
   one("viewDimension: label === 'forest' && binding === 2 ? '3d' : '2d'",
-    "viewDimension: (label === 'forest' && binding === 2 || label === 'author depth atlas' && binding === 4) ? '3d' : '2d'")
+    "viewDimension: (label === 'forest' && binding === 2 || label === 'author depth atlas' && binding === 4) ? '3d' : label === 'ridge-land' && binding<2 ? '2d-array' : '2d'")
   one('  let color, depth, scenery, output,', '  let color, depth, scenery, contactAmounts, reflectedAmounts, output,')
   one('    for (const target of [color, depth, scenery, output,', '    for (const target of [color, depth, scenery, contactAmounts, reflectedAmounts, output,')
   one("    const small = size.map(n => Math.ceil(n/2))",`    const small = size.map(n => Math.ceil(n/2))

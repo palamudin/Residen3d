@@ -1,0 +1,171 @@
+// Cloudsurf runtime on the exact authored SamG-Coder Ridge world, not a
+// smaller alternate terrain or wrapper around the standalone author renderer.
+import {fetchAsset,launchStage} from '../flight/asset-fetch.mjs'
+import {openGPU} from '../vendor/ridge/src/coast/gpu.js?resident-bench'
+import {buildLand} from '../vendor/ridge/src/coast/land.js?resident-bench'
+import stockLand from '../vendor/ridge/src/coast/land.wgsl?raw'
+import stockMeadow from '../vendor/ridge/src/coast/meadow.wgsl?raw'
+import {meadow} from '../vendor/ridge/src/coast/meadow.js?resident-bench'
+import {createResidentGrass} from '../graph/grass-bridge.mjs'
+import {createStockCamera} from '../graph/camera-stock.mjs'
+import {createResidentCamera} from '../graph/camera-bridge.mjs'
+import {createCloudLayer} from './cloud-gpu.mjs'
+import {noSkyHistory} from './cloud-march.mjs'
+import {createSceneSun,worldSunOptions} from './lighting/sun-gpu.mjs'
+import {createWorldIrradiance,worldIrradianceOptions} from './lighting/solver-gpu.mjs'
+import {createContact,contactWeather} from './lighting/contact-gpu.mjs'
+import {createHeatPresenter,heatPresent} from './heat-gpu.mjs'
+import {createWorldPlants} from './plants-gpu.mjs'
+import {presentLinear} from './grade.mjs'
+import {meadowShading} from './shader-sources.mjs'
+import {withOpenOcean} from './ocean/weather-adapter.mjs'
+import {createRidgeRegion,ridgeWorldDomain,RIDGE_ROSTER,ridgeTreeIdentity,RIDGE_SURFACE,ridgeGroundStart} from './ridge-region.mjs'
+import {ridgeMaterialArrays} from './ridge-materials.mjs'
+import {relightRidgeLand,ridgeDepthSource} from './ridge-land-shader.mjs'
+import lightContact from './lighting/contact-out.wgsl?raw'
+import weatherSource from './weather.wgsl?raw'
+import oceanShader from './ocean/surface.wgsl?raw'
+import defaultOceanFactory from 'resident-showcase-ocean'
+
+const landLayout=[['vertex',3,3,3],['instance',4,4]]
+const meadowLayout=[['instance',4,4]]
+const lens={near:.8,far:34000}
+async function wasm(name,signal){
+  // Vite must see these exact origins to include the real C/Wasm modules.
+  const url=name==='camera'?new URL('../graph/camera.wasm',import.meta.url):new URL('../graph/grass.wasm',import.meta.url)
+  const r=await fetchAsset(url,{signal})
+  if(!r.ok)throw Error('Missing Resident '+name+' module')
+  return r.arrayBuffer()
+}
+export async function ridgeShowcase(canvas,{
+  residentGraph,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
+  oceanFactory=defaultOceanFactory,createLiveMeter=null,
+  makeLand=buildLand,makeMaterials=ridgeMaterialArrays,makeRegion=createRidgeRegion,
+  forestFactory,plantAssetFactory,meadowFactory=meadow,giPage=null
+}={}){
+  let clouds,contactStage,materials,woodland,lighting,land,region,fatal=null
+  const modeName=()=>gpu.residentActive()?'resident':'stock'
+  const gpu=await openGPU(canvas,{residentGraph,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,
+    worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,heatFactory:createHeatPresenter,heatCode:heatPresent,
+    worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:lightContact,
+    worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,
+    afterOpaque:encoder=>{contactStage.encode(encoder);clouds.encode(encoder)}})
+  if(!gpu)throw Error('Cloudsurf Ridge needs WebGPU')
+  gpu.device.addEventListener('uncapturederror',e=>{fatal=e.error})
+  gpu.device.lost.then(info=>{if(info.reason!=='destroyed')fatal=Error('WebGPU device lost: '+info.message)})
+  const stop=()=>{gpu.liveMeter?.close();lighting?.dispose();woodland?.dispose();clouds?.dispose();contactStage?.dispose();materials?.dispose()
+    gpu.heat?.dispose();gpu.ocean?.release();gpu.device.destroy()}
+  try{
+    onProgress?.('Loading authored Ridge terrain and exact material layers…')
+    const shader=relightRidgeLand(stockLand)
+    const maps=makeMaterials(gpu.device,{signal}).then(m=>{materials=m;return m.views})
+    const caster=gpu.depthPipeline('Ridge exact terrain and prop sun caster',ridgeDepthSource(shader),landLayout,0)
+    const [terrain,terrainCaster,cameraBytes,weather]=await Promise.all([
+      launchStage('Authored Ridge geometry and exact coast materials (coast/coast.glb.bin)',()=>makeLand(gpu,{shader,materials:maps,fetchAsset,signal})),
+      caster,wasm('camera',signal),
+      gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherSource):weatherSource,gpu.ocean?6:5),[],gpu.ocean?8:7)
+    ])
+    land=terrain
+    region=await makeRegion(land,{signal,progress:onProgress})
+    const c=await createResidentCamera(cameraBytes,canvas.width,canvas.height,lens)
+    const js=createStockCamera(canvas.width,canvas.height,lens)
+    const [scene,reflection]=gpu.resize(),opaqueDepth=gpu.terrainDepth().createView()
+    const sun=await createSceneSun(gpu,region.heightAt,false,pass=>{
+      pass.setPipeline(terrainCaster.program);pass.setBindGroup(1,terrainCaster.bindingen);land.geometry(pass)
+    })
+    clouds=await createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,cloudQA??undefined)
+    clouds.bindDepth(opaqueDepth)
+    land.bindCloud(clouds.shadow)
+    contactStage=await createContact(gpu,canvas.width,canvas.height,opaqueDepth)
+    lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:typeof giPage==='function'?giPage(region):giPage})
+    let authorMeadow=null
+    if(flora){
+      woodland=await createWorldPlants(gpu,region,clouds,{signal,onProgress,requiredRoles:RIDGE_ROSTER,allowLocal:false,
+        identity:ridgeTreeIdentity,makeForest:forestFactory??(()=>region.pages),
+        makeAsset:plantAssetFactory&&((role,pipes)=>plantAssetFactory(role,gpu,pipes))})
+      const shader=meadowShading(stockMeadow)
+      const shade=await gpu.depthPipeline('Ridge author meadow wind-bent sun caster',
+        shader.slice(0,shader.indexOf('@fragment fn pixel')).replaceAll('frame.eye','frame.rays[0].xyz'),meadowLayout,0,null,'triangle-strip')
+      const grow=residentGraph?await createResidentGrass(await wasm('grass',signal)):null
+      authorMeadow=await meadowFactory(gpu,land.heights,grow,{shader,cloud:clouds.shadow,depth:shade})
+    }
+    const weatherMat=weather.bind([scene,reflection,clouds.sky,clouds.sea,clouds.stop,
+      ...(gpu.ocean?[clouds.shadow]:[]),contactStage.view,gpu.ambientFractions(),opaqueDepth])
+    const domain=ridgeWorldDomain(cloudPreset,flora,Boolean(gpu.ocean))
+    let openingWarmed=false
+    const backend={
+      name:'Ridge — Cloudsurf',domain,clouds:clouds.description,adapter:gpu.adapterInfo,
+      surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
+      liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
+      setRenderLane:gpu.setRenderLane,reset:gpu.resetHistory,dispose:stop,
+      async prepareFlight(start){
+        if(!start)return
+        signal?.throwIfAborted()
+        onProgress?.('Preparing authored Ridge crowns and first diffuse light page…')
+        const jobs=[]
+        if(woodland)jobs.push(woodland.prime())
+        if(gpu.ocean)jobs.push(gpu.ocean.advance(Math.floor(start.worldTick/2),start.pose[0],start.pose[2],{signal,progress:onProgress}))
+        jobs.push((async()=>{
+          let job=lighting.waitFor(start.pose)
+          while(job){await job;signal?.throwIfAborted();job=lighting.waitFor(start.pose)}
+        })())
+        await Promise.all(jobs)
+        await gpu.device.queue.onSubmittedWorkDone()
+        if(fatal)throw fatal
+        signal?.throwIfAborted();openingWarmed=true
+      },
+      async prepareOpeningView(start){
+        if(!openingWarmed)throw Error('Ridge opening requires settled resources before the first frame')
+        onProgress?.('Submitting Ridge with settled terrain, trees, light and water…')
+        const f=await backend.frame(start.pose,start.clock,{worldTick:start.worldTick,startup:true})
+        if(!f.submitted||!land.batches||!land.triangles||!f.lighting?.ready||f.shadow?.submitted?.length!==2||!f.cloudReady||gpu.ocean&&f.water?.tick!==Math.floor(start.worldTick/2)||
+          flora&&(f.flora?.readyWorldSpecies!==RIDGE_ROSTER.length||f.flora?.missing!==0||!f.flora.worldTrees||!f.grass||
+          (f.flora.primaryExpected>0&&f.flora.primaryMesh+f.flora.primaryImpostors!==f.flora.primaryExpected)))
+          throw Error('Incomplete integrated Ridge opening view; nothing was revealed')
+        return {stage:'ridge-cloudsurf-opening/1',worldTick:start.worldTick,terrainBatches:land.batches,flora:f.flora,grass:f.grass,
+          cloud:f.cloudReady,water:f.water?.profile??'reference'}
+      },
+      async frame(pose,time,flags={}){
+        if(fatal)throw fatal
+        signal?.throwIfAborted()
+        const {perf}=flags,interactive=Boolean(flags.interactive),queueDepth=perf?gpu.inFlightDepth():null
+        if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:true,queueDepth}
+        if(woodland&&!woodland.ready)throw Error('Ridge woodland requires launch staging')
+        const mark=(name,fn)=>perf?perf.span(name,fn):fn()
+        const begin=performance.now()
+        const {camera,clip,uniforms}=mark('Camera uniforms',()=>(modeName()==='resident'?c:js).prepare(pose,time))
+        const {p,m,shadowPlan}=mark('View and shadow frusta',()=>{
+          const p=Array.from(clip.elements),m=p.slice()
+          for(let i=4;i<8;i++)m[i]*=-1
+          return {p,m,shadowPlan:sun.prepare(pose,uniforms)}
+        })
+        const crowns=woodland?mark('Woodland cull, LOD and uploads',()=>woodland.prepare(pose,[p,m,...shadowPlan.frames.map(x=>x.light)],uniforms[39])):null
+        const receipt=authorMeadow?{}:null
+        const grass=authorMeadow?mark('Author meadow staging',()=>authorMeadow(camera,receipt)):null
+        const nextWater=()=>gpu.ocean.advance(Math.floor((flags.worldTick??Math.floor(time*120))/2),pose[0],pose[2],{signal,progress:onProgress})
+        const water=gpu.ocean?await (perf?perf.wait('FFT ocean batch (dispatch and any waits)',nextWater):nextWater()):null
+        if(flags.presentPermit&&!flags.presentPermit())return {submitted:false,paused:true,queueDepth}
+        mark('Cloud field settings and sun map',()=>clouds.frame(uniforms))
+        mark('Contact depth uniforms',()=>contactStage.write(uniforms))
+        const light=mark('Irradiance worker polling and dispatch',()=>lighting.step(pose,time))
+        const shadow=mark('Shadow command encode and submit',()=>sun.draw(shadowPlan,null,crowns,
+          grass?{stats:{active:true},depthDraw:pass=>grass(pass,true)}:null))
+        const list=[land.draw]
+        if(crowns)list.push(crowns.draw)
+        if(grass)list.push(grass)
+        const heat=gpu.heat.update(pose,time,flags.heatWind)
+        const result=await mark('Main draw encode + submit',()=>gpu.draw(uniforms,list,[pass=>{
+          pass.setPipeline(weather.program);pass.setBindGroup(1,weatherMat);pass.draw(3)
+        }],{...flags,cpuStarted:begin,reportSubmit:Boolean(perf)||Boolean(flags.startup)}))
+        if(fatal)throw fatal
+        const counters={terrain:{cells:land.batches,authored:true,triangles:land.triangles,batches:land.batches},foliage:crowns?.stats??null,grass:receipt?.grass??null}
+        return {...result,queueDepth,perfCounters:counters,water,lighting:light,shadow,heat,
+          cloudReady:clouds.description.id,flora:counter(crowns),grass:receipt?.grass??null,
+          stream:{active:land.batches,triangles:land.triangles,authored:true},
+          perfWork:perf?{terrainPending:0,foliagePending:crowns?.stats.missing??null,meadowPending:grass?false:null,giReady:light.ready,waterSteps:water?.prepared??null}:null}
+      }
+    }
+    return backend
+  }catch(e){stop();throw e}
+}
+const counter=value=>value?.stats??null

@@ -1,3 +1,4 @@
+import {fetchAsset,launchStage} from '../flight/asset-fetch.mjs'
 import {openGPU} from '../vendor/ridge/src/coast/gpu.js?resident-bench'
 import {createStockCamera} from '../graph/camera-stock.mjs'
 import {createResidentCamera} from '../graph/camera-bridge.mjs'
@@ -40,7 +41,7 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
   if(heat&&wantProof)throw Error('Live thermal vision is separate from exact visual proof and timing')
   let clouds=null,contactStage=null,threeStage=null
   if(threeOpaque&&residentGraph)throw Error('Three opaque is a separate experimental ownership mode')
-  const gpu=await openGPU(canvas,{residentGraph,wantProof,createLiveMeter,sceneLinear:true,presentLinear,worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,...(heat?{heatFactory:createHeatPresenter,heatCode:heatPresent}:null),requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
+  const gpu=await openGPU(canvas,{residentGraph,wantProof,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,...(heat?{heatFactory:createHeatPresenter,heatCode:heatPresent}:null),requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
   if(!gpu)throw Error('Terrain stage requires WebGPU')
   let fatal=null,pager=null,plants=null,grass=null,lighting=null
   gpu.device.addEventListener('uncapturederror',e=>{fatal=e.error})
@@ -52,7 +53,7 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
       gpu.pipeline('world terrain',terrainCode,[['vertex',3,3,3,3,...(newSurface?[4]:[])]],mats.length+1+(newSurface?2:0)),
       gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherShader):weatherShader,gpu.ocean?6:5),[],gpu.ocean?8:7),
       Promise.all(mats.map(name=>gpu.texture(name+'.webp'))),
-      fetch(new URL('../graph/camera.wasm',import.meta.url)).then(res=>{if(!res.ok)throw Error('Missing Resident camera');return res.arrayBuffer()}),
+      fetchAsset(new URL('../graph/camera.wasm',import.meta.url),{signal}).then(res=>res.arrayBuffer()),
       createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,cloudQA??undefined)
     ])
     const csr=createStockCamera(canvas.width,canvas.height,lens)

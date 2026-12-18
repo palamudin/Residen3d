@@ -164,3 +164,19 @@ test('resolution, old march and no-sky-history switches do not alter one another
   assert.match(kernel,/let q=\.5\+\(marchPhase\(ray,i\)-\.5\)\*decorrelate/)
   assert.match(kernel,/let path=cloudRay\(eye\+ray\*seaT,reflected,36000\.\)/)
 })
+
+test('Dawn-safe cloud ray hash groups every multiply before XOR without changing uint32 output',()=>{
+  const kernel=readFileSync(new URL('./cloud-kernel.wgsl',import.meta.url),'utf8')
+  const line=kernel.match(/var n=(.*);/)[1]
+  const factors=line.split('^').map(x=>x.match(/^\((code\.x|code\.y|code\.z|cell)\*(\d+)u\)$/))
+  assert.deepEqual(factors.map(x=>[x?.[1],Number(x?.[2])]),[
+    ['code.x',374761393],['code.y',668265263],['code.z',1446647037],['cell',1274126177]
+  ])
+  const u=x=>BigInt.asUintN(32,x)
+  for(let i=0;i<512;i++){
+    const xyz=[(i*191+47)%2039,(i*17+11)%2039,(i*541+947)%2039,i%200]
+    const before=Number(u(BigInt(xyz[0])*374761393n^BigInt(xyz[1])*668265263n^BigInt(xyz[2])*1446647037n^BigInt(xyz[3])*1274126177n))
+    const grouped=factors.reduce((n,f,k)=>(n^Math.imul(xyz[k],Number(f[2])))>>>0,0)
+    assert.equal(grouped,before)
+  }
+})

@@ -84,7 +84,7 @@ function opaqueCaster(source){
 }
 `
 }
-export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,makeForest=requestForestPages,makeAsset=null}={}){
+export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,makeForest=requestForestPages,makeAsset=null,requiredRoles=TREE_ROLES,allowLocal=true,identity=(role,t)=>treeId(t[0],t[2])}={}){
   const meshAttrs=[['vertex',3,3,2,4],['instance',4,4,4]],atlasAttrs=[['instance',4,4,4,4]]
   const [meshPipeline,depthPipeline,meshSun,atlasSun]=await Promise.all([
     gpu.pipeline('forest',forestShading(original),meshAttrs,4),
@@ -112,11 +112,11 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
   }
   async function add(role){
     halt.signal.throwIfAborted()
-    const packet=await requestAuthorPacket(role,halt.signal,text=>onProgress?.(KINDS[role]+': '+text)),h=packet.height
+    const packet=await requestAuthorPacket(role,halt.signal,text=>onProgress?.((KINDS[role]??role)+': '+text)),h=packet.height
     const tree=authorBakeTree(packet),textures=[],buffers=[]
     let atlas=null
     try{
-      const ready=await bakeAuthorAtlas({tree},{sourceTree:tree,signal:halt.signal,progress:(a,b)=>onProgress?.('Baking '+KINDS[role]+' '+a+'/'+b)})
+      const ready=await bakeAuthorAtlas({tree},{sourceTree:tree,signal:halt.signal,progress:(a,b)=>onProgress?.('Baking '+(KINDS[role]??role)+' '+a+'/'+b)})
       halt.signal.throwIfAborted()
       atlas=uploadAuthorAtlas(gpu.device,ready)
       const volume=crownVolume(gpu.device,tree.children[1].geometry,h)
@@ -156,7 +156,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       // Prepare pinned species in a separate worker while placements build.
       // Every whole-world atlas is ready before the first moving frame.
       const acquire=(async()=>{
-        for(const role of TREE_ROLES){
+        for(const role of requiredRoles){
           halt.signal.throwIfAborted()
           while(!assets.has(role)){
             if(error)throw error
@@ -223,7 +223,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       if(radiusPhase(q,focal,min,asset.threshold*CROWN_BLEND_START)){
         for(let n=0;n<q.records.length;n+=TREE_FLOATS){
           const t=q.records.subarray(n,n+TREE_FLOATS)
-          admit(t,treeId(t[0],t[2]),q.role,scope)
+          admit(t,identity(q.role,t),q.role,scope)
         }
       }else{
         if(scope&3){
@@ -238,13 +238,13 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
         // sending an entire intersecting kilometre of trees to each band.
         if(scope&12)for(let n=0;n<q.records.length;n+=TREE_FLOATS){
           const t=q.records.subarray(n,n+TREE_FLOATS)
-          admit(t,treeId(t[0],t[2]),q.role,scope&12)
+          admit(t,identity(q.role,t),q.role,scope&12)
         }
       }
     }
     // Short vegetation retains its original close camera budget and field.
     // Tree coverage is deliberately *not* bounded by this small ring.
-    for(let b=Math.max(0,j-range);b<=Math.min(plotCount-1,j+range);b++)
+    if(allowLocal)for(let b=Math.max(0,j-range);b<=Math.min(plotCount-1,j+range);b++)
       for(let a=Math.max(0,i-range);a<=Math.min(plotCount-1,i+range);a++){
         const tx=WORLD.x0+a*PLOT,tz=WORLD.z0+b*PLOT
         corner.set(tx+PLOT*.5,0,tz+PLOT*.5)
@@ -274,7 +274,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       if(!worldPages)throw Error('Whole-map woodland is not staged')
       frameId++
       const pending=[],draws=[]
-      const stats={mesh:[0,0,0],impostors:0,totalEligible:0,readySpecies:assets.size,readyWorldSpecies:TREE_ROLES.reduce((n,k)=>n+Number(assets.has(k)),0),missing:0,triangles:0,
+      const stats={mesh:[0,0,0],impostors:0,totalEligible:0,readySpecies:assets.size,readyWorldSpecies:requiredRoles.reduce((n,k)=>n+Number(assets.has(k)),0),missing:0,triangles:0,
         worldTrees:worldCount,atlasInstanceBytes:worldCount*64,staticDraws:0,farImpostors:0,farthestPage:0,pastOldRadius:0,
         primaryExpected:0,primaryMesh:0,primaryImpostors:0,overlap:0,primaryOverlap:0,primaryFarPages:0,plannedDraws:0}
       const scene=visible(pose,clips,focal,draws,stats)

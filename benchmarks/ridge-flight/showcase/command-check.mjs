@@ -8,6 +8,9 @@ import test from 'node:test'
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {createPilot,IDLE} from '../flight/controller.mjs'
 import {expandedBackend} from './native.mjs'
+import {ridgeShowcase} from './ridge.mjs'
+import {RIDGE_MATERIALS,ridgeMaterialArrays} from './ridge-materials.mjs'
+import {RIDGE_ROSTER,RIDGE_SURFACE} from './ridge-region.mjs'
 import {openGPU} from '../vendor/ridge/src/coast/gpu.js?resident-bench'
 import {createLiveGpuMeter} from '../flight/live-gpu-meter.mjs'
 import {createFlightPerformance} from '../flight/performance.mjs'
@@ -105,7 +108,7 @@ function fake({timestamps=false}={}){
       },
       writeBuffer(buffer,offset,data){assert.equal(offset,0);commands.push(['write',buffer.size,sha(bytes(data))])},
       writeTexture({texture:t,mipLevel},data,layout,ext){commands.push(['texture',t.tag,mipLevel,sha(bytes(data)),layout,ext])},
-      copyExternalImageToTexture({source},{texture:t}){commands.push(['bitmap',sha(source.bytes),t.tag])},
+      copyExternalImageToTexture({source},{texture:t,origin}){commands.push(['bitmap',sha(source.bytes),t.tag,origin??null])},
       async onSubmittedWorkDone(){}
     }
   }
@@ -550,4 +553,76 @@ test('native and expanded through-entry frames report real submit acceptance and
     backend.dispose()
     t.diagnostic(JSON.stringify({label,accepted:got.accepted,rejected:got.rejected,scopes:actual,mode:'CPU fake queue, not GPU timings'}))
   }
+})
+
+test('integrated Ridge first visible view submits real authored geometry, populations and Cloudsurf lighting and water',async t=>{
+  globalThis.GPUTextureUsage={TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4,STORAGE_BINDING:8,COPY_SRC:16}
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,VERTEX:4,INDEX:8,UNIFORM:16}
+  globalThis.GPUShaderStage={VERTEX:1}
+  globalThis.ProgressEvent??=class extends Event {constructor(type,init){super(type);Object.assign(this,init)}}
+  globalThis.fetch=async input=>new Response(await readFile(typeof input==='string'?
+    new URL(input.startsWith('./coast')?'../vendor/ridge/public/'+input.slice(2):input,import.meta.url):input))
+  globalThis.createImageBitmap=async blob=>({width:64,height:64,bytes:bytes(await blob.arrayBuffer()),close(){}})
+  const {device,canvas,commands}=fake()
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
+    features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
+  const graph=await createResidentGraph(await readFile(new URL('../graph/graph.wasm',import.meta.url)))
+  const stages=[],outcomes=[]
+  let realRegion
+  const backend=await ridgeShowcase(canvas,{
+    cloudPreset:2,flora:true,residentGraph:graph,
+    onProgress:stage=>stages.push(stage),giPage:region=>{
+      realRegion=region
+      return buildTerrainTransport(region,lightOrigin(0,-75),{flora:true})
+    },
+    makeMaterials:(device,options)=>ridgeMaterialArrays(device,{...options,load:async name=>{
+      const {size}=RIDGE_MATERIALS.find(x=>x.names.includes(name))
+      const raw=await readFile(new URL('../vendor/ridge/public/coast/'+name+'.webp',import.meta.url))
+      return {width:size,height:size,bytes:raw,close(){}}
+    }}),
+    oceanFactory:async device=>{
+      const buffer=()=>device.createBuffer({size:16})
+      return {profile:{name:'FFT host binding fixture'},params:buffer(),surface:buffer(),foam:[buffer(),buffer()],
+        caustics:buffer(),release(){},async advance(tick,x,z){outcomes.push({tick,x,z});return {tick,profile:'fixture FFT'}}}
+    },
+    plantAssetFactory(_role,_gpu,{depthPipeline,atlasSun}){
+      const phantom=device.createTexture({label:'fixture intrinsic crown atlas'}).createView()
+      return {packets:[],choose:()=>3,threshold:6,atlasBounds:[0,.5,0,1],
+        depth:depthPipeline.bind([phantom,phantom,phantom,phantom,phantom]),shadow:atlasSun.bind([phantom,phantom]),dispose(){}}
+    }
+  })
+  try{
+    assert.equal(backend.name,'Ridge — Cloudsurf')
+    assert.equal(backend.surfaceProfile,RIDGE_SURFACE)
+    const all=realRegion.pages.flatMap(x=>x.entries)
+    assert.deepEqual([...new Set(all.map(x=>x.role))].sort(),[...RIDGE_ROSTER].sort())
+    assert.equal(all.reduce((s,x)=>s+x.count,0),360)
+    const dry=backend.groundStart()
+    assert.ok(backend.heightAt(dry.x,dry.z)>=4)
+    const setup=commands.filter(x=>x[0]==='bitmap'&&/^Authored Ridge/.test(x[2]))
+    assert.equal(setup.length,15)
+    assert.deepEqual(setup.filter(x=>x[2].includes('1024')).map(x=>x[3][2]),Array.from({length:9},(_,i)=>i))
+    assert.deepEqual(setup.filter(x=>x[2].includes('2048')).map(x=>x[3][2]),Array.from({length:6},(_,i)=>i))
+    const land=commands.find(q=>q[0]==='pipeline-descriptor'&&q[1]==='ridge-land')
+    assert.deepEqual(land[4].map(q=>q.texture.viewDimension),['2d-array','2d-array','2d'])
+    assert.ok(stages.some(s=>s.includes('authored Ridge terrain')))
+    const {PITCH_PROFILE}=await import('../flight/controller.mjs')
+    const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt,profile:PITCH_PROFILE,start:dry})
+    const start={pose:pilot.pose(),clock:0,worldTick:0}
+    await assert.rejects(backend.prepareOpeningView(start),/settled resources/)
+    await backend.prepareFlight(start)
+    commands.length=0
+    const open=await backend.prepareOpeningView(start)
+    assert.equal(open.stage,'ridge-cloudsurf-opening/1')
+    assert.ok(open.terrainBatches>12&&open.flora.worldTrees===360)
+    assert.ok(open.flora.primaryExpected>0&&open.flora.primaryImpostors>0&&open.grass.primaryBlades>1000)
+    assert.equal(open.water,'fixture FFT')
+    assert.equal(outcomes.length,2)
+    const actual=commands.filter(q=>Array.isArray(q[0])).flat(2)
+    const pipes=actual.filter(q=>q[0]==='pipeline').map(q=>q[1])
+    for(const label of ['Ridge exact terrain and prop sun caster','Ridge author meadow wind-bent sun caster',
+      'ridge-land','author depth atlas','grass','weather','Temporal AA','Contact ambient horizon','Tarmac supported volume ray and water reflection',
+      'Terrain diffuse bounce two'])assert.ok(pipes.includes(label)||actual.some(q=>q[1]?.label===label),label+' '+pipes.join(', '))
+    t.diagnostic(JSON.stringify({scope:'original GLB/material bytes, exact authored terrain and placement; fake GPU, atlas pixel fixtures; no rendering',open,outcomes}))
+  }finally{backend.dispose()}
 })

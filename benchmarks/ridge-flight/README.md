@@ -1,8 +1,44 @@
-# Resident Ridge: matched frame-graph benchmark
+# Cloudsurf and the Resident Ridge benchmark
+
+## Review Cloudsurf's integrated Ridge
+
+From the Resident checkout, run:
+
+```powershell
+node .\benchmarks\ridge-flight\run.mjs --showcase-fft
+```
+
+Open **`/wingsuit.html`** on the local address printed by the launcher and choose
+**Ridge · Cloudsurf → Free Flight**. The separate 20 km worlds are still
+available in the World selector or at `/wingsuit.html?showcase=1`. The first
+Ridge launch prepares five original crown atlases and the initial light page
+before revealing the scene; later runs can use the local atlas cache. Hold
+Ctrl for thermal vision, press H for live performance data, and Escape for
+the menu, settings and credits.
+
+Ridge · Cloudsurf runs the real SamG-Coder coastline, authored geometry,
+original material layers, placements, five tree recipes, and seeded meadow
+instead of using the author's standalone renderer. The original fifteen
+terrain maps retain texel dimensions and separate linear mip chains in two
+texture arrays. Geometry, including authored props, contributes to actual sun
+depth. Cloudsurf combines depth-aware near contact shading, two-bounce terrain
+irradiance, live shadowed crowns and grass, its optical Tarmac cloud density
+and sky, linear reflection/refraction, and one shared display transform.
+`--showcase-fft` adds the native three-cascade Clearwater FFT, foam and caustic
+history, not shore rollover. All these effects use the same frame inputs
+regardless of which frame graph is selected in Tech. None of the original
+benchmark timings below applies to this integrated workload.
+
+The new runtime has CPU-authored asset, shader-semantic and first-submission
+coverage but no captured pixels, driver timing or quality sign-off in that
+verification. The pinned author reference and earlier matched
+frame-graph tool remain historical and separate from the Cloudsurf menu.
+
+## Archived matched Ridge frame-graph benchmark
 
 First matched slice of the Resident world program. It is **not** the planned 20 × 20 km showcase or a standalone replacement for every Ridge renderer subsystem.
 
-## Run
+### Run the archived frame graph experiment
 
 In a Resident checkout, with Git and Node.js 24 LTS:
 
@@ -53,7 +89,7 @@ Times are **dense-preparation throughput**, not interactive streaming latency, d
 
 The **20 km coast (development)** profile in Wingsuit has an actual 20,000 × 20,000 m region, not a resized Ridge model. The immutable seed and absolute coordinates govern a tile grid of 1,600 500 m cells. Five terrain detail levels share the same edge vertices and blend fine edge vertices onto the adjacent coarser plane. The close collision lookup uses the same triangulation as the geometry. The physics, control bindings and input recording code are shared with Ridge, with region-sized bounds and separate deterministic wind, terrain and tape identity. An original Ridge recording cannot silently replay on the new coast.
 
-Both selectable frame-graph lanes receive the same authored terrain resource files, terrain cell packets, reflection/depth passes and atmosphere. JS and Resident here are scheduler/camera ownership modes, not two visually distinct engines. This profile is not qualified for performance comparison. Elevation, material masks, streaming transitions and replay are validated with non-raster tests. The default profile shows terrain and cloud transport. The optional Author-grown woodland mode stages original plant geometry and author depth-atlas baking as described below. The approved Tarmac cloud shape and optical ambient are active in this expanded profile only. The author's original Ridge remains selectable and unmodified. The cloud selector keeps coverage .37/.54/.75 and erosion 1.40 on both frame graphs. A 192² weather field and true 56³ two-channel 3D density volume use fixed author-noise inputs. View and water-reflection transport use 200 view/5 sun samples at half resolution, with depth-aware reconstruction; direct sunlight uses the same density sources, integrated into a world-space transmittance map. The default launch keeps the reference standing water; use the optional FFT launch below for the integrated open ocean.
+Both selectable frame-graph lanes receive the same authored terrain resource files, terrain cell packets, reflection/depth passes and atmosphere. JS and Resident here are scheduler/camera ownership modes, not two visually distinct engines. This profile is not qualified for performance comparison. Elevation, material masks, streaming transitions and replay are validated with non-raster tests. The default profile shows terrain and cloud transport. The optional Author-grown woodland mode stages original plant geometry and author depth-atlas baking as described below. The Tarmac cloud shape and optical ambient also run on integrated Ridge. The author's original reference remains untouched and is separate from the Cloudsurf menu. The cloud selector keeps coverage .37/.54/.75 and erosion 1.40 on both frame graphs. A 192² weather field and true 56³ two-channel 3D density volume use fixed author-noise inputs. View and water-reflection transport use 200 view/5 sun samples at half resolution, with depth-aware reconstruction; direct sunlight uses the same density sources, integrated into a world-space transmittance map. The default launch keeps the reference standing water; use the optional FFT launch below for the integrated open ocean.
 
 Cloud source/texture data, host command parity and coverage math are checked without rasterizing. `npm run test:showcase` executes the real host renderer submissions on mock WebGPU interfaces at 1920×1080, including uploaded noise/mips and compute ordering. It is not a driver compile, screenshot, performance measurement, or approval of the in-browser appearance.
 
@@ -89,15 +125,15 @@ Launch from the repository root. No ZIPs or project-local assets are needed:
 node .\benchmarks\ridge-flight\run.mjs --showcase-fft
 ```
 
-Open **Wingsuit → 20 km coast (development)** and turn on **Author-grown woodland** for the full forest/grass profile. The original Ridge remains selectable and untouched. The first FFT launch downloads pinned sources and compiles [Clearwater 2D at 3bfdafc](https://github.com/SamG-Coder/clearwater/tree/3bfdafc15ccc47ab664b67d14ebabb4e04ba8a07) by Aurélien/Lumaris and its pinned SamG CUDA WebShader compiler. The static bundle carries the original Clearwater/ChromiumRTXCuda, Three.js, ProcThreeTree and Ridge notices. The same launch with `--build` makes a static bundle.
+Open **Cloudsurf → Ridge · Cloudsurf** or pick a 20 km world. **Author-grown woodland** enables the full forest/grass profile. The original standalone Ridge remains archived and untouched. The first FFT launch downloads pinned sources and compiles [Clearwater 2D at 3bfdafc](https://github.com/SamG-Coder/clearwater/tree/3bfdafc15ccc47ab664b67d14ebabb4e04ba8a07) by Aurélien/Lumaris and its pinned SamG CUDA WebShader compiler. The static bundle carries the original Clearwater/ChromiumRTXCuda, Three.js, ProcThreeTree and Ridge notices. The same launch with `--build` makes a static bundle.
 
 Resident uses all three author FFT cascades (4.6, 37 and 293 m), including horizontal displacement, the real history-dependent foam solver and colour photon caustics. One ocean shading path refracts against the real terrain depth buffer, absorbs light by path length and reflects the shared volumetric sky and opaque scene. The caustic source uses the same sun direction as the land and cloud lighting; geometry and optical estimates use the integrated scene rather than a composited copy of the upstream demo. This is open-ocean FFT, not a physical beach rollover, backwash or shore simulation. Test evidence here is build, host command, physics clock and shader-source validation; no rendered matched comparison or GPU timings have been qualified.
 
-## One-click coast visual review
+## Archived coast visual parity method
 
 A hardware WebGPU browser and WebGL2 (for the author's atlas bake) are required for the full visual review. First-time tree generation and atlas preparation can take a while; the page shows species and progress. On a later run the browser can reuse its local atlas cache. Do not close the tab or change quality while collecting the receipt.
 
-With the optional FFT command above, open `/wingsuit.html?showcase=1` on the printed local port. It preselects the expanded coast and authored trees. **Free Flight** is interactive. **Compare coast visuals** uses the actual flight controls for three repeatable motion cuts (uplands, woodland/grass, sea). It shows nine matched native 1080p image pairs and offers full-size PNGs and one JSON receipt. The comparison waits for matching terrain, grass, author atlas and indirect-light resources before rendering each step; a missing required field fails rather than becoming a lower-quality result.
+With the optional FFT command above, open `/wingsuit.html?showcase=1` on the printed local port. It preselects the expanded coast and authored trees. **Free Flight** is interactive. The archived **Compare coast visuals** tool used the actual flight controls for three repeatable motion cuts (uplands, woodland/grass, sea). It shows nine matched native 1080p image pairs and offers full-size PNGs and one JSON receipt. The comparison waits for matching terrain, grass, author atlas and indirect-light resources before rendering each step; a missing required field fails rather than becoming a lower-quality result.
 
 The recording runs at 120 Hz, the review renders a fixed sparse sequence at 15 poses/s of simulated flight, and the water advances all intervening 60 Hz steps. It records the rendered draw/geometry and view-uniform hashes, material/stream/shadow state, exact pixels at the nine stations, original source pin and adapter. This is an untimed proof for the two shared-quality frame graphs, not a complete visual benchmark, independent Three.js port, or 20 km frame-rate result. The full untouched Ridge and original standalone Mud, SandDune and Clearwater references remain separate. Mud, original SandDune deformation and forest fire are **not** part of this expanded coast visual pass. Live flight does not block on preparation and keeps its own late-frame record.
 
