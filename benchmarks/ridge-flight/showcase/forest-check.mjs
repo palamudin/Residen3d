@@ -143,6 +143,13 @@ for(const profile of ['original','watershed'])test(profile+' woodland can pan an
       const ops=['forward+reflection candidates','near sun','far sun'].map((_,k)=>capture(plan,k-1,casters[k-1]))
       assert.equal(ops[0].atlas,plan.stats.impostors)
       assert.equal(ops[0].overlap,plan.stats.overlap)
+      // Opening readiness counts physical crowns once even though both
+      // complementary coverage submissions remain for a transitioning crown.
+      const primary=plan.stats.primaryMesh+plan.stats.primaryImpostors
+      const vacant=plan.stats.primaryExpected-primary
+      assert.ok(vacant>=0&&vacant<=plan.stats.missing,
+        JSON.stringify({course,i,primaryOverlap:plan.stats.primaryOverlap,mesh:plan.stats.primaryMesh,
+          impostors:plan.stats.primaryImpostors,expected:plan.stats.primaryExpected,missing:plan.stats.missing}))
       assert.equal(ops[0].staticBatches,plan.stats.staticDraws)
       assert.equal(ops[0].mesh,plan.stats.mesh.reduce((n,v)=>n+v,0))
       assert.ok(ops.slice(1).every(q=>q.staticBatches===0))
@@ -151,7 +158,7 @@ for(const profile of ['original','watershed'])test(profile+' woodland can pan an
       assert.ok(ops[1].meshTris<=plan.stats.nearCascadeMeshBudget&&plan.stats.nearCascadeMeshBudget===1_600_000)
       assert.ok(ops[0].staticBatches<=entries.length)
       if(course==='rapid'&&i!==1)assert.ok(plan.stats.farthestPage>4000&&plan.stats.pastOldRadius>10000)
-      all.push({course,i,atlas:ops[0].atlas,farther:plan.stats.farthestPage,tall:plan.stats.pastOldRadius,
+      all.push({course,i,primaryOverlap:plan.stats.primaryOverlap,atlas:ops[0].atlas,farther:plan.stats.farthestPage,tall:plan.stats.pastOldRadius,
         ops:ops.map(({seen,columns,...receipt})=>receipt)})
     }
   }
@@ -160,6 +167,7 @@ for(const profile of ['original','watershed'])test(profile+' woodland can pan an
   assert.notEqual(rotated[0].ops[0].hash,rotated[1].ops[0].hash)
   assert.equal(staged,1)
   assert.ok(all.some(f=>f.course==='low'&&f.ops[0].mesh>0))
+  assert.ok(all.some(f=>f.primaryOverlap>0),'fixture exercises the same crown in two complementary draws')
   const maxima=(samples,k)=>Object.fromEntries(
     ['draws','atlas','staticBatches','staticInstances','mesh','atlasTris','meshTris','overlap'].map(key=>
       [key,Math.max(...samples.map(s=>s.ops[k][key]))]))

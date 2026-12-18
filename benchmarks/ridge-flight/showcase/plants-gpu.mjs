@@ -348,7 +348,9 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
           }
           const buffer=batches.get(key).write(packed)
           if(!kind){
-            const primary=roots.reduce((sum,v)=>sum+Number(Boolean(v.scope&1)),0)
+            // An overlap intentionally submits two complementary masks, but
+            // the readiness/H counters count the one primary owner only.
+            const primary=roots.reduce((sum,v)=>sum+Number(Boolean(v.scope&1)&&v.primary!==false),0)
             if(isDepth)stats.primaryImpostors+=primary;else stats.primaryMesh+=primary
             if(isDepth){stats.impostors+=roots.length;stats.triangles+=2*roots.length}
             else{stats.mesh[level]+=roots.length;stats.triangles+=asset.packets[level].reduce((n,p)=>n+p.count/3,0)*roots.length}
