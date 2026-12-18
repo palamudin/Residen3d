@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPilot,GROUND_PROFILE,PROFILE,LEGACY_PROFILE,SURF_PROFILE,GROUND_IDLE,IDLE} from './controller.mjs'
+import {createPilot,GROUND_PROFILE,AIR_RECHARGE_PROFILE,RECHARGE,SIM_HZ,PROFILE,LEGACY_PROFILE,SURF_PROFILE,GROUND_IDLE,IDLE} from './controller.mjs'
 import {createRecorder,replayer,validateTape} from './tape.mjs'
 import {FOOT,flightTurbulence,meetTerrain} from './surface-motion.mjs'
 import {flightGate} from './session.mjs'
+import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {createRegion} from '../showcase/region.mjs'
 import {flightDomain} from '../showcase/world-flight.mjs'
 
@@ -175,4 +176,76 @@ test('v6 input keeps literal Space separate from both Q/E airbrakes and clears b
     input.setActive(false);assert.deepEqual(input.packet(),GROUND_IDLE)
     input.setActive(true);assert.deepEqual(input.packet(),GROUND_IDLE)
   }finally{input.dispose();globalThis.document=prior.document;globalThis.addEventListener=prior.addEventListener}
+})
+
+test('v7 recharges while gliding, launches useful sub-cell pulses and never refires on a held Shift',t=>{
+  const air=(profile,fuel)=>createPilot({domain,heightAt:flat,environment,start:{...st,y:1950,speed:43,fuel},profile})
+  const p=air(AIR_RECHARGE_PROFILE,1),old=air(GROUND_PROFILE,1)
+  repeat(p,fire,96);repeat(old,fire,96)
+  assert.equal(p.snapshot().boostTicks,96)
+  assert.equal(p.snapshot().chargeCooldown,RECHARGE.waitTicks/SIM_HZ)
+  assert.equal(p.snapshot().grounded,false)
+  assert.ok(Math.abs(p.snapshot().fuel-2/3)<1e-9)
+  repeat(p,fire,RECHARGE.waitTicks);repeat(old,fire,RECHARGE.waitTicks)
+  assert.equal(p.snapshot().pulses,1)
+  assert.equal(jetpackInstrument(p.snapshot()).state,'release')
+  assert.equal(p.snapshot().chargeCooldown,0)
+  repeat(p,fire,120);repeat(old,fire,120)
+  assert.equal(p.snapshot().pulses,1)
+  assert.ok(Math.abs(p.snapshot().fuel-5/6)<1e-9)
+  assert.ok(Math.abs(old.snapshot().fuel-2/3)<1e-9)
+  repeat(p,GROUND_IDLE,121)
+  assert.ok(p.snapshot().fuel>1-1e-9)
+  const low=air(AIR_RECHARGE_PROFILE,.012)
+  low.step(fire)
+  assert.equal(low.snapshot().pulses,0)
+  assert.ok(low.snapshot().fuel<.016)
+  repeat(low,GROUND_IDLE,37)
+  const half=low.snapshot(),paused=flightGate({request(){assert.fail('paused flight may not schedule RAF')},cancel(){}})
+  paused.pause();paused.ready()
+  assert.equal(paused.running,false);assert.deepEqual(half,low.snapshot())
+  assert.ok(half.jetpack.cells<.25)
+  assert.match(jetpackInstrument(half).label,/Charging · short pulse ready/)
+  low.step(fire);repeat(low,GROUND_IDLE,30)
+  assert.equal(low.snapshot().pulses,1)
+  assert.ok(low.snapshot().boostTicks>10&&low.snapshot().boostTicks<24)
+  assert.equal(low.snapshot().fuel,0)
+  assert.ok(low.snapshot().chargeCooldown>1.6&&low.snapshot().maxHeight>1900)
+  t.diagnostic(JSON.stringify({idleDelaySeconds:RECHARGE.waitTicks/SIM_HZ,
+    cellFromEmptySeconds:RECHARGE.waitTicks/SIM_HZ+RECHARGE.pulseSeconds/RECHARGE.airRate,
+    partialAvailablePercent:f(half.fuel*100),partialPoweredTicks:low.snapshot().boostTicks,
+    chargeAfterSameGapV6:f(old.snapshot().fuel),chargeAfterSameGapV7:f(5/6)}))
+})
+
+test('v7 thermal station supports recurring deliberate pulses, not a permanent calm-air hover; v7 tapes replay exactly',t=>{
+  const thermDomain=flightDomain(region,0,true,true,'thermal')
+  const a=createPilot({domain:thermDomain,heightAt:region.heightAt,profile:AIR_RECHARGE_PROFILE})
+  const b=createRecorder({domain:thermDomain,profile:AIR_RECHARGE_PROFILE})
+  const calm=createPilot({domain,heightAt:flat,environment,start:{...st,y:1780,speed:47,fuel:1},profile:AIR_RECHARGE_PROFILE})
+  let progress=0,last=0
+  for(let i=0;i<6000;i++){
+    if(i<2460){
+      const input=i%580===120?fire:GROUND_IDLE
+      a.step(input);b.record(input)
+      const s=a.snapshot()
+      if(s.pulses>last&&!s.grounded)progress++
+      last=s.pulses
+    }
+    if(!calm.snapshot().grounded){
+      const before=calm.snapshot()
+      // Deliberately use even partial pulses: a harder anti-hover check
+      // than waiting for the meter to restore one cell.
+      calm.step(i%2===0&&before.jetpack.availablePulse>=before.jetpack.minimumPulse?fire:GROUND_IDLE)
+    }
+  }
+  const ready=a.snapshot(),idle=calm.snapshot()
+  assert.ok(progress>=4&&ready.positiveThermalTicks>450&&ready.maxHeight>thermDomain.start.y+250)
+  assert.ok(idle.pulses>6&&idle.position[1]<1380&&idle.velocity[1]<-3,JSON.stringify({pulses:idle.pulses,y:idle.position[1],v:idle.velocity[1]}))
+  assert.equal(ready.contactTicks,0);assert.equal(idle.updraft,0)
+  const tape=b.export(),play=replayer(tape,region.heightAt,thermDomain)
+  assert.equal(tape.profile,AIR_RECHARGE_PROFILE)
+  for(const tick of [23,120,961,1923,b.ticks])play.advance(tick)
+  assert.deepEqual(play.pilot.snapshot(),ready);assert.deepEqual(play.pilot.pose(),a.pose())
+  t.diagnostic(JSON.stringify({actualThermalStationM:thermDomain.start.y,peakM:f(ready.maxHeight),
+    airbornePulses:progress,calmBursts:idle.pulses,calmDescentM:f(1780-idle.position[1])}))
 })

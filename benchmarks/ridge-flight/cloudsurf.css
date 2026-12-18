@@ -9,6 +9,17 @@ body.cloudsurf{margin:0;padding:0;max-width:none;overflow:hidden;overscroll-beha
 .airmark>span{font:710 .78rem ui-monospace,monospace;letter-spacing:.2em;color:#e9fef9}
 .airmark>small{font:650 .68rem ui-monospace,monospace;letter-spacing:.14em;color:#bbefdf}
 .flight-data{align-items:end;color:#f4fff9;font:600 .86rem ui-monospace,monospace}
+.pilot-instruments{display:grid;justify-items:start;gap:.4rem;min-width:0}
+.jetpack{--jetpack-color:#8affd7;background:#0a2427ed;padding:.62rem .7rem;border-radius:.65rem;border:1px solid var(--sky-line);width:min(15rem,51vw)}
+.jetpack[data-state=charging]{--jetpack-color:#9be7ff}
+.jetpack[data-state=waiting],.jetpack[data-state=release]{--jetpack-color:#efca87}
+.jetpack[data-state=boosting]{--jetpack-color:#fff4cb;border-color:#a99163}
+.jetpack>div:first-child{display:flex;justify-content:space-between;gap:1rem;color:var(--jetpack-color);letter-spacing:.08em}
+.jetpack-track{position:relative;height:.45rem;margin:.42rem 0 .35rem;border-radius:.16rem;background:#e8fff226;overflow:hidden}
+.jetpack-track:before{content:"";position:absolute;inset:0 auto 0 0;width:var(--jetpack-fill,100%);background:var(--jetpack-color)}
+.jetpack-track:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent calc(100% - 2px),#0a2427 calc(100% - 2px));background-size:calc(100% / 3) 100%}
+.jetpack meter{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.jetpack small{font-size:.73rem;color:#e2f6ee;white-space:nowrap}
 .flight-data output{background:#0a2427c7;padding:.6rem .7rem;border-radius:.6rem;border:1px solid var(--sky-line);min-width:0}
 .hud-controls{display:flex;gap:.38rem;pointer-events:auto}
 .hud-controls button{background:#0a2427db;white-space:nowrap}

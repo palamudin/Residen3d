@@ -1,11 +1,11 @@
-import {IDLE,GROUND_IDLE,GROUND_PROFILE} from './controller.mjs'
+import {IDLE,GROUND_IDLE,surfaceProfile} from './controller.mjs'
 const keyset=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space'])
 const q=x=>Math.round(Math.max(-1,Math.min(1,x))*127)
 const cap=x=>Math.max(-4,Math.min(4,x))
 export function liveControls(canvas,{profile}={}){
   const held=new Set(), release=new AbortController(),opt={signal:release.signal}
   let active=true,aimYaw=0,aimPitch=0,lookYaw=0,lookPitch=0,dragging=false,looking=false
-  const current=profile===GROUND_PROFILE,neutral=current?GROUND_IDLE:IDLE
+  const current=surfaceProfile(profile),neutral=current?GROUND_IDLE:IDLE
   const control=[...neutral], locked=()=>document.pointerLockElement===canvas
   const armed=()=>active&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName??'')
   const clear=()=>{held.clear();aimYaw=aimPitch=lookYaw=lookPitch=0;dragging=false;looking=false}

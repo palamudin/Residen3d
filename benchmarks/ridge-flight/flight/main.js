@@ -1,8 +1,9 @@
 import {nativeBackend} from '../native.js'
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,projectAim,MAX_TICKS,SIM_HZ,SURF_PROFILE,GROUND_PROFILE} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,SIM_HZ,AIR_RECHARGE_PROFILE,thermalProfile} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
+import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {frameTrace} from './trace.mjs'
 import {liveControls} from './live-input.mjs'
 import {buildFlightPath,pairedFlight} from './paired.mjs'
@@ -156,7 +157,7 @@ async function runLive(job,record,span=null){
     const pad=useGround?region().watershed?.pads[0]:null
     const x=pad?.x??2200,z=pad?.z??1540
     const start=useGround?{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}:undefined
-    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,...(coast?{profile:GROUND_PROFILE}:null)})
+    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,...(coast?{profile:AIR_RECHARGE_PROFILE}:null)})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot}
   },signal,status)
@@ -184,7 +185,16 @@ async function runLive(job,record,span=null){
     if(document.hidden)heatReadout.hidden=true
   }
   $('flight-mode').textContent=span?'BOOKMARK REPLAY':record?'INPUT REPLAY':'FREE FLIGHT'
-  $('flight-meta').textContent='Ready · click the sky to lock the mouse'
+  $('flight-meta').textContent='Click the sky to lock the mouse'
+  const updateJetpack=p=>{
+    const model=jetpackInstrument(p),indicator=$('jetpack')
+    indicator.dataset.state=model.state
+    $('jetpack-fill').style.setProperty('--jetpack-fill',model.percent+'%')
+    $('jetpack-meter').value=model.percent
+    $('jetpack-percent').textContent=Math.round(model.percent)+'%'
+    $('jetpack-status').textContent=model.label
+  }
+  updateJetpack(pilot.snapshot())
   gate.setHidden(document.hidden);gate.ready();unlock.sync()
   pendingMode=null;showTelemetry=false;telemetryRows=null
   if(span)trace.discontinuity('bookmark start: previous controller inputs replayed; fresh GPU history',pilot.tick)
@@ -201,7 +211,7 @@ async function runLive(job,record,span=null){
         const input=controls.packet();pilot.step(input);recorder.record(input)
       }
       const pose=pilot.pose(),clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
-      const heatWind=controls?.heat&&(pilot.profile===SURF_PROFILE||pilot.profile===GROUND_PROFILE)?pilot.wind:undefined
+      const heatWind=controls?.heat&&thermalProfile(pilot.profile)?pilot.wind:undefined
       const render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})
       if(!gate.permit(frame.version)||signal.aborted)continue
       heatReadout.hidden=!heatWind
@@ -220,8 +230,8 @@ async function runLive(job,record,span=null){
         solver:{water:pilot.environment.water,skySeconds:clock,showcase:Boolean(backend.domain),stream:render?.stream??null,flora:render?.flora??null,grass:render?.grass??null,lighting:render?.lighting??null,meadowPreparation:render?.grassPreparation??null,ocean:render?.water??null,thermalVision:render?.heat??null}})
       if(frames++%12===0){
         $('flight-mode').textContent=span?'BOOKMARK REPLAY':record?'INPUT REPLAY':p.grounded?'ON FOOT':'FREE FLIGHT'
-        const cooldown=p.chargeCooldown>0&&p.fuel<.999?' · recharge in '+p.chargeCooldown.toFixed(1)+' s':''
-        $('flight-meta').textContent=Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h'+(p.grounded?' ground':' air')+'  /  '+Math.round(p.fuel*100)+'% jetpack'+cooldown
+        $('flight-meta').textContent=Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h'+(p.grounded?' ground':' air')
+        updateJetpack(p)
         if(showTelemetry||!telemetryRows)renderTelemetry({renderer,backend,view,draw:render,interval})
       }
     }

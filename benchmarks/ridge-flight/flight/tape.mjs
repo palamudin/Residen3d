@@ -1,8 +1,8 @@
-import {RIDGE_DOMAIN,PROFILE,SURF_PROFILE,GROUND_PROFILE,validProfile,packetLength,SIM_HZ,MAX_TICKS,inputPacket,validateStart,validateEnvironment,createPilot} from './controller.mjs'
+import {RIDGE_DOMAIN,PROFILE,thermalProfile,validProfile,packetLength,SIM_HZ,MAX_TICKS,inputPacket,validateStart,validateEnvironment,createPilot} from './controller.mjs'
 const same=(a,b)=>b.every((value,i)=>a[i+1]===value)
 export const TAPE_KIND='resident-flight-controls/v1'
 export function createRecorder({domain=RIDGE_DOMAIN,start=domain.start,environment=domain.environment,profile=PROFILE}={}){
-  if(!validProfile(profile)||(profile===SURF_PROFILE||profile===GROUND_PROFILE)&&!domain.convective)throw Error('Unsupported flight controller for this world profile')
+  if(!validProfile(profile)||thermalProfile(profile)&&!domain.convective)throw Error('Unsupported flight controller for this world profile')
   const segments=[]
   start=validateStart(start,domain,profile);environment=validateEnvironment(environment,domain)
   let ticks=0
