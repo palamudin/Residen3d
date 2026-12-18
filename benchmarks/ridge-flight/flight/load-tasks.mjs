@@ -30,9 +30,12 @@ export async function prepareLive(scene,makePilot,signal,onProgress){
   signal.throwIfAborted()
   const backend=await scene(),flight=makePilot(backend),{pilot}=flight
   signal.throwIfAborted()
-  await backend.prepareFlight?.({pose:pilot.pose(),clock:pilot.environment.skyStart+pilot.tick/SIM_HZ,worldTick:pilot.tick,onProgress})
+  const start={pose:pilot.pose(),clock:pilot.environment.skyStart+pilot.tick/SIM_HZ,worldTick:pilot.tick,onProgress}
+  await backend.prepareFlight?.(start)
   signal.throwIfAborted()
-  return {backend,...flight}
+  const opening=await backend.prepareOpeningView?.(start)
+  signal.throwIfAborted()
+  return {backend,...flight,opening:opening??null}
 }
 
 // Used only after the untimed proof, before starting a foreground benchmark.

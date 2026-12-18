@@ -148,7 +148,7 @@ async function scene(view,signal){
 }
 async function runLive(job,record,span=null){
   const signal=job.controller.signal,view=canvas(),gate=job.gate
-  const {backend,pilot,replay}=await prepareLive(()=>scene(view,signal),backend=>{
+  const {backend,pilot,replay,opening}=await prepareLive(()=>scene(view,signal),backend=>{
     const replay=record?replayer(record,backend.heightAt,backend.domain):null
     const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,...(backend.domain?.convective?{profile:SURF_PROFILE}:null)})
     if(span)replay.advance(span.fromTick)
@@ -224,7 +224,7 @@ async function runLive(job,record,span=null){
     const saved=record??recorder.export()
     if(saved.ticks>0){
       report={kind:'resident-wingsuit-review/1',scope:record?'Input replay diagnostics':'Live input diagnostics',recording:saved,
-        bookmarkReplay:span,playbackThroughTick:pilot.tick,final:pilot.snapshot(),environment:saved.environment,clouds:backend.clouds??null,ocean:backend.ocean??null,adapter:backend.adapter,browser:navigator.userAgent,
+        bookmarkReplay:span,opening,playbackThroughTick:pilot.tick,final:pilot.snapshot(),environment:saved.environment,clouds:backend.clouds??null,ocean:backend.ocean??null,adapter:backend.adapter,browser:navigator.userAgent,
         diagnostics:trace.export(pilot.tick)}
       const found=selectBookmark(report,saved)
       if(found)marked={tape:saved,span:found}

@@ -49,3 +49,7 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
 @keyframes load-breath{50%{opacity:.25}}
 @media(max-width:520px){.flight-menu{width:calc(100% - .9rem);max-height:calc(100dvh - .9rem)}.flight-data{font-size:.73rem}.hud-controls button{font-size:0;padding:.4rem}.hud-controls kbd{font-size:.69rem}.flight-settings{grid-template-columns:1fr}.section-index{font-size:.6rem}.telemetry{max-height:calc(100% - 7rem)}}
 @media(prefers-reduced-motion:reduce){.flight-menu[data-state=loading] .menu-status:before{animation:none}}
+
+/* Withhold the live canvas until the actual opening view has completed. The
+   canvas is still in the compositor so WebGPU staging needs no focus/RAF. */
+.flight-menu[data-state=loading]::backdrop{background:radial-gradient(ellipse at 70% 12%,#2b4d54 0%,#0b2027 47%,#060d12 100%);backdrop-filter:none}

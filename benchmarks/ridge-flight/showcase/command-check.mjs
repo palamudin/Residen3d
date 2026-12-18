@@ -407,3 +407,55 @@ test('hidden live launch stages native terrain and GPU resources before its firs
     assert.equal(hadFramebufferWork(),true)
   }finally{backend.dispose();globalThis.document=prior;globalThis.requestAnimationFrame=raf}
 })
+
+test('the hidden opening frame consumes ready seeded near trees, far impostors and meadow before reveal',async t=>{
+  globalThis.GPUTextureUsage={TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4,STORAGE_BINDING:8,COPY_SRC:16}
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,VERTEX:4,INDEX:8,UNIFORM:16}
+  globalThis.GPUShaderStage={VERTEX:1}
+  globalThis.createImageBitmap=async blob=>({width:64,height:64,bytes:bytes(await blob.arrayBuffer()),close(){}})
+  globalThis.fetch=async url=>new Response(await readFile(typeof url==='string'?
+    new URL(url.startsWith('./coast')?'../vendor/ridge/public/'+url.slice(2):url,import.meta.url):url))
+  const previous=globalThis.requestAnimationFrame,doc=globalThis.document
+  globalThis.requestAnimationFrame=()=>assert.fail('Opening frame must not depend on RAF')
+  globalThis.document={hidden:true}
+  const {Worker}=await import('node:worker_threads')
+  const {forestRow}=await import('./forest-pages.mjs')
+  const {createMeadowPool}=await import('./meadow-pool.mjs')
+  const region=createRegion(undefined,'rocky'),world=[11,10,9].flatMap(z=>forestRow(region,z,11,14))
+  // Exact locally seeded patch and a v5 camera checkpoint, exercised at a
+  // zero launch tick. Host stubs do not load artwork or rasterize.
+  const pose=[2197.665828226771,212.30618656212877,1522.0600084395267,-.12524442867185565,.049584639677648694,.006267445175257961,.9908662451237672,53.13010419938223]
+  const page=buildTerrainTransport(region,lightOrigin(pose[0],pose[2]),{flora:true})
+  const wasm=await readFile(new URL('../graph/graph.wasm',import.meta.url))
+  const {canvas,device,commands}=fake()
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
+    features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
+  const renderer=await expandedBackend(canvas,{region,giPage:page,flora:true,cloudPreset:1,
+    residentGraph:await createResidentGraph(wasm),oceanFactory:null,
+    forestFactory:()=>world.map(p=>({...p,entries:p.entries.map(v=>({...v}))})),
+    meadowPool:count=>createMeadowPool(count,{requireIsolation:false,makeWorker(){
+      const worker=new Worker(new URL('./meadow-node-worker.mjs',import.meta.url),{execArgv:[]})
+      let error,message
+      worker.on('error',e=>error?.(e));worker.on('message',e=>message?.(e))
+      return {send:v=>worker.postMessage(v),onError:fn=>{error=fn},onMessage:fn=>{message=fn},close:()=>worker.terminate()}
+    }}),
+    plantAssetFactory(_role,gpu,{depthPipeline,atlasSun,meshPipeline,meshSun}){
+      const t=device.createTexture({label:'non-raster startup texture'}).createView()
+      const vertex=gpu.buffer(new Float32Array(36)),index=gpu.buffer(new Uint16Array([0,1,2]),GPUBufferUsage.INDEX)
+      const packet={vertex,index,indexType:'uint16',count:3,material:{main:meshPipeline.bind([t,t,t,t]),sun:meshSun.bind([t])}}
+      return {packets:[[packet],[packet],[packet]],choose:f=>f*100>1.7?0:3,threshold:1.7,
+        atlasBounds:[0,.5,0,1],depth:depthPipeline.bind([t,t,t]),shadow:atlasSun.bind([t]),dispose(){vertex.destroy();index.destroy()}}
+    }
+  })
+  try{
+    const staged={pose,clock:0,worldTick:0}
+    commands.length=0;await renderer.prepareFlight(staged)
+    const draws=()=>commands.filter(x=>Array.isArray(x[0])).flat(2).filter(row=>row[0]==='draw'||row[0]==='indices')
+    assert.equal(draws().length,0)
+    const first=await renderer.prepareOpeningView(staged)
+    assert.equal(first.worldTick,0)
+    assert.ok(first.woodland.near>0&&first.woodland.impostors>0&&first.woodland.farPages>0&&first.woodland.grassBlades>100000)
+    assert.ok(draws().length>first.woodland.viewDraws*2)
+    t.diagnostic(JSON.stringify({scope:'Submitted non-raster opening frame; no hardware pixels',...first}))
+  }finally{renderer.dispose();globalThis.requestAnimationFrame=previous;globalThis.document=doc}
+})

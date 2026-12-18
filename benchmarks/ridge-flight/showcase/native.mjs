@@ -16,6 +16,7 @@ import {makeSurfaceAtlas} from './surface/material-atlas.mjs'
 import {watershedTerrain} from './surface/material-shader.mjs'
 import {flightDomain} from './world-flight.mjs'
 import {cooperate} from '../flight/load-tasks.mjs'
+import {openingWorld} from './launch-check.mjs'
 import landShader from './terrain.wgsl?raw'
 import weatherShader from './weather.wgsl?raw'
 import oceanShader from './ocean/surface.wgsl?raw'
@@ -123,6 +124,13 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
         signal?.throwIfAborted()
         if(fatal)throw fatal
       },
+      async prepareOpeningView(start){
+        const {pose,clock,worldTick,onProgress:note}=start
+        note?.(flora?'Submitting initial terrain, trees, lighting and water…':'Submitting the terrain-only opening view…')
+        const ready=await this.frame(pose,clock,{worldTick,settle:true,startup:true})
+        signal?.throwIfAborted()
+        return openingWorld(ready,{flora,ocean:Boolean(gpu.ocean),tick:worldTick})
+      },
       setRenderLane(lane){gpu.setRenderLane(lane);mode=lane},
       async frame(pose,time,flags={}){
         if(flags.heatWind&&(flags.proof||flags.workload||flags.timed))throw Error('Thermal vision is not part of the timed workflow')
@@ -166,8 +174,15 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
           pass.setPipeline(terrain.program);pass.setBindGroup(1,land)
           for(const p of drawn){pass.setVertexBuffer(0,p.vertices);pass.setIndexBuffer(p.inds,'uint16');pass.drawIndexed(p.count)}
         }]
-        if(crowns)landscape.push(crowns.draw)
-        if(blades)landscape.push(blades.draw)
+        let openingPass=null
+        if(flags.startup&&flora){
+          openingPass=[]
+          const decoration=pass=>{openingPass.push({crowns:crowns.draw(pass),meadow:blades.draw(pass)})}
+          landscape.push(decoration)
+        }else{
+          if(crowns)landscape.push(crowns.draw)
+          if(blades)landscape.push(blades.draw)
+        }
         const heatStatus=gpu.heat?.update(pose,time,flags.heatWind)??null
         const outcome=await gpu.draw(uniforms,landscape,[pass=>{pass.setPipeline(weather.program);pass.setBindGroup(1,wet);pass.draw(3)}],{...flags,cpuStarted:begin})
         if(fatal)throw fatal
@@ -176,7 +191,7 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
           const opaque=await exactOpaqueWork(landscape,gpu.opaqueInfo())
           outcome.trace=blendOpaqueTrace(outcome.trace,opaque)
         }
-        return {...outcome,water,shadow,heat:heatStatus,contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
+        return {...outcome,water,shadow,heat:heatStatus,...(flags.startup?{openingPass,cloudReady:clouds.description.id}:null),contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
           active:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}
       },
       dispose(){threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager.dispose();clouds.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy()}

@@ -230,6 +230,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
           draws.push({kind:0,buffer:q.buffer,count:q.count,depth:asset.depth,shadow:asset.shadow})
           stats.totalEligible+=q.count;stats.impostors+=q.count;stats.triangles+=2*q.count
           stats.staticDraws++;stats.farImpostors+=q.count;stats.farthestPage=Math.max(stats.farthestPage,Math.round(min))
+          if(scope&1){stats.primaryExpected+=q.count;stats.primaryImpostors+=q.count;stats.primaryFarPages++}
           if(min>1400)stats.pastOldRadius+=q.count
         }
         // The flat sun boxes are far smaller than an immutable colour
@@ -273,8 +274,9 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       if(!worldPages)throw Error('Whole-map woodland is not staged')
       frameId++
       const pending=[],draws=[]
-      const stats={mesh:[0,0,0],impostors:0,totalEligible:0,readySpecies:assets.size,missing:0,triangles:0,
-        worldTrees:worldCount,atlasInstanceBytes:worldCount*64,staticDraws:0,farImpostors:0,farthestPage:0,pastOldRadius:0}
+      const stats={mesh:[0,0,0],impostors:0,totalEligible:0,readySpecies:assets.size,readyWorldSpecies:TREE_ROLES.reduce((n,k)=>n+Number(assets.has(k)),0),missing:0,triangles:0,
+        worldTrees:worldCount,atlasInstanceBytes:worldCount*64,staticDraws:0,farImpostors:0,farthestPage:0,pastOldRadius:0,
+        primaryExpected:0,primaryMesh:0,primaryImpostors:0,primaryFarPages:0,plannedDraws:0}
       const scene=visible(pose,clips,focal,draws,stats)
       const nearCandidates=[],nearLevels=new Map()
       for(const [role,plants] of scene){
@@ -301,6 +303,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       stats.nearCascadeMeshTriangles=NEAR_MESH_TRIANGLES-nearLeft
       for(const [role,plants] of scene){
         stats.totalEligible+=plants.reduce((n,p)=>n+Number(Boolean(p.scope&3)),0)
+        stats.primaryExpected+=plants.reduce((n,p)=>n+Number(Boolean(p.scope&1)),0)
         if(!assets.has(role)){
           pending.push([role,Math.min(...plants.map(p=>p.distance))])
           stats.missing+=plants.length;continue
@@ -330,6 +333,8 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
           }
           const buffer=batches.get(key).write(packed)
           if(!kind){
+            const primary=roots.reduce((sum,v)=>sum+Number(Boolean(v.scope&1)),0)
+            if(isDepth)stats.primaryImpostors+=primary;else stats.primaryMesh+=primary
             if(isDepth){stats.impostors+=roots.length;stats.triangles+=2*roots.length}
             else{stats.mesh[level]+=roots.length;stats.triangles+=asset.packets[level].reduce((n,p)=>n+p.count/3,0)*roots.length}
           }
@@ -337,6 +342,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
             ...(isDepth?{depth:asset.depth,shadow:asset.shadow}:{packets:asset.packets[level]})})
         }
       }
+      stats.plannedDraws=draws.reduce((n,p)=>n+(p.kind?0:p.depth?1:p.packets.length),0)
       if(frameId%120===0)for(const [id,state] of lods)if(state.tick<frameId-120)lods.delete(id)
       pending.sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0]))
       if(pending.length)start(pending[0][0])

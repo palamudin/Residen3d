@@ -186,3 +186,10 @@ GPU time. The **Benchmark** menu runs the existing hardware-gated **Original
 Ridge** benchmark or the **untimed** coast visual comparison. The integrated
 coast timed benchmark is not enabled here. **Tech** contains the frame-graph
 selector, original Ridge explorer and the separate worker scaling test.
+
+The live viewport stays covered until the exact launch pose has been
+submitted once at the launch tick, with terrain, lighting and configured
+water ready. Woodland mode also checks the seven saved tree roles, local
+vegetation jobs, visible near/far crown batches, and the meadow draw commands.
+The optional terrain-only launch does not wait for vegetation. This receipt
+records submitted scene work, not a hardware screenshot or present time.

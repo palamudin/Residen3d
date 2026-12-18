@@ -127,3 +127,28 @@ test('the timed qualification waits on a visibility event after setup, while men
   assert.ok(html.includes('full-coast timed benchmark is not enabled'))
   assert.ok(html.includes('aria-keyshortcuts="Escape"')&&html.includes('aria-keyshortcuts="H"'))
 })
+
+test('initial canopy, grass, sky and sea must be submitted before opening is accepted',async()=>{
+  const {openingWorld}=await import('../showcase/launch-check.mjs')
+  const ready={stream:{ready:true,active:620},lighting:{ready:true},contact:{id:'native-depth-ambient/1'},cloudReady:'sky',
+    water:{profile:'clearwater-fft/1',tick:0,cascades:[1,2,3]},shadow:{submitted:[{},{}]},
+    flora:{worldTrees:830,readySpecies:8,readyWorldSpecies:7,missing:0,totalEligible:79,primaryExpected:62,primaryMesh:10,primaryImpostors:52,
+      primaryFarPages:2,staticDraws:3,plannedDraws:14,mesh:[4,4,3],impostors:68},
+    grass:{primaryBlades:310,heads:20,draws:2,waiting:false},openingPass:[{crowns:14,meadow:2},{crowns:14,meadow:2}]}
+  const expect={flora:true,ocean:true,tick:0}
+  assert.deepEqual(openingWorld(ready,expect).woodland,{placed:830,primaryEligible:62,near:10,impostors:52,farPages:2,viewDraws:14,grassBlades:310,seedHeads:20})
+  assert.throws(()=>openingWorld({...ready,openingPass:[{crowns:14,meadow:2},{crowns:0,meadow:2}]},expect),/not submitted/)
+  assert.throws(()=>openingWorld({...ready,flora:{...ready.flora,missing:1}},expect),/incomplete/)
+  assert.throws(()=>openingWorld({...ready,grass:{...ready.grass,waiting:true}},expect),/incomplete/)
+  assert.throws(()=>openingWorld({...ready,water:{...ready.water,tick:1}},expect),/sea history/)
+  assert.throws(()=>openingWorld({...ready,submitted:false},expect),/not ready/)
+  const plain=openingWorld({...ready,flora:null,grass:null,openingPass:null}, {...expect,flora:false})
+  assert.equal(plain.woodland,null)
+  const job=new AbortController(),log=[],pilot={pose:()=>[1,2,3],tick:0,environment:{skyStart:4}}
+  const open={
+    async prepareFlight(start){assert.equal(start.worldTick,0);log.push('staging');await cooperate(job.signal)},
+    async prepareOpeningView(start){assert.deepEqual(start.pose,[1,2,3]);assert.equal(start.clock,4);await cooperate(job.signal);log.push('scene submitted');return plain}
+  }
+  const complete=await prepareLive(async()=>open,()=>({pilot}),job.signal)
+  assert.equal(complete.opening,plain);assert.deepEqual(log,['staging','scene submitted'])
+})

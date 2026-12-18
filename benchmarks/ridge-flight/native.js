@@ -62,6 +62,11 @@ export async function nativeBackend(canvas, options = {}) {
       interactiveSupported:gpu.interactiveSupported,
       gpuSamples:gpu.gpuSamples,
       world:worldLayer ? {anchors:worldLayer.anchors,mudAnchor:worldLayer.mudAnchor,profile:worldLayer.profile} : null,
+      async prepareOpeningView({pose,clock,worldTick,onProgress}){
+        onProgress?.('Submitting the authored Ridge opening view…')
+        await this.frame(pose,clock)
+        return {stage:'authored-ridge-opening/1',worldTick}
+      },
       async frame(pose,t,flags) {
         if(gpuError)throw gpuError
         if(flags?.presentPermit&&!flags.presentPermit())return {submitted:false,paused:true,cpuEncodeMs:null,gpuMs:null}
