@@ -1,7 +1,7 @@
 import {nativeBackend} from '../native.js'
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,projectAim,MAX_TICKS,SIM_HZ,SURF_PROFILE} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,SIM_HZ,SURF_PROFILE,GROUND_PROFILE} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {frameTrace} from './trace.mjs'
 import {liveControls} from './live-input.mjs'
@@ -16,7 +16,7 @@ const $=id=>document.getElementById(id)
 let operation=null,current=null,report=null,loaded=null,marked=null,pendingMode=null,clearPictures=null
 let screen='welcome',menuPage='flight',showTelemetry=false,telemetryRows=null
 const status=message=>{$('status').textContent=message}
-const buttons=['free','replay','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site']
+const buttons=['free','replay','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
 const originalRegion=createRegion()
 let watershedRegion=null,rockyRegion=null
 const rock=()=>$('world').value==='rocky'
@@ -36,6 +36,7 @@ const value=new URLSearchParams(location.search),rangeFlag=value.get('showcase')
 $('world').value=rangeFlag?(value.get('terrain')==='original'?'range':value.get('terrain')==='rocky'?'rocky':'watershed'):'ridge'
 if(rock())$('terrain-site').value='rock'
 if(['ridge','lake','road','thermal'].includes(value.get('site')))$('terrain-site').value=value.get('site')
+if(rangeFlag&&value.get('start')==='ground')$('launch-mode').value='ground'
 if(rangeFlag&&value.get('flora')!=='0')$('flora').value='on'
 const pages=['flight','benchmark','tech']
 const dialog=$('flight-menu')
@@ -83,6 +84,7 @@ function reflectMode({keepStatus=false}={}){
   $('cloud-options').hidden=$('flora-options').hidden=!coast
   $('worker-options').hidden=!coast||!flora()
   $('terrain-stations').hidden=!coast
+  $('launch-options').hidden=!coast
   for(const id of ['lake','road']){const e=$('terrain-site').querySelector('[value='+id+']');e.hidden=e.disabled=!watershed()}
   const rockOption=$('terrain-site').querySelector('[value=rock]');rockOption.hidden=rockOption.disabled=!rock()
   if((!watershed()&&['lake','road'].includes($('terrain-site').value))||(!rock()&&$('terrain-site').value==='rock'))$('terrain-site').value='ridge'
@@ -150,14 +152,18 @@ async function runLive(job,record,span=null){
   const signal=job.controller.signal,view=canvas(),gate=job.gate
   const {backend,pilot,replay,opening}=await prepareLive(()=>scene(view,signal),backend=>{
     const replay=record?replayer(record,backend.heightAt,backend.domain):null
-    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,...(backend.domain?.convective?{profile:SURF_PROFILE}:null)})
+    const coast=Boolean(backend.domain?.convective),useGround=coast&&$('launch-mode').value==='ground'
+    const pad=useGround?region().watershed?.pads[0]:null
+    const x=pad?.x??2200,z=pad?.z??1540
+    const start=useGround?{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}:undefined
+    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,...(coast?{profile:GROUND_PROFILE}:null)})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot}
   },signal,status)
   const trace=frameTrace(),recorder=replay?null:createRecorder({start:pilot.start,environment:pilot.environment,domain:backend.domain,profile:pilot.profile})
   const marker=document.createElement('i');marker.className='flight-aim';marker.hidden=true
   marker.setAttribute('aria-hidden','true');$('render-surface').append(marker)
-  const controls=record?null:liveControls(view)
+  const controls=record?null:liveControls(view,{profile:pilot.profile})
   const heatReadout=document.createElement('aside');heatReadout.className='heat-readout';heatReadout.hidden=true
   const legend=document.createElement('small'),heatValue=document.createElement('strong')
   legend.textContent='4 red · 14 orange · 28 amber · 43 yellow · 55+ white (m/s)'
@@ -195,7 +201,7 @@ async function runLive(job,record,span=null){
         const input=controls.packet();pilot.step(input);recorder.record(input)
       }
       const pose=pilot.pose(),clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
-      const heatWind=controls?.heat&&pilot.profile===SURF_PROFILE?pilot.wind:undefined
+      const heatWind=controls?.heat&&(pilot.profile===SURF_PROFILE||pilot.profile===GROUND_PROFILE)?pilot.wind:undefined
       const render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})
       if(!gate.permit(frame.version)||signal.aborted)continue
       heatReadout.hidden=!heatWind
@@ -204,7 +210,7 @@ async function runLive(job,record,span=null){
         heatValue.textContent='THERMAL VISION  /  '+wind.toFixed(1)+' m/s here'+(render?.heat?.refilling?' · mapping nearby air':'')
       }
       const {submitted=true,backpressure=false,cpuEncodeMs=null}=render??{}
-      const p=pilot.snapshot(),aim=p.rightLook?null:projectAim(pose,p.aimYaw,p.aimPitch,view.width/view.height)
+      const p=pilot.snapshot(),aim=p.rightLook||p.grounded?null:projectAim(pose,p.aimYaw,p.aimPitch,view.width/view.height)
       marker.hidden=!aim
       if(aim){const fit=coveredAim(aim,view.width,view.height,$('render-surface').clientWidth,$('render-surface').clientHeight)
         marker.style.left=fit.x*100+'%';marker.style.top=fit.y*100+'%';marker.classList.toggle('at-edge',fit.edge)}
@@ -213,7 +219,9 @@ async function runLive(job,record,span=null){
       trace.record(frame.timestamp,{tick:p.tick,position:p.position,renderer,submitted,backpressure,cpuEncodeMs,gpuMs:null,
         solver:{water:pilot.environment.water,skySeconds:clock,showcase:Boolean(backend.domain),stream:render?.stream??null,flora:render?.flora??null,grass:render?.grass??null,lighting:render?.lighting??null,meadowPreparation:render?.grassPreparation??null,ocean:render?.water??null,thermalVision:render?.heat??null}})
       if(frames++%12===0){
-        $('flight-meta').textContent=Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h air  /  '+Math.round(p.fuel*100)+'% boost'
+        $('flight-mode').textContent=span?'BOOKMARK REPLAY':record?'INPUT REPLAY':p.grounded?'ON FOOT':'FREE FLIGHT'
+        const cooldown=p.chargeCooldown>0&&p.fuel<.999?' · recharge in '+p.chargeCooldown.toFixed(1)+' s':''
+        $('flight-meta').textContent=Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h'+(p.grounded?' ground':' air')+'  /  '+Math.round(p.fuel*100)+'% jetpack'+cooldown
         if(showTelemetry||!telemetryRows)renderTelemetry({renderer,backend,view,draw:render,interval})
       }
     }

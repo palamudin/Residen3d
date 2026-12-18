@@ -1,15 +1,15 @@
-import {RIDGE_DOMAIN,PROFILE,SURF_PROFILE,validProfile,SIM_HZ,MAX_TICKS,inputPacket,validateStart,validateEnvironment,createPilot} from './controller.mjs'
+import {RIDGE_DOMAIN,PROFILE,SURF_PROFILE,GROUND_PROFILE,validProfile,packetLength,SIM_HZ,MAX_TICKS,inputPacket,validateStart,validateEnvironment,createPilot} from './controller.mjs'
 const same=(a,b)=>b.every((value,i)=>a[i+1]===value)
 export const TAPE_KIND='resident-flight-controls/v1'
 export function createRecorder({domain=RIDGE_DOMAIN,start=domain.start,environment=domain.environment,profile=PROFILE}={}){
-  if(!validProfile(profile)||profile===SURF_PROFILE&&!domain.convective)throw Error('Unsupported flight controller for this world profile')
+  if(!validProfile(profile)||(profile===SURF_PROFILE||profile===GROUND_PROFILE)&&!domain.convective)throw Error('Unsupported flight controller for this world profile')
   const segments=[]
-  start=validateStart(start,domain);environment=validateEnvironment(environment,domain)
+  start=validateStart(start,domain,profile);environment=validateEnvironment(environment,domain)
   let ticks=0
   return Object.freeze({
     get ticks(){return ticks},
     record(input,count=1){
-      inputPacket(input)
+      inputPacket(input,profile)
       if(!Number.isInteger(count)||count<1||ticks+count>MAX_TICKS)throw Error('Recording must fit a 300-second fixed-tick session')
       const previous=segments.at(-1)
       if(previous&&same(previous,input))previous[0]+=count
@@ -25,7 +25,7 @@ export function validateTape(record,domain=RIDGE_DOMAIN){
      !record.start||!record.environment)throw Error('This file is not a compatible Resident flight recording')
   const out=createRecorder({domain,start:record.start,environment:record.environment,profile:record.profile})
   for(const row of record.segments){
-    if(!Array.isArray(row)||row.length!==10)throw Error('Invalid recorded command run')
+    if(!Array.isArray(row)||row.length!==packetLength(record.profile)+1)throw Error('Invalid recorded command run')
     out.record(row.slice(1),row[0])
   }
   if(record.ticks!==out.ticks)throw Error('Recorded flight tick count disagrees with its inputs')

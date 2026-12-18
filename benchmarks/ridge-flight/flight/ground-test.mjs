@@ -1,0 +1,178 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createPilot,GROUND_PROFILE,PROFILE,LEGACY_PROFILE,SURF_PROFILE,GROUND_IDLE,IDLE} from './controller.mjs'
+import {createRecorder,replayer,validateTape} from './tape.mjs'
+import {FOOT,flightTurbulence,meetTerrain} from './surface-motion.mjs'
+import {flightGate} from './session.mjs'
+import {createRegion} from '../showcase/region.mjs'
+import {flightDomain} from '../showcase/world-flight.mjs'
+
+const region=createRegion(undefined,'rocky'),domain=flightDomain(region,0,false,false,'road'),environment={...domain.environment,windSpeed:0,thermalStrength:0}
+const flat=()=>20,st={...domain.start,x:400,y:21.25,z:950,yaw:0,pitch:0,speed:0}
+const run=[-127,0,0,0,0,0,0,0,0,0],left=[0,127,0,0,0,0,0,0,0,0]
+const space=[0,0,0,0,0,0,0,0,0,1],fire=[0,0,1,0,0,0,0,0,0,0]
+const look=[0,0,0,0,0,0,44,-23,1,0],aim=[0,0,0,0,59,0,0,0,0,0]
+const repeat=(p,v,n)=>{for(let i=0;i<n;i++)p.step(v)}
+const make=(extra={},heightAt=flat)=>createPilot({domain,environment,heightAt,start:{...st,...extra},profile:GROUND_PROFILE})
+const metres=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]))
+const f=x=>Number(x.toFixed(4))
+
+test('WASD accelerates, strafes and stops on the exact ground; mouse turns and RMB only looks',()=>{
+  const p=make(),side=make(),at=p.snapshot().position
+  assert.ok(p.snapshot().grounded)
+  repeat(p,run,120);repeat(side,left,120)
+  const a=p.snapshot(),b=side.snapshot()
+  assert.ok(a.grounded&&a.groundSpeed>6.4&&a.position[2]<at[2]-4)
+  assert.ok(b.grounded&&b.position[0]<at[0]-4&&Math.abs(b.position[2]-at[2])<1e-9)
+  assert.equal(a.position[1],21.25)
+  repeat(p,GROUND_IDLE,120);assert.equal(p.snapshot().groundSpeed,0)
+  repeat(p,aim,60)
+  const turned=p.snapshot().yaw
+  assert.ok(turned>.70)
+  repeat(p,look,90)
+  assert.equal(p.snapshot().yaw,turned)
+  const head=p.snapshot().head
+  assert.ok(Math.hypot(...head)>.1)
+  const before=p.snapshot().position
+  repeat(p,run,75)
+  assert.ok(p.snapshot().position[0]<before[0]-1.3,'W follows new ground heading')
+})
+
+test('Space jumps only while running, holding it does not brake immediately or repeat, then lands without a reset',t=>{
+  const pad=region.watershed.pads[0],launch={...st,x:pad.x,z:pad.z,y:region.heightAt(pad.x,pad.z)+environment.groundClearance,yaw:.1}
+  const p=make(launch,region.heightAt)
+  repeat(p,space,15)
+  assert.equal(p.snapshot().jumps,0);assert.equal(p.snapshot().grounded,true)
+  repeat(p,run,120)
+  const from=p.snapshot()
+  let top=from.position[1]
+  for(let i=0;i<250;i++){
+    const inp=i<68?[...run.slice(0,9),1]:GROUND_IDLE
+    p.step(inp)
+    const s=p.snapshot();top=Math.max(top,s.position[1])
+    if(i<68&&!s.grounded)assert.ok(s.airbrakes.every(x=>x===0),'held jump may not become an airbrake')
+    assert.ok(s.position[1]>=region.heightAt(s.position[0],s.position[2])+environment.groundClearance-.00001)
+  }
+  const end=p.snapshot()
+  assert.equal(end.grounded,true);assert.equal(end.jumps,1);assert.equal(end.landings,1)
+  assert.ok(end.position[2]<from.position[2]-3.5&&top-from.position[1]>.7)
+  const air=make({speed:42,y:220})
+  repeat(air,space,60)
+  assert.ok(air.snapshot().airbrakes.every(v=>v>.9));assert.equal(air.snapshot().jumps,0)
+  t.diagnostic(JSON.stringify({authoredRunMps:f(from.groundSpeed),jumpRiseM:f(top-from.position[1]),landingM:f(end.position[1])}))
+})
+
+test('standing jetpack leaves the surface once, then waits before recharging; pause does not burn or recharge',t=>{
+  const p=make()
+  p.step(fire);assert.equal(p.snapshot().grounded,false)
+  assert.equal(p.snapshot().liftOffs,1)
+  repeat(p,fire,95)
+  const empty=p.snapshot()
+  assert.equal(empty.pulses,1);assert.equal(empty.boostTicks,96)
+  assert.ok(empty.position[1]-st.y>10&&empty.chargeCooldown>4)
+  repeat(p,fire,400)
+  assert.equal(p.snapshot().pulses,1);assert.equal(p.snapshot().fuel,empty.fuel)
+  const ticks=p.tick,prior=p.snapshot(),gate=flightGate({request(){assert.fail('no RAF while paused at the UI')},cancel(){}})
+  gate.pause();gate.ready()
+  // Clock is frozen; no UI timer or request drives the charger.
+  assert.equal(gate.running,false);assert.equal(p.tick,ticks);assert.deepEqual(p.snapshot(),prior)
+  repeat(p,GROUND_IDLE,230)
+  const recharged=p.snapshot()
+  assert.ok(recharged.fuel>empty.fuel+.04&&recharged.fuel<.9&&recharged.chargeCooldown===0)
+  let low=Infinity
+  for(let i=0;i<2800&&!p.snapshot().grounded;i++){
+    p.step(GROUND_IDLE)
+    const k=p.snapshot();low=Math.min(low,k.position[1])
+    assert.ok(k.position[1]>=21.25-1e-8)
+  }
+  assert.equal(p.snapshot().grounded,true)
+  assert.equal(p.snapshot().landings,1)
+  assert.equal(p.snapshot().liftOffs,1)
+  t.diagnostic(JSON.stringify({heightAfterPulseM:f(empty.position[1]-st.y),boostTicks:empty.boostTicks,fuelAfterPulse:f(empty.fuel),fuelAfterRecovery:f(recharged.fuel),landingM:f(low)}))
+})
+
+test('recharging air bursts do not sustain altitude in still air and a terrain wall does not teleport the pilot into it',()=>{
+  const p=make({y:1400,speed:39,fuel:0})
+  let airborne=0
+  for(let k=0;k<5400;k++){
+    p.step(k%109===0?fire:GROUND_IDLE)
+    const s=p.snapshot()
+    if(s.grounded)break
+    airborne++
+  }
+  const s=p.snapshot()
+  assert.ok(airborne>2000&&s.position[1]<1000&&s.pulses>0)
+  assert.ok(s.updraft===0)
+  const upper=(x,z)=>x>.03?8:0
+  const point={x:0,y:1.25,z:0},motion={x:17,y:-.1,z:7}
+  const hit=meetTerrain(point,{x:.15,y:1.24,z:.058},motion,(x,z)=>upper(x,z)+1.25)
+  assert.equal(hit.x,0);assert.equal(hit.y,1.25);assert.ok(hit.z>0&&hit.landed&&motion.x<5)
+  const runner=make({x:0,y:21.25,z:0},(x,z)=>20+upper(x,z))
+  repeat(runner,[0,-127,0,0,0,0,0,0,0,0],120)
+  assert.ok(runner.snapshot().position[0]<=.0301&&runner.snapshot().position[1]===21.25)
+})
+
+test('wobble follows actual ground stride without moving the body, and airborne gusts are deterministic and zero mean',()=>{
+  const p=make(),samples=[]
+  for(let k=0;k<170;k++){
+    p.step(run);const x=p.snapshot(),pose=p.pose()
+    assert.equal(x.position[1],21.25)
+    if(k>55)samples.push(pose[1]-x.position[1]-FOOT.walkEye)
+  }
+  assert.ok(Math.max(...samples)>.019&&Math.min(...samples)<-.003)
+  assert.ok(Math.max(...samples)-Math.min(...samples)>.027)
+  p.step(space);assert.equal(p.snapshot().stride,0)
+  for(let k=0;k<30;k++)p.step(GROUND_IDLE)
+  assert.ok(!p.snapshot().grounded&&p.snapshot().stride===0)
+  assert.ok(Math.abs(p.pose()[0]-p.snapshot().position[0])<1e-9&&Math.abs(p.pose()[2]-p.snapshot().position[2])<1e-9)
+  const a=flightTurbulence(3226),b=flightTurbulence(3226),c=flightTurbulence(3227),sum=[0,0]
+  let max=0
+  for(let i=0;i<960;i++){
+    const args=[38,745,-29,i/12,178],one=a(...args)
+    assert.deepEqual(one,b(...args));assert.notDeepEqual(one,c(...args))
+    sum[0]+=one[0];sum[1]+=one[1]
+    max=Math.max(max,Math.hypot(...one))
+  }
+  assert.deepEqual(a(38,745,-29,54,0),[0,0])
+  assert.ok(sum.every(v=>Math.abs(v)<1e-9)&&max>2.2&&max<4.1)
+  const inAir=make({speed:35,y:650})
+  repeat(inAir,GROUND_IDLE,70)
+  assert.ok(inAir.snapshot().gustSpeed>.25)
+})
+
+test('v6 replay preserves ground/air state and does not reinterpret or accept old packet widths',()=>{
+  const p=make(),rec=createRecorder({domain,start:p.start,environment,profile:GROUND_PROFILE})
+  for(const [input,k] of [[run,120],[space,25],[GROUND_IDLE,200],[fire,87],[GROUND_IDLE,150],[look,46]]){
+    repeat(p,input,k);rec.record(input,k)
+  }
+  const tape=rec.export();assert.ok(tape.segments.every(row=>row.length===11))
+  const exact=replayer(tape,flat,domain)
+  for(const tick of [11,134,220,541,tape.ticks])exact.advance(tick)
+  assert.deepEqual(exact.pilot.snapshot(),p.snapshot());assert.deepEqual(exact.pilot.pose(),p.pose())
+  const broken=structuredClone(tape);broken.segments[0].pop()
+  assert.throws(()=>validateTape(broken,domain),/Invalid recorded command/)
+  for(const profile of [LEGACY_PROFILE,PROFILE,SURF_PROFILE]){
+    const r=createRecorder({domain,profile});r.record(IDLE,30)
+    const older=r.export(),play=replayer(older,region.heightAt,domain)
+    assert.ok(older.segments[0].length===10);play.advance(30)
+    assert.equal(play.pilot.snapshot().grounded,undefined)
+    assert.throws(()=>play.pilot.step(GROUND_IDLE),/Invalid boost/)
+  }
+})
+
+test('v6 input keeps literal Space separate from both Q/E airbrakes and clears both on pause',async()=>{
+  const {liveControls}=await import('./live-input.mjs')
+  const context=new EventTarget(),doc=new EventTarget(),canvas=new EventTarget()
+  doc.hidden=false;doc.activeElement=null
+  const prior={document:globalThis.document,addEventListener:globalThis.addEventListener}
+  globalThis.document=doc;globalThis.addEventListener=context.addEventListener.bind(context)
+  const emit=(key,kind='keydown')=>{const e=new Event(kind,{cancelable:true});e.code=key;context.dispatchEvent(e)}
+  const input=liveControls(canvas,{profile:GROUND_PROFILE})
+  try{
+    emit('KeyQ');emit('KeyE')
+    assert.equal(input.packet()[3],3);assert.equal(input.packet()[9],0)
+    emit('Space');assert.equal(input.packet()[9],1)
+    input.setActive(false);assert.deepEqual(input.packet(),GROUND_IDLE)
+    input.setActive(true);assert.deepEqual(input.packet(),GROUND_IDLE)
+  }finally{input.dispose();globalThis.document=prior.document;globalThis.addEventListener=prior.addEventListener}
+})

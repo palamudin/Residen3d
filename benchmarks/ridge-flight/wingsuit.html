@@ -29,6 +29,7 @@
       <div id="setup" class="flight-settings">
         <label>World<select id="world"><option value="ridge">Original Ridge</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></label>
         <label id="terrain-stations" hidden>Launch station<select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></label>
+        <label id="launch-options" hidden>Launch mode<select id="launch-mode"><option value="air">Air launch · selected station</option><option value="ground">Ground launch · dry staging area</option></select></label>
         <label id="cloud-options" hidden>Cloud coverage<select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></label>
         <label id="flora-options" hidden>Vegetation<select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland</option></select></label>
         <label id="worker-options" hidden>Meadow workers<select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></label>
@@ -38,7 +39,7 @@
         <button id="bookmark" type="button" disabled>Replay last marked spot</button>
       </div>
       <label class="tape-picker">Load a flight recording<input type="file" id="load" accept="application/json,.json"></label>
-      <p id="help" class="chord-help"><kbd>WASD</kbd> Pitch / strafe · <kbd>SHIFT</kbd> Boost · <kbd>SPACE</kbd> Brakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Coastal thermal vision · <kbd>H</kbd> Render data</p>
+      <p id="help" class="chord-help"><kbd>WASD</kbd> Run on foot / pitch &amp; strafe in flight · <kbd>SHIFT</kbd> Jetpack · <kbd>SPACE</kbd> Jump while running / airbrakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Coastal thermal vision · <kbd>H</kbd> Render data</p>
     </section>
     <section class="menu-page" id="pane-benchmark" aria-label="Benchmark choices" hidden>
       <article class="mode-card"><span class="section-index">PINNED RIDGE / 93 S FLIGHT</span><h2>Original Ridge A/B</h2>

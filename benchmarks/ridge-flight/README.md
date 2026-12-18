@@ -193,3 +193,22 @@ water ready. Woodland mode also checks the seven saved tree roles, local
 vegetation jobs, visible near/far crown batches, and the meadow draw commands.
 The optional terrain-only launch does not wait for vegetation. This receipt
 records submitted scene work, not a hardware screenshot or present time.
+
+### Take off on foot
+
+Choose **Ground launch** from an expanded coastal scene or add
+`&start=ground`, for example
+`/wingsuit.html?showcase=1&terrain=rocky&start=ground`. The coastal v6
+controller starts on a dry cleared pad (a dry meadow on the previous coast).
+Run with WASD, steer with the mouse, and press Space while running to jump.
+On foot, Q/E do not jump; after liftoff, Space applies both airbrakes and Q/E
+remain independent. A Space key held through liftoff is not reinterpreted as
+an airbrake until you release it. RMB still looks without steering.
+
+Tap **Shift** for jetpack power from the ground or in the air. Holding it
+does not repeat a pulse. Charge begins to replenish after 4.2 s without
+thrust. Charge, movement and gusts all stop with the simulation. Safe terrain
+landings settle back into walking/running without a respawn. Ground stride
+adds a small camera-only bob; coherent horizontal flight gusts perturb the
+aerodynamics rather than the camera. Existing v3–v5 tapes and the pinned
+Ridge/benchmark controller retain their original inputs and timing.

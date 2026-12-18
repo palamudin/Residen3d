@@ -1,11 +1,12 @@
-import {IDLE} from './controller.mjs'
+import {IDLE,GROUND_IDLE,GROUND_PROFILE} from './controller.mjs'
 const keyset=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space'])
 const q=x=>Math.round(Math.max(-1,Math.min(1,x))*127)
 const cap=x=>Math.max(-4,Math.min(4,x))
-export function liveControls(canvas){
+export function liveControls(canvas,{profile}={}){
   const held=new Set(), release=new AbortController(),opt={signal:release.signal}
   let active=true,aimYaw=0,aimPitch=0,lookYaw=0,lookPitch=0,dragging=false,looking=false
-  const control=[...IDLE], locked=()=>document.pointerLockElement===canvas
+  const current=profile===GROUND_PROFILE,neutral=current?GROUND_IDLE:IDLE
+  const control=[...neutral], locked=()=>document.pointerLockElement===canvas
   const armed=()=>active&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName??'')
   const clear=()=>{held.clear();aimYaw=aimPitch=lookYaw=lookPitch=0;dragging=false;looking=false}
   addEventListener('keydown',e=>{if(armed()&&keyset.has(e.code)){if(!e.repeat||held.has(e.code))held.add(e.code);e.preventDefault();}},opt)
@@ -41,9 +42,9 @@ export function liveControls(canvas){
     setActive(value){active=Boolean(value);if(!active)clear()},
     get heat(){return active&&Boolean(any('ControlLeft','ControlRight'))},
     packet(){
-      if(!active)return IDLE
+      if(!active)return neutral
       control[0]=q(any('KeyS','ArrowDown')-any('KeyW','ArrowUp'));control[1]=q(any('KeyA','ArrowLeft')-any('KeyD','ArrowRight'));
-      control[2]=any('ShiftLeft','ShiftRight');control[3]=held.has('Space')?3:any('KeyQ')+2*any('KeyE');
+      control[2]=any('ShiftLeft','ShiftRight');control[3]=!current&&held.has('Space')?3:any('KeyQ')+2*any('KeyE');if(current)control[9]=any('Space')
       control[4]=looking?0:q(aimYaw);control[5]=looking?0:q(aimPitch);
       control[6]=looking?q(lookYaw):0;control[7]=looking?q(lookPitch):0;control[8]=+looking;
       // Consume normalized deltas once; event batching does not reweight

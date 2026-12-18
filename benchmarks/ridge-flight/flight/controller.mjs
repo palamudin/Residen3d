@@ -1,6 +1,7 @@
 import {FIT,optimum,forces,trimAtSpeed} from './aero.mjs'
 import {createWind} from './wind.mjs'
 import {integrateVelocity} from './integrator.mjs'
+import {FOOT,moveOnGround,meetTerrain,strideCamera,flightTurbulence} from './surface-motion.mjs'
 // Fixed-tick gameplay flight with the paper's air-relative lift/drag split.
 // Wind-driven pockets and the short thruster tune a game, not a flight trainer.
 export const SIM_HZ=120
@@ -8,7 +9,9 @@ export const DT=1/SIM_HZ
 export const LEGACY_PROFILE='ridge-wing-flight/v3'
 export const PROFILE='ridge-wing-flight/v4'
 export const SURF_PROFILE='ridge-wing-flight/v5'
-export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||p===SURF_PROFILE
+export const GROUND_PROFILE='ridge-wing-flight/v6'
+export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||p===SURF_PROFILE||p===GROUND_PROFILE
+export const packetLength=p=>p===GROUND_PROFILE?10:9
 export const RIDGE_REV='30f8c61b7792fc2c0132566a1474a122bf1fc036'
 export const MAX_TICKS=SIM_HZ*300
 const trim=optimum()
@@ -18,6 +21,7 @@ export const DEFAULT_ENV=Object.freeze({seed:519,windSpeed:8.2,windYaw:.82,therm
 export const DEFAULT_START=Object.freeze({x:0,y:187,z:0,yaw:0,pitch:0,bank:0,speed:trim.V,fuel:1})
 export const RIDGE_DOMAIN=Object.freeze({id:RIDGE_REV,start:DEFAULT_START,environment:DEFAULT_ENV,x:[-860,850],y:[1,330],z:[-2900,380]})
 export const IDLE=Object.freeze([0,0,0,0,0,0,0,0,0])
+export const GROUND_IDLE=Object.freeze([...IDLE,0])
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 const mix=(a,b,t)=>a+(b-a)*t
 const mod=(x,n)=>((x%n)+n)%n
@@ -32,16 +36,16 @@ export function validateEnvironment(input,domain=RIDGE_DOMAIN){
   if(e.water!==domain.environment.water||e.hydrology!==domain.environment.hydrology)throw Error('This recording requires a different authored hydrology profile')
   return Object.freeze(Object.fromEntries(Object.keys(DEFAULT_ENV).map(k=>[k,e[k]])))
 }
-export function validateStart(input,domain=RIDGE_DOMAIN){
+export function validateStart(input,domain=RIDGE_DOMAIN,profile=PROFILE){
   const s={...domain.start,...input}
   const bounded=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b
   if(!bounded(s.x,...domain.x)||!bounded(s.z,...domain.z)||!bounded(s.y,...domain.y)||!bounded(s.yaw,-Math.PI*2,Math.PI*2)||
-    !bounded(s.pitch,-.86,.65)||!bounded(s.bank,-.9,.9)||!bounded(s.speed,12,75)||!bounded(s.fuel,0,1))throw Error('Unsupported wingsuit start state')
+    !bounded(s.pitch,-.86,.65)||!bounded(s.bank,-.9,.9)||!bounded(s.speed,profile===GROUND_PROFILE?0:12,75)||!bounded(s.fuel,0,1))throw Error('Unsupported wingsuit start state')
   return Object.freeze(Object.fromEntries(Object.keys(DEFAULT_START).map(k=>[k,s[k]])))
 }
 // [pitch, strafe (v3: bank), boost, brake bits, aim yaw/pitch, look yaw/pitch, right-look].
-export function inputPacket(input){
-  if(!input||input.length!==9||!flag(input[2],1)||!flag(input[8],1)||!Number.isInteger(input[3])||input[3]<0||input[3]>3)throw Error('Invalid boost, camera or airbrake command')
+export function inputPacket(input,profile=PROFILE){
+  if(!input||input.length!==packetLength(profile)||profile===GROUND_PROFILE&&!flag(input[9],1)||!flag(input[2],1)||!flag(input[8],1)||!Number.isInteger(input[3])||input[3]<0||input[3]>3)throw Error('Invalid boost, camera or airbrake command')
   if(input[8]&&(input[4]||input[5])||!input[8]&&(input[6]||input[7]))throw Error('Aim and right-drag view inputs cannot both control an aircraft tick')
   for(const i of [0,1,4,5,6,7])if(!Number.isInteger(input[i])||Math.abs(input[i])>127)throw Error('Invalid flight command axis')
   return input
@@ -57,17 +61,30 @@ function rotationProduct(p,q){
 }
 export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.environment,start=domain.start,profile=PROFILE}={}){
   if(!validProfile(profile))throw Error('Unsupported flight controller')
-  const legacy=profile===LEGACY_PROFILE,surf=profile===SURF_PROFILE
+  const legacy=profile===LEGACY_PROFILE,walk=profile===GROUND_PROFILE,surf=walk||profile===SURF_PROFILE
   if(surf&&!domain.convective)throw Error('This flight needs a compatible coast thermals profile')
   if(typeof heightAt!=='function')throw Error('Flight needs the same authoritative surface height lookup')
-  const env=validateEnvironment(environment,domain),origin=validateStart(start,domain),initial=trimAtSpeed(origin.speed)
+  const env=validateEnvironment(environment,domain),origin=validateStart(start,domain,profile),initial=trimAtSpeed(walk?Math.max(.1,origin.speed):origin.speed)
   const upper=(x,z)=>{const y=heightAt(x,z);return Number.isFinite(y)?Math.max(0,y):0}
-  const wind=createWind(env,upper,domain.thermal,surf?domain.convective:null),airX=wind.x,airZ=wind.z
+  const wind=createWind(env,upper,domain.thermal,surf?domain.convective:null)
+  const groundField=(x,z)=>upper(x,z)+env.groundClearance
+  const gust=walk?flightTurbulence(env.seed):null
+  let airX=wind.x,airZ=wind.z
   let tick=0,x=origin.x,y=Math.max(origin.y,upper(origin.x,origin.z)+env.groundClearance),z=origin.z
   let yaw=origin.yaw,pitch=origin.pitch,bank=origin.bank
-  const v={x:-Math.sin(yaw)*initial.horizontalSpeed+airX,z:-Math.cos(yaw)*initial.horizontalSpeed+airZ,y:-initial.sink}
+  let grounded=walk&&origin.speed<.1&&origin.y<=groundField(x,z)+.02
+  const v=grounded?{x:0,y:0,z:0}:{x:-Math.sin(yaw)*initial.horizontalSpeed+airX,z:-Math.cos(yaw)*initial.horizontalSpeed+airZ,y:-initial.sink}
   const acceleration={x:0,y:0,z:0}
   let fuelSeconds=origin.fuel*boostCapacity,pulseLeft=0,wasHeld=false
+  let groundJet=false,wasSpace=false,spaceFromGround=false,chargeCooldown=0,landings=0,jumps=0,liftOffs=0,stride=0,groundPitch=origin.pitch
+  let gustSpeed=0,eyeLift=grounded?FOOT.walkEye:0
+  if(grounded)y=groundField(x,z)
+  function charging(burn){
+    if(!walk)return
+    if(burn>0)chargeCooldown=FOOT.rechargeDelay
+    else if(chargeCooldown>0)chargeCooldown=Math.max(0,chargeCooldown-DT)
+    else fuelSeconds=Math.min(boostCapacity,fuelSeconds+FOOT.rechargeRate*DT)
+  }
   let leftBrake=0,rightBrake=0,rollRate=0,yawRate=0,headYaw=0,headPitch=0,aimYaw=origin.yaw,aimEngaged=false,rightLook=false
   let updraft=0,boosting=false,contact=false,contactTicks=0,boostTicks=0,pulses=0,updraftTicks=0,positiveThermalTicks=0,minHeight=y,maxHeight=y
   let airSpeed=origin.speed,flightPitch=-Math.asin(initial.s)
@@ -76,8 +93,47 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
     start:origin,environment:env,profile,wind,
     get tick(){return tick},
     step(input){
-      const [elevate,lean,boost,airbrakes,aimX,aimY,lookX,lookY,look]=inputPacket(input)
+      const [elevate,lean,boost,brakeBits,aimX,aimY,lookX,lookY,look,space=0]=inputPacket(input,profile)
       rightLook=Boolean(look)
+      if(walk){
+        const jumpEdge=space===1&&!wasSpace
+        wasSpace=Boolean(space)
+        if(!space)spaceFromGround=false
+        if(grounded){
+          if(aimX)yaw=angle(yaw+aimX/127*3.35*DT)
+          if(aimY)groundPitch=clamp(groundPitch+aimY/127*2.2*DT,-.78,.72)
+          aimYaw=yaw;aimPitch=groundPitch
+          const canLift=boost===1&&!wasHeld&&fuelSeconds>.045
+          const canJump=jumpEdge&&Math.hypot(v.x,v.z)>=FOOT.jumpStart
+          if(canLift||canJump){
+            if(canLift){pulseLeft=Math.min(boostPulse,fuelSeconds);pulses++;liftOffs++;groundJet=true;v.y=FOOT.jetKick}
+            else{v.y=FOOT.jumpSpeed;jumps++}
+            grounded=false;spaceFromGround=Boolean(space)
+            aimPitch=clamp(groundPitch,-.58,.42);flightPitch=clamp(aimPitch,-.43,.30)
+            pitch=0;stride=0
+          }else{
+            spaceFromGround=Boolean(space)
+            if(rightLook){headYaw=clamp(headYaw+(lookX/127)*1.8*DT,-1.65,1.65);headPitch=clamp(headPitch+(lookY/127)*1.4*DT,-.86,.86)}
+            else{headYaw*=.948;headPitch*=.948}
+            const ground=moveOnGround({x,z,vx:v.x,vz:v.z},domain,DT,groundField,yaw,-elevate/127,lean/127)
+            x=ground.x;y=ground.y;z=ground.z
+            v.x=ground.vx;v.z=ground.vz;v.y=0
+            grounded=ground.walkable
+            if(grounded)stride=mod(stride+ground.distance/FOOT.stepSpacing*Math.PI,Math.PI*2)
+            else{stride=0;flightPitch=-.08}
+            viewYaw=yaw;viewPitch=groundPitch
+            eyeLift=mix(eyeLift,grounded?FOOT.walkEye:0,1-Math.exp(-7.2*DT))
+            airSpeed=Math.hypot(v.x,v.z);gustSpeed=0;updraft=0;contact=false;boosting=false
+            leftBrake=rightBrake=rollRate=yawRate=strafeSpeed=bank=pitch=0
+            wasHeld=boost===1;charging(0);tick++
+            minHeight=Math.min(minHeight,y);maxHeight=Math.max(maxHeight,y)
+            return
+          }
+        }
+        const [gx,gz]=gust(x,y,z,tick*DT,Math.max(0,y-groundField(x,z)))
+        airX=wind.x+gx;airZ=wind.z+gz;gustSpeed=Math.hypot(gx,gz)
+      }
+      const airbrakes=walk&&space&&!spaceFromGround?3:brakeBits
       if(legacy){
         if(aimX){aimYaw=angle((aimEngaged?aimYaw:yaw)+(aimX/127)*1.45*DT);aimEngaged=true}
         if(lean&&!rightLook&&aimEngaged)aimYaw=angle(aimYaw+(lean/127)*.86*DT)
@@ -98,7 +154,8 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       const brake=(leftBrake+rightBrake)*.5,differential=leftBrake-rightBrake
       const sideXBody=Math.cos(yaw),sideZBody=-Math.sin(yaw)
       const sideForce=legacy?0:clamp((-(lean/127)*6.6-strafeSpeed)*2.5,-7.6,7.6)
-      const airTrack=Math.atan2(-(v.x-airX-strafeSpeed*sideXBody),-(v.z-airZ-strafeSpeed*sideZBody))
+      const stableHeading=!walk||Math.hypot(v.x,v.z)>8&&Math.hypot(v.x-airX,v.z-airZ)>5
+      const airTrack=stableHeading?Math.atan2(-(v.x-airX-strafeSpeed*sideXBody),-(v.z-airZ-strafeSpeed*sideZBody)):yaw
       const error=angle(aimYaw-airTrack)
       const steer=legacy?(aimEngaged?clamp(angle(aimYaw-yaw)*.9,-.55,.55):0):
         clamp(error*3.5-Math.sin(bank)*.48,-.67,.67)
@@ -111,12 +168,14 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
         headYaw=clamp(headYaw+(lookX/127)*1.8*DT,-1.65,1.65)
         headPitch=clamp(headPitch+(lookY/127)*1.4*DT,-.86,.86)
       }else{headYaw*=.948;headPitch*=.948;}
-      if(boost===1&&!wasHeld&&pulseLeft<=0&&fuelSeconds>1e-9){pulseLeft=Math.min(boostPulse,fuelSeconds);pulses++}
+      if(boost===1&&!wasHeld&&pulseLeft<=0&&fuelSeconds>1e-9){pulseLeft=Math.min(boostPulse,fuelSeconds);pulses++;if(walk)groundJet=false}
       wasHeld=boost===1
-      const burn=Math.min(DT,pulseLeft,fuelSeconds)
+      const burn=walk&&pulseLeft<1e-9?0:Math.min(DT,pulseLeft,fuelSeconds)
       fuelSeconds=Math.max(0,fuelSeconds-burn);pulseLeft=Math.max(0,pulseLeft-burn)
+      if(walk&&pulseLeft<1e-9)pulseLeft=0
       boosting=burn>1e-9
       if(boosting)boostTicks++
+      charging(burn)
       updraft=wind.vertical(x,y,z)
       if(updraft>3)updraftTicks++
       // The independent lateral command is still integrated into world
@@ -125,7 +184,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
         rz=legacy?v.z-airZ:v.z-airZ-strafeSpeed*sideZBody
       airSpeed=Math.max(.001,Math.hypot(rx,ry,rz))
       const dx=rx/airSpeed,dy=ry/airSpeed,dz=rz/airSpeed
-      const h=Math.max(.000001,Math.hypot(dx,dz)),turnDirection=Math.atan2(-rx,-rz)
+      const h=Math.max(.000001,Math.hypot(dx,dz)),turnDirection=stableHeading?Math.atan2(-rx,-rz):yaw
       yawRate+=(differential*1.9-yawRate*4.1)*DT
       yaw=angle(yaw+clamp(angle(turnDirection-yaw)*2.2+yawRate,-1.9,1.9)*DT)
       // Air-relative unit lift direction, then bank about the air velocity.
@@ -138,7 +197,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       // Unequal wing drag adds a real side force in addition to the yaw/roll
       // moments, not a camera-only kick or a velocity multiplier.
       const lateral=FIT.density*airSpeed*airSpeed*.012*differential/FIT.mass
-      const thrust=(surf?domain.convective.boostThrust:14)*(burn/DT),fX=-Math.sin(yaw),fZ=-Math.cos(yaw)
+      const thrust=(walk&&groundJet?FOOT.groundJet:surf?domain.convective.boostThrust:14)*(burn/DT),fX=-Math.sin(yaw),fZ=-Math.cos(yaw)
       acceleration.x=l*lX-drag*dx+thrust*fX*.62-lateral*sideX
       acceleration.y=l*lY-drag*dy-FIT.g+thrust*.7846018
       acceleration.z=l*lZ-drag*dz+thrust*fZ*.62-lateral*sideZ
@@ -148,8 +207,17 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       flightPitch=Math.asin(clamp(dy,-1,1))
       const nx=clamp(x+v.x*DT,...domain.x),nz=clamp(z+v.z*DT,...domain.z),laneFloor=upper(nx,nz)+env.groundClearance
       const ny=clamp(y+v.y*DT,Math.max(1.25,domain.y[0]),domain.y[1])
-      if(laneFloor>y+1.2){v.x*=.43;v.z*=.43;v.y=Math.max(0,v.y);contact=true}
-      else{x=nx;z=nz;y=Math.max(ny,laneFloor);contact=ny<laneFloor;if(contact){v.y=Math.max(0,v.y);v.x*=.97;v.z*=.97;}}
+      if(walk){
+        const hit=meetTerrain({x,y,z},{x:nx,y:ny,z:nz},v,groundField)
+        x=hit.x;y=hit.y;z=hit.z;contact=hit.contact
+        if(hit.landed){
+          grounded=true;landings++;groundPitch=clamp(viewPitch,-.70,.62)
+          spaceFromGround=Boolean(space);pulseLeft=0;groundJet=false;stride=0
+        }
+      }else{
+        if(laneFloor>y+1.2){v.x*=.43;v.z*=.43;v.y=Math.max(0,v.y);contact=true}
+        else{x=nx;z=nz;y=Math.max(ny,laneFloor);contact=ny<laneFloor;if(contact){v.y=Math.max(0,v.y);v.x*=.97;v.z*=.97;}}
+      }
       if(contact){contactTicks++;if(!legacy)strafeSpeed*=laneFloor>y+1.2?.43:.97}
       if(!legacy){
         const nextYaw=angle(yaw+clamp(angle(aimYaw-yaw)*.60,-.44,.44))
@@ -157,14 +225,23 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
         const follow=1-Math.exp(-5.9*DT)
         viewYaw=angle(viewYaw+angle(nextYaw-viewYaw)*follow);viewPitch=mix(viewPitch,nextPitch,follow)
       }
+      if(walk)eyeLift=mix(eyeLift,grounded?FOOT.walkEye:0,1-Math.exp(-7.2*DT))
       if(y>=domain.y[1])v.y=Math.min(v.y,0)
       minHeight=Math.min(minHeight,y);maxHeight=Math.max(maxHeight,y)
       tick++
     },
-    pose(){const body=legacy?quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75):quaternion(viewYaw,viewPitch,bank*.23),head=quaternion(headYaw,headPitch,0);
-      return [x,y,z,...rotationProduct(body,head),53.13010419938223]},
+    pose(){
+      const head=quaternion(headYaw,headPitch,0)
+      if(grounded){
+        const bob=strideCamera(stride,Math.hypot(v.x,v.z),yaw),body=quaternion(yaw,groundPitch,bob.roll)
+        return [x+bob.x,y+eyeLift+bob.height,z+bob.z,...rotationProduct(body,head),53.13010419938223]
+      }
+      const body=legacy?quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75):quaternion(viewYaw,viewPitch,bank*.23)
+      return [x,walk?y+eyeLift:y,z,...rotationProduct(body,head),53.13010419938223]},
+
     snapshot(){return {tick,seconds:tick*DT,position:[x,y,z],yaw,pitch,bank,velocity:[v.x,v.y,v.z],airSpeed,aimYaw,...(!legacy&&{aimPitch,strafeSpeed}),aimEngaged,rightLook,head:[headYaw,headPitch],airbrakes:[leftBrake,rightBrake],rollRate,yawRate,
-      fuel:fuelSeconds/boostCapacity,updraft,boosting,contact,contactTicks,boostTicks,pulses,updraftTicks,positiveThermalTicks,minHeight,maxHeight}}
+      fuel:fuelSeconds/boostCapacity,updraft,boosting,contact,contactTicks,boostTicks,pulses,updraftTicks,positiveThermalTicks,minHeight,maxHeight,
+      ...(walk?{grounded,groundSpeed:grounded?Math.hypot(v.x,v.z):0,jumps,liftOffs,landings,chargeCooldown,gustSpeed,stride:grounded?stride:0}:null)}}
   })
 }
 
