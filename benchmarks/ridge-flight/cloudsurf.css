@@ -64,3 +64,10 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
 /* Withhold the live canvas until the actual opening view has completed. The
    canvas is still in the compositor so WebGPU staging needs no focus/RAF. */
 .flight-menu[data-state=loading]::backdrop{background:radial-gradient(ellipse at 70% 12%,#2b4d54 0%,#0b2027 47%,#060d12 100%);backdrop-filter:none}
+
+.telemetry{pointer-events:auto}
+.telemetry dl{grid-template-columns:minmax(7.5rem,45%) minmax(0,1fr)}
+.telemetry .section-index{font-size:.64rem}
+.telemetry #capture-perf{width:auto;margin:.45rem 0 .7rem;padding:.4rem .65rem;font-size:.78rem}
+.telemetry dt{overflow-wrap:anywhere}
+.telemetry dd{overflow-wrap:anywhere}

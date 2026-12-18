@@ -8,6 +8,10 @@ import test from 'node:test'
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {createPilot,IDLE} from '../flight/controller.mjs'
 import {expandedBackend} from './native.mjs'
+import {openGPU} from '../vendor/ridge/src/coast/gpu.js?resident-bench'
+import {createLiveGpuMeter} from '../flight/live-gpu-meter.mjs'
+import {createFlightPerformance} from '../flight/performance.mjs'
+import {createStockCamera} from '../graph/camera-stock.mjs'
 import {createRegion} from './region.mjs'
 import {buildTerrainTransport,lightOrigin} from './lighting/transport.mjs'
 
@@ -36,8 +40,9 @@ function pipelineStage(stage,descriptor){
     (module.label??'unnamed')+' '+stage+' entry point '+entryPoint+' not found')
   return entryPoint??names[0]
 }
-function fake(){
+function fake({timestamps=false}={}){
   const commands=[]
+  let clock=10000n
   const texture=d=>{
     const size=d.size??[1920,1080,1]
     return {...d,width:size.width??size[0],height:size.height??size[1],depthOrArrayLayers:size.depthOrArrayLayers??size[2]??1,
@@ -52,14 +57,15 @@ function fake(){
   }
   const device={
     addEventListener(){},removeEventListener(){},lost:new Promise(()=>{}),destroy(){},
-    features:new Set(['core-features-and-limits']),limits:{maxColorAttachments:8},
+    features:new Set(['core-features-and-limits',...(timestamps?['timestamp-query']:[])]),limits:{maxColorAttachments:8},
     pushErrorScope(){},async popErrorScope(){return null},
     createTexture:texture,
     createBuffer(d){
-      const alloc=d.mappedAtCreation?new ArrayBuffer(d.size):null
-      return {...d,getMappedRange:()=>alloc,unmap(){this.sha=sha(bytes(alloc))},destroy(){}}
+      const alloc=d.mappedAtCreation||timestamps?new ArrayBuffer(d.size):null
+      return {...d,alloc,getMappedRange:()=>alloc,async mapAsync(){},unmap(){if(alloc)this.sha=sha(bytes(alloc))},destroy(){}}
     },
     createSampler:x=>x,
+    createQuerySet:d=>({...d,values:new BigUint64Array(d.count),destroy(){}}),
     createBindGroupLayout:x=>x,
     createPipelineLayout:x=>x,
     createBindGroup:x=>x,
@@ -74,10 +80,29 @@ function fake(){
           setVertexBuffer:(id,b)=>state.push(['vertex',id,b.sha,b.size]),setIndexBuffer:(b,f)=>state.push(['index',b.sha,f]),
           draw:(n,inst=1,first=0)=>state.push(['draw',n,inst,first]),drawIndexed:(n,inst=1)=>state.push(['indices',n,inst]),dispatchWorkgroups:(x,y)=>state.push(['dispatch',x,y]),end(){}}
       }
-      return {beginRenderPass:d=>pass('raster command descriptor',d),beginComputePass:d=>pass('compute command descriptor',d),finish:()=>state}
+      return {beginRenderPass:d=>pass('raster command descriptor',d),beginComputePass:d=>pass('compute command descriptor',d),
+        resolveQuerySet(q,start,n,buffer,offset){state.push(['fixture-resolve',q,start,n,buffer,offset])},
+        copyBufferToBuffer(a,off,b,end,n){state.push(['fixture-copy',a,off,b,end,n])},
+        finish:()=>state}
     },
     queue:{
-      submit(rows){commands.push([...rows])},
+      submit(rows){
+        commands.push([...rows])
+        if(timestamps)for(const enc of rows)for(const cell of enc){
+          const w=cell[1]?.timestampWrites
+          if(w){
+            w.querySet.values[w.beginningOfPassWriteIndex]=clock;clock+=120000n
+            w.querySet.values[w.endOfPassWriteIndex]=clock
+          }else if(cell[0]==='fixture-resolve'){
+            const [,q,start,n,b,offset]=cell
+            const out=new DataView(b.alloc)
+            for(let i=0;i<n;i++)out.setBigUint64(offset+i*8,q.values[start+i],true)
+          }else if(cell[0]==='fixture-copy'){
+            const [,a,start,b,end,n]=cell
+            new Uint8Array(b.alloc,end,n).set(new Uint8Array(a.alloc,start,n))
+          }
+        }
+      },
       writeBuffer(buffer,offset,data){assert.equal(offset,0);commands.push(['write',buffer.size,sha(bytes(data))])},
       writeTexture({texture:t,mipLevel},data,layout,ext){commands.push(['texture',t.tag,mipLevel,sha(bytes(data)),layout,ext])},
       copyExternalImageToTexture({source},{texture:t}){commands.push(['bitmap',sha(source.bytes),t.tag])},
@@ -462,4 +487,67 @@ test('the hidden opening frame consumes ready seeded near trees, far impostors a
     assert.ok(draws().length>first.woodland.viewDraws*2)
     t.diagnostic(JSON.stringify({scope:'Submitted non-raster opening frame; no hardware pixels',...first}))
   }finally{renderer.dispose();globalThis.requestAnimationFrame=previous;globalThis.document=doc}
+})
+
+test('native and expanded through-entry frames report real submit acceptance and separately scoped GPU passes despite queue rejection',async t=>{
+  globalThis.GPUTextureUsage={TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4,STORAGE_BINDING:8,COPY_SRC:16}
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,VERTEX:4,INDEX:8,UNIFORM:16,QUERY_RESOLVE:32,COPY_SRC:64,MAP_READ:128}
+  globalThis.GPUMapMode={READ:1}
+  globalThis.GPUShaderStage={VERTEX:1}
+  globalThis.createImageBitmap=async blob=>({width:64,height:64,bytes:bytes(await blob.arrayBuffer()),close(){}})
+  globalThis.fetch=async url=>new Response(await readFile(typeof url==='string'?
+    new URL(url.startsWith('./coast')?'../vendor/ridge/public/'+url.slice(2):url,import.meta.url):url))
+  const native=async ({canvas,device})=>{
+    const g=await openGPU(canvas,{createLiveMeter:createLiveGpuMeter})
+    g.resize()
+    const view=createStockCamera(canvas.width,canvas.height)
+    return {liveMeter:g.liveMeter,dispose(){g.liveMeter.close()},
+      async frame(pose,clock,perf){
+        const flags={interactive:true,perf,reportSubmit:true,cpuStarted:performance.now()}
+        return g.draw(view.prepare(pose,clock).uniforms,[],[],flags)
+      }}
+  }
+  const coast=async ({canvas,device})=>{
+    const region=createRegion(undefined,'rocky'),giPage=buildTerrainTransport(region,lightOrigin(3180,7750))
+    const shell=await expandedBackend(canvas,{region,giPage,createLiveMeter:createLiveGpuMeter,
+      oceanFactory:async d=>{
+        const make=()=>d.createBuffer({size:16})
+        return {params:make(),surface:make(),foam:[make(),make()],caustics:make(),profile:{name:'test FFT'},
+          async advance(tick){const cmd=d.createCommandEncoder()
+            cmd.beginComputePass({label:'FFT fixture dispatch'}).end()
+            d.queue.submit([cmd.finish()]);return {tick,prepared:1}},
+          release(){}}
+      }})
+    return {...shell,frame:(pose,clock,perf)=>shell.frame(pose,clock,{worldTick:0,interactive:true,perf})}
+  }
+  for(const [label,make] of [['Authored Ridge main draw seam',native],['actual expanded coast',coast]]){
+    const f=fake({timestamps:true})
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{
+      requestAdapter:async()=>({info:{isFallbackAdapter:false},features:new Set(['timestamp-query']),requestDevice:async()=>f.device}),
+      getPreferredCanvasFormat:()=> 'bgra8unorm'
+    }}})
+    const backend=await make(f),meter=backend.liveMeter,perf=createFlightPerformance()
+    perf.enable(true,0)
+    const pose=[3180,1050,7750,0,0,0,1,53.13010419938223]
+    for(let i=0;i<3;i++){
+      const transaction=perf.start(i*9,i*2,'stock',meter)
+      const frame=i===1?{submitted:false,backpressure:true,queueDepth:2}:await backend.frame(pose,i/60,transaction)
+      transaction.finish({...frame,tick:i*2})
+    }
+    await meter.drain()
+    const got=perf.snapshot(meter.status()),receipt=perf.export(meter.status())
+    assert.equal(got.accepted,2);assert.equal(got.rejected,1)
+    assert.equal(got.submitted.count,1);assert.equal(got.callbacks.count,2)
+    assert.equal(got.gpu.complete,2)
+    assert.equal(receipt.frames[1].gpu.passes.length,0)
+    const actual=got.gpu.passes.map(p=>p.name)
+    for(const p of ['View opaque (terrain + vegetation)','Reflection opaque (terrain + vegetation)','Reflection mip chain','Sky + sea color (shared)','Temporal resolve + grade'])
+      assert.ok(actual.includes(p),label+': '+p)
+    if(label==='actual expanded coast')for(const p of ['FFT fixture dispatch','Cloud solar transmission','Cloud view and sea radiation',
+      'Terrain diffuse bounce two','World sun depth 1','Contact ambient horizon'])assert.ok(actual.includes(p),label+': '+p)
+    const ids=receipt.frames.flatMap(r=>r.gpu.passes.map(p=>p.id))
+    assert.equal(new Set(ids).size,ids.length)
+    backend.dispose()
+    t.diagnostic(JSON.stringify({label,accepted:got.accepted,rejected:got.rejected,scopes:actual,mode:'CPU fake queue, not GPU timings'}))
+  }
 })

@@ -60,6 +60,7 @@ export async function nativeBackend(canvas, options = {}) {
       setRenderLane:gpu.setRenderLane,
       heightAt:terrainHeight(land),
       interactiveSupported:gpu.interactiveSupported,
+      liveMeter:gpu.liveMeter,
       gpuSamples:gpu.gpuSamples,
       world:worldLayer ? {anchors:worldLayer.anchors,mudAnchor:worldLayer.mudAnchor,profile:worldLayer.profile} : null,
       async prepareOpeningView({pose,clock,worldTick,onProgress}){
@@ -70,16 +71,23 @@ export async function nativeBackend(canvas, options = {}) {
       async frame(pose,t,flags) {
         if(gpuError)throw gpuError
         if(flags?.presentPermit&&!flags.presentPermit())return {submitted:false,paused:true,cpuEncodeMs:null,gpuMs:null}
-        const interactive=Boolean(flags?.interactive)
-        if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:gpu.interactiveSupported,cpuEncodeMs:null,gpuMs:null}
-        const nextFlags=interactive?{...flags,cpuStarted:performance.now()}:flags
+        const interactive=Boolean(flags?.interactive),perf=flags?.perf,checkedDepth=perf?gpu.inFlightDepth():null
+        if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:gpu.interactiveSupported,queueDepth:gpu.inFlightDepth(),cpuEncodeMs:null,gpuMs:null}
+        const nextFlags={...flags,...(interactive?{cpuStarted:performance.now()}:null),reportSubmit:Boolean(perf)}
         const view=nativeView&&gpu.residentActive()?nativeView:stockView
-        const {camera,clip,uniforms}=view.prepare(pose,t)
-        const data=await gpu.draw(uniforms,[land.draw,trees.draw(clip),grass(camera)],[skyAndSea],nextFlags)
+        const measure=(name,fn)=>perf?perf.span(name,fn):fn()
+        const counters=perf?{}:null
+        const {camera,clip,uniforms}=measure('Camera uniforms',()=>view.prepare(pose,t))
+        const forestDraw=measure('Ridge forest visibility / packets',()=>trees.draw(clip,counters))
+        const grassDraw=measure('Ridge meadow tile staging',()=>grass(camera,counters))
+        const wrap=(name,draw)=>perf?pass=>perf.span(name,()=>draw(pass)):draw
+        const encode=()=>gpu.draw(uniforms,[wrap('Terrain draw commands',land.draw),wrap('Forest draw commands',forestDraw),
+          wrap('Meadow draw commands',grassDraw)],[skyAndSea],nextFlags)
+        const data=await measure('Main draw encode + submit (includes child markers)',encode)
         if(gpuError)throw gpuError
-        return data
+        return perf?{...data,queueDepth:checkedDepth,perfCounters:counters}:data
       },
-      dispose(){worldLayer?.dispose();gpu.device.destroy()}
+      dispose(){gpu.liveMeter?.close();worldLayer?.dispose();gpu.device.destroy()}
     }
-  } catch(e) {worldLayer?.dispose();gpu.device.destroy();throw e}
+  } catch(e) {gpu.liveMeter?.close();worldLayer?.dispose();gpu.device.destroy();throw e}
 }

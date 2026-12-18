@@ -9,5 +9,10 @@ export function transformRidgeGrass(source){
   one('export async function meadow(gpu, heights) {','export async function meadow(gpu, heights, director=null) {')
   one('gpu.buffer(new Float32Array(data))','gpu.buffer(data instanceof Float32Array ? data : new Float32Array(data))')
   one('growTile(i,j,heights)','growTile(i,j,heights,director&&gpu.residentActive()?director:null)')
+  one('  function update(camera) {','  function update(camera,receipt=null) {')
+  one('      for (const { blades, flowers } of visible) {',
+    '      if(receipt)receipt.grass={primaryBlades:0,heads:0,draws:0,tiles:visible.length}\n      for (const { blades, flowers } of visible) {')
+  one('          pass.draw(16,blades.count)','          pass.draw(16,blades.count)\n          if(receipt){receipt.grass.primaryBlades+=blades.count;receipt.grass.draws++}')
+  one('          pass.draw(18*6,flowers.count,16)','          pass.draw(18*6,flowers.count,16)\n          if(receipt){receipt.grass.heads+=flowers.count;receipt.grass.draws++}')
   return source
 }

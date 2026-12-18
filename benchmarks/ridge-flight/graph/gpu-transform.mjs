@@ -6,17 +6,34 @@ export function transformRidgeGpu(source) {
     if(source.split(old).length!==2)throw Error('Pinned Ridge GPU source anchor missing or ambiguous');
     source=source.replace(old,()=>next);
   }
-  one('export async function openGPU(canvas) {','export async function openGPU(canvas, {residentGraph, wantProof=false, timedFrames=0, worldDeviceLimits=null, worldHistory=null, afterOpaque=null, sceneLinear=false, presentLinear=null, worldIrradiance=null, worldOcean=null, worldSunSpec=null, worldContact=null, requireCore=false, heatFactory=null, heatCode=null}={}) {');
+  one('export async function openGPU(canvas) {','export async function openGPU(canvas, {residentGraph, wantProof=false, timedFrames=0, worldDeviceLimits=null, worldHistory=null, afterOpaque=null, sceneLinear=false, presentLinear=null, worldIrradiance=null, worldOcean=null, worldSunSpec=null, worldContact=null, requireCore=false, heatFactory=null, heatCode=null, createLiveMeter=null}={}) {');
   one('  const device = await adapter.requestDevice()',`  const availableGraph=residentGraph
   let activeGraph=residentGraph
   let inFlight=0
-  const hasTimestamps = timedFrames>0 && adapter.features.has('timestamp-query')
+  const canTimestamp=(timedFrames>0||createLiveMeter)&&adapter.features.has('timestamp-query')
+  const fallback=adapter.info?.isFallbackAdapter===true||adapter.isFallbackAdapter===true
+  const hasTimestamps = timedFrames>0 && canTimestamp
+  let liveTimestamps=Boolean(createLiveMeter)&&canTimestamp&&!fallback
   if(worldDeviceLimits)for(const [name,min] of Object.entries(worldDeviceLimits)){
     if(adapter.limits[name]<min)throw Error('Full-size authored Mud requires '+name+' >= '+min+' bytes/slots. It was not reduced.')
   }
   if(requireCore&&!adapter.features.has('core-features-and-limits'))throw Error('The Three comparison requires a real core WebGPU device')
-  const requiredFeatures=[...(hasTimestamps?['timestamp-query']:[]),...(requireCore?['core-features-and-limits']:[])]
-  const device = await adapter.requestDevice({...(requiredFeatures.length&&{requiredFeatures}),...(worldDeviceLimits&&{requiredLimits:worldDeviceLimits})})
+  const baseFeatures=requireCore?['core-features-and-limits']:[]
+  const requiredFeatures=[...(hasTimestamps||liveTimestamps?['timestamp-query']:[]),...baseFeatures]
+  const limits=worldDeviceLimits?{requiredLimits:worldDeviceLimits}:{}
+  let device,timingFailure=null
+  try{device=await adapter.requestDevice({...(requiredFeatures.length&&{requiredFeatures}),...limits})}
+  catch(error){
+    if(!liveTimestamps||hasTimestamps)throw error
+    const retry=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
+    if(!retry||retry.info?.isFallbackAdapter===true)throw error
+    // Optional profiling must not block an otherwise playable scene.
+    device=await retry.requestDevice({...(baseFeatures.length&&{requiredFeatures:baseFeatures}),...limits})
+    liveTimestamps=false
+    timingFailure='Device declined optional timestamp-query; GPU pass timings unavailable'
+  }
+  const liveMeter=createLiveMeter?.(device,{timestamps:liveTimestamps,
+    reason:timingFailure??(fallback?'Fallback adapter; no live hardware timing':canTimestamp?null:'Adapter does not expose timestamp-query')})
   const queries = hasTimestamps ? device.createQuerySet({ type:'timestamp', count:2 }) : null
   const timeBuffer = queries ? device.createBuffer({size:timedFrames*256,usage:GPUBufferUsage.QUERY_RESOLVE|GPUBufferUsage.COPY_SRC}) : null
   let timedCount=0
@@ -128,7 +145,7 @@ export function transformRidgeGpu(source) {
   one('      size: small, format, mipLevelCount:', '      size: small, format:sceneFormat, mipLevelCount:')
   one("if (!software) context.configure({ device, format, alphaMode: 'opaque' })",
       "if (!software) context.configure({ device, format, alphaMode: 'opaque', ...(wantProof && {usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC}) })");
-  one('async function draw(data, landscape, weather) {','async function draw(data, landscape, weather, {proof=false,workload=false,timed=false,worldTick,worldProgress,worldSignal,interactive=false,cpuStarted=0}={}) {');
+  one('async function draw(data, landscape, weather) {','async function draw(data, landscape, weather, {proof=false,workload=false,timed=false,worldTick,worldProgress,worldSignal,interactive=false,cpuStarted=0,perf=null,reportSubmit=false}={}) {');
   one('  async function pipeline(label, source, attributes, maps, topology',`  function textureData(label, width, height, data, mipChain=null) {
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||data.byteLength!==width*height*4)
       throw Error('Malformed authored texture '+label)
@@ -218,7 +235,11 @@ export function transformRidgeGpu(source) {
     if(interactive&&(trace||timed||worldLayer))throw Error('Interactive queue is separate from instrumented and showcase rendering')
     if(trace&&!wantProof)throw Error('Proof capture requires explicit opt-in')
     if(worldLayer&&(timed||trace))throw Error('Experimental world stage is not qualified for proof/timing')
-    if(worldLayer)await worldLayer.advance(data[35],worldTick,data,worldProgress,worldSignal)
+    if(worldLayer){
+      const advance=()=>worldLayer.advance(data[35],worldTick,data,worldProgress,worldSignal)
+      if(perf)await perf.wait('Ridge world solver elapsed',advance);else await advance()
+    }
+    const queueDepth=software?null:inFlight
     if(timed&&timedCount>=timedFrames)throw Error('Exceeded timed frame budget')
     const stamp=timed&&queries
     function observe(pass,tag){
@@ -250,17 +271,20 @@ export function transformRidgeGpu(source) {
         return
       }
       const pass = observe(encoder.beginRenderPass({
+        label:reflect?'Reflection opaque (terrain + vegetation)':target===scenery?'View opaque (terrain + vegetation)':'Sky + sea color (shared)',
         ...(stamp&&reflect ? {timestampWrites:{querySet:queries,beginningOfPassWriteIndex:0}} : {}),`)
   one('      })\n      pass.setBindGroup(0, reflect ? mirrored : common)',
       `      }),reflect?'reflection':target===scenery?'opaque':'weather-sea')
       pass.setBindGroup(0, reflect ? mirrored : common)`)
-  one('function mipmaps(encoder, map, pipeline) {','function mipmaps(encoder, map, pipeline, start=1, end=map.mipLevelCount, trace=null) {');
+  one('function mipmaps(encoder, map, pipeline) {','function mipmaps(encoder, map, pipeline, start=1, end=map.mipLevelCount, trace=null, passLabel=null) {');
   one('for (let i = 1; i < map.mipLevelCount; i++) {','for (let i = start; i < end; i++) {');
+  one("colorAttachments: [{ view: level(i), loadOp: 'clear', storeOp: 'store' }]",
+    "label:passLabel??'Texture mip generation', colorAttachments: [{ view: level(i), loadOp: 'clear', storeOp: 'store' }]");
   one('      pass.setPipeline(pipeline)\n      pass.setBindGroup(0, group(pipeline.getBindGroupLayout(0), [level(i-1), sampler]))',
       `      trace?.push(['reflection-mip',i-1,i,3])
       pass.setPipeline(pipeline)
       pass.setBindGroup(0, group(pipeline.getBindGroupLayout(0), [level(i-1), sampler]))`);
-  one('mipmaps(encoder, reflection, reflectionPipeline)','mipmaps(encoder, reflection, reflectionPipeline,1,reflection.mipLevelCount,trace)')
+  one('mipmaps(encoder, reflection, reflectionPipeline)',"mipmaps(encoder, reflection, reflectionPipeline,1,reflection.mipLevelCount,trace,'Reflection mip chain')")
   one('    const reflected = data.slice()',`    let reflectedData,previousData,worldView
     function compositeWorld(){
       if(worldLayer)worldView=worldLayer.encode({encoder,frame,color:current.createView(),depth:sceneDepth.createView()})
@@ -275,6 +299,7 @@ export function transformRidgeGpu(source) {
     const display = output ?? context.getCurrentTexture()
     function resolveFrame(read,write) {`);
   one('    const pass = encoder.beginRenderPass({\n      colorAttachments: [display,history[index]].map(texture => ({',`    const pass = observe(encoder.beginRenderPass({
+      label:'Temporal resolve + grade',
       ...(stamp ? {timestampWrites:{querySet:queries,endOfPassWriteIndex:1}} : {}),
       colorAttachments: [display,history[write]].map(texture => ({`)
   one('    })\n    pass.setPipeline(resolve)',`    }),['temporal',read,write])
@@ -294,7 +319,7 @@ export function transformRidgeGpu(source) {
         const a=stream[p+1], b=stream[p+2]
         switch(stream[p]){
           case 1: layer(landscape,reflectedColor,reflection.createView({mipLevelCount:1}),reflectedDepth,true);break
-          case 2: mipmaps(encoder,reflection,reflectionPipeline,b,b+1,trace);break
+          case 2: mipmaps(encoder,reflection,reflectionPipeline,b,b+1,trace,'Reflection mip chain');break
           case 3: layer(landscape,scenery,undefined,depth);afterOpaque?.(encoder);break
           case 4: layer(weather,color,current.createView(),sceneDepth);break
           case 6: compositeWorld();break
@@ -314,6 +339,9 @@ export function transformRidgeGpu(source) {
     })
     if (software || proof) {`);
   one('encoder.copyTextureToBuffer({ texture: output },','encoder.copyTextureToBuffer({ texture: display },');
+  one('    device.queue.submit([encoder.finish()])\n    return device.queue.onSubmittedWorkDone()',
+    '    device.queue.submit([encoder.finish()])\n    const submitAt=(reportSubmit||perf)?performance.now():null\n    return device.queue.onSubmittedWorkDone()');
+  one('      await readback.mapAsync(GPUMapMode.READ)','      const softwareSubmitAt=(reportSubmit||perf)?performance.now():null\n      await readback.mapAsync(GPUMapMode.READ)');
   one(`      const pixels = new Uint8ClampedArray(readback.getMappedRange())
       context.putImageData(new ImageData(pixels,bytesPerRow/4,height),0,0)
       readback.destroy()
@@ -326,16 +354,16 @@ export function transformRidgeGpu(source) {
           return {pixels:owned,format,width,height,...await collect()}
         }
       } finally { readback.destroy() }
-      return trace ? collect() : undefined`);
+      return trace ? collect() : (reportSubmit||perf)?{submitted:true,submitAt:softwareSubmitAt,queueDepth,cpuEncodeMs:null}:undefined`);
   one('    return device.queue.onSubmittedWorkDone()',
 `    const done=device.queue.onSubmittedWorkDone()
     if(interactive){
       inFlight++
       const settled=()=>{inFlight--}
       done.then(settled,settled)
-      return {submitted:true,cpuEncodeMs:performance.now()-cpuStarted,gpuMs:null}
+      return {submitted:true,submitAt,queueDepth,cpuEncodeMs:performance.now()-cpuStarted,gpuMs:null}
     }
-    return trace ? done.then(collect) : done`);
+    return trace ? done.then(collect) : (reportSubmit||perf)?done.then(()=>({submitted:true,submitAt,queueDepth})):done`);
   one('    previousClip = null\n    current','    previousClip = null\n    activeGraph?.resetOnResize()\n    current');
   one('  function resize() {', `  let worldLayer=null,externalOpaque=null
   function installExternalOpaque(draw){
@@ -378,7 +406,7 @@ export function transformRidgeGpu(source) {
     const module = device.createShaderModule({label,code:exactCode})`)
   one('    return { program, bind: views => group(textureLayout, views) }',`    opaquePrograms.set(program,{source:exactCode,name:label,attributes,topology})
     return { program, bind: views => group(textureLayout, views) }`)
-  one('device, buffer, pipeline, texture, resize, draw,','device: sceneDevice, adapterInfo: adapter.info, gpuSamples, buffer, bufferParts, pipeline, depthPipeline, texture, textureData, worldLighting, worldSun, ocean, heat, opaqueInfo:()=>({device,common:opaqueGroups.get(common),program:p=>opaquePrograms.get(p),group:g=>opaqueGroups.get(g),bufferHash:b=>bufferDigest?.get(b),targets:{color:scenery,ambient:contactAmounts,depth}}), ambientFractions:()=>contactAmounts?.createView(), resize, draw, installWorldLayer, installExternalOpaque, setWorldGraph, setRenderLane, residentActive:()=>!!activeGraph, interactiveSupported:!software, canPresentInteractive:()=>!software&&inFlight<2,');
+  one('device, buffer, pipeline, texture, resize, draw,','device: sceneDevice, adapterInfo: adapter.info, gpuSamples, liveMeter, inFlightDepth:()=>software?null:inFlight, buffer, bufferParts, pipeline, depthPipeline, texture, textureData, worldLighting, worldSun, ocean, heat, opaqueInfo:()=>({device,common:opaqueGroups.get(common),program:p=>opaquePrograms.get(p),group:g=>opaqueGroups.get(g),bufferHash:b=>bufferDigest?.get(b),targets:{color:scenery,ambient:contactAmounts,depth}}), ambientFractions:()=>contactAmounts?.createView(), resize, draw, installWorldLayer, installExternalOpaque, setWorldGraph, setRenderLane, residentActive:()=>!!activeGraph, interactiveSupported:!software, canPresentInteractive:()=>!software&&inFlight<2,');
   one('resetHistory() { previousClip = null }','resetHistory() { previousClip = null; activeGraph?.cut() }');
   return source;
 }

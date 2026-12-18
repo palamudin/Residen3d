@@ -6,6 +6,8 @@ import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {pitchMenus} from './pitch-mode.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {frameTrace} from './trace.mjs'
+import {createFlightPerformance} from './performance.mjs'
+import {createLiveGpuMeter} from './live-gpu-meter.mjs'
 import {liveControls} from './live-input.mjs'
 import {buildFlightPath,pairedFlight} from './paired.mjs'
 import {prepareLive} from './load-tasks.mjs'
@@ -106,22 +108,55 @@ function syncTelemetry(){
 }
 function toggleTelemetry(){
   showTelemetry=!showTelemetry
+  operation?.toggleProfile?.(showTelemetry)
   syncTelemetry()
 }
 const num=x=>Number.isFinite(x)?x.toLocaleString():null
 const ms=x=>Number.isFinite(x)?x.toFixed(2)+' ms':'—'
-function renderTelemetry({renderer,backend,view,draw,interval}){
-  const device=backend.adapter??{},mode=device.isFallbackAdapter===false?'Hardware WebGPU':device.isFallbackAdapter?'Fallback adapter':'Adapter not reported'
-  const flora=draw?.flora,grass=draw?.grass,stream=draw?.stream,water=draw?.water
+const fps=n=>Number.isFinite(n)?n.toFixed(1)+' fps':'—'
+const pct=n=>Number.isFinite(n)?(100*n).toFixed(1)+'%':'—'
+const rowStat=s=>s?.count?ms(s.mean)+' avg / '+ms(s.p50)+' P50 / '+ms(s.p95)+' P95 · '+s.count:'Waiting for samples'
+function downloadJSON(data,name){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data)+'\n'],{type:'application/json'}))
+  const a=document.createElement('a');a.href=url;a.download=name;a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+function renderTelemetry({renderer,backend,view,live}){
+  const device=backend.adapter??{},mode=device.isFallbackAdapter===false?'Hardware WebGPU':device.isFallbackAdapter?'Fallback adapter':'Adapter type not reported'
   const name=(device.description||[device.vendor,device.architecture].filter(Boolean).join(' ')).trim()
+  const {callbacks,submitted,queue,workers,gpu}=live,real=live.latestWork
+  const foliage=real?.counters?.foliage,grass=real?.counters?.grass,terrain=real?.counters?.terrain
+  const fifo=live.latest?.outcome
   const known=[['Frame graph',renderer==='resident'?'Resident C/Wasm':'JavaScript'],['Adapter',name?mode+' · '+name:mode],
-    ['Render extent',view.width+' × '+view.height+' internal pixels'],['Browser interval',ms(interval)],['CPU preparation/encode',ms(draw?.cpuEncodeMs)],
-    ['GPU duration','Not measured in Free Flight'],['Queue',draw?.backpressure?'Backpressure · frame not submitted':draw?.submitted===false?'Not submitted':'Latest frame submitted'],
-    ['Terrain',stream?(num(stream.active)+' visible cells · '+num(stream.triangles)+' triangles'):'Authored Ridge'],
-    ['Foliage',flora?num(flora.impostors)+' impostors · '+num(flora.staticDraws)+' batches':'No separate foliage counter'],
-    ['Meadow',grass?num(grass.primaryBlades)+' blades · '+grass.workers+' workers':'No separate meadow counter'],
-    ['Clouds',backend.clouds?backend.clouds.preset+' · '+backend.clouds.screen?.join(' × ')+' · '+backend.clouds.integration+(backend.clouds.skyHistory?'':' · current sky'):'Authored Ridge'],
-    ['Water',water?'FFT · world tick '+water.tick:backend.ocean?.name??'Reference water']]
+    ['Render extent',view.width+' × '+view.height+' internal pixels'],
+    ['Submitted cadence',fps(submitted.fps)+' · '+rowStat(submitted)],
+    ['P99 / P99.9 submit frame times',ms(submitted.p99)+' / '+ms(submitted.p999)],
+    ['1% / 0.1% lows',(submitted.low1===null?'need 100 intervals':fps(submitted.low1))+' / '+(submitted.low01===null?'need 1,000 intervals':fps(submitted.low01))],
+    ['Browser callback spacing',rowStat(callbacks)],
+    ['Observed callbacks',live.accepted+' submitted · '+live.rejected+' queue rejected · '+live.skipped+' other skips'+(fifo?' · latest: '+fifo:'')],
+    ['Queue slot use (proxy)',queue?pct(queue.slotFraction)+' of 2 slots · '+queue.fullChecks+'/'+queue.checks+' checks full':'No native interactive queue counter'],
+    ['GPU SM occupancy','Unavailable in WebGPU · use vendor profiler for hardware occupancy'],
+    ['CPU frame wall (incl. awaits)',rowStat(live.frameWall)]]
+  for(const p of live.cpu)known.push([(p.scope==='elapsed'?'Elapsed · ':'CPU · ')+p.name,rowStat(p)])
+  if(terrain)known.push(['Terrain submission',num(terrain.cells)+' cells · '+num(terrain.triangles)+' triangles'])
+  else if(!backend.domain)known.push(['Terrain submission','Authored Ridge terrain draw in shared opaque pass'])
+  if(foliage)known.push(['Foliage submission',Number.isFinite(foliage.crowns)?num(foliage.crowns)+' trees · '+num(foliage.draws)+' draws':
+    num(foliage.primaryImpostors)+' primary impostors · '+num(foliage.primaryMesh)+' primary mesh crowns'])
+  if(grass)known.push(['Meadow submission',num(grass.primaryBlades)+' blades · '+num(grass.heads)+' seed heads · '+num(grass.draws)+' draws'])
+  if(real?.work)known.push(['Stream work (not punctual timings)',
+    (real.work.terrainPending??0)+' terrain cells pending · '+(real.work.foliagePending??0)+' foliage pending · meadow '+(real.work.meadowPending?'pending':'settled')+' · GI '+(real.work.giReady?'ready':'pending')+' · '+(real.work.waterSteps??0)+' FFT steps'])
+  if(backend.domain)known.push(['Meadow worker duty (proxy)',workers?pct(workers.duty)+' of job wall × workers · '+workers.jobs+' jobs':'No finished meadow worker job in this window'])
+  if(workers){
+    known.push(['Meadow job wall',rowStat(workers.jobWall)])
+    for(const w of workers.perWorker)known.push(['Meadow worker '+w.worker+' compute',rowStat(w)])
+  }
+  known.push(['GPU tracked pass sum',gpu.status?.timestamps?rowStat(gpu.frame):gpu.status?.reason??'Timestamp observer unavailable'])
+  known.push(['GPU sample coverage',gpu.complete+' complete · '+gpu.partial+' partial · '+gpu.missing+' no usable sample · '+gpu.onlyZero+' all quantized zero · '+(gpu.states.pending??0)+' passes pending'])
+  const failed=Object.entries(gpu.states).filter(([k])=>k!=='valid'&&k!=='pending').map(([k,v])=>v+' '+k)
+  if(failed.length||gpu.foreign)known.push(['GPU sample caveats',[...failed,...(gpu.foreign?[gpu.foreign+' unattributed command buffers']:[])].join(' · ')])
+  for(const p of live.gpu.passes)known.push(['GPU · '+p.name,rowStat(p)+(p.share===null?'':' · '+pct(p.share)+' of measured pass time')])
+  known.push(['Clouds',backend.clouds?backend.clouds.preset+' · '+backend.clouds.screen?.join(' × ')+' · '+backend.clouds.integration:'Authored Ridge'],
+    ['Water',backend.ocean?.name??'Authored / reference water'])
   const nodes=[]
   for(const [label,data] of known){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=data;nodes.push(dt,dd)}
   $('data-values').replaceChildren(...nodes)
@@ -140,16 +175,16 @@ function canvas(){
   const c=document.createElement('canvas');c.width=width;c.height=height;c.tabIndex=0;c.setAttribute('aria-label','Cloudsurf rendered flight; Escape opens menu')
   $('render-surface').replaceChildren(c);return c
 }
-async function scene(view,signal){
+async function scene(view,signal,{demoTelemetry=false}={}){
   current?.dispose();current=null
   const graph=await createResidentGraph(await wasm(signal))
   if(expanded()){
     status('Preparing the 20 × 20 km coastal terrain…')
     const {expandedBackend}=await import('../showcase/native.mjs')
-    current=await expandedBackend(view,{residentGraph:graph,region:region(),site:terrainSite(),cloudPreset:cloudPreset(),cloudQA,flora:flora(),workerCount:meadowWorkers(),heat:true,signal,onProgress:status})
+    current=await expandedBackend(view,{residentGraph:graph,...(demoTelemetry?{createLiveMeter:createLiveGpuMeter}:null),region:region(),site:terrainSite(),cloudPreset:cloudPreset(),cloudQA,flora:flora(),workerCount:meadowWorkers(),heat:true,signal,onProgress:status})
   }else{
     status('Preparing the full authored Ridge…')
-    current=await nativeBackend(view,{residentGraph:graph})
+    current=await nativeBackend(view,{residentGraph:graph,...(demoTelemetry?{createLiveMeter:createLiveGpuMeter}:null)})
   }
   signal?.throwIfAborted()
   current.setRenderLane($('system').value)
@@ -157,7 +192,7 @@ async function scene(view,signal){
 }
 async function runLive(job,record,span=null){
   const signal=job.controller.signal,view=canvas(),gate=job.gate
-  const {backend,pilot,replay,opening}=await prepareLive(()=>scene(view,signal),backend=>{
+  const {backend,pilot,replay,opening}=await prepareLive(()=>scene(view,signal,{demoTelemetry:true}),backend=>{
     const replay=record?replayer(record,backend.heightAt,backend.domain):null
     const coast=Boolean(backend.domain?.convective),useGround=coast&&$('launch-mode').value==='ground'
     const pad=useGround?region().watershed?.pads[0]:null
@@ -167,7 +202,8 @@ async function runLive(job,record,span=null){
     if(span)replay.advance(span.fromTick)
     return {replay,pilot}
   },signal,status)
-  const trace=frameTrace(),recorder=replay?null:createRecorder({start:pilot.start,environment:pilot.environment,domain:backend.domain,profile:pilot.profile})
+  const trace=frameTrace(),livePerf=createFlightPerformance(),gpuMeter=backend.liveMeter
+  const recorder=replay?null:createRecorder({start:pilot.start,environment:pilot.environment,domain:backend.domain,profile:pilot.profile})
   const marker=document.createElement('i');marker.className='flight-aim';marker.hidden=true
   marker.setAttribute('aria-hidden','true');$('render-surface').append(marker)
   const controls=record?null:liveControls(view,{profile:pilot.profile,pitchMode:()=>selectedPitch.value})
@@ -176,17 +212,29 @@ async function runLive(job,record,span=null){
   legend.textContent='4 red · 14 orange · 28 amber · 43 yellow · 55+ white (m/s)'
   heatReadout.append(heatValue,legend);$('render-surface').append(heatReadout)
   const limit=span?.toTick??record?.ticks??MAX_TICKS
+  const sampleSnapshot=()=>livePerf.snapshot(gpuMeter?.status())
+  const drawer=()=>renderTelemetry({renderer,backend,view,live:sampleSnapshot()})
+  job.toggleProfile=visible=>{
+    livePerf.enable(visible,pilot.tick);lastHud=-Infinity
+    if(visible)drawer()
+    else gpuMeter?.disable()
+  }
+  $('capture-perf').onclick=()=>downloadJSON({...livePerf.export(gpuMeter?.status()),adapter:backend.adapter,
+    renderer,worldRevision:backend.domain?.id??'original Ridge',pilotTick:pilot.tick},'cloudsurf-live-performance.json')
   const unlock=pauseControls({gate,document,canvas:view,controls,onPause(){
     trace.discontinuity('manual pause',pilot.tick);prevPaint=null
+    livePerf.cut('manual pause',pilot.tick);gpuMeter?.disable()
     heatReadout.hidden=true;marker.hidden=true;status('Simulation held at '+(pilot.tick/SIM_HZ).toFixed(2)+' s.')
     pickPage('flight');state('paused')
   }})
   const lockChange=()=>unlock.pointer()
   document.addEventListener('pointerlockchange',lockChange)
-  let renderer=$('system').value,frames=0,prevPaint=null
+  let renderer=$('system').value,frames=0,prevPaint=null,lastHud=-Infinity
   job.input=unlock
   job.visibility=()=>{
     unlock.visibility();prevPaint=null
+    livePerf.cut(document.hidden?'tab hidden':'tab visible',pilot.tick)
+    gpuMeter?.disable()
     trace.discontinuity(document.hidden?'tab hidden; simulation held':'tab visible; new clock anchor',pilot.tick)
     if(document.hidden)heatReadout.hidden=true
   }
@@ -209,16 +257,27 @@ async function runLive(job,record,span=null){
     while(pilot.tick<limit){
       const frame=await gate.next(signal)
       if(!gate.permit(frame.version))continue
-      if(pendingMode&&pendingMode!==renderer){renderer=pendingMode;backend.setRenderLane(renderer);trace.discontinuity('renderer switch',pilot.tick);prevPaint=null}
+      if(pendingMode&&pendingMode!==renderer){renderer=pendingMode;backend.setRenderLane(renderer);trace.discontinuity('renderer switch',pilot.tick);
+        livePerf.cut('renderer switch',pilot.tick);prevPaint=null;lastHud=-Infinity}
       pendingMode=null
-      const step=gate.ticks(frame,limit-pilot.tick)
-      if(replay)replay.advance(pilot.tick+step)
-      else for(let i=0;i<step;i++){
-        const input=controls.packet();pilot.step(input);recorder.record(input)
+      const timing=livePerf.start(frame.timestamp,pilot.tick,renderer,gpuMeter)
+      let render,pose,clock,heatWind
+      try{
+        const step=gate.ticks(frame,limit-pilot.tick)
+        const stepPilot=()=>{
+          if(replay)replay.advance(pilot.tick+step)
+          else for(let i=0;i<step;i++){const input=controls.packet();pilot.step(input);recorder.record(input)}
+        }
+        timing?timing.span(replay?'Replay input + pilot fixed steps':'Live input + pilot fixed steps',stepPilot):stepPilot()
+        pose=timing?timing.span('Pose reconstruction',()=>pilot.pose()):pilot.pose()
+        clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
+        heatWind=controls?.heat&&thermalProfile(pilot.profile)?pilot.wind:undefined
+        render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,perf:timing,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})
+      }finally{
+        const usable=render&&gate.permit(frame.version)&&!signal.aborted
+        timing?.finish({...render,tick:pilot.tick},usable?'complete':'discarded')
+        if(!livePerf.active||!usable)gpuMeter?.disable()
       }
-      const pose=pilot.pose(),clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
-      const heatWind=controls?.heat&&thermalProfile(pilot.profile)?pilot.wind:undefined
-      const render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})
       if(!gate.permit(frame.version)||signal.aborted)continue
       heatReadout.hidden=!heatWind
       if(heatWind){
@@ -238,18 +297,20 @@ async function runLive(job,record,span=null){
         $('flight-mode').textContent=span?'BOOKMARK REPLAY':record?'INPUT REPLAY':p.grounded?'ON FOOT':'FREE FLIGHT'
         $('flight-meta').textContent=Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h'+(p.grounded?' ground':' air')
         updateJetpack(p)
-        if(showTelemetry||!telemetryRows)renderTelemetry({renderer,backend,view,draw:render,interval})
       }
+      if(showTelemetry&&frame.timestamp-lastHud>500){drawer();lastHud=frame.timestamp}
     }
   }catch(e){if(e.name!=='AbortError')throw e;trace.discontinuity('user stop',pilot.tick)}
   finally{
     document.removeEventListener('pointerlockchange',lockChange)
-    controls?.dispose();marker.remove();heatReadout.remove();job.input=null;job.visibility=null
+    controls?.dispose();marker.remove();heatReadout.remove();job.input=null;job.visibility=null;job.toggleProfile=null
+    $('capture-perf').onclick=null
+    if(livePerf.active||gpuMeter?.status().readbackBatches>0)await gpuMeter?.drain()
     const saved=record??recorder.export()
     if(saved.ticks>0){
       report={kind:'resident-wingsuit-review/1',scope:record?'Input replay diagnostics':'Live input diagnostics',recording:saved,
         bookmarkReplay:span,opening,playbackThroughTick:pilot.tick,final:pilot.snapshot(),environment:saved.environment,clouds:backend.clouds??null,ocean:backend.ocean??null,adapter:backend.adapter,browser:navigator.userAgent,
-        diagnostics:trace.export(pilot.tick)}
+        diagnostics:trace.export(pilot.tick),performance:livePerf.export(gpuMeter?.status())}
       const found=selectBookmark(report,saved)
       if(found)marked={tape:saved,span:found}
       status((record?'Replay':'Flight')+' ended at '+(pilot.tick/SIM_HZ).toFixed(1)+' s · '+trace.lateCount+' late / backpressure marks · evidence ready')
@@ -334,7 +395,5 @@ $('load').onchange=async()=>{
 }
 $('save').onclick=()=>{
   if(!report)return
-  const url=URL.createObjectURL(new Blob([JSON.stringify(report)+'\n'],{type:'application/json'}))
-  const a=document.createElement('a');a.href=url;a.download=report.kind==='resident-expanded-visual-review/1'?'resident-coast-visual-review.json':'resident-wingsuit-evidence.json';a.click()
-  setTimeout(()=>URL.revokeObjectURL(url),1000)
+  downloadJSON(report,report.kind==='resident-expanded-visual-review/1'?'resident-coast-visual-review.json':'resident-wingsuit-evidence.json')
 }

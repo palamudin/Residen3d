@@ -9,8 +9,9 @@
     <div class="flight-data"><div class="pilot-instruments"><div id="jetpack" class="jetpack" aria-label="Jetpack instrument"><div><strong>JETPACK</strong><span id="jetpack-percent">100%</span></div><div class="jetpack-track" id="jetpack-fill" aria-hidden="true"></div><meter id="jetpack-meter" min="0" max="100" value="100" aria-label="Remaining jetpack charge"></meter><small id="jetpack-status">Shift · Ready</small></div><output id="flight-meta" aria-label="Flight instruments"></output></div><div class="hud-controls"><button id="hud-tech" type="button" aria-keyshortcuts="H" aria-controls="telemetry" aria-expanded="false"><kbd>H</kbd> Render data</button><button id="hud-menu" type="button" aria-keyshortcuts="Escape"><kbd>ESC</kbd> Menu</button></div></div>
   </div>
   <aside class="telemetry" id="telemetry" hidden aria-label="Live render telemetry">
-    <div><span class="section-index">LIVE INSTRUMENTS</span><h2>Render data</h2></div>
-    <dl id="data-values"></dl><p id="data-note">Browser callback interval is not display FPS. GPU time requires a qualified benchmark.</p>
+    <div><span class="section-index">LIVE INSTRUMENTS · H TO STOP SAMPLING</span><h2>Render data</h2></div>
+    <p id="data-note">Submission cadence is not display FPS. Slowest 1% and 0.1% use the mean of the corresponding slowest submitted intervals. CPU rows are app phases, not OS processes. GPU rows time existing passes, not hardware occupancy.</p>
+    <button id="capture-perf" type="button">Save performance samples</button><dl id="data-values"></dl>
   </aside>
   <dialog class="flight-menu" id="flight-menu" aria-labelledby="cloud-title">
     <div class="menu-header"><span class="section-index">RESIDENT / FLIGHT WORKSHOP</span><span class="alpha-mark">WIP</span></div>

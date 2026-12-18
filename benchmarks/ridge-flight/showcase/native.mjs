@@ -35,12 +35,12 @@ async function waitWorker(work,signal){
   })
   try{await (stopped?Promise.race([work,stopped]):work)}finally{if(stop)signal.removeEventListener('abort',stop)}
 }
-export async function expandedBackend(canvas,{residentGraph,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false}={}){
+export async function expandedBackend(canvas,{residentGraph,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,createLiveMeter=null}={}){
   if(wantProof&&cloudQA)throw Error('Cloud diagnostics are separate from matched visual proof and timing')
   if(heat&&wantProof)throw Error('Live thermal vision is separate from exact visual proof and timing')
   let clouds=null,contactStage=null,threeStage=null
   if(threeOpaque&&residentGraph)throw Error('Three opaque is a separate experimental ownership mode')
-  const gpu=await openGPU(canvas,{residentGraph,wantProof,sceneLinear:true,presentLinear,worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,...(heat?{heatFactory:createHeatPresenter,heatCode:heatPresent}:null),requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
+  const gpu=await openGPU(canvas,{residentGraph,wantProof,createLiveMeter,sceneLinear:true,presentLinear,worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,...(heat?{heatFactory:createHeatPresenter,heatCode:heatPresent}:null),requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
   if(!gpu)throw Error('Terrain stage requires WebGPU')
   let fatal=null,pager=null,plants=null,grass=null,lighting=null
   gpu.device.addEventListener('uncapturederror',e=>{fatal=e.error})
@@ -101,7 +101,7 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
       domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean),site),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
       surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
-      interactiveSupported:gpu.interactiveSupported,
+      interactiveSupported:gpu.interactiveSupported,liveMeter:gpu.liveMeter,
       async prepareFlight(start){
         if(plants&&!plants.ready)await plants.prime()
         if(!start)return
@@ -138,16 +138,19 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
         if(flags.heatWind&&(flags.proof||flags.workload||flags.timed))throw Error('Thermal vision is not part of the timed workflow')
         if(fatal)throw fatal
         if(plants&&!plants.ready)await plants.prime()
-        const interactive=Boolean(flags.interactive)
-        if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:true,cpuEncodeMs:null,gpuMs:null}
-        const begin=performance.now(),{clip,uniforms}= (mode==='resident'?c:csr).prepare(pose,time)
-        const {viewers,all,bands,contact}=viewGeometry(clip,uniforms,pose)
-        const shading=visibleCellIds(pose[0],pose[2],viewers)
-        const paging=pager.plan(pose[0],pose[2],all,{warm:last===null||Boolean(flags.warm)||Boolean(flags.settle)})
-        const drawn=paging.draws.filter(v=>shading.has(v.id))
-        const occluders=bands.map(m=>paging.draws.filter(v=>cellCasts(v,m)))
+        const interactive=Boolean(flags.interactive),perf=flags.perf,checkedDepth=perf?gpu.inFlightDepth():null
+        if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:true,queueDepth:gpu.inFlightDepth(),cpuEncodeMs:null,gpuMs:null}
+        const mark=(name,fn)=>perf?perf.span(name,fn):fn()
+        const begin=performance.now(),{clip,uniforms}=mark('Camera uniforms',()=>(mode==='resident'?c:csr).prepare(pose,time))
+        const {viewers,all,bands,contact}=mark('View and shadow frusta',()=>viewGeometry(clip,uniforms,pose))
+        const {paging,drawn,occluders}=mark('Terrain paging and uploads',()=>{
+          const shading=visibleCellIds(pose[0],pose[2],viewers)
+          const paging=pager.plan(pose[0],pose[2],all,{warm:last===null||Boolean(flags.warm)||Boolean(flags.settle)})
+          return {paging,drawn:paging.draws.filter(v=>shading.has(v.id)),occluders:bands.map(m=>paging.draws.filter(v=>cellCasts(v,m)))}
+        })
         last=paging.stats
-        let crowns=plants?.prepare(pose,all,uniforms[39]),blades=grass?.prepare(pose)
+        let crowns=plants?mark('Woodland cull, LOD and uploads',()=>plants.prepare(pose,all,uniforms[39])):null
+        let blades=grass?mark('Meadow worker polling and uploads',()=>grass.prepare(pose)):null
         // Review blocks on missing assets instead of comparing an in-flight
         // upload in one scheduler with completed foliage in the other.
         if(flags.settle){
@@ -164,14 +167,15 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
             while((job=lighting.waitFor(pose)))await waitWorker(job,signal)
           }
         }
-        const water=gpu.ocean?await gpu.ocean.advance(Math.floor(flags.worldTick===undefined?time*60:flags.worldTick/2),pose[0],pose[2],{signal,progress:onProgress}):null
+        const advanceOcean=()=>gpu.ocean.advance(Math.floor(flags.worldTick===undefined?time*60:flags.worldTick/2),pose[0],pose[2],{signal,progress:onProgress})
+        const water=gpu.ocean?await (perf?perf.wait('FFT ocean batch (dispatch and any waits)',advanceOcean):advanceOcean()):null
         // A pause can land while FFT/worker Promise work is finishing. Do
         // not present a newly encoded picture after that transition.
         if(flags.presentPermit&&!flags.presentPermit())return {submitted:false,paused:true,cpuEncodeMs:null,gpuMs:null}
-        clouds.frame(uniforms)
-        contactStage.write(uniforms)
-        const worldLight=lighting?.step(pose,time)??null
-        const shadow=sun.draw(contact,occluders,crowns,blades)
+        mark('Cloud field settings and sun map',()=>clouds.frame(uniforms))
+        mark('Contact depth uniforms',()=>contactStage.write(uniforms))
+        const worldLight=lighting?mark('Irradiance worker polling and dispatch',()=>lighting.step(pose,time)):null
+        const shadow=mark('Shadow command encode and submit',()=>sun.draw(contact,occluders,crowns,blades))
         const landscape=[pass=>{
           pass.setPipeline(terrain.program);pass.setBindGroup(1,land)
           for(const p of drawn){pass.setVertexBuffer(0,p.vertices);pass.setIndexBuffer(p.inds,'uint16');pass.drawIndexed(p.count)}
@@ -186,17 +190,17 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
           if(blades)landscape.push(blades.draw)
         }
         const heatStatus=gpu.heat?.update(pose,time,flags.heatWind)??null
-        const outcome=await gpu.draw(uniforms,landscape,[pass=>{pass.setPipeline(weather.program);pass.setBindGroup(1,wet);pass.draw(3)}],{...flags,cpuStarted:begin})
+        const outcome=await mark('Main draw encode + submit',()=>gpu.draw(uniforms,landscape,[pass=>{pass.setPipeline(weather.program);pass.setBindGroup(1,wet);pass.draw(3)}],{...flags,cpuStarted:begin,reportSubmit:Boolean(perf)}))
         if(fatal)throw fatal
         if(flags.semanticOpaque){
           const {exactOpaqueWork,blendOpaqueTrace}=await import('./engine-three/packets.mjs')
           const opaque=await exactOpaqueWork(landscape,gpu.opaqueInfo())
           outcome.trace=blendOpaqueTrace(outcome.trace,opaque)
         }
-        return {...outcome,water,shadow,heat:heatStatus,...(flags.startup?{openingPass,cloudReady:clouds.description.id}:null),contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
+        return {...outcome,water,shadow,heat:heatStatus,...(perf?{queueDepth:checkedDepth,perfWork:{foliagePending:crowns?.stats.missing??null,meadowPending:blades?.stats.waiting??null,giReady:worldLight?.ready??null,waterSteps:water?.prepared??null,terrainPending:paging.missing},perfCounters:{foliage:crowns?.stats??null,grass:blades?.stats??null,terrain:{cells:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}}:null),...(flags.startup?{openingPass,cloudReady:clouds.description.id}:null),contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
           active:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}
       },
-      dispose(){threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager.dispose();clouds.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy()}
+      dispose(){gpu.liveMeter?.close();threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager.dispose();clouds.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy()}
     }
-  }catch(error){threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager?.dispose();clouds?.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy();throw error}
+  }catch(error){gpu.liveMeter?.close();threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager?.dispose();clouds?.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy();throw error}
 }

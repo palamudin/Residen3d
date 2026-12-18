@@ -259,3 +259,32 @@ seven biome roles before revealing the first frame; later launches can reuse
 that browser-local cache. The additional 960×960 attachment is 3.52 MiB per
 role at level zero, or about 4.69 MiB with its WebGPU mip chain. No baked atlas
 is distributed with the repository.
+
+### Live performance in Free Flight
+
+Press **H** to collect diagnostics in either authored Ridge or the 20 km coast.
+It separates actual scene submissions from browser callbacks. Average FPS and
+P50/P95/P99/P99.9 frame times are derived from consecutive main scene GPU
+submissions within one uninterrupted segment (not presentation or refresh).
+The 1% and 0.1% lows are 1000 divided by the mean of the slowest floor(0.01 × N)
+or floor(0.001 × N) submit intervals. They stay blank until 100 or 1000
+intervals respectively. Queue rejections and other skipped submissions count
+as callbacks, not rendered frames. Pause, hide, renderer changes and switching
+H off start a new segment. Up to 2048 recent callbacks are retained.
+
+CPU phases are wall-clock app markers, not operating-system process readings.
+Nested phases are not additive, and elapsed worker/FFT waits are named as
+such. GPU timestamps cover existing passes; terrain and vegetation in the
+same opaque pass are intentionally not split. Below-resolution pairs,
+missing/invalid pairs and capped or busy banks are counted separately.
+GPU-pass share and busy queue slots are labeled proxies; WebGPU does not
+expose hardware occupancy. Only timed render/compute passes are included;
+uploads, instrumentation copies, time waiting on the device and actual
+display presentation are not included. Fallback adapters or browsers without
+timestamps still provide CPU, workload and submission data.
+
+**Save performance samples** exports the current window using actual frame,
+pass and submission identifiers. **Save flight / evidence** also includes
+the bounded telemetry journal when the flight ends. It is a live diagnostic,
+not a parity-qualified benchmark or a guarantee of GPU timings. With H off
+there are no live timestamp allocations, copies or mapping calls.
