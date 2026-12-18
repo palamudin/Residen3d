@@ -330,7 +330,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       minHeight=Math.min(minHeight,y);maxHeight=Math.max(maxHeight,y)
       tick++
     },
-    pose(steady=false){
+    pose(steady=false,screenBank=false){
       const head=quaternion(headYaw,headPitch,0)
       if(grounded){
         const bob=strideCamera(stride,Math.hypot(v.x,v.z),yaw),poise=stunts?.cameraTilt??0
@@ -340,7 +340,9 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       }
       const poise=stunts?.cameraTilt??0,carve=stunts?.cameraCarve??0
       const cameraPitch=poise?mix(viewPitch,Math.sign(poise)*(steady?.73:1.49),Math.abs(poise)):viewPitch
-      const visualBank=carve&&!steady?bank*(.23+.52*Math.abs(carve)):bank*.23
+      // World bank drives forces; the live screen tilt follows the steering side.
+      // Preserve the fixed benchmark pose tape and stunt rotation direction.
+      const visualBank=(screenBank?-1:1)*bank*(carve&&!steady?.23+.52*Math.abs(carve):.23)
       const body=legacy?quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75):quaternion(viewYaw,cameraPitch,visualBank)
       return [x,walk?y+eyeLift:y,z,...rotationProduct(stuntView(body,steady),head),53.13010419938223]},
 

@@ -1,9 +1,10 @@
 // Independent CPU fixture, not runtime math and not a raster reference.
-import {cloudRatio,smooth,saturate,lerp} from './cloud-field.mjs'
+import {CLOUD,cloudRatio,smooth,saturate,lerp} from './cloud-field.mjs'
+const base=CLOUD.min/1000
 export function remapLowerDeck(h,weather,flatness){
-  if(h<=1.08||h>=2.02)return [h,1]
+  if(h<=base||h>=2.02)return [h,1]
   const shift=(smooth(.30,.69,weather)-.5)*.115*(.47+.78*flatness)
-  const rise=saturate((h-1.08)/.235),fade=saturate((h-1.43)/.59)
+  const rise=saturate((h-base)/.235),fade=saturate((h-1.43)/.59)
   const a=smooth(0,1,rise),b=1-smooth(0,1,fade)
   const derivative=6*rise*(1-rise)/.235*b-a*6*fade*(1-fade)/.59
   return [h-shift*a*b,1-shift*derivative]
@@ -29,10 +30,10 @@ export function opticalDensity(t,x,y,z,preset,{baseline=false,coarse=0,detail=.8
     return q.map((w,i)=>saturate(.5+1.30*(.61*m[i]+.31*n[2+i]+.08*w-.5)))
   }
   const cover=baseCover+(preset===1&&!baseline?lerp(-.19,.06,smooth(.35,.57,.1*field(x/26+.071,z/26+.685,0)+.9*field(x/26+.071,z/26+.685,1))):0)
-  const [low,jacobian]=fold&&y>1.08&&y<2.02
+  const [low,jacobian]=fold&&y>base&&y<2.02
     ? remapLowerDeck(y,.68*field(x/5.7+.13,z/5.7+.58,2)+.32*field(x/5.7+.13,z/5.7+.58,3),flatness)
     : [y,1]
-  const p=[profile(low,1.08,1.44,3.48-1.42*flatness,.42),profile(y,3.54,3.80,4.78,.44)]
+  const p=[profile(low,base,1.44,3.48-1.42*flatness,.42),profile(y,3.54,3.80,4.78,.44)]
   const w=raw(x,z),shape=[.50-cover,.66-cover*.88].map((b,i)=>smooth(-.18,.18,w[i]-p[i]-b)*(1-smooth(.97,1,p[i])))
   if(Math.max(...shape)<.075*1.40)return 0
   const [dx,dy]=[0,1].map(i=>field(x*.125+.10,low*.125+.10,i)-.5)

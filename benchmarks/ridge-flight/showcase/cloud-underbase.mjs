@@ -1,3 +1,5 @@
+import {CLOUD} from './cloud-field.mjs'
+
 // Candidate-only controls. No benchmark setting is changed by this URL.
 export function cloudBaseProfile(variant=null){
   if(variant!==null&&!['shape','light','both'].includes(variant))throw Error('Unknown cloud-base review treatment')
@@ -21,7 +23,7 @@ export function cloudBaseReview(search){
   return {id:'tarmac-underbase-station/1',preset:preset<0?2:preset}
 }
 export function underbaseStart(domain,heightAt,expanded){
-  const x=250,y=1220,z=expanded?970:175
+  const x=250,y=CLOUD.min+140,z=expanded?970:175
   if(x<=domain.x[0]||x>=domain.x[1]||y>=domain.y[1]||y<=domain.y[0]||
     z<=domain.z[0]||z>=domain.z[1]||!(y-heightAt(x,z)>=70))
     throw Error('The cloud-base review opening does not have a clear air launch')

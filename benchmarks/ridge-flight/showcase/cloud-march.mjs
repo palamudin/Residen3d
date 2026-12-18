@@ -12,7 +12,7 @@ export function cloudSpan(y,dy,base,top,limit){
 export function cloudIntervals(y,dy,range,flatness){
   const limit=Math.min(range,CLOUD.radius)
   if(limit<=0)return []
-  const bounds=[[1080,3480-1420*flatness],[3540,4780]]
+  const bounds=[[CLOUD.min,3480-1420*flatness],[3540,4780]]
   return bounds.map(([min,max])=>cloudSpan(y,dy,min,max,limit)).filter(Boolean).sort((a,b)=>a[0]-b[0])
 }
 export function cloudBins(y,dy,range,flatness){

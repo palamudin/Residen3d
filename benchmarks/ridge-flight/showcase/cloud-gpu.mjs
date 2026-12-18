@@ -57,7 +57,7 @@ export async function createCloudLayer(device,region,width,height,preset,{baseli
   const sunOutput=group(sunPass,1,[shadowView,{buffer:ground}])
   let last=-1,rayGroup=null
   return {
-    description:{id:(baseline?'tarmac-optical-clouds/1':CLOUD.id)+baseProfile.suffix,preset:mode.name,
+    description:{id:(baseline?CLOUD.id+'/uniform-march':CLOUD.id)+baseProfile.suffix,preset:mode.name,lowBaseMeters:CLOUD.min,
       ...baseProfile.description,...(headroom?{emptySupportEarlyOut:true}:null),coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
       screen:[dw,dh],sunSteps:CLOUD.sunSteps,viewSteps:CLOUD.primarySteps,ambientSource:'Tarmac optical depth',shadowSteps:CLOUD.shadowSteps,
       integration:baseline?'uniform aligned midpoint':'fixed metre cells + footprint LOD',skyHistory:!separateSkyHistory},

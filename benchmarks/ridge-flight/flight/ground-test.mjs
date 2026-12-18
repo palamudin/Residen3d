@@ -486,3 +486,23 @@ test('aerobatic tape replays 360 degrees, release and reset deterministically fr
   const invalid=structuredClone(saved);invalid.segments[0][12]=19
   assert.throws(()=>validateTape(invalid,domain),/Invalid aerobatic command/)
 })
+
+test('live camera bank follows the turn without changing integrated flight or benchmark poses',async()=>{
+  const {STUNT_PROFILE,RIDGE_STUNT_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  for(const [profile,area] of [[RIDGE_STUNT_PROFILE,RIDGE_DOMAIN],[STUNT_PROFILE,domain]])for(const sign of [-1,1]){
+    const pilot=createPilot({domain:area,profile,heightAt:()=>0,start:{...area.start,y:220,yaw:0,speed:47},
+      environment:{...area.environment,windSpeed:0,thermalStrength:0}})
+    const input=STUNT_IDLE.slice()
+    input[4]=sign*75
+    repeat(pilot,input,34)
+    repeat(pilot,STUNT_IDLE,30)
+    const state=pilot.snapshot(),fixed=pilot.pose()
+    const live=pilot.pose(false,true)
+    const tilt=([,,,x,y,z,w])=>2*(x*y+z*w)
+    assert.ok(Math.sign(state.position[0]-pilot.start.x)===-sign)
+    assert.ok(tilt(live)*sign<-.02&&tilt(fixed)*sign>.02)
+    assert.deepEqual(live.slice(0,3),fixed.slice(0,3))
+    assert.deepEqual(pilot.snapshot(),state)
+    assert.deepEqual(pilot.pose(),fixed)
+  }
+})

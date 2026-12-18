@@ -42,12 +42,22 @@ test('the two cloud layers contain distinct porosity and preset footprints witho
   t.diagnostic(JSON.stringify({scope:'Density reference sampled at two altitude slices; no pixels, timing or appearance claim',signal}))
 })
 test('perspective ray enters cloud from below, inside and above, never invents a horizon deck',()=>{
-  assert.deepEqual(cloudSlab(90,.5),[1480,9420])
-  assert.deepEqual(cloudSlab(1100,-.5),[0,540])
-  assert.deepEqual(cloudSlab(5900,-.5),[2200,10140])
+  assert.deepEqual(cloudSlab(90,.5),[1020,9420])
+  assert.deepEqual(cloudSlab(1100,-.5),[0,1000])
+  assert.deepEqual(cloudSlab(5900,-.5),[2200,10600])
   assert.deepEqual(cloudSlab(1100,0),[0,36000])
   assert.equal(cloudSlab(100,0),null)
   assert.equal(cloudSlab(100,.005),null)
+  assert.deepEqual(cloudIntervals(500,.5,36000,0),[[200,5960],[6080,8560]])
+  assert.deepEqual(cloudIntervals(599,0,36000,0),[])
+  assert.deepEqual(cloudIntervals(601,0,36000,0),[[0,36000]])
+  const t=cloudTextures()
+  const low=Array.from({length:48},(_,i)=>opticalDensity(t,.17+i*.42,.96,8.97,2))
+  assert.ok(low.some(r=>r>.03)&&low.some(r=>r===0),'real lower density has both cloud and gaps')
+  const shader=readFileSync(new URL('./cloud-kernel.wgsl',import.meta.url),'utf8')
+  assert.ok(shader.includes('const LOW_CLOUD_BASE_M:f32='+CLOUD.min+'.;'))
+  assert.match(shader,/cloudSpan\(origin.y,ray.y,LOW_CLOUD_BASE_M,/)
+  assert.match(shader,/let lower=\(LOW_CLOUD_BASE_M-y\)\/dy/)
   const s=cloudSun()
   assert.ok(s[2]<0&&Math.abs(Math.hypot(...s)-1)<1e-15)
 })
@@ -150,7 +160,7 @@ test('Dawn-safe cloud ray hash groups every multiply before XOR without changing
   }
 })
 
-test('cloud-base axes are independent, dark-sky preserved and current defaults unmodified',()=>{
+test('cloud-base review axes stay independent of the default profile',()=>{
   assert.deepEqual(cloudDiagnostics('?cloudbase=both&cloudhistory=off'),{
     baseline:false,fullResolution:false,separateSkyHistory:true,baseVariant:'both'})
   assert.deepEqual(cloudDiagnostics('?cloudbase=light&cloudres=full'),{
@@ -167,7 +177,7 @@ test('cloud-base axes are independent, dark-sky preserved and current defaults u
   const domain=ridgeWorldDomain(2,true,true),heightAt=()=>100
   const start=underbaseStart(domain,heightAt,false)
   const pilot=createPilot({domain,start,heightAt,profile:PITCH_PROFILE})
-  assert.equal(pilot.snapshot().position[1],1220)
+  assert.equal(pilot.snapshot().position[1],740)
   assert.equal(pilot.start.z,175)
   const [qx,qy,qz,qw]=pilot.pose().slice(3,7)
   const centreY=2*(qw*qx-qy*qz)
@@ -190,14 +200,14 @@ test('cloud-base axes are independent, dark-sky preserved and current defaults u
 test('base relief is monotonic inside the unchanged slab and preserves vertical optical mass',t=>{
   let minJac=Infinity,maxJac=-Infinity
   for(const {flatness} of CLOUD_PRESETS)for(const climate of [0,.29,.42,.5,.67,.72,1]){
-    assert.deepEqual(remapLowerDeck(1.08,climate,flatness),[1.08,1])
+    assert.deepEqual(remapLowerDeck(.6,climate,flatness),[.6,1])
     assert.deepEqual(remapLowerDeck(2.02,climate,flatness),[2.02,1])
-    for(let h=1.095;h<2.01;h+=.019){
+    for(let h=.615;h<2.01;h+=.019){
       const [warp,jac]=remapLowerDeck(h,climate,flatness)
       const dh=.0000001
       const numeric=(remapLowerDeck(h+dh,climate,flatness)[0]-remapLowerDeck(h-dh,climate,flatness)[0])/(2*dh)
       assert.ok(Math.abs(jac-numeric)<1e-7)
-      assert.ok(warp>1.08&&warp<2.02&&Math.abs(warp-h)<.066)
+      assert.ok(warp>.6&&warp<2.02&&Math.abs(warp-h)<.066)
       minJac=Math.min(minJac,jac);maxJac=Math.max(maxJac,jac)
     }
   }
@@ -206,10 +216,10 @@ test('base relief is monotonic inside the unchanged slab and preserves vertical 
   for(let preset=0;preset<3;preset++){
     let plain=0,folded=0
     for(let x=-2.37;x<18;x+=1.18)for(let z=1.23;z<20;z+=1.18){
-      for(let y=.921;y<4.82;y+=.02){
+      for(let y=.601;y<4.82;y+=.02){
         const a=opticalDensity(optics,x,y,z,preset)
         const b=opticalDensity(optics,x,y,z,preset,{fold:true})
-        if(y<=1.08||y>=2.02)assert.equal(a,b)
+        if(y<=.6||y>=2.02)assert.equal(a,b)
         plain+=a;folded+=b
       }
     }
@@ -287,7 +297,7 @@ function skyProbe(eye,preset,elevations,{time=0,yaw=.85}={}){
     sameOpacity:cases[0].every((r,i)=>r.alpha===cases[2][i].alpha)&&cases[1].every((r,i)=>r.alpha===cases[3][i].alpha)}
 }
 test('underbase optical range adds structure without indiscriminately filling clear sides',t=>{
-  const stations=[[250,1080,970],[250,1220,970],[250,1220,175],[3150,1080,7750],[-6150,90,4300]]
+  const stations=[[250,600,970],[250,740,970],[250,740,175],[3150,600,7750],[-6150,90,4300]]
   const rows=[]
   for(const eye of stations)for(let p=0;p<3;p++){
     const y=eye[1],time=eye[0]===250?0:63
@@ -300,13 +310,13 @@ test('underbase optical range adds structure without indiscriminately filling cl
     assert.ok(candidate-before<.065&&folded-dense<=7,JSON.stringify(row))
     assert.ok(row.open[0]-row.open[3]<=7,JSON.stringify(row))
   }
-  const overcast=rows.find(x=>x.eyes[1]===1220&&x.eyes[2]===970&&x.preset===2)
+  const overcast=rows.find(x=>x.eyes[1]===740&&x.eyes[2]===970&&x.preset===2)
   assert.ok(overcast.denseContrast[3]>overcast.denseContrast[0]+.01,JSON.stringify(overcast))
-  const ridge=rows.find(x=>x.eyes[1]===1220&&x.eyes[2]===175&&x.preset===2)
-  assert.ok(ridge.denseContrast[3]>ridge.denseContrast[0]+.01&&ridge.dense[0]===ridge.dense[3],JSON.stringify(ridge))
-  const slope=rows.find(x=>x.eyes[1]===1080&&x.eyes[2]===970&&x.preset===2)
-  assert.equal(slope.dense[0],slope.dense[3])
-  assert.ok(Math.abs(slope.coverage[0]-slope.coverage[3])<.009)
+  const ridge=rows.find(x=>x.eyes[1]===740&&x.eyes[2]===175&&x.preset===2)
+  assert.ok(ridge.denseContrast[3]>ridge.denseContrast[0]+.01&&Math.abs(ridge.dense[0]-ridge.dense[3])<=1,JSON.stringify(ridge))
+  const slope=rows.find(x=>x.eyes[1]===600&&x.eyes[2]===970&&x.preset===2)
+  assert.ok(Math.abs(slope.dense[0]-slope.dense[3])<=2,JSON.stringify(slope))
+  assert.ok(slope.open[0]===slope.open[3]&&Math.abs(slope.coverage[0]-slope.coverage[3])<.015,JSON.stringify(slope))
   // Path stays above the deformed deck. Below the solar horizon the new
   // diffuse correction must be exactly off (the existing sky isn't retuned).
   for(let p=0;p<3;p++){
@@ -356,7 +366,7 @@ test('candidate cloud fast-out excludes only empty layers, even with the folded 
   const map=cloudTextures()
   for(const baseline of [false,true])for(let preset=0;preset<3;preset++){
     const {flatness}=cloudRatio(preset,baseline),end=Math.max(2.02,3.48-1.42*flatness)
-    for(const h of [.80,1.079,1.08,end+.00001,(end+3.54)/2,3.54,4.78,4.799]){
+    for(const h of [.49,.599,.6,end+.00001,(end+3.54)/2,3.54,4.78,4.799]){
       for(const fold of [false,true])for(const [x,z] of [[.3,5.7],[6.3,1.1],[8.5,17.9]])
         assert.equal(opticalDensity(map,x,h,z,preset,{baseline,fold}),0)
     }

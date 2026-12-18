@@ -1,8 +1,8 @@
 // Tarmac cloud lab, approved RIGHT/reference recipe. No embedded site
 // libraries, demo imagery or files from the game. Generation is deterministic.
 export const CLOUD=Object.freeze({
-  id:'tarmac-optical-clouds/2',volumeSize:56,weatherSize:192,metersPerUnit:1000,
-  min:830,max:4800,radius:36000,erosion:1.40,opticalAmbient:true,
+  id:'tarmac-optical-clouds/3',volumeSize:56,weatherSize:192,metersPerUnit:1000,
+  min:600,max:4800,radius:36000,erosion:1.40,opticalAmbient:true,
   primarySteps:200,sunSteps:5,shadowSteps:24,shadowSize:256,halfResolution:true
 })
 export const CLOUD_PRESETS=Object.freeze([

@@ -1,3 +1,4 @@
+import {CLOUD} from '../showcase/cloud-field.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {COAST_BENCH,COAST_LEGS,COAST_SECONDS,coastBenchmarkTape,coastLeg,describeCoastRoute,runCoastBenchmark} from './coast-benchmark.mjs'
@@ -45,7 +46,7 @@ function fixture(){
   const backend={adapter:{description:'CPU fixture only',isFallbackAdapter:false},interactiveSupported:true,
     liveMeter:{open(id){tag={id,passes:[],submissions:[]}},phase(){},end(){return tag},status:()=>({timestamps:false,reason:'Fixture without timestamps'}),
       async drain(){events.push('drain')}},
-    clouds:{id:'tarmac-optical-clouds/2',preset:'Cloudy'},ocean:{name:'clearwater-fft/1'},surfaceProfile:region.id,
+    clouds:{id:CLOUD.id,preset:'Cloudy'},ocean:{name:'clearwater-fft/1'},surfaceProfile:region.id,
     domain,heightAt,coastWorkload:{workers:4,stagesAllPlantRoles:true},setRenderLane:lane=>events.push(lane),
     prepareFlight(){events.push('prepared')},
     prepareOpeningView(){events.push('opening');return {stage:'opening-view/1',terrainCells:34,woodland:{placed:1000},
@@ -58,7 +59,7 @@ function fixture(){
       if(reject){reject=false;return {submitted:false,backpressure:true,queueDepth:2}}
       const id=++nextId,tick=opts.worldTick,n=coastLeg(tick)
       tag.submissions.push({id,at:clock+.2,label:'Main draw encode + submit',commandBuffers:1,passIds:[],foreign:0})
-      return {submitted:true,submitAt:clock+.2,queueDepth:1,cloudReady:'tarmac-optical-clouds/2',water:{tick:tick/2},
+      return {submitted:true,submitAt:clock+.2,queueDepth:1,cloudReady:CLOUD.id,water:{tick:tick/2},
         shadow:{submitted:[{},{}]},grass:{workers:4},flora:{missing:0},stream:{ready:n!==2,active:34},
         perfWork:{giReady:true,waterSteps:1,terrainPending:n===2?5:0,foliagePending:0,meadowPending:n===2},
         perfCounters:{terrain:{cells:34,triangles:93000},grass:{draws:n===2?2:0}}}
@@ -88,7 +89,7 @@ test('streamed receipt keeps ordered poses, partial page upgrades, worker waits,
 })
 test('fixed Rocky benchmark disallows styling variants, partial opening and hidden timing',async()=>{
   const off=fixture()
-  off.backend.clouds={id:'tarmac-optical-clouds/2+underbase-both',preset:'Cloudy'}
+  off.backend.clouds={id:CLOUD.id+'+underbase-both',preset:'Cloudy'}
   await assert.rejects(runCoastBenchmark(off.options),/fixed Rocky/)
   assert.deepEqual(off.events,['disposed'])
   const noPlants=fixture()

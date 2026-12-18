@@ -1,12 +1,13 @@
 // Game-scaled convective pockets, not forecasts. Air lift and navigation
 // cues share these numerical columns; visual heat never applies force.
-import {CLOUD} from './cloud-field.mjs'
 import {hash2,sat} from './region.mjs'
 
 const SMOOTH=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t)}
 const SPAN=1230
-export const SURF=Object.freeze({id:'coastal-thermal-surf/1',cloudBase:CLOUD.min,
-  fullThrough:CLOUD.min+285,ceiling:CLOUD.min+820,maxWind:64,boostThrust:24.5})
+// Preserve the recorded lift envelope when the cloud renderer changes altitude.
+const THERMAL_DATUM=830
+export const SURF=Object.freeze({id:'coastal-thermal-surf/1',cloudBase:THERMAL_DATUM,
+  fullThrough:THERMAL_DATUM+285,ceiling:THERMAL_DATUM+820,maxWind:64,boostThrust:24.5})
 export function surfCell(i,j,seed){
   const p=hash2(i,j,seed)
   if(p<.32)return null

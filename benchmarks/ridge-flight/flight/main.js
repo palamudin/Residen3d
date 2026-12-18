@@ -338,7 +338,7 @@ async function runLive(job,record,span=null){
       cloudLaunch?underbaseStart(backend.domain,backend.heightAt,options.coast):undefined
     const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?STUNT_PROFILE:RIDGE_STUNT_PROFILE})
     if(span)replay.advance(span.fromTick)
-    return {replay,pilot}
+    return {replay,pilot,openingPose:pilot.pose(reducedMotion.matches,true)}
   },signal,status)
   viewport.dataset.titleReady='true' // The actual gameplay opening has settled even if Escape was pressed while loading.
   const trace=frameTrace(),livePerf=createFlightPerformance(),gpuMeter=backend.liveMeter
@@ -409,7 +409,7 @@ async function runLive(job,record,span=null){
           else for(let i=0;i<step;i++){const input=controls.packet();pilot.step(input);recorder.record(input)}
         }
         timing?timing.span(replay?'Replay input + pilot fixed steps':'Live input + pilot fixed steps',stepPilot):stepPilot()
-        pose=timing?timing.span('Pose reconstruction',()=>pilot.pose(reducedMotion.matches)):pilot.pose(reducedMotion.matches)
+        pose=timing?timing.span('Pose reconstruction',()=>pilot.pose(reducedMotion.matches,true)):pilot.pose(reducedMotion.matches,true)
         clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
         heatWind=controls?.heat&&thermalProfile(pilot.profile)?pilot.wind:undefined
         render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,perf:timing,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})

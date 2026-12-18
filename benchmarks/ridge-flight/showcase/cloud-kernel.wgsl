@@ -1,6 +1,8 @@
 override CLOUD_BASE_SHAPE:bool=false;
 override CLOUD_BASE_LIGHT:bool=false;
 override CLOUD_SKIP_EMPTY_SUPPORT:bool=false;
+const LOW_CLOUD_BASE_M:f32=600.;
+const LOW_CLOUD_BASE_KM:f32=LOW_CLOUD_BASE_M*.001;
 
 struct CloudInput {
   rays:mat4x4f,
@@ -39,10 +41,10 @@ fn profile(h:f32,bottom:f32,peak:f32,top:f32,low:f32)->f32 {
 // billows and the upper layer untouched. The Jacobian conserves optical
 // mass along a column rather than adding extinction under every cloud.
 fn lowDeckCoordinate(h:f32,p:vec2f,flatness:f32)->vec2f {
-  if !CLOUD_BASE_SHAPE || h<=1.08 || h>=2.02 { return vec2f(h,1.); }
+  if !CLOUD_BASE_SHAPE || h<=LOW_CLOUD_BASE_KM || h>=2.02 { return vec2f(h,1.); }
   let fold=map(p/5.7+vec2f(.13,.58)).ba;
   let shift=(smoothstep(.30,.69,dot(fold,vec2f(.68,.32)))-.5)*.115*(.47+.78*flatness);
-  let rise=sat((h-1.08)/.235);
+  let rise=sat((h-LOW_CLOUD_BASE_KM)/.235);
   let fade=sat((h-1.43)/.59);
   let a=smoothstep(0.,1.,rise);
   let b=1.-smoothstep(0.,1.,fade);
@@ -51,12 +53,12 @@ fn lowDeckCoordinate(h:f32,p:vec2f,flatness:f32)->vec2f {
 }
 fn cloudDensityAt(world:vec3f,eye:vec3f,clock:f32,stableLod:f32,footprint:f32)->f32 {
   let h=world.y*.001;
-  if h<.8 || h>4.8 { return 0.; }
+  if h<LOW_CLOUD_BASE_KM || h>4.8 { return 0.; }
   if CLOUD_SKIP_EMPTY_SUPPORT {
     // Both profiles are 1 outside their support; their extinction is zero.
-    // The optional lower remap is unmodified at <=1.08 and >=2.02.
+    // The optional lower remap is unmodified at <=600 m and >=2.02.
     let lowerTop=max(2.02,3.48-1.42*cfg.controls.x);
-    if h<=1.08 || h>=4.78 || (h>=lowerTop && h<=3.54) { return 0.; }
+    if h<=LOW_CLOUD_BASE_KM || h>=4.78 || (h>=lowerTop && h<=3.54) { return 0.; }
   }
   let speedScale=1.+.24*smoothstep(3.54,3.80,h);
   let p=vec3f(world.x*.001,h,-world.z*.001)+vec3f(4.7,0.,10.8)+
@@ -71,7 +73,7 @@ fn cloudDensityAt(world:vec3f,eye:vec3f,clock:f32,stableLod:f32,footprint:f32)->
     cover+=mix(-.19,.06,smoothstep(.35,.57,broad));
   }
   let remap=lowDeckCoordinate(h,p.xz,flatness);
-  let pr=vec2f(profile(remap.x,1.08,1.44,3.48-1.42*flatness,.42),profile(h,3.54,3.80,4.78,.44));
+  let pr=vec2f(profile(remap.x,LOW_CLOUD_BASE_KM,1.44,3.48-1.42*flatness,.42),profile(h,3.54,3.80,4.78,.44));
   let shape=smoothstep(vec2f(-.18),vec2f(.18),w-pr-vec2f(.50-cover,.66-cover*.88))*(1.-smoothstep(vec2f(.97),vec2f(1.),pr));
   if max(shape.x,shape.y)<.075*cfg.controls.y { return 0.; }
   // Upper density is identically zero where the lower coordinate changes.
@@ -92,9 +94,9 @@ fn cloudDensityAt(world:vec3f,eye:vec3f,clock:f32,stableLod:f32,footprint:f32)->
 }
 fn slab(y:f32,dy:f32,limit:f32)->vec2f {
   if abs(dy)<.000001{
-    return vec2f(0.,select(0.,limit,y>=830.&&y<=4800.));
+    return vec2f(0.,select(0.,limit,y>=LOW_CLOUD_BASE_M&&y<=4800.));
   }
-  let lower=(830.-y)/dy;
+  let lower=(LOW_CLOUD_BASE_M-y)/dy;
   let upper=(4800.-y)/dy;
   return vec2f(max(0.,min(lower,upper)),min(limit,max(lower,upper)));
 }
@@ -191,7 +193,7 @@ fn cloudRay(origin:vec3f,ray:vec3f,maxT:f32)->vec4f {
     }
     return acc;
   }
-  let low=cloudSpan(origin.y,ray.y,1080.,3480.-1420.*cfg.controls.x,limit);
+  let low=cloudSpan(origin.y,ray.y,LOW_CLOUD_BASE_M,3480.-1420.*cfg.controls.x,limit);
   let high=cloudSpan(origin.y,ray.y,3540.,4780.,limit);
   if ray.y>=0. {
     acc=marchSpan(acc,origin,ray,low,phase,day);

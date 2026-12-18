@@ -1,3 +1,4 @@
+import {CLOUD} from '../showcase/cloud-field.mjs'
 import pinned from './coast-benchmark-controls.json' with {type:'json'}
 import {RIDGE_BENCH,runFlightBenchmark} from './ridge-benchmark.mjs'
 import {SIM_HZ,PITCH_PROFILE} from './controller.mjs'
@@ -50,7 +51,7 @@ const course=Object.freeze({
   domain:backend=>backend.domain,
   checkScene(backend){
     if(backend.surfaceProfile!==COAST_BENCH.surface||backend.domain?.environment.seed!==COAST_BENCH.seed||
-      backend.domain?.site!=='ridge'||backend.clouds?.id!=='tarmac-optical-clouds/2'||backend.clouds?.preset!=='Cloudy'||
+      backend.domain?.site!=='ridge'||backend.clouds?.id!==CLOUD.id||backend.clouds?.preset!=='Cloudy'||
       backend.ocean?.name!=='clearwater-fft/1'||backend.coastWorkload?.workers!==4||
       !backend.coastWorkload?.stagesAllPlantRoles)
       throw Error('This run needs the fixed Rocky 20 km, full vegetation, four-worker, Cloudy and FFT profile.')
