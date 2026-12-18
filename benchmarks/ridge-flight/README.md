@@ -9,7 +9,10 @@ world/launch settings. **Fly the Thermals** starts at the rising pocket on the
 coast; **Coast Review** is a playable coastline view, not a comparison or a
 timed run. Use **Settings** for launch setup, replay, benchmark, renderer
 settings or credits. The existing `?menu=benchmark`, `?menu=tech` and other
-menu links still open their panels directly.
+menu links still open their panels directly. All four settings tabs sit in one
+flight desk over the scene. **Back to title** stays visible as settings scroll.
+Escape returns to the title from setup, or returns to the paused Flight tab
+from a paused submenu; **Resume flight** is always explicit.
 
 The title displays immediately while resources warm without depending on tab
 focus. A first populated canvas submission replaces the gradient. One staged

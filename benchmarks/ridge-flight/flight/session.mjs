@@ -98,3 +98,13 @@ export function coveredAim(aim,viewW,viewH,areaW,areaH){
   const x=.5+(aim.x-.5)*viewW*scale/areaW,y=.5+(aim.y-.5)*viewH*scale/areaH
   return {x:Math.max(.025,Math.min(.975,x)),y:Math.max(.035,Math.min(.965,y)),edge:aim.edge||x<.025||x>.975||y<.035||y>.965}
 }
+
+
+// Navigation never advances the simulation. The first Escape exits setup
+// even if a native form control is focused; a paused submenu returns to its
+// own pause controls, not to title or live input.
+export function deskEscape(screen,page,operation){
+  if(!operation&&(screen==='welcome'||screen==='review'))return 'title'
+  if(screen==='paused'&&page!=='flight')return 'pause-home'
+  return null
+}

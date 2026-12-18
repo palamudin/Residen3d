@@ -144,3 +144,80 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
   .title-status{top:3dvh;bottom:auto;max-width:25%}
 }
 @media(max-width:390px){.flight-menu[data-state=welcome] .menu-header .section-index{display:none}.menu-nav{flex-wrap:wrap}}
+
+/* Every Settings view uses the title's flight desk, including during pause.
+   Header, Back and Resume never scroll away; the live viewport stays behind it. */
+.flight-menu[open]{
+  --desk-top:max(4.2dvh,calc(env(safe-area-inset-top) + .5rem));
+  --desk-side:max(3vw,calc(env(safe-area-inset-right) + .65rem));
+  --desk-amber:#e6b066;
+  --desk-edge:#ddeaf933;
+  position:fixed;inset:var(--desk-top) var(--desk-side) auto auto;margin:0;
+  width:clamp(23rem,33vw,33rem);max-width:calc(100vw - var(--desk-side) - max(.65rem,env(safe-area-inset-left)));
+  max-height:calc(100dvh - var(--desk-top) - max(1.2rem,env(safe-area-inset-bottom)));
+  height:min(45rem,84dvh);padding:0;overflow:hidden;border:1px solid var(--desk-edge);border-radius:.88rem;
+  display:grid;grid-template:"header" auto "navigation" auto "actions" auto "content" minmax(0,1fr) "footer" auto/100%;
+  background:linear-gradient(155deg,#17272ce8,#0a171be8 76%);
+  box-shadow:0 12px 45px #07111671;color:#f3f6f6;
+}
+.flight-menu::backdrop{background:transparent;backdrop-filter:none}
+.flight-menu .menu-header{grid-area:header;align-items:center;padding:1.12rem 1.15rem .65rem;min-width:0}
+.flight-menu .menu-heading{display:grid;gap:.33rem;min-width:0}
+.flight-menu .menu-header .section-index{display:block;color:#e2b778;font:680 .63rem/1.2 ui-monospace,monospace;letter-spacing:.155em}
+.flight-menu #cloud-title{margin:0;color:#f4f7f8;font:660 clamp(1.42rem,2.25vw,2.1rem)/1.05 system-ui,sans-serif;letter-spacing:-.035em}
+.flight-menu #back-title{align-self:flex-start;flex:0 0 auto;padding:.28rem .55rem;min-height:44px;color:#f2e5d2;background:#ede6d90c;
+  border:1px solid #eddbc033;border-radius:.35rem;font-weight:620;white-space:nowrap}
+.flight-menu #back-title span{margin-right:.2em;font-size:1.18em}
+.flight-menu .menu-nav{grid-area:navigation;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:.23rem;margin:0;padding:0 .95rem;border-bottom:1px solid var(--desk-edge)}
+.flight-menu .menu-nav button,.flight-menu[data-state=welcome] .menu-nav button{
+  position:relative;min-height:44px;padding:.34rem .18rem;border:0;border-radius:.25rem .25rem 0 0;
+  color:#cad4d7;background:transparent;font-size:.76rem;white-space:nowrap}
+.flight-menu .menu-nav button[aria-pressed=true],.flight-menu[data-state=welcome] .menu-nav button[aria-pressed=true]{
+  background:#eed9b411;color:#fff;box-shadow:inset 0 -2px var(--desk-amber)}
+.flight-menu .menu-nav button:hover,.flight-menu #back-title:hover{background:#eed9b421}
+.flight-menu #flight-actions{grid-area:actions;margin:0;padding:.65rem 1.1rem 0}
+.flight-menu .menu-scroll{grid-area:content;min-height:0;overflow:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#829195 #132127;padding:.85rem 1.1rem 1rem;
+  scroll-padding-block:.7rem;background:transparent}
+.flight-menu .menu-footer{grid-area:footer;margin:0;padding:.62rem 1.1rem max(.62rem,env(safe-area-inset-bottom));
+  border-top:1px solid var(--desk-edge);background:#1120218c;min-height:2.5rem}
+.flight-menu .menu-footer span{color:#c5d2d4;line-height:1.35}
+.flight-menu .menu-footer button:disabled{display:none}
+.flight-menu .menu-lead{margin:0 0 .25rem;color:#d0dadd;font-size:.86rem;line-height:1.4}
+.flight-menu .menu-status{margin:.45rem 0 .8rem;color:#c1cbd0;font:520 .69rem/1.4 ui-monospace,monospace}
+.flight-menu .flight-settings{gap:.75rem}
+.flight-menu .flight-settings label,.flight-menu .menu-page>label,.flight-menu #pitch-options{color:#d3dee0;font-weight:580}
+.flight-menu select,.flight-menu button:not([data-page]){border-radius:.35rem}
+.flight-menu select{min-height:44px;background:#e7f7fa0e;border-color:#e9f9fe30;color:#f0f5f6}
+.flight-menu select option{background:#17292f;color:#f0f5f6}
+.flight-menu button:not([data-page]):not(.primary):not(#back-title){background:#edf9fc10;border-color:#e9f9fe2b}
+.flight-menu .primary{background:#edc283;color:#251a10;border-color:#efd6a4}
+.flight-menu .primary:hover{background:#f5d4a2}
+.flight-menu :is(button,select,a,input):focus-visible{outline:2px solid var(--desk-amber);outline-offset:2px}
+.flight-menu .mode-card{border-color:#e9f9fe22;border-radius:.46rem;background:#e7f7fa08;padding:.8rem}
+.flight-menu .mode-card :is(h2,p),.flight-menu .chord-help{line-height:1.47}
+.flight-menu a{color:#ecd0a5}
+.flight-menu label small,.flight-menu .chord-help{color:#c1ced2}
+.flight-menu[data-state=loading][open]{height:auto;min-height:10.8rem;display:grid;background:#15272bf3}
+.flight-menu[data-state=loading]::backdrop{background:radial-gradient(ellipse at 70% 12%,#2b4d54 0%,#0b2027 47%,#060d12 100%)}
+@media(max-width:680px) and (orientation:portrait){
+  .flight-menu[open]{
+    --desk-side:max(.55rem,env(safe-area-inset-right));
+    --desk-bottom:max(.55rem,env(safe-area-inset-bottom));
+    inset:auto var(--desk-side) var(--desk-bottom) auto;
+    width:calc(100vw - var(--desk-side) - max(.55rem,env(safe-area-inset-left)));
+    height:min(36rem,69dvh);
+    max-height:calc(100dvh - var(--desk-bottom) - max(.55rem,env(safe-area-inset-top)));
+  }
+  .flight-menu .menu-header{padding:.78rem .82rem .47rem}
+  .flight-menu .menu-nav{padding-inline:.73rem}
+  .flight-menu .menu-scroll{padding-inline:.86rem}
+  .flight-menu .menu-footer{padding-inline:.86rem}
+  .flight-menu .menu-nav button{min-height:44px;font-size:.69rem}
+}
+@media(max-height:450px) and (orientation:landscape){
+  .flight-menu[open]{height:min(34rem,92dvh);--desk-top:max(2dvh,env(safe-area-inset-top))}
+  .flight-menu .menu-header{padding:.48rem .85rem .3rem}
+  .flight-menu .menu-footer{padding-block:.34rem}
+}

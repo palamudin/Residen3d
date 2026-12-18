@@ -14,7 +14,7 @@ import {liveControls} from './live-input.mjs'
 import {buildFlightPath,pairedFlight} from './paired.mjs'
 import {prepareLive} from './load-tasks.mjs'
 import {titleStage,titleShot,titleKey} from './title-scene.mjs'
-import {flightGate,pauseControls,coveredAim} from './session.mjs'
+import {flightGate,pauseControls,coveredAim,deskEscape} from './session.mjs'
 import authored from './ridge-flight-controls.json'
 import {createRegion} from '../showcase/region.mjs'
 import {cloudDiagnostics} from '../showcase/cloud-march.mjs'
@@ -51,14 +51,24 @@ if(value.get('start')==='ground')$('launch-mode').value='ground'
 $('flora').value=value.get('flora')==='0'?'off':'on'
 const cloudOpts=cloudDiagnostics(value),cloudQA=Object.values(cloudOpts).some(Boolean)?cloudOpts:null
 const pages=['flight','benchmark','tech','credits']
+const pageTitle={flight:'Flight setup',benchmark:'Render benchmark',tech:'Rendering',credits:'Credits'}
+const pageTip={flight:'Choose your world and launch settings.',benchmark:'Record a repeatable flight through authored Ridge.',
+  tech:'Choose the renderer and inspect the scene workload.',credits:'The artwork, code and systems behind this build.'}
 const dialog=$('flight-menu'),viewport=$('viewport'),surface=$('render-surface')
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const canAnimateTitle=()=>screen==='title'&&!document.hidden&&!reducedMotion.matches
 const selectedPitch=pitchMenus([$('pitch-welcome'),$('pitch-mode')])
 const pickPage=page=>{
   if(!pages.includes(page))return
+  if(menuPage!==page)$('menu-scroll').scrollTop=0
   menuPage=page
-  for(const p of pages)$('pane-'+p).hidden=p!==page||screen==='loading'||screen==='title'
+  const paused=screen==='paused',loading=screen==='loading'
+  $('cloud-title').textContent=loading?'Preparing the airspace':paused&&page==='flight'?'Flight paused':pageTitle[page]
+  $('menu-lead').textContent=loading?'The world will appear when the first view is ready.':paused&&page==='flight'?
+    'Your position and flight clock are held.':pageTip[page]
+  $('pitch-options').hidden=!paused||page!=='flight'
+  $('menu-key-help').textContent=paused?'H shows render data in flight':loading?'Loading continues without tab focus':'Escape returns to the title'
+  for(const p of pages)$('pane-'+p).hidden=p!==page||loading||screen==='title'
   for(const b of $('menu-nav').querySelectorAll('[data-page]'))b.setAttribute('aria-pressed',String(b.dataset.page===page))
 }
 function state(next,{focus=true}={}){
@@ -68,7 +78,7 @@ function state(next,{focus=true}={}){
   $('title-card').hidden=next!=='title'
   $('back-title').hidden=next!=='welcome'&&next!=='review'
   const loading=next==='loading',paused=next==='paused',measuring=next==='benchmarking',flying=next==='flight'||measuring
-  $('menu-lead').textContent=loading?'Preparing the airspace.':paused?'Flight paused.':next==='review'?'Matched render inspection.':'Take the ridge. Find the lift.'
+  $('menu-scroll').scrollTop=0
   $('menu-nav').hidden=loading
   $('pair-route').hidden=true
   $('flight-actions').hidden=!loading&&!paused
@@ -77,7 +87,6 @@ function state(next,{focus=true}={}){
   $('setup').hidden=paused
   $('bench-settings').hidden=paused
   $('benchmark').hidden=paused
-  $('pitch-options').hidden=!paused
   $('pitch-welcome-help').hidden=paused
   $('journeys').hidden=paused
   $('load').parentElement.hidden=paused
@@ -190,7 +199,12 @@ function renderTelemetry({renderer,backend,view,live}){
   $('data-values').replaceChildren(...nodes)
   telemetryRows=known;syncTelemetry()
 }
-dialog.addEventListener('cancel',e=>e.preventDefault())
+dialog.addEventListener('cancel',e=>{
+  e.preventDefault()
+  // Native dropdowns may consume the first Escape themselves. Once the
+  // dialog sees a cancel, never trap focus on the select or file input.
+  exitDesk()
+})
 for(const b of $('menu-nav').querySelectorAll('[data-page]'))b.addEventListener('click',()=>pickPage(b.dataset.page))
 async function wasm(signal){
   const response=await fetchAsset(new URL('../graph/graph.wasm',import.meta.url),{signal})
@@ -518,7 +532,21 @@ for(const button of $('title-launch').querySelectorAll('[data-title]')){
   button.onpointerenter=e=>{if(e.pointerType==='mouse')focusTitle(name)}
 }
 $('title-prompt').onclick=()=>chooseTitle(selectedTitle)
-$('back-title').onclick=()=>{focusTitle('free');state('title')}
+function returnToTitle(){
+  if(operation||(screen!=='welcome'&&screen!=='review'))return
+  focusTitle('free');state('title')
+}
+function exitDesk(){
+  const target=deskEscape(screen,menuPage,operation)
+  if(target==='title'){
+    returnToTitle();return true
+  }
+  if(target==='pause-home'){
+    pickPage('flight');$('resume').focus({preventScroll:true});return true
+  }
+  return false
+}
+$('back-title').onclick=returnToTitle
 $('system').onchange=()=>{if(operation)pendingMode=$('system').value;else current?.setRenderLane($('system').value)}
 $('stop').onclick=()=>operation?.controller.abort(new DOMException('User stopped','AbortError'))
 function resume(){
@@ -553,10 +581,7 @@ addEventListener('keydown',e=>{
     e.preventDefault();toggleTelemetry();return
   }
   if(e.key!=='Escape')return
-  if(!job&&(screen==='welcome'||screen==='review')){
-    if(e.target?.matches?.('select,input'))return
-    e.preventDefault();$('back-title').click();return
-  }
+  if(exitDesk()){e.preventDefault();return}
   if(job?.kind==='benchmark'){e.preventDefault();job.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'));return}
   if(job?.input)job.input.key(e)
   else if(job?.gate){e.preventDefault();job.gate.pause();status('Loading continues. Flight will wait for Resume.')}
@@ -582,6 +607,8 @@ $('save').onclick=()=>{
 
 
 reflectMode()
-const firstPage=pages.includes(value.get('menu'))?value.get('menu'):null
+const requestedPage=value.get('menu')==='settings'?'flight':value.get('menu')
+const firstPage=pages.includes(requestedPage)?requestedPage:null
 pickPage(firstPage??'flight')
 state(firstPage?'welcome':'title',{focus:false})
+if(firstPage)warmTitle()

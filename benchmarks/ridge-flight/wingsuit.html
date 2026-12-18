@@ -29,11 +29,14 @@
     <button id="capture-perf" type="button">Save performance samples</button><dl id="data-values"></dl>
   </aside>
   <dialog class="flight-menu" id="flight-menu" aria-labelledby="cloud-title">
-    <div class="menu-header"><button id="back-title" type="button" hidden>‹ Title screen</button><span class="section-index">RESIDENT / FLIGHT WORKSHOP</span><span class="alpha-mark">WIP</span></div>
-    <h1 id="cloud-title">Cloudsurf<span aria-hidden="true">.</span></h1>
-    <p class="menu-lead" id="menu-lead">Take the ridge. Find the lift.</p>
-    <p class="menu-status" id="status" role="status" aria-live="polite"></p>
-    <nav class="menu-nav" id="menu-nav" aria-label="Cloudsurf menu">
+    <header class="menu-header">
+      <div class="menu-heading">
+        <span class="section-index">CLOUDSURF / FLIGHT DESK</span>
+        <h1 id="cloud-title">Flight setup</h1>
+      </div>
+      <button id="back-title" type="button" aria-keyshortcuts="Escape" hidden><span aria-hidden="true">‹</span> Back to title</button>
+    </header>
+    <nav class="menu-nav" id="menu-nav" aria-label="Cloudsurf settings">
       <button data-page="flight" aria-pressed="true" type="button">Flight</button>
       <button data-page="benchmark" aria-pressed="false" type="button">Benchmark</button>
       <button data-page="tech" aria-pressed="false" type="button">Tech</button>
@@ -42,6 +45,9 @@
     <div class="menu-actions" id="flight-actions" hidden>
       <button class="primary" id="resume" type="button">Resume flight</button><button id="stop" type="button" disabled>End flight</button>
     </div>
+    <div class="menu-scroll" id="menu-scroll" role="region" aria-label="Settings content" tabindex="0">
+      <p class="menu-lead" id="menu-lead">Choose your world and launch settings.</p>
+      <p class="menu-status" id="status" role="status" aria-live="polite"></p>
       <label id="pitch-options" hidden>Pitch inversion
         <select id="pitch-mode" aria-describedby="pitch-help">
           <option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option>
@@ -63,7 +69,7 @@
         <button class="primary launch" id="free" type="button">Free Flight <span aria-hidden="true">↗</span></button><button id="replay" type="button">Replay the 93 s flight</button>
         <button id="bookmark" type="button" disabled>Replay last marked spot</button>
       </div>
-      <label class="tape-picker">Load a flight recording<input type="file" id="load" accept="application/json,.json"></label>
+      <label class="tape-picker">Import flight recording<input type="file" id="load" accept="application/json,.json"></label>
       <p id="help" class="chord-help"><kbd>WASD</kbd> Run on foot / W nose down, S up, A/D strafe · <kbd>SHIFT</kbd> Tap for jetpack · recharges while idle · <kbd>SPACE</kbd> Jump while running / airbrakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Thermal vision · <kbd>H</kbd> Render data</p>
     </section>
     <section class="menu-page" id="pane-benchmark" aria-label="Benchmark choices" hidden>
@@ -81,7 +87,7 @@
     </section>
     <section class="menu-page" id="pane-tech" aria-label="Renderer settings and tools" hidden>
       <label>Renderer<select id="system"><option value="stock">JS frame graph</option><option value="resident" selected>Resident C/Wasm</option></select></label>
-      <p>Renderer choice is shared by Free Flight and replay. <kbd>H</kbd> shows what the current flight is submitting.</p>
+      <p>Choose the frame graph for Free Flight and replay. <kbd>H</kbd> in flight shows the work being submitted.</p>
       <div class="tech-links"><a href="./stream.html">Dense vegetation worker scaling (4 vs 8)</a></div>
     </section>
     <section class="menu-page" id="pane-credits" aria-label="Cloudsurf credits" hidden>
@@ -95,7 +101,8 @@
       </article>
     </section>
     <section id="comparison" class="comparison-drawer" hidden aria-label="Matched coast captures"></section>
-    <div class="menu-footer"><button id="save" type="button" disabled>Save flight / evidence</button><span>Escape pauses · H toggles render data</span></div>
+    </div>
+    <footer class="menu-footer"><button id="save" type="button" disabled>Save flight / evidence</button><span id="menu-key-help">Escape returns to the title</span></footer>
   </dialog>
   <noscript><p class="title-noscript">Enable JavaScript to fly Cloudsurf.</p></noscript>
 </main><script type="module" src="./flight/main.js"></script></body></html>

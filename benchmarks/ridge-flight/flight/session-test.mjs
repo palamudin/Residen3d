@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {flightGate,pauseControls,coveredAim} from './session.mjs'
+import {flightGate,pauseControls,coveredAim,deskEscape} from './session.mjs'
 import {cooperate,prepareLive,waitForVisible} from './load-tasks.mjs'
 import {transformTreeBake,crownCaptureSources} from '../showcase/tree-bake-transform.mjs'
 import {waitAtlasFence,readAuthorAtlas} from '../showcase/atlas-readback.mjs'
@@ -195,4 +195,20 @@ test('asset startup reports the local source on failure, rejects HTML masqueradi
     await assert.rejects(()=>fetchAsset('./graph/graph.wasm',{},async()=>new Response('',{status:404})),/HTTP 404/)
     await assert.rejects(()=>fetchAsset('./graph/graph.wasm',{},async()=>{throw new DOMException('cancelled','AbortError')}),{name:'AbortError'})
   }finally{globalThis.location=original}
+})
+
+
+test('Flight Desk Escape exits every welcome tab or returns to a still-paused flight',()=>{
+  for(const page of ['flight','benchmark','tech','credits']){
+    assert.equal(deskEscape('welcome',page,null),'title')
+    assert.equal(deskEscape('review',page,null),'title')
+    assert.equal(deskEscape('paused',page,{}),page==='flight'?null:'pause-home')
+  }
+  for(const mode of ['title','loading','benchmarking','flight'])assert.equal(deskEscape(mode,'tech',{}),null)
+  const html=readFileSync(new URL('../wingsuit.html',import.meta.url),'utf8')
+  const main=readFileSync(new URL('./main.js',import.meta.url),'utf8')
+  assert.ok(html.indexOf('id="back-title"')<html.indexOf('id="menu-scroll"'))
+  assert.ok(html.indexOf('id="resume"')<html.indexOf('id="menu-scroll"'))
+  assert.match(main,/if\(exitDesk\(\)\)\{e.preventDefault\(\);return\}/)
+  assert.doesNotMatch(main,/if\(e.target\?\.matches\?\.\('select,input'\)\)return/)
 })
