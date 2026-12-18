@@ -26,7 +26,7 @@ export function emittersAtBeach(land){
   return anchors
 }
 
-export async function createRidgeFire({device,land}){
+export async function createRidgeFire({device,land,colorFormat}){
   if(qualityName!=='high'||NX!==64||NY!==128||NZ!==64||quality.pressure!==24||!quality.bloom)
     throw Error('World fire requires the full original High quality specialization (?quality=high)')
   const anchors=emittersAtBeach(land)
@@ -45,7 +45,7 @@ export async function createRidgeFire({device,land}){
     return sim
   })
   const source=liftOriginalVolume(volumeFn)
-  const compositor=await createWorldFireCompositor({device,wgsl:source.wgsl,anchors:anchors.map(a=>a.position)})
+  const compositor=await createWorldFireCompositor({device,colorFormat,wgsl:source.wgsl,anchors:anchors.map(a=>a.position)})
   const clock=createFireClock(sims,DT)
   let width=0,height=0
   function getGpuBuffer(field){

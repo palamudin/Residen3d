@@ -6,6 +6,7 @@ import { sea } from './vendor/ridge/src/coast/sea.js'
 import { meadow } from './vendor/ridge/src/coast/meadow.js'
 import weatherShader from './vendor/ridge/src/coast/weather.wgsl?raw'
 import { applyPose, near,far } from './route.js'
+import {authorBeach} from './world/author-view.mjs'
 
 export async function nativeBackend(canvas, options = {}) {
   const {width,height}=canvas
@@ -26,7 +27,7 @@ export async function nativeBackend(canvas, options = {}) {
     const material=weather.bind([scenery,trees.canopy,gpu.terrainDepth().createView()])
     waves.resize(reflection)
     if(options.worldEffect){
-      worldLayer=await options.worldEffect({device:gpu.device,land})
+      worldLayer=await options.worldEffect({device:gpu.device,land,colorFormat:gpu.colorFormat})
       gpu.installWorldLayer(worldLayer)
     }
     function skyAndSea(pass) {
@@ -41,6 +42,8 @@ export async function nativeBackend(canvas, options = {}) {
       barrier:'GPUQueue.onSubmittedWorkDone; upstream may read back on fallback adapters',
       reset(){gpu.resetHistory()},
       setWorldGraph:gpu.setWorldGraph,
+      setWorldVisual:gpu.setWorldVisual,
+      getAuthorBeach:()=>authorBeach(land),
       gpuSamples:gpu.gpuSamples,
       world:worldLayer ? {anchors:worldLayer.anchors,profile:worldLayer.profile} : null,
       async frame(pose,t,flags) {

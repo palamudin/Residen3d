@@ -45,13 +45,14 @@ fn entry(eye:vec3f,rd:vec3f)->f32 {
   let volume=vec4f(emission,a.w*b.w);
   if (volume.w==1. && all(volume.xyz==vec3f(0.))) { return base; }
   // Ridge scene color is display-space. The first integrated convention decodes
-  // the background to approximate linear response and re-encodes once; preserves
-  // source emission through an HDR intermediate rather than an opaque orange sprite.
+  // the background to approximate linear response and re-encodes once. The
+  // target has exactly the stock format, so a missed ray does not shift it.
   let radiance=base.rgb*base.rgb*volume.w + volume.rgb*.85*frame.exposure;
   return vec4f(sqrt(max(radiance,vec3f(0.))),base.a);
 }
 `;
-export async function createWorldFireCompositor({device,wgsl,anchors}){
+export async function createWorldFireCompositor({device,wgsl,anchors,colorFormat='rgba8unorm'}){
+  if(!['bgra8unorm','rgba8unorm'].includes(colorFormat))throw Error('Unexpected original Ridge color format')
   const module=device.createShaderModule({label:'Original RealFire High optics + Ridge depth',code:wgsl+'\n'+passWgsl})
   const info=await module.getCompilationInfo()
   const errors=info.messages.filter(m=>m.type==='error')
@@ -59,14 +60,14 @@ export async function createWorldFireCompositor({device,wgsl,anchors}){
   const pipeline=await device.createRenderPipelineAsync({
     label:'Ridge + RealFire experimental world pass',layout:'auto',
     vertex:{module,entryPoint:'vertex'},
-    fragment:{module,entryPoint:'pixel',targets:[{format:'rgba16float'}]}
+    fragment:{module,entryPoint:'pixel',targets:[{format:colorFormat}]}
   })
   const uniform=device.createBuffer({size:32,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
   let target=null
   return {
     resize(w,h){
       target?.destroy()
-      target=device.createTexture({label:'World fire HDR',format:'rgba16float',size:[w,h],
+      target=device.createTexture({label:'World fire color in original Ridge format',format:colorFormat,size:[w,h],
         usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT})
     },
     encode({encoder,frame,color,depth,fields}){

@@ -61,7 +61,7 @@ export function transformRidgeGpu(source) {
   one('    device.queue.writeBuffer(frame, 0, data)',`    const trace=proof||workload ? [] : null
     if(trace&&!wantProof)throw Error('Proof capture requires explicit opt-in')
     if(worldLayer&&(timed||trace))throw Error('Experimental world stage is not qualified for proof/timing')
-    if(worldLayer)worldLayer.advance(data[35],worldTick)
+    if(worldLayer&&showWorld)worldLayer.advance(data[35],worldTick)
     if(timed&&timedCount>=timedFrames)throw Error('Exceeded timed frame budget')
     const stamp=timed&&queries
     function observe(pass,tag){
@@ -98,7 +98,7 @@ export function transformRidgeGpu(source) {
   one('mipmaps(encoder, reflection, reflectionPipeline)','mipmaps(encoder, reflection, reflectionPipeline,1,reflection.mipLevelCount,trace)')
   one('    const reflected = data.slice()',`    let reflectedData,previousData,worldView
     function compositeWorld(){
-      if(worldLayer)worldView=worldLayer.encode({encoder,frame,color:current.createView(),depth:sceneDepth.createView()})
+      if(worldLayer&&showWorld)worldView=worldLayer.encode({encoder,frame,color:current.createView(),depth:sceneDepth.createView()})
     }
     if (!activeGraph) {
     const reflected = data.slice()`)
@@ -118,7 +118,7 @@ export function transformRidgeGpu(source) {
   one('      current.createView(), history[read].createView()', '      worldView ?? current.createView(), history[read].createView()');
   one('    index = 1-index\n    if (software) {',`    }
     if (activeGraph) {
-      const count=activeGraph.schedule(data, reflection.mipLevelCount,!!worldLayer)
+      const count=activeGraph.schedule(data, reflection.mipLevelCount,!!worldLayer&&showWorld)
       device.queue.writeBuffer(reflectedFrame,0,activeGraph.reflected)
       device.queue.writeBuffer(previous,0,activeGraph.previous)
       reflectedData=activeGraph.reflected
@@ -163,7 +163,8 @@ export function transformRidgeGpu(source) {
   one('    return device.queue.onSubmittedWorkDone()',
     '    const done=device.queue.onSubmittedWorkDone()\n    return trace ? done.then(collect) : done');
   one('    previousClip = null\n    current','    previousClip = null\n    activeGraph?.resetOnResize()\n    current');
-  one('  function resize() {', `  let worldLayer=null
+  one('  function resize() {', `  let worldLayer=null,showWorld=true
+  function setWorldVisual(value){showWorld=Boolean(value)}
   function installWorldLayer(layer){
     if(worldLayer||timedFrames||wantProof)throw Error('World layer needs an unmeasured fresh Ridge view')
     worldLayer=layer
@@ -182,7 +183,7 @@ export function transformRidgeGpu(source) {
   function resize() {`);
   one('    return [scenery.createView(), reflection.createView()]',
       '    worldLayer?.resize(canvas.width,canvas.height)\n    return [scenery.createView(), reflection.createView()]');
-  one('device, buffer, pipeline, texture, resize, draw,','device: sceneDevice, adapterInfo: adapter.info, gpuSamples, buffer, pipeline, texture, resize, draw, installWorldLayer, setWorldGraph,');
+  one('device, buffer, pipeline, texture, resize, draw,','device: sceneDevice, adapterInfo: adapter.info, gpuSamples, colorFormat:format, buffer, pipeline, texture, resize, draw, installWorldLayer, setWorldGraph, setWorldVisual,');
   one('resetHistory() { previousClip = null }','resetHistory() { previousClip = null; activeGraph?.cut() }');
   return source;
 }
