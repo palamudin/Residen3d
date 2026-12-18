@@ -47,7 +47,7 @@ function fake(){
   const pipeline=d=>{
     const stages={}
     for(const name of ['vertex','fragment','compute'])if(d[name])stages[name]=pipelineStage(name,d[name])
-    commands.push(['pipeline-descriptor',d.label??d.fragment?.module?.label,stages,d.fragment?.entryPoint])
+    commands.push(['pipeline-descriptor',d.label??d.fragment?.module?.label,stages,d.fragment?.entryPoint,d.layout?.bindGroupLayouts?.[1]?.entries])
     return {label:d.label??d.fragment?.module?.label,entry:d.compute?.entryPoint??'raster',getBindGroupLayout:i=>i}
   }
   const device={
@@ -173,7 +173,11 @@ test('20 km scene replays identical terrain, volume and pass inputs on JS and C 
   const stages=['forest','author depth atlas','meadow','Foliage alpha sun caster',
     'Foliage reconstructed depth sun caster','Meadow wind-bent sun caster']
   for(const name of stages)assert.ok(commands.some(c=>c[0]==='shader'&&c[1]===name))
-  const entry=label=>commands.find(c=>c[0]==='pipeline-descriptor'&&c[1]===label)?.slice(2)
+  const descriptor=label=>commands.find(c=>c[0]==='pipeline-descriptor'&&c[1]===label)
+  const entry=label=>descriptor(label)?.slice(2,4)
+  assert.deepEqual(descriptor('author depth atlas')[4].map(x=>[x.binding,x.texture.viewDimension]),
+    [[0,'2d'],[1,'2d'],[2,'2d'],[3,'2d'],[4,'3d']])
+  assert.deepEqual(descriptor('Foliage reconstructed depth sun caster')[4].map(x=>x.binding),[0,1])
   assert.deepEqual(entry('author depth atlas'),[{vertex:'vertex',fragment:'pixel'},'pixel'])
   assert.deepEqual(entry('Foliage reconstructed depth sun caster'),[{vertex:'vertex',fragment:'shadowPixel'},'shadowPixel'])
   prepared.dispose()
@@ -315,7 +319,7 @@ for(const profile of ['original','watershed'])test(profile+' woodland submits th
       plantAssetFactory(_role,gpu,{depthPipeline,atlasSun}){
         const phantom=device.createTexture({label:'non-raster fixture atlas'}).createView()
         return {packets:[],choose:()=>3,threshold:6,atlasBounds:[0,.5,0,1],
-          depth:depthPipeline.bind([phantom,phantom,phantom]),shadow:atlasSun.bind([phantom,phantom]),dispose(){}}
+          depth:depthPipeline.bind([phantom,phantom,phantom,phantom,phantom]),shadow:atlasSun.bind([phantom,phantom]),dispose(){}}
       }
     })
     try{
@@ -444,7 +448,7 @@ test('the hidden opening frame consumes ready seeded near trees, far impostors a
       const vertex=gpu.buffer(new Float32Array(36)),index=gpu.buffer(new Uint16Array([0,1,2]),GPUBufferUsage.INDEX)
       const packet={vertex,index,indexType:'uint16',count:3,material:{main:meshPipeline.bind([t,t,t,t]),sun:meshSun.bind([t])}}
       return {packets:[[packet],[packet],[packet]],choose:f=>f*100>1.7?0:3,threshold:1.7,
-        atlasBounds:[0,.5,0,1],depth:depthPipeline.bind([t,t,t]),shadow:atlasSun.bind([t]),dispose(){vertex.destroy();index.destroy()}}
+        atlasBounds:[0,.5,0,1],depth:depthPipeline.bind([t,t,t,t,t]),shadow:atlasSun.bind([t]),dispose(){vertex.destroy();index.destroy()}}
     }
   })
   try{

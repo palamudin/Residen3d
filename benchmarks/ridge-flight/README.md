@@ -198,9 +198,16 @@ records submitted scene work, not a hardware screenshot or present time.
 
 Choose **Ground launch** from an expanded coastal scene or add
 `&start=ground`, for example
-`/wingsuit.html?showcase=1&terrain=rocky&start=ground`. The coastal v7
+`/wingsuit.html?showcase=1&terrain=rocky&start=ground`. The coastal v8
 controller starts on a dry cleared pad (a dry meadow on the previous coast).
 Run with WASD, steer with the mouse, and press Space while running to jump.
+**Pitch inversion** is selectable in the Flight menu, including while
+paused. **None** keeps normal mouse look; **Flight only** makes a physical
+mouse push dive and a pull climb without changing walking or RMB look;
+**All** also flips vertical on-foot aim and RMB free look. W/S always run
+forward/back on foot and lower/raise the nose in flight. The setting is kept
+on this browser and recorded per tick in new flights, so changing it mid-run
+does not change the result of a replay.
 On foot, Q/E do not jump; after liftoff, Space applies both airbrakes and Q/E
 remain independent. A Space key held through liftoff is not reinterpreted as
 an airbrake until you release it. RMB still looks without steering.
@@ -214,5 +221,39 @@ recharge countdown, available bursts and whether Shift needs releasing.
 Charge, movement and gusts all stop with the simulation. Safe terrain
 landings settle back into walking/running without a respawn. Ground stride
 adds a small camera-only bob; coherent horizontal flight gusts perturb the
-aerodynamics rather than the camera. Existing v3–v6 tapes and the pinned
+aerodynamics rather than the camera. Existing v3–v7 tapes and the pinned
 Ridge/benchmark controller retain their original inputs and timing.
+
+### Cloud motion review
+
+Cloudsurf keeps the Tarmac optical-depth lighting and working 3D-noise shapes.
+The new volume march gives the near field smaller cells, filters unresolved
+distant pores by cell footprint, and clips these cells at terrain without
+resampling the whole ray. Cloudy uses the same optical response but leaves
+larger weather-cell openings; Partly and Overcast keep their prior density.
+The sea reflection and terrain cloud shadow use the same field.
+
+To isolate any remaining camera-motion artifact, use the same flight recording
+and plot the same ticks on the same hardware. Start with the default. Append
+one parameter at a time to the wingsuit launch URL: `&cloudmarch=old` selects
+the previous aligned march and coverage, `&cloudres=full` isolates the
+half-resolution reconstruction, and `&cloudhistory=off` disables sky history
+without changing opaque reprojection. **H** identifies the active settings.
+These are diagnostic Free Flight/replay options, not benchmark changes.
+
+### Live woodland relighting
+
+Close meshes and depth impostors share the same scene-linear crown lighting,
+including current cloud/shadow, sky visibility and world-space diffuse
+bounce. SamG-Coder's depth atlas retains its source geometry, capture
+directions and supersampling. The additional attachment contains leaf/bark
+fraction and intrinsic occlusion, not a baked sun or sky gradient. Mesh and
+impostor exchange complementary MSAA samples in a short handoff band; tree
+identity, underlying position, and the two sunlight caster budgets do not
+change.
+
+This revises the local impostor cache. The first woodland launch rebakes the
+seven biome roles before revealing the first frame; later launches can reuse
+that browser-local cache. The additional 960×960 attachment is 3.52 MiB per
+role at level zero, or about 4.69 MiB with its WebGPU mip chain. No baked atlas
+is distributed with the repository.

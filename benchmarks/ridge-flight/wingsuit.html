@@ -34,12 +34,18 @@
         <label id="flora-options" hidden>Vegetation<select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland</option></select></label>
         <label id="worker-options" hidden>Meadow workers<select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></label>
       </div>
+      <label id="pitch-options" hidden>Pitch inversion
+        <select id="pitch-mode" aria-describedby="pitch-help">
+          <option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option>
+        </select>
+        <small id="pitch-help">Flight only: push the mouse to dive. All: also invert on-foot aim and right-mouse look. W/S still run normally on foot. Replays keep their recorded settings.</small>
+      </label>
       <div id="journeys" class="menu-actions">
         <button class="primary launch" id="free" type="button">Free Flight <span aria-hidden="true">↗</span></button><button id="replay" type="button">Replay the 93 s flight</button>
         <button id="bookmark" type="button" disabled>Replay last marked spot</button>
       </div>
       <label class="tape-picker">Load a flight recording<input type="file" id="load" accept="application/json,.json"></label>
-      <p id="help" class="chord-help"><kbd>WASD</kbd> Run on foot / pitch &amp; strafe in flight · <kbd>SHIFT</kbd> Tap for jetpack · coast recharges while idle · <kbd>SPACE</kbd> Jump while running / airbrakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Coastal thermal vision · <kbd>H</kbd> Render data</p>
+      <p id="help" class="chord-help"><kbd>WASD</kbd> Run on foot / W nose down, S up, A/D strafe · <kbd>SHIFT</kbd> Tap for jetpack · coast recharges while idle · <kbd>SPACE</kbd> Jump while running / airbrakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Coastal thermal vision · <kbd>H</kbd> Render data</p>
     </section>
     <section class="menu-page" id="pane-benchmark" aria-label="Benchmark choices" hidden>
       <article class="mode-card"><span class="section-index">PINNED RIDGE / 93 S FLIGHT</span><h2>Original Ridge A/B</h2>

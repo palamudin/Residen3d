@@ -7,7 +7,7 @@ import {authoredAtlasOptions,plantAtlasInfo} from './plant-source.mjs'
 import {cooperate} from '../flight/load-tasks.mjs'
 import {readAuthorAtlas} from './atlas-readback.mjs'
 
-const database='resident-proc-three-author-depth-v1'
+const database='resident-proc-three-author-depth-material-v2'
 const canCache=()=>typeof indexedDB!=='undefined'
 async function use(mode,job){
   if(!canCache())return null
@@ -24,7 +24,7 @@ async function use(mode,job){
   }finally{db.close()}
 }
 async function atlasId(recipe){
-  const seed=JSON.stringify({package:'threejs-tree-gen@2.14.0',recipe,settings:authoredAtlasOptions})
+  const seed=JSON.stringify({package:'threejs-tree-gen@2.14.0',recipe,settings:authoredAtlasOptions,channel:'PBR-pigment+coverage/normal+depth+roughness/class+intrinsic-occlusion'})
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(seed))),x=>x.toString(16).padStart(2,'0')).join('')
 }
 function validate(packet,id){
@@ -32,8 +32,8 @@ function validate(packet,id){
   if(!packet||packet.id!==id||packet.size!==size||!(packet.radius>0)||
     !Array.isArray(packet.center)||packet.center.length!==3||!packet.center.every(Number.isFinite)||
     !(packet.color instanceof Uint8Array)||!(packet.surface instanceof Uint8Array)||
-    packet.color.byteLength!==bytes/2||packet.surface.byteLength!==bytes/2)return null
-  for(let k=3;k<packet.color.length;k+=4)if(packet.color[k]>127)return packet
+    !(packet.material instanceof Uint8Array)||packet.color.byteLength!==bytes/2||packet.surface.byteLength!==bytes/2||packet.material.byteLength!==bytes/2)return null
+  for(let k=3;k<packet.color.length;k+=4)if(packet.color[k]>127&&packet.material[k]===packet.color[k])return packet
   return null
 }
 export async function bakeAuthorAtlas(prep,{signal,progress=()=>{},cache=true,sourceTree=null}={}){
@@ -52,10 +52,10 @@ export async function bakeAuthorAtlas(prep,{signal,progress=()=>{},cache=true,so
   try{
     // Same pinned render/resolve and GL rows, with task-based scheduling
     // rather than the upstream RAF yield and Three's readback timer.
-    atlas=await bakeImpostorAsync(renderer,tree,{...authoredAtlasOptions,signal,onProgress:progress,yieldTask:cooperate})
+    atlas=await bakeImpostorAsync(renderer,tree,{...authoredAtlasOptions,signal,onProgress:progress,yieldTask:cooperate,residentCrownMaterials:true})
     const {size,radius,center}=atlas
-    const {color,surface}=await readAuthorAtlas(renderer,atlas,signal)
-    const packet=validate({id,size,radius,center:center.toArray(),color,surface},id)
+    const {color,surface,material}=await readAuthorAtlas(renderer,atlas,signal,cooperate,true)
+    const packet=validate({id,size,radius,center:center.toArray(),color,surface,material},id)
     if(!packet)throw Error('Author depth atlas was blank or had an unexpected capture layout')
     if(cache)await use('readwrite',s=>s.put(packet,id)).catch(()=>{})
     return {...packet,fromCache:false}
@@ -92,6 +92,7 @@ export function uploadAuthorAtlas(device,packet){
   }
   const color=one('Authored ProcThreeTree colour and coverage',packet.color)
   const surface=one('Authored ProcThreeTree normal, depth and roughness',packet.surface)
-  return {color:color.createView(),surface:surface.createView(),center:packet.center,radius:packet.radius,
-    dispose(){color.destroy();surface.destroy()}}
+  const material=one('Authored ProcThreeTree leaf fraction and intrinsic occlusion',packet.material)
+  return {color:color.createView(),surface:surface.createView(),material:material.createView(),center:packet.center,radius:packet.radius,
+    dispose(){color.destroy();surface.destroy();material.destroy()}}
 }

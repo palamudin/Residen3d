@@ -21,9 +21,9 @@ export async function waitAtlasFence(gl,signal,task=cooperate){
   }finally{gl.deleteSync(fence)}
 }
 
-export async function readAuthorAtlas(renderer,atlas,signal,task=cooperate){
+export async function readAuthorAtlas(renderer,atlas,signal,task=cooperate,extra=false){
   const {size,target}=atlas
-  if(target.textures?.length!==2||target.width!==size||target.height!==size)
+  if(target.textures?.length!==(extra?3:2)||target.width!==size||target.height!==size)
     throw Error('Author atlas MRT dimensions changed')
   const color=new Uint8Array(size*size*4),surface=new Uint8Array(size*size*4)
   await waitAtlasFence(renderer.getContext(),signal,task)
@@ -32,5 +32,10 @@ export async function readAuthorAtlas(renderer,atlas,signal,task=cooperate){
   await task(signal)
   signal?.throwIfAborted()
   renderer.readRenderTargetPixels(target,0,0,size,size,surface,undefined,1)
-  return {color,surface}
+  if(!extra)return {color,surface}
+  const material=new Uint8Array(size*size*4)
+  await task(signal)
+  signal?.throwIfAborted()
+  renderer.readRenderTargetPixels(target,0,0,size,size,material,undefined,2)
+  return {color,surface,material}
 }

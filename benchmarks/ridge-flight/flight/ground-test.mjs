@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPilot,GROUND_PROFILE,AIR_RECHARGE_PROFILE,RECHARGE,SIM_HZ,PROFILE,LEGACY_PROFILE,SURF_PROFILE,GROUND_IDLE,IDLE} from './controller.mjs'
+import {createPilot,GROUND_PROFILE,AIR_RECHARGE_PROFILE,PITCH_PROFILE,RECHARGE,SIM_HZ,PROFILE,LEGACY_PROFILE,SURF_PROFILE,GROUND_IDLE,PITCH_IDLE,IDLE} from './controller.mjs'
 import {createRecorder,replayer,validateTape} from './tape.mjs'
 import {FOOT,flightTurbulence,meetTerrain} from './surface-motion.mjs'
+import {pitchPreference,savePitchPreference} from './pitch-mode.mjs'
 import {flightGate} from './session.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {createRegion} from '../showcase/region.mjs'
@@ -248,4 +249,88 @@ test('v7 thermal station supports recurring deliberate pulses, not a permanent c
   assert.deepEqual(play.pilot.snapshot(),ready);assert.deepEqual(play.pilot.pose(),a.pose())
   t.diagnostic(JSON.stringify({actualThermalStationM:thermDomain.start.y,peakM:f(ready.maxHeight),
     airbornePulses:progress,calmBursts:idle.pulses,calmDescentM:f(1780-idle.position[1])}))
+})
+
+test('flight-only and all modes lower nose and trajectory for mouse push/W and raise them for pull/S',()=>{
+  const first={...st,y:1130,speed:46},mk=p=>createPilot({domain,heightAt:flat,environment,start:first,profile:p})
+  const mouse=(y,mode)=>[...GROUND_IDLE.slice(0,5),y,0,0,0,0,mode]
+  const keys=(w,mode)=>[w,...GROUND_IDLE.slice(1),mode]
+  const [push,pull,keyDown,keyUp,normal,allPush]=Array.from({length:6},()=>mk(PITCH_PROFILE))
+  const old=mk(AIR_RECHARGE_PROFILE)
+  for(const [pilot,key] of [[push,mouse(127,1)],[pull,mouse(-127,1)],[keyDown,keys(-127,1)],
+    [keyUp,keys(127,1)],[normal,mouse(127,0)],[allPush,mouse(127,2)],[old,mouse(127,0).slice(0,10)]])repeat(pilot,key,132)
+  for(const [p,q] of [[push,pull],[keyDown,keyUp]]){
+    assert.ok(p.snapshot().aimPitch<q.snapshot().aimPitch-.35)
+    assert.ok(p.snapshot().pitch<q.snapshot().pitch-.25)
+    assert.ok(p.snapshot().velocity[1]<q.snapshot().velocity[1]-2)
+    assert.ok(p.snapshot().position[1]<q.snapshot().position[1]-1)
+  }
+  assert.deepEqual(normal.snapshot(),old.snapshot());assert.deepEqual(normal.pose(),old.pose())
+  assert.deepEqual(allPush.snapshot(),push.snapshot())
+})
+
+test('none and flight-only preserve walking/free-look; all flips vertical aim without altering ground travel',()=>{
+  const make=(extra={})=>createPilot({domain,heightAt:flat,environment,start:{...st,...extra},profile:PITCH_PROFILE})
+  const [zero,flight,all]=Array.from({length:3},()=>make())
+  const aimWalk=[-127,0,0,0,0,25,0,0,0,0]
+  for(const [p,mode] of [[zero,0],[flight,1],[all,2]])repeat(p,[...aimWalk,mode],45)
+  assert.deepEqual(zero.snapshot(),flight.snapshot())
+  assert.deepEqual(zero.snapshot().position,all.snapshot().position)
+  assert.ok(zero.snapshot().aimPitch>0&&all.snapshot().aimPitch<0&&zero.snapshot().groundSpeed>4)
+  const [a,b,c]=Array.from({length:3},()=>make({y:680,speed:43}))
+  for(const [p,mode] of [[a,0],[b,1],[c,2]])repeat(p,[...look,mode],35)
+  assert.deepEqual(a.snapshot(),b.snapshot());assert.deepEqual(a.pose(),b.pose())
+  assert.deepEqual(a.snapshot().position,c.snapshot().position)
+  assert.equal(a.snapshot().head[1],-c.snapshot().head[1])
+  assert.notDeepEqual(a.pose(),c.pose())
+})
+
+test('pitch switches mid-flight are in the tape, and takeoff applies mouse aim only on foot',()=>{
+  const p=createPilot({domain,heightAt:flat,environment,start:st,profile:PITCH_PROFILE})
+  const tapeWriter=createRecorder({domain,start:p.start,environment,profile:PITCH_PROFILE})
+  const record=(row,count=1)=>{repeat(p,row,count);tapeWriter.record(row,count)}
+  const aim=[-127,0,0,0,0,25,0,0,0,0,1],jet=[-127,0,1,0,0,111,0,0,0,0,1]
+  record(aim,45)
+  const prior=p.snapshot();record(jet)
+  assert.equal(p.snapshot().grounded,false)
+  assert.ok(Math.abs(p.snapshot().aimPitch-(prior.aimPitch+111/127*2.2/SIM_HZ))<1e-12)
+  record([...PITCH_IDLE.slice(0,5),-64,0,0,0,0,1],85)
+  record([...look,2],77)
+  record([...PITCH_IDLE.slice(0,5),64,0,0,0,0,0],73)
+  const tape=tapeWriter.export(),replay=replayer(tape,flat,domain)
+  for(const tick of [32,65,111,202,tape.ticks])replay.advance(tick)
+  assert.deepEqual(p.snapshot(),replay.pilot.snapshot());assert.deepEqual(p.pose(),replay.pilot.pose())
+  assert.deepEqual(tape.segments.map(r=>r.at(-1)),[1,1,1,2,0])
+  const malformed=structuredClone(tape);malformed.segments[2][11]=3
+  assert.throws(()=>validateTape(malformed,domain),/Invalid/)
+})
+
+test('the browser pitch selection is sampled at the next tick, defaults to None, and handles storage denial',async()=>{
+  const {liveControls}=await import('./live-input.mjs')
+  const preferences=new Map(),local=()=>({getItem:k=>preferences.get(k),setItem:(k,v)=>preferences.set(k,v)})
+  assert.equal(pitchPreference(local),'none');assert.equal(savePitchPreference('flight',local),'flight')
+  assert.equal(pitchPreference(local),'flight');assert.equal(pitchPreference(()=>{throw Error('denied')}),'none')
+  assert.equal(savePitchPreference('all',()=>{throw Error('quota')}),'all')
+  assert.equal(savePitchPreference('bogus',local),'none')
+  const context=new EventTarget(),doc=new EventTarget(),canvas=new EventTarget()
+  doc.hidden=false;doc.activeElement=null;doc.pointerLockElement=canvas
+  doc.exitPointerLock=()=>{doc.pointerLockElement=null}
+  const prior={document:globalThis.document,addEventListener:globalThis.addEventListener}
+  globalThis.document=doc;globalThis.addEventListener=context.addEventListener.bind(context)
+  let chosen='none'
+  const input=liveControls(canvas,{profile:PITCH_PROFILE,pitchMode:()=>chosen})
+  const pilot=createPilot({domain,heightAt:flat,environment,start:{...st,y:1350,speed:44},profile:PITCH_PROFILE})
+  const delta=()=>{const e=new Event('mousemove');e.movementY=-6;e.movementX=0;doc.dispatchEvent(e)}
+  try{
+    delta();const normal=input.packet()
+    assert.ok(normal[5]>0&&normal[7]===0&&normal[10]===0)
+    const initial=pilot.snapshot().aimPitch
+    pilot.step(normal);assert.ok(pilot.snapshot().aimPitch>initial)
+    const before=pilot.snapshot().aimPitch
+    chosen='flight';delta()
+    const command=input.packet()
+    assert.ok(command[5]>0&&command[7]===0&&command[10]===1)
+    pilot.step(command);assert.ok(pilot.snapshot().aimPitch<before)
+    chosen='all';assert.equal(input.packet()[10],2)
+  }finally{input.dispose();globalThis.document=prior.document;globalThis.addEventListener=prior.addEventListener}
 })

@@ -1,18 +1,51 @@
+import liveCrownLight from './crown-light.mjs'
+
 // One exact shader source for native and Three packet lanes.
 export function forestShading(source){
+  const separator='// Density follows'
+  if(source.split(separator).length!==2)throw Error('Pinned author forest vertex seam changed')
+  source=source.split(separator)[0]
   for(const [from,to] of [
     ['@group(1) @binding(2) var densityMap: texture_3d<f32>;', '@group(1) @binding(2) var densityMap: texture_3d<f32>;\n@group(1) @binding(3) var directCloud: texture_2d<f32>;'],
-    ['indirect(p),pos,rotation[0]', 'vec3f(.91,.95,1.),pos,rotation[0]'],
-    ['normalize(vec3f(.59,.86,.34))','vec3f(.49010709,.45404007,-.74407168)'],
-    ['  let scatter = skylight+through*(.88*diffuse+transmitted);', '  let coords=clamp((p.world.xz+10000.)/20000.,vec2f(.00196),vec2f(.99804));\n  let cloud=textureSampleLevel(directCloud,linearRepeat,coords,0.).r;\n  let localLight=worldLight(p.world);\n  let scatter = skylight*localLight.sky+through*cloud*sampledSun(p.world,leafNormal,localLight.direct)*(.88*diffuse+transmitted);'],
-    ['@builtin(sample_mask) mask: u32','@location(1) share:vec4f,\n  @builtin(sample_mask) mask: u32'],
-    ['  return LeafSample(vec4f(mist(c*p.gi,p.world),1.),masks[u32(round(coverage*4.))]);',
-      '  let tintLit=c*p.gi;\n  let linear=select(pow((max(vec3f(0.),tintLit)+.055)/1.055,vec3f(2.4)),tintLit/12.92,tintLit<=vec3f(.04045));\n  let layer=contactColor(linear+localLight.bounce*base.rgb,linear*(skylight*localLight.sky/max(.06,scatter+.06)));\n  return LeafSample(layer.color,layer.ambientShare,masks[u32(round(coverage*4.))]);']
+    ['@location(5) gi: vec3f,','@location(5) @interpolate(flat) origin: vec4f,'],
+    ['indirect(p),pos,rotation[0]','root,pos,info.xy']
   ]){
     if(source.split(from).length!==2)throw Error('Pinned author forest shader seam changed')
     source=source.replace(from,to)
   }
-  return source
+  return source+separator+' -- common volume/lighting for mesh and atlas.\n'+liveCrownLight+`
+struct LeafSample {
+  @location(0) color: vec4f,
+  @location(1) share: vec4f,
+  @builtin(sample_mask) mask: u32
+}
+fn srgbPigment(c:vec3f)->vec3f {
+  return select(pow((c+.055)/1.055,vec3f(2.4)),c/12.92,c<=vec3f(.04045));
+}
+@fragment fn pixel(p:Plant,@builtin(front_facing) front:bool)->LeafSample {
+  let base=textureSample(albedo,linearRepeat,p.uv);
+  let detail=textureSample(relief,linearRepeat,p.uv);
+  let leaf=p.tint.w>.5;
+  let n=normalize(p.normal)*select(-1.,1.,front);
+  let U=dpdx(p.uv);let V=dpdy(p.uv);
+  let ax=cross(dpdy(p.world),n);let ay=cross(n,dpdx(p.world));
+  let t=ax*U.x+ay*V.x;
+  let b=ax*U.y+ay*V.y;
+  let xy=detail.rg*2.-1.;
+  let sparse=inverseSqrt(max(.000000001,max(dot(t,t),dot(b,b))));
+  let normal=normalize(n*sqrt(max(.0001,1.-dot(xy,xy)))+(t*xy.x+b*xy.y)*sparse);
+  let color=crownLighting(p.origin,p.axis,p.local,p.world,normal,srgbPigment(base.rgb)*max(vec3f(0.),p.tint.rgb),
+    detail.a,detail.b,select(0.,1.,leaf),crownTint(p.canopy.y));
+  let feather=max(.048,.5*fwidth(base.a));
+  let coverage=select(1.,smoothstep(.34-feather,.34+feather,base.a),leaf);
+  let masks=array<u32,5>(0u,1u,9u,13u,15u);
+  return LeafSample(color.color,color.ambientShare,masks[u32(round(coverage*4.))]&crownLodMask(p.canopy.y,p.clip.xy,true));
+}`
+}
+export function atlasLighting(source){
+  const cut='@fragment fn pixel'
+  if(source.split(cut).length!==2)throw Error('Author depth atlas lighting seam changed')
+  return source.replace(cut,liveCrownLight+'\n'+cut)
 }
 
 export function meadowShading(source){

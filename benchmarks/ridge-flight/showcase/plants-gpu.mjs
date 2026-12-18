@@ -6,8 +6,8 @@ import {bakeAuthorAtlas,uploadAuthorAtlas} from './author-atlas.mjs'
 import {plantPlot,plotAt,PLOT,KINDS} from './planting.mjs'
 import {WORLD} from './region.mjs'
 import {SHADOW} from './lighting/sun-frame.mjs'
-import {TREE_FLOATS,TREE_ROLES,FOREST_SIDE,FOREST_ATLAS_BYTE_LIMIT,entriesIn,radiusPhase,treeId,packAtlasPage} from './forest-pages.mjs'
-import {forestShading} from './shader-sources.mjs'
+import {TREE_FLOATS,TREE_ROLES,FOREST_SIDE,FOREST_ATLAS_BYTE_LIMIT,entriesIn,radiusPhase,treeId,packAtlasPage,CROWN_BLEND_START,crownMeshShare,packCrownBlend} from './forest-pages.mjs'
+import {forestShading,atlasLighting} from './shader-sources.mjs'
 import {crownVolume} from '../vendor/ridge/src/coast/crown.js'
 import original from '../vendor/ridge/src/coast/forest.wgsl?raw'
 import depthShader from './author-depth.wgsl?raw'
@@ -88,7 +88,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
   const meshAttrs=[['vertex',3,3,2,4],['instance',4,4,4]],atlasAttrs=[['instance',4,4,4,4]]
   const [meshPipeline,depthPipeline,meshSun,atlasSun]=await Promise.all([
     gpu.pipeline('forest',forestShading(original),meshAttrs,4),
-    gpu.pipeline('author depth atlas',depthShader,atlasAttrs,3),
+    gpu.pipeline('author depth atlas',atlasLighting(depthShader),atlasAttrs,5),
     gpu.depthPipeline('Foliage alpha sun caster',opaqueCaster(forestShading(original)),meshAttrs,1,'shadowPixel'),
     // The authored impostor code can keep the unused colour entrypoint, but
     // the shadow-only layout never binds the depth map that is being written.
@@ -133,9 +133,9 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
         buffers.push(vertex,index)
         return [{vertex,index,count:indices.length,indexType:indices instanceof Uint16Array?'uint16':'uint32',material:materials[m.part]}]
       }))
-      const depth=depthPipeline.bind([atlas.color,atlas.surface,cloud.shadow])
+      const depth=depthPipeline.bind([atlas.color,atlas.surface,cloud.shadow,atlas.material,volume])
       const plan=packet.plan
-      return {role,packets,threshold:plan.thresholds.at(-1),shadow:atlasSun.bind([atlas.color,atlas.surface]),choose:(fraction,prior)=>selectTreeLOD(plan,fraction*100,prior),atlasBounds:[...ready.center.map(x=>x/h),ready.radius/h],depth,
+      return {role,packets,threshold:plan.thresholds.at(-1),hysteresis:plan.hysteresis,shadow:atlasSun.bind([atlas.color,atlas.surface]),choose:(fraction,prior)=>selectTreeLOD(plan,fraction*100,prior),atlasBounds:[...ready.center.map(x=>x/h),ready.radius/h],depth,
         dispose(){atlas.dispose();textures.forEach(t=>t.destroy());buffers.forEach(b=>b.destroy())}}
     }catch(e){
       atlas?.dispose();textures.forEach(t=>t.destroy());buffers.forEach(b=>b.destroy());throw e
@@ -220,7 +220,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       const asset=assets.get(q.role)
       // Deterministic identity stays the same over either branch. Near
       // pages retain the pinned per-tree screen-height/hysteresis rules.
-      if(radiusPhase(q,focal,min,asset.threshold)){
+      if(radiusPhase(q,focal,min,asset.threshold*CROWN_BLEND_START)){
         for(let n=0;n<q.records.length;n+=TREE_FLOATS){
           const t=q.records.subarray(n,n+TREE_FLOATS)
           admit(t,treeId(t[0],t[2]),q.role,scope)
@@ -276,7 +276,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       const pending=[],draws=[]
       const stats={mesh:[0,0,0],impostors:0,totalEligible:0,readySpecies:assets.size,readyWorldSpecies:TREE_ROLES.reduce((n,k)=>n+Number(assets.has(k)),0),missing:0,triangles:0,
         worldTrees:worldCount,atlasInstanceBytes:worldCount*64,staticDraws:0,farImpostors:0,farthestPage:0,pastOldRadius:0,
-        primaryExpected:0,primaryMesh:0,primaryImpostors:0,primaryFarPages:0,plannedDraws:0}
+        primaryExpected:0,primaryMesh:0,primaryImpostors:0,overlap:0,primaryOverlap:0,primaryFarPages:0,plannedDraws:0}
       const scene=visible(pose,clips,focal,draws,stats)
       const nearCandidates=[],nearLevels=new Map()
       for(const [role,plants] of scene){
@@ -313,7 +313,21 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
         for(const p of plants){
           const requested=asset.choose(p.fraction,lods.get(p.id)?.level??0)
           const level=available(requested)
-          if(p.scope&3){lods.set(p.id,{level,tick:frameId});choice[0][level].push(p)}
+          if(p.scope&3){
+            lods.set(p.id,{level,tick:frameId})
+            const mesh=level<3?level:available(2)
+            const w=mesh<3&&Number.isFinite(asset.hysteresis)?crownMeshShare(p.fraction,asset.threshold,asset.hysteresis):(level<3?1:0)
+            if(w>=1)choice[0][mesh].push(p)
+            else if(w<=0)choice[0][3].push(p)
+            else{
+              // Same placement/packet for both tiers. Complementary screen
+              // coverage alone changes. Depth/sun passes never double-cast.
+              const blend=packCrownBlend(p.transform[7],w),nearMain=w>=.5
+              choice[0][mesh].push({...p,blend,primary:nearMain})
+              choice[0][3].push({...p,blend,primary:!nearMain})
+              stats.overlap++;if(p.scope&1)stats.primaryOverlap++
+            }
+          }
           // Closest actual shallow-band casters can use mesh depth.
           // Others keep exactly the same occupied place in the atlas path.
           if(p.scope&4)choice[1][nearLevels.get(p)??3].push(p)
@@ -329,6 +343,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
           const packed=new Float32Array(roots.length*step)
           for(let i=0;i<roots.length;i++){
             packed.set(roots[i].transform,i*step)
+            if(roots[i].blend!==undefined)packed[i*step+7]=roots[i].blend
             if(isDepth)packed.set(asset.atlasBounds,i*step+12)
           }
           const buffer=batches.get(key).write(packed)

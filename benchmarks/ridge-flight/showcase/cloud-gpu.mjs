@@ -1,8 +1,8 @@
 import {CLOUD,cloudTextures,cloudRatio,cloudSun} from './cloud-field.mjs'
 import shader from './cloud-kernel.wgsl?raw'
 
-export async function createCloudLayer(device,region,width,height,preset){
-  const mode=cloudRatio(preset),sun=cloudSun()
+export async function createCloudLayer(device,region,width,height,preset,{baseline=false,fullResolution=false,separateSkyHistory=false}={}){
+  const mode=cloudRatio(preset,baseline),sun=cloudSun()
   const sh=device.createShaderModule({label:'Tarmac optical cloud transport',code:shader})
   const info=await sh.getCompilationInfo()
   const invalid=info.messages.find(x=>x.type==='error')
@@ -21,7 +21,7 @@ export async function createCloudLayer(device,region,width,height,preset){
     {bytesPerRow:level.size*4,rowsPerImage:level.size},[level.size,level.size,level.size])
   device.queue.writeTexture({texture:w},source.weather,{bytesPerRow:CLOUD.weatherSize*4},[CLOUD.weatherSize,CLOUD.weatherSize])
   const target=(label,w,h)=>create(label,w,h,1,'2d','rgba16float',1,true)
-  const dw=Math.ceil(width/2),dh=Math.ceil(height/2),sn=CLOUD.shadowSize
+  const div=fullResolution?1:2,dw=Math.ceil(width/div),dh=Math.ceil(height/div),sn=CLOUD.shadowSize
   const sky=target('Cloud radiance + transmission to geometry',dw,dh)
   const sea=target('Cloud radiance from sea reflection',dw,dh)
   const shadow=target('Cloud transmitted sun',sn,sn)
@@ -40,15 +40,16 @@ export async function createCloudLayer(device,region,width,height,preset){
   const sunOutput=group(sunPass,1,[shadowView,{buffer:ground}])
   let last=-1,rayGroup=null
   return {
-    description:{id:CLOUD.id,preset:mode.name,coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
-      screen:[dw,dh],sunSteps:CLOUD.sunSteps,viewSteps:CLOUD.primarySteps,ambientSource:'Tarmac optical depth',shadowSteps:CLOUD.shadowSteps},
+    description:{id:baseline?'tarmac-optical-clouds/1':CLOUD.id,preset:mode.name,coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
+      screen:[dw,dh],sunSteps:CLOUD.sunSteps,viewSteps:CLOUD.primarySteps,ambientSource:'Tarmac optical depth',shadowSteps:CLOUD.shadowSteps,
+      integration:baseline?'uniform aligned midpoint':'fixed metre cells + footprint LOD',skyHistory:!separateSkyHistory},
     sky:skyView,sea:seaView,shadow:shadowView,stop:stopView,
     bindDepth(view){rayGroup=group(ray,0,[...base,skyView,seaView,view,stopView])},
     frame(uniforms){
       data.set(uniforms.subarray(16,36))
       const t=uniforms[35],shadowTick=Math.floor(t*8),old=shadowTick/8
       data.set(sun,20);data[23]=mode.cover
-      data.set([mode.flatness,CLOUD.erosion,1.,old,8.,-1.6,.5,0.],24)
+      data.set([mode.flatness,CLOUD.erosion,Number(preset===1&&!baseline),old,8.,-1.6,.5,Number(baseline)],24)
       device.queue.writeBuffer(settings,0,data)
       if(last!==shadowTick){
         last=shadowTick

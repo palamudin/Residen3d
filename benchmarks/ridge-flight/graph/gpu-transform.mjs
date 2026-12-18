@@ -107,6 +107,8 @@ export function transformRidgeGpu(source) {
   one("      }] },\n      depthStencil: { format: 'depth24plus'",`      },...(worldContact&&label!=='weather'?[{format:'rgba8unorm'}]:[])] },
       depthStencil: { format: 'depth24plus'`)
   one("          texture: label === 'weather' && binding === 0",`          texture: label === 'weather' && (binding === 0 || (worldContact&&binding===maps-1))`)
+  one("viewDimension: label === 'forest' && binding === 2 ? '3d' : '2d'",
+    "viewDimension: (label === 'forest' && binding === 2 || label === 'author depth atlas' && binding === 4) ? '3d' : '2d'")
   one('  let color, depth, scenery, output,', '  let color, depth, scenery, contactAmounts, reflectedAmounts, output,')
   one('    for (const target of [color, depth, scenery, output,', '    for (const target of [color, depth, scenery, contactAmounts, reflectedAmounts, output,')
   one("    const small = size.map(n => Math.ceil(n/2))",`    const small = size.map(n => Math.ceil(n/2))

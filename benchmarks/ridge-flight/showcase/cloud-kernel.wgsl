@@ -30,7 +30,7 @@ fn profile(h:f32,bottom:f32,peak:f32,top:f32,low:f32)->f32 {
   if h<=bottom || h>=top { return 1.; }
   return mix(low,1.,1.-smoothstep(bottom,peak,h)+pow(sat((h-peak)/(top-peak)),1.33));
 }
-fn cloudDensityAt(world:vec3f,eye:vec3f,clock:f32,stableLod:f32)->f32 {
+fn cloudDensityAt(world:vec3f,eye:vec3f,clock:f32,stableLod:f32,footprint:f32)->f32 {
   let h=world.y*.001;
   if h<.8 || h>4.8 { return 0.; }
   let speedScale=1.+.24*smoothstep(3.54,3.80,h);
@@ -38,7 +38,13 @@ fn cloudDensityAt(world:vec3f,eye:vec3f,clock:f32,stableLod:f32)->f32 {
     vec3f(cfg.wind.x,0.,-cfg.wind.y)*(clock*.001*speedScale);
   let w=weather(p.xz);
   let flatness=cfg.controls.x;
-  let cover=cfg.sunCover.w;
+  // Broken middle deck: holes are coherent down the depth of a weather
+  // cell, not carved into the final image or applied to the overcast state.
+  var cover=cfg.sunCover.w;
+  if cfg.controls.z>0. {
+    let broad=dot(map(p.xz/26.+vec2f(.071,.685)).rg,vec2f(.10,.90));
+    cover+=mix(-.19,.06,smoothstep(.35,.57,broad));
+  }
   let pr=vec2f(profile(h,1.08,1.44,3.48-1.42*flatness,.42),profile(h,3.54,3.80,4.78,.44));
   let shape=smoothstep(vec2f(-.18),vec2f(.18),w-pr-vec2f(.50-cover,.66-cover*.88))*(1.-smoothstep(vec2f(.97),vec2f(1.),pr));
   if max(shape.x,shape.y)<.075*cfg.controls.y { return 0.; }
@@ -46,8 +52,10 @@ fn cloudDensityAt(world:vec3f,eye:vec3f,clock:f32,stableLod:f32)->f32 {
   let xz=map(p.xz*.15625+.37).ba-.5;
   let q=p+vec3f((xy.x+xz.x)*.7071,xy.y,xz.y)*(.22*min(cfg.controls.y,1.));
   let lod=select(smoothstep(7000.,28000.,distance(world.xz,eye.xz))*2.4,stableLod,stableLod>=0.);
-  let bill=textureSampleLevel(cloudVolume,repeatSampler,q*.28125,lod).rg;
-  let fine=textureSampleLevel(cloudVolume,repeatSampler,q.zxy*1.09375,lod+.85).rg;
+  let coarseLod=max(lod,log2(max(1.,footprint*.01575)));
+  let detailLod=max(lod+.85,log2(max(1.,footprint*.06125)));
+  let bill=textureSampleLevel(cloudVolume,repeatSampler,q*.28125,coarseLod).rg;
+  let fine=textureSampleLevel(cloudVolume,repeatSampler,q.zxy*1.09375,detailLod).rg;
   let edge=clamp(.48+dot(.5-bill,vec2f(1.13,.53))+dot(.5-fine,vec2f(.34,.24)),.075,.96)*cfg.controls.y;
   let seal=.31*(.97-flatness*.12);
   let s=smoothstep(vec2f(edge),vec2f(edge+seal),shape);
@@ -65,35 +73,94 @@ fn labSky(ray:vec3f,sun:vec3f)->vec3f{
   let tint=mix(vec3f(.57,.71,.85),vec3f(.14,.37,.63),pow(max(0.,ray.y),.49));
   return tint+vec3f(.40,.24,.12)*pow(max(0.,dot(ray,sun)),23.)*.34;
 }
+fn cloudIncident(p:vec3f,phase:f32,day:f32,footprint:f32)->vec3f {
+  let sun=cfg.sunCover.xyz;
+  var tau=0.;
+  // The approved reference uses these five increasing sunlight offsets.
+  // Filter density when an integration cell spans unresolved fine detail.
+  for(var j=0u;j<5u;j++){
+    let s=f32(j);
+    let reach=90.+s*190.+s*s*45.;
+    tau+=cloudDensityAt(p+sun*reach,cfg.eyeTime.xyz,cfg.eyeTime.w,-1.,footprint)*(.16+s*.065);
+  }
+  tau*=5.6;
+  let h=sat((p.y-1000.)/2650.);
+  let ambient=mix(vec3f(.18,.23,.31),vec3f(.52,.62,.76),h)*(.66+.42*exp(-.27*tau));
+  return ambient*mix(.26,1.,day)+mix(vec3f(1.,.54,.29),vec3f(1.,.94,.83),smoothstep(0.,.6,sun.y))*exp(-tau)*phase*day*2.1;
+}
+fn transport(acc:vec4f,p:vec3f,cell:f32,phase:f32,day:f32,footprint:f32)->vec4f {
+  let rho=cloudDensityAt(p,cfg.eyeTime.xyz,cfg.eyeTime.w,-1.,footprint);
+  if rho<.003 { return acc; }
+  let alpha=1.-exp(-rho*.0086*cell);
+  let L=cloudIncident(p,phase,day,footprint);
+  return vec4f(acc.rgb+acc.a*alpha*L,acc.a*(1.-alpha));
+}
+fn cloudSpan(y:f32,dy:f32,base:f32,top:f32,limit:f32)->vec2f {
+  if abs(dy)<.000001 {
+    return vec2f(0.,select(0.,limit,y>=base&&y<=top));
+  }
+  let a=(base-y)/dy;
+  let b=(top-y)/dy;
+  return vec2f(max(0.,min(a,b)),min(limit,max(a,b)));
+}
+fn marchPhase(ray:vec3f,cell:u32)->f32 {
+  let code=vec3u(floor((ray+1.)*1019.));
+  var n=code.x*374761393u^code.y*668265263u^code.z*1446647037u^cell*1274126177u;
+  n=(n^(n>>13u))*1597334677u;
+  return f32((n^(n>>16u))&65535u)/65535.;
+}
+fn marchSpan(previous:vec4f,origin:vec3f,ray:vec3f,section:vec2f,phase:f32,day:f32)->vec4f {
+  var acc=previous;
+  if section.y<=section.x || acc.a<.007 { return acc; }
+  // One camera-distance schedule for both density layers. Clipping at a
+  // mountain, sea surface or layer gap doesn't drag every prior sample along
+  // the ray; only the cut cell changes. Growth carries detail close to the eye.
+  let growth=.0167;
+  let scale=1375.;
+  let ratio=exp(growth);
+  let first=u32(floor(log(1.+section.x/scale)/growth));
+  var a=(exp(f32(first)*growth)-1.)*scale;
+  for(var i=first;i<200u;i++){
+    let b=(a+scale)*ratio-scale;
+    let begin=max(a,section.x);
+    let end=min(b,section.y);
+    if end>begin {
+      let cell=end-begin;
+      let decorrelate=.66*smoothstep(38.,190.,b-a);
+      let q=.5+(marchPhase(ray,i)-.5)*decorrelate;
+      let p=origin+ray*mix(begin,end,q);
+      acc=transport(acc,p,cell,phase,day,b-a);
+    }
+    if b>=section.y || acc.a<.007 { break; }
+    a=b;
+  }
+  return acc;
+}
 fn cloudRay(origin:vec3f,ray:vec3f,maxT:f32)->vec4f {
-  let section=slab(origin.y,ray.y,min(36000.,maxT));
-  let distanceStep=(section.y-section.x)/200.;
-  if distanceStep<=0. { return vec4f(0.,0.,0.,1.); }
+  let limit=min(36000.,maxT);
   let sun=cfg.sunCover.xyz;
   let phase=.24+.17*pow(max(dot(ray,sun),0.),3.);
   let day=smoothstep(-.035,.12,sun.y);
-  var light=vec3f(0.);
-  var trans=1.;
-  for(var i=0u;i<200u;i++){
-    let p=origin+ray*(section.x+(f32(i)+cfg.wind.z)*distanceStep);
-    let rho=cloudDensityAt(p,cfg.eyeTime.xyz,cfg.eyeTime.w,-1.);
-    if rho<.003 { continue; }
-    let alpha=1.-exp(-rho*.0086*distanceStep);
-    var tau=0.;
-    for(var j=0u;j<5u;j++){
-      let s=f32(j);
-      let reach=90.+s*190.+s*s*45.;
-      tau+=cloudDensityAt(p+sun*reach,cfg.eyeTime.xyz,cfg.eyeTime.w,-1.)*(.16+s*.065);
+  var acc=vec4f(0.,0.,0.,1.);
+  if cfg.wind.w>0.5 {
+    let section=slab(origin.y,ray.y,limit);
+    let distanceStep=(section.y-section.x)/200.;
+    if distanceStep<=0. { return acc; }
+    for(var i=0u;i<200u;i++){
+      let p=origin+ray*(section.x+(f32(i)+cfg.wind.z)*distanceStep);
+      acc=transport(acc,p,distanceStep,phase,day,0.);
+      if acc.a<.007 { break; }
     }
-    tau*=5.6;
-    let h=sat((p.y-1000.)/2650.);
-    let ambient=mix(vec3f(.18,.23,.31),vec3f(.52,.62,.76),h)*(.66+.42*exp(-.27*tau));
-    let irradiance=ambient*mix(.26,1.,day)+mix(vec3f(1.,.54,.29),vec3f(1.,.94,.83),smoothstep(0.,.6,sun.y))*exp(-tau)*phase*day*2.1;
-    light+=trans*alpha*irradiance;
-    trans*=1.-alpha;
-    if trans<.007 { break; }
+    return acc;
   }
-  return vec4f(light,trans);
+  let low=cloudSpan(origin.y,ray.y,1080.,3480.-1420.*cfg.controls.x,limit);
+  let high=cloudSpan(origin.y,ray.y,3540.,4780.,limit);
+  if ray.y>=0. {
+    acc=marchSpan(acc,origin,ray,low,phase,day);
+    return marchSpan(acc,origin,ray,high,phase,day);
+  }
+  acc=marchSpan(acc,origin,ray,high,phase,day);
+  return marchSpan(acc,origin,ray,low,phase,day);
 }
 @compute @workgroup_size(8,8)
 fn rayField(@builtin(global_invocation_id) id:vec3u){
@@ -135,7 +202,7 @@ fn sunMap(@builtin(global_invocation_id) id:vec3u){
   var exposure=0.;
   for(var i=0u;i<24u;i++){
     let point=p+sun*(interval.x+span*(f32(i)+.5)/24.);
-    exposure+=cloudDensityAt(point,p,cfg.controls.w,.75);
+    exposure+=cloudDensityAt(point,p,cfg.controls.w,.75,0.);
   }
   let optical=exp(-exposure*span*.0086/24.);
   textureStore(sunStore,vec2i(id.xy),vec4f(optical,0.,0.,1.));

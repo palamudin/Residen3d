@@ -1,13 +1,13 @@
 // Tarmac cloud lab, approved RIGHT/reference recipe. No embedded site
 // libraries, demo imagery or files from the game. Generation is deterministic.
 export const CLOUD=Object.freeze({
-  id:'tarmac-optical-clouds/1',volumeSize:56,weatherSize:192,metersPerUnit:1000,
+  id:'tarmac-optical-clouds/2',volumeSize:56,weatherSize:192,metersPerUnit:1000,
   min:830,max:4800,radius:36000,erosion:1.40,opticalAmbient:true,
   primarySteps:200,sunSteps:5,shadowSteps:24,shadowSize:256,halfResolution:true
 })
 export const CLOUD_PRESETS=Object.freeze([
   Object.freeze({name:'Partly cloudy',cover:.37,flatness:0}),
-  Object.freeze({name:'Cloudy',cover:.54,flatness:.18}),
+  Object.freeze({name:'Cloudy',cover:.525,flatness:.18}),
   Object.freeze({name:'Overcast',cover:.75,flatness:.84})
 ])
 const fract=x=>x-Math.floor(x)
@@ -76,9 +76,9 @@ export function cloudTextures(){
   cached=Object.freeze({weather,weatherSize:W,volume:Object.freeze(volume)})
   return cached
 }
-export function cloudRatio(preset){
+export function cloudRatio(preset,baseline=false){
   if(!Number.isInteger(preset)||!CLOUD_PRESETS[preset])throw Error('Unknown Tarmac cloud coverage preset')
-  return CLOUD_PRESETS[preset]
+  return baseline&&preset===1?{...CLOUD_PRESETS[1],cover:.54}:CLOUD_PRESETS[preset]
 }
 export function cloudSun(elevation=27){
   const a=elevation*Math.PI/180

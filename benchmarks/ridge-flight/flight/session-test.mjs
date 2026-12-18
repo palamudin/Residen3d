@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {flightGate,pauseControls,coveredAim} from './session.mjs'
 import {cooperate,prepareLive,waitForVisible} from './load-tasks.mjs'
-import {transformTreeBake} from '../showcase/tree-bake-transform.mjs'
+import {transformTreeBake,crownCaptureSources} from '../showcase/tree-bake-transform.mjs'
 import {waitAtlasFence,readAuthorAtlas} from '../showcase/atlas-readback.mjs'
 
 function frozenRaf(){
@@ -151,4 +151,24 @@ test('initial canopy, grass, sky and sea must be submitted before opening is acc
   }
   const complete=await prepareLive(async()=>open,()=>({pilot}),job.signal)
   assert.equal(complete.opening,plain);assert.deepEqual(log,['staging','scene submitted'])
+})
+
+test('the opt-in atlas material output and fenced readback carry intrinsic data without baking any live light',async()=>{
+  const {captureFragment,resolveFragment}=await import('../node_modules/threejs-tree-gen/src/shaders.js')
+  const extended=crownCaptureSources(captureFragment,resolveFragment)
+  assert.match(extended.capture,/intrinsicOut=vec4\(float\(leaf\),prop.r,0.,1.\)/)
+  assert.match(extended.capture,/baseOut=vec4\(sqrt\(max\(vec3\(0.\),c.rgb\*tint\)\),1.\)/)
+  assert.ok(!extended.capture.includes('c.rgb*tint*mix'))
+  assert.match(extended.resolve,/intrinsicOut\/=float\(SS\*SS\)/)
+  assert.match(captureFragment,/mix\(1.,prop.r,occlusion\)/)
+  assert.ok(!captureFragment.includes('intrinsicOut'))
+  const signal=new AbortController().signal,events=[]
+  const target={width:2,height:2,textures:[{},{},{}]}
+  const gl={SYNC_GPU_COMMANDS_COMPLETE:1,ALREADY_SIGNALED:2,CONDITION_SATISFIED:3,TIMEOUT_EXPIRED:4,
+    fenceSync(){return 'fence'},flush(){},clientWaitSync(){return 2},deleteSync(){}}
+  const renderer={getContext:()=>gl,readRenderTargetPixels(d,x,y,w,h,out,face,i){
+    assert.equal(d,target);events.push(i);out.fill(22+i)
+  }}
+  const result=await readAuthorAtlas(renderer,{target,size:2},signal,async()=>{},true)
+  assert.deepEqual(events,[0,1,2]);assert.equal(result.material[0],24)
 })

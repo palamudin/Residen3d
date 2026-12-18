@@ -1,4 +1,4 @@
-import {WORLD} from './region.mjs'
+import {WORLD,smooth} from './region.mjs'
 import {KINDS,PLOT,plantPlot} from './planting.mjs'
 
 // Immutable pages cover the entire authored map, not a pilot-centred
@@ -45,6 +45,18 @@ export function entriesIn(spec,mask,mx,my,mz){
   // the entire static page. GPU clip/depth still resolve individual trees.
   const ax=Math.max(spec.lo[0]-mx,mx-spec.hi[0],0),ay=Math.max(spec.lo[1]-my,my-spec.hi[1],0),az=Math.max(spec.lo[2]-mz,mz-spec.hi[2],0)
   return {scope:mask,min:Math.hypot(ax,ay,az)}
+}
+// Start the mesh/atlas blend a little below the authored switch; never
+// suppress the static page before an individually addressed crown exists.
+export const CROWN_BLEND_START=.9
+export function crownMeshShare(screenFraction,threshold,hysteresis=10){
+  const width=Math.max(.12,hysteresis*.01)
+  return smooth(CROWN_BLEND_START,1+width,100*screenFraction/threshold)
+}
+export function packCrownBlend(shade,meshShare){
+  // Same immutable 12-float instances and 16-float atlas records. Values
+  // above the ordinary .86–1.25 tint range mark the optional overlap.
+  return 4096+Math.round(shade*1024)+Math.round(meshShare*64)/128
 }
 export function radiusPhase(spec,focal,distance,lastThreshold){
   return .5*focal*spec.maxHeight/Math.max(spec.maxHeight,distance)*100>=lastThreshold

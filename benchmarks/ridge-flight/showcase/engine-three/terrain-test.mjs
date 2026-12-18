@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import {readFileSync as read} from 'node:fs'
 import {createTerrainLane} from './terrain-lane.mjs'
 import {createRegion} from '../region.mjs'
-import {forestShading,meadowShading} from '../shader-sources.mjs'
+import {forestShading,meadowShading,atlasLighting} from '../shader-sources.mjs'
 import {cellMesh} from '../cells.mjs'
 
 const sha=data=>createHash('sha256').update(new Uint8Array(data.buffer??data,data.byteOffset??0,data.byteLength)).digest('hex')
@@ -110,7 +110,7 @@ test('Three emits instanced indexed foliage, depth impostors and non-indexed see
     'showcase/lighting/sun-sample.wgsl','showcase/lighting/contact-out.wgsl'].map(p=>read(new URL(p,root),'utf8')).join('\n')+'\n'
   const code=f=>include+read(new URL(f,root),'utf8')
   const terrain=code('showcase/terrain.wgsl')
-  const atlas=code('showcase/author-depth.wgsl')
+  const atlas=include+atlasLighting(read(new URL('showcase/author-depth.wgsl',root),'utf8'))
   const meadow=include+meadowShading(read(new URL('vendor/ridge/src/coast/meadow.wgsl',root),'utf8'))
   const forest=include+forestShading(read(new URL('vendor/ridge/src/coast/forest.wgsl',root),'utf8'))
   const mesh={name:'authored foliage',source:forest,topology:'triangle-list',

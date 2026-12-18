@@ -11,10 +11,11 @@ export const PROFILE='ridge-wing-flight/v4'
 export const SURF_PROFILE='ridge-wing-flight/v5'
 export const GROUND_PROFILE='ridge-wing-flight/v6'
 export const AIR_RECHARGE_PROFILE='ridge-wing-flight/v7'
-export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE
+export const PITCH_PROFILE='ridge-wing-flight/v8'
+export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE
 export const thermalProfile=p=>p===SURF_PROFILE||surfaceProfile(p)
 export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||thermalProfile(p)
-export const packetLength=p=>surfaceProfile(p)?10:9
+export const packetLength=p=>p===PITCH_PROFILE?11:surfaceProfile(p)?10:9
 export const RIDGE_REV='30f8c61b7792fc2c0132566a1474a122bf1fc036'
 export const MAX_TICKS=SIM_HZ*300
 const trim=optimum()
@@ -27,6 +28,7 @@ export const DEFAULT_START=Object.freeze({x:0,y:187,z:0,yaw:0,pitch:0,bank:0,spe
 export const RIDGE_DOMAIN=Object.freeze({id:RIDGE_REV,start:DEFAULT_START,environment:DEFAULT_ENV,x:[-860,850],y:[1,330],z:[-2900,380]})
 export const IDLE=Object.freeze([0,0,0,0,0,0,0,0,0])
 export const GROUND_IDLE=Object.freeze([...IDLE,0])
+export const PITCH_IDLE=Object.freeze([...GROUND_IDLE,0])
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 const mix=(a,b,t)=>a+(b-a)*t
 const mod=(x,n)=>((x%n)+n)%n
@@ -50,7 +52,7 @@ export function validateStart(input,domain=RIDGE_DOMAIN,profile=PROFILE){
 }
 // [pitch, strafe (v3: bank), boost, brake bits, aim yaw/pitch, look yaw/pitch, right-look].
 export function inputPacket(input,profile=PROFILE){
-  if(!input||input.length!==packetLength(profile)||surfaceProfile(profile)&&!flag(input[9],1)||!flag(input[2],1)||!flag(input[8],1)||!Number.isInteger(input[3])||input[3]<0||input[3]>3)throw Error('Invalid boost, camera or airbrake command')
+  if(!input||input.length!==packetLength(profile)||surfaceProfile(profile)&&!flag(input[9],1)||profile===PITCH_PROFILE&&![0,1,2].includes(input[10])||!flag(input[2],1)||!flag(input[8],1)||!Number.isInteger(input[3])||input[3]<0||input[3]>3)throw Error('Invalid boost, camera or airbrake command')
   if(input[8]&&(input[4]||input[5])||!input[8]&&(input[6]||input[7]))throw Error('Aim and right-drag view inputs cannot both control an aircraft tick')
   for(const i of [0,1,4,5,6,7])if(!Number.isInteger(input[i])||Math.abs(input[i])>127)throw Error('Invalid flight command axis')
   return input
@@ -66,7 +68,7 @@ function rotationProduct(p,q){
 }
 export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.environment,start=domain.start,profile=PROFILE}={}){
   if(!validProfile(profile))throw Error('Unsupported flight controller')
-  const legacy=profile===LEGACY_PROFILE,walk=surfaceProfile(profile),surf=thermalProfile(profile),quick=profile===AIR_RECHARGE_PROFILE
+  const legacy=profile===LEGACY_PROFILE,walk=surfaceProfile(profile),surf=thermalProfile(profile),modeled=profile===PITCH_PROFILE,quick=modeled||profile===AIR_RECHARGE_PROFILE
   if(surf&&!domain.convective)throw Error('This flight needs a compatible coast thermals profile')
   if(typeof heightAt!=='function')throw Error('Flight needs the same authoritative surface height lookup')
   const env=validateEnvironment(environment,domain),origin=validateStart(start,domain,profile),initial=trimAtSpeed(walk?Math.max(.1,origin.speed):origin.speed)
@@ -105,15 +107,16 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
     start:origin,environment:env,profile,wind,
     get tick(){return tick},
     step(input){
-      const [elevate,lean,boost,brakeBits,aimX,aimY,lookX,lookY,look,space=0]=inputPacket(input,profile)
+      const [elevate,lean,boost,brakeBits,aimX,aimY,lookX,lookY,look,space=0,mode=0]=inputPacket(input,profile)
       rightLook=Boolean(look)
+      const fromGround=grounded,lookSign=mode===2?-1:1
       if(walk){
         const jumpEdge=space===1&&!wasSpace
         wasSpace=Boolean(space)
         if(!space)spaceFromGround=false
         if(grounded){
           if(aimX)yaw=angle(yaw+aimX/127*3.35*DT)
-          if(aimY)groundPitch=clamp(groundPitch+aimY/127*2.2*DT,-.78,.72)
+          if(aimY)groundPitch=clamp(groundPitch+aimY/127*2.2*DT*lookSign,-.78,.72)
           aimYaw=yaw;aimPitch=groundPitch
           const canLift=boost===1&&!wasHeld&&(quick?fuelSeconds>=RECHARGE.minPulseSeconds:fuelSeconds>.045)
           const canJump=jumpEdge&&Math.hypot(v.x,v.z)>=FOOT.jumpStart
@@ -125,7 +128,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
             pitch=0;stride=0
           }else{
             spaceFromGround=Boolean(space)
-            if(rightLook){headYaw=clamp(headYaw+(lookX/127)*1.8*DT,-1.65,1.65);headPitch=clamp(headPitch+(lookY/127)*1.4*DT,-.86,.86)}
+            if(rightLook){headYaw=clamp(headYaw+(lookX/127)*1.8*DT,-1.65,1.65);headPitch=clamp(headPitch+(lookY/127)*1.4*DT*lookSign,-.86,.86)}
             else{headYaw*=.948;headPitch*=.948}
             const ground=moveOnGround({x,z,vx:v.x,vz:v.z},domain,DT,groundField,yaw,-elevate/127,lean/127)
             x=ground.x;y=ground.y;z=ground.z
@@ -157,8 +160,16 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
           aimYaw=angle(yaw+clamp(angle(aimYaw-yaw)+(aimX/127)*2.8*DT,-1.35,1.35))
           aimEngaged=true
         }
-        if(aimY||elevate)aimPitch=clamp(aimPitch+((aimY/127)*2.2+(elevate/127)*.72)*DT,-1.09,.42)
-        const liftDemand=clamp((aimPitch-flightPitch)*1.55+(elevate/127)*.23,-.86,.65)
+        // The packet keeps the old mouse convention because on foot and
+        // in RMB free-look a push still raises the view. Plane input instead
+        // follows a yoke: pushing forward lowers the nose. A takeoff tick
+        // consumes the input only once, in its original ground state.
+        // Flight-only keeps all freelook and walking camera directions;
+        // All also inverts the FPS/ground aim and RMB freelook.
+        const aim=modeled&&fromGround?0:mode===0?aimY:-aimY
+        const keys=modeled&&fromGround?0:elevate
+        if(aim||keys)aimPitch=clamp(aimPitch+((aim/127)*2.2+(keys/127)*.72)*DT,-1.09,.42)
+        const liftDemand=clamp((aimPitch-flightPitch)*1.55+(keys/127)*.23,-.86,.65)
         pitch=mix(pitch,liftDemand,1-Math.exp(-4.8*DT))
       }
       leftBrake=mix(leftBrake,(airbrakes&1)?1:0,DT*7.5)
@@ -178,7 +189,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       // Releasing blends to body view rather than steering toward the offset.
       if(rightLook){
         headYaw=clamp(headYaw+(lookX/127)*1.8*DT,-1.65,1.65)
-        headPitch=clamp(headPitch+(lookY/127)*1.4*DT,-.86,.86)
+        headPitch=clamp(headPitch+(lookY/127)*1.4*DT*lookSign,-.86,.86)
       }else{headYaw*=.948;headPitch*=.948;}
       if(boost===1&&!wasHeld&&pulseLeft<=0&&(quick?fuelSeconds>=RECHARGE.minPulseSeconds:fuelSeconds>1e-9)){pulseLeft=Math.min(boostPulse,fuelSeconds);pulses++;if(walk)groundJet=false}
       wasHeld=boost===1

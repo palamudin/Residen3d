@@ -6,7 +6,7 @@ import {Box3,Frustum,Matrix4,Quaternion,Vector3,Euler,WebGPUCoordinateSystem} fr
 import {selectTreeLOD} from 'threejs-tree-gen'
 import {createRegion} from './region.mjs'
 import {PLOT,plantPlot,plotAt,grassCoverage} from './planting.mjs'
-import {FOREST_SIDE,TREE_FLOATS,forestRow,treeId} from './forest-pages.mjs'
+import {FOREST_SIDE,TREE_FLOATS,forestRow,treeId,crownMeshShare,packCrownBlend} from './forest-pages.mjs'
 import {authorGeometry} from './plant-source.mjs'
 import {createWorldPlants} from './plants-gpu.mjs'
 import {atlasMips} from './author-atlas.mjs'
@@ -59,7 +59,7 @@ for(const profile of ['original','watershed'])test(profile+' woodland can pan an
     }
     const {plan,counts}=assetInfo.get(role)
     return {role,packets:counts.map(part=>part.map(count=>({count,vertex:v,index:v,indexType:'uint16',material:{main:v,sun:v}}))),
-      threshold:plan.thresholds.at(-1),choose:(fraction,prior)=>selectTreeLOD(plan,fraction*100,prior),
+      threshold:plan.thresholds.at(-1),hysteresis:plan.hysteresis,choose:(fraction,prior)=>selectTreeLOD(plan,fraction*100,prior),
       atlasBounds:[0,.5,0,1],depth:v,shadow:v,dispose(){}}
   }
   let staged=0
@@ -89,23 +89,29 @@ for(const profile of ['original','watershed'])test(profile+' woodland can pan an
   }
   function capture(crowns,kind,sun){
     const columns=[],seen=new Map(),identity=createHash('sha256')
-    const totals={draws:0,atlas:0,staticBatches:0,staticInstances:0,mesh:0,atlasTris:0,meshTris:0}
+    const totals={draws:0,atlas:0,staticBatches:0,staticInstances:0,mesh:0,atlasTris:0,meshTris:0,overlap:0}
     const slots=[]
     let tag=''
     function collect(buffer,instances,stride,type){
+      let added=0
       for(let n=0;n<instances;n++){
         const i=n*stride,data=buffer.data,index=data.subarray(i,i+4).join(',')
-        const prior=seen.get(index)
-        // Mesh parts reuse the same instance binding; the same tree never
-        // has two competing LODs or disappears as a page changes owner.
-        if(prior&&prior.buffer===buffer){assert.equal(prior.type,type);continue}
-        assert.ok(!prior,JSON.stringify({index,kind,type,prior:prior?.type}))
-        seen.set(index,{buffer,type,transform:data.subarray(i,i+TREE_FLOATS)})
+        const entry=seen.get(index)??{}
+        const prior=entry[type]
+        if(prior){assert.equal(prior.buffer,buffer);continue}
+        const transform=data.subarray(i,i+TREE_FLOATS),other=entry[type==='atlas'?'mesh':'atlas']
+        if(other){
+          assert.equal(kind,-1,'Sun-depth cascade never double casts through the colour transition')
+          assert.ok(transform[7]>=4096&&other.transform.every((q,j)=>q===transform[j]))
+          totals.overlap++
+        }
+        entry[type]={buffer,transform};seen.set(index,entry);added++
         if(sun){
           const [x,y,z,h]=data.subarray(i,i+4)
           assert.ok(sun.distanceToPoint(new Vector3(x,y+h*.53,z))>=-h*2.6-1e-4)
         }
       }
+      return added
     }
     const pass={
       setPipeline(p){tag=p},setVertexBuffer(i,b){slots[i]=b},setBindGroup(){},setIndexBuffer(){},
@@ -117,14 +123,12 @@ for(const profile of ['original','watershed'])test(profile+' woodland can pan an
       },
       drawIndexed(n,instances){
         totals.draws++;totals.meshTris+=instances*n/3
-        const start=seen.size
-        collect(slots[1],instances,12,'mesh')
-        totals.mesh+=seen.size-start
+        totals.mesh+=collect(slots[1],instances,12,'mesh')
         columns.push([tag,n,instances,false])
       }
     }
     if(kind<0)crowns.draw(pass);else crowns.depthDraw(pass,kind)
-    for(const [key,value] of seen){identity.update(key);identity.update(value.type)}
+    for(const [key,value] of seen){identity.update(key);identity.update(Object.keys(value).sort().join('+'))}
     return {...totals,hash:identity.digest('hex'),seen,columns}
   }
   const all=[],time=performance.now()
@@ -138,6 +142,7 @@ for(const profile of ['original','watershed'])test(profile+' woodland can pan an
       const casters=sun.map(f=>({distanceToPoint(point){return Math.min(...f.planes.map(p=>p.distanceToPoint(point)))}}))
       const ops=['forward+reflection candidates','near sun','far sun'].map((_,k)=>capture(plan,k-1,casters[k-1]))
       assert.equal(ops[0].atlas,plan.stats.impostors)
+      assert.equal(ops[0].overlap,plan.stats.overlap)
       assert.equal(ops[0].staticBatches,plan.stats.staticDraws)
       assert.equal(ops[0].mesh,plan.stats.mesh.reduce((n,v)=>n+v,0))
       assert.ok(ops.slice(1).every(q=>q.staticBatches===0))
@@ -156,7 +161,7 @@ for(const profile of ['original','watershed'])test(profile+' woodland can pan an
   assert.equal(staged,1)
   assert.ok(all.some(f=>f.course==='low'&&f.ops[0].mesh>0))
   const maxima=(samples,k)=>Object.fromEntries(
-    ['draws','atlas','staticBatches','staticInstances','mesh','atlasTris','meshTris'].map(key=>
+    ['draws','atlas','staticBatches','staticInstances','mesh','atlasTris','meshTris','overlap'].map(key=>
       [key,Math.max(...samples.map(s=>s.ops[k][key]))]))
   const figures=Object.fromEntries(['low','high','rapid'].map(course=>[
     course,Object.fromEntries(['forwardAndReflectionCandidates','nearSun','farSun'].map((op,k)=>[op,maxima(all.filter(q=>q.course===course),k)]))
@@ -193,7 +198,7 @@ test('watershed river and lake, road interior, and reserved pads exclude every f
   assert.ok(samples>100&&visited.size>35)
 })
 
-test('an individual crown keeps the exact transform from near mesh to far atlas and back',async()=>{
+test('an individual crown keeps its exact planting identity through a real complementary LOD overlap',async t=>{
   globalThis.GPUBufferUsage={VERTEX:4,COPY_DST:2}
   const terrain=createRegion(undefined,'watershed'),page=forestRow(terrain,14,12,13)[0]
   assert.ok(page?.entries.length)
@@ -208,7 +213,7 @@ test('an individual crown keeps the exact transform from near mesh to far atlas 
   const plants=await createWorldPlants(gpu,terrain,{},{
     makeForest:async()=>[page],makeAsset:()=>({
       packets:Array.from({length:3},()=>[{vertex:v,index:v,indexType:'uint16',count:3,material:{main:v,sun:v}}]),
-      choose:fraction=>fraction<.06?3:0,threshold:6,atlasBounds:[0,.5,0,1],depth:v,shadow:v,dispose(){}
+      choose:fraction=>fraction<.06?3:0,threshold:6,hysteresis:12,atlasBounds:[0,.5,0,1],depth:v,shadow:v,dispose(){}
     })
   })
   const lens=createStockCamera(1920,1080,{near:.8,far:34000})
@@ -216,18 +221,71 @@ test('an individual crown keeps the exact transform from near mesh to far atlas 
     const yaw=Math.atan2(dx,dz),pitch=Math.atan2(.53*h-dy,Math.hypot(dx,dz))
     const position=[x+dx,y+dy,z+dz,...new Quaternion().setFromEuler(new Euler(pitch,yaw,0,'YXZ')).toArray(),53.13010419938223]
     const p=lens.prepare(position,0),pass=plants.prepare(position,[p.clip.elements],p.uniforms[39])
-    const seen=new Set(),slots=[]
+    const seen=new Map(),slots=[]
     function inspect(b,n,step,type){
-      for(let i=0;i<n;i++)if(chosen.every((q,j)=>q===b.data[i*step+j]))seen.add(type)
+      for(let i=0;i<n;i++)if(chosen.every((q,j)=>j===7||q===b.data[i*step+j]))seen.set(type,b.data[i*step+7])
     }
     pass.draw({setPipeline(){},setBindGroup(){},setIndexBuffer(){},setVertexBuffer(i,b){slots[i]=b},
       draw(_vertices,n){inspect(slots[0],n,16,'atlas')},drawIndexed(_index,n){inspect(slots[1],n,12,'mesh')}})
-    return [...seen]
+    return seen
   }
   try{
     await plants.prime()
-    assert.deepEqual(see(24,8,34),['mesh'])
-    assert.deepEqual(see(1130,110,1690),['atlas'])
-    assert.deepEqual(see(24,8,34),['mesh'])
+    assert.deepEqual([...see(24,8,34).keys()],['mesh'])
+    assert.deepEqual([...see(1130,110,1690).keys()],['atlas'])
+    // Calibrated to the real model height, real host lens and authored-crown
+    // switch. Each record remains elementwise identical except packed tint.
+    const transition=see(0,.53*h,h/.060)
+    assert.deepEqual([...transition.keys()].sort(),['atlas','mesh'])
+    assert.equal(transition.get('mesh'),transition.get('atlas'))
+    const encoded=transition.get('mesh'),fraction=(encoded-Math.floor(encoded))*128/64
+    assert.ok(encoded>4096&&fraction>0&&fraction<1)
+    assert.ok(Math.abs((Math.floor(encoded)-4096)/1024-chosen[7])<.0005)
+    assert.deepEqual([...see(24,8,34).keys()],['mesh'])
+    assert.deepEqual([...see(0,.53*h,h/.060)], [...transition])
+    t.diagnostic(JSON.stringify({id:treeId(x,z),heightM:h,packedMeshShare:fraction,membership:'one stable crown, two complementary host draw records'}))
   }finally{plants.dispose()}
+})
+
+test('near and atlas crown shader share live colour/sky/GI and complementary four-sample coverage',async t=>{
+  const {forestShading,atlasLighting}=await import('./shader-sources.mjs')
+  const author=await readFile(new URL('../vendor/ridge/src/coast/forest.wgsl',import.meta.url),'utf8')
+  const depth=await readFile(new URL('./author-depth.wgsl',import.meta.url),'utf8')
+  const live=(await import('./crown-light.mjs')).default
+  const near=forestShading(author),far=atlasLighting(depth)
+  assert.ok(near.includes(live)&&far.includes(live))
+  for(const source of [near,far]){
+    assert.match(source,/root.xz\+10000./)
+    assert.match(source,/textureSampleLevel\(directCloud,linearRepeat,uv,0.\)/)
+    assert.match(source,/cloud,0.,1.\)\*sampledSun\(receiver,up,live.direct\)/)
+    assert.match(source,/sky\+bounce\+direct/)
+    assert.equal(source.split('crownLighting(').length,3)
+  }
+  assert.match(far,/vec3f\(L.coverage,M.coverage,H.coverage\)\/coverage/)
+  assert.match(far,/pbr.y,pbr.x,crownTint\(s.shade\)/)
+  const ordered=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
+  for(let k=0;k<=64;k++){
+    const packed=Math.fround(packCrownBlend(.93,k/64))
+    const cut=Math.round((packed-Math.floor(packed))*128)
+    let count=0
+    for(let y=0;y<4;y++)for(let x=0;x<4;x++){
+      let m=0
+      for(let i=0;i<4;i++)if(ordered[y*4+x]*4+(i+x+y)%4<cut){m|=1<<i;count++}
+      assert.equal(m&(15^m),0);assert.equal(m|(15^m),15)
+    }
+    assert.equal(count,k)
+  }
+  assert.equal(crownMeshShare(.054,6,12),0);assert.equal(crownMeshShare(.072,6,12),1)
+  const shade=1.03,base=[.104,.23,.062],approx=base.map(v=>(Math.round(Math.sqrt(v)*255)/255)**2)
+  // CPU radiance fixture for a material-consistent crown, not GPU equality.
+  const L=(p,cloud,horizon,bounce)=>p.map((pigment,i)=>shade*pigment*([.43,.51,.63][i]*.48+bounce[i]*.62+
+    [1.18,1.073,.895][i]*.59*.49*cloud*horizon))
+  for(const [cloud,shadow,bounce] of [[1,1,[.016,.010,.005]],[.11,1,[.016,.010,.005]],[1,0,[.016,.010,.005]],
+    [.11,1,[.14,.011,.006]]]){
+    const a=L(base,cloud,shadow,bounce),b=L(approx,cloud,shadow,bounce)
+    assert.ok(a.every((x,i)=>Math.abs(x-b[i])<.003),'Intrinsic quantization did not change light ownership')
+  }
+  assert.ok(L(base,1,1,[0,0,0])[1]>L(base,.11,1,[0,0,0])[1])
+  assert.ok(L(base,.11,1,[.14,0,0])[0]>L(base,.11,1,[0,0,0])[0])
+  t.diagnostic('Both bound variants consume the identical authored crown evaluator; crisp silhouettes and authored atlas projection still differ.')
 })
