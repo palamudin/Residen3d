@@ -1,6 +1,6 @@
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,projectAim,MAX_TICKS,SIM_HZ,STUNT_PROFILE,RIDGE_STUNT_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,SIM_HZ,BOOST_PROFILE,RIDGE_BOOST_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {pitchMenus} from './pitch-mode.mjs'
 import {cameraMenus} from './camera-mode.mjs'
@@ -340,7 +340,7 @@ async function runLive(job,record,span=null){
     const start=useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}):
       !replay&&!options.coast&&options.site==='thermal'?ridgeThermalStart(backend.heightAt,backend.domain):
       cloudLaunch?underbaseStart(backend.domain,backend.heightAt,options.coast):undefined
-    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?STUNT_PROFILE:RIDGE_STUNT_PROFILE})
+    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?BOOST_PROFILE:RIDGE_BOOST_PROFILE})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot,openingPose:pilot.pose(steadyCamera(),true)}
   },signal,status)
@@ -415,8 +415,9 @@ async function runLive(job,record,span=null){
         timing?timing.span(replay?'Replay input + pilot fixed steps':'Live input + pilot fixed steps',stepPilot):stepPilot()
         pose=timing?timing.span('Pose reconstruction',()=>pilot.pose(steadyCamera(),true)):pilot.pose(steadyCamera(),true)
         clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
+        const flyer=pilot.showFlyer()?pilot.flyerState():null
         heatWind=controls?.heat&&thermalProfile(pilot.profile)?pilot.wind:undefined
-        render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,perf:timing,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})
+        render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,flyer,perf:timing,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})
       }finally{
         const usable=render&&gate.permit(frame.version)&&!signal.aborted
         timing?.finish({...render,tick:pilot.tick},usable?'complete':'discarded')

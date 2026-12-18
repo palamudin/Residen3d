@@ -44,7 +44,7 @@ export async function ridgeShowcase(canvas,{
   makeLand=buildLand,makeMaterials=ridgeMaterialArrays,makeRegion=createRidgeRegion,
   forestFactory,plantAssetFactory,meadowFactory=meadow,giPage=null
 }={}){
-  let clouds,contactStage,materials,woodland,lighting,land,region,fatal=null
+  let clouds,contactStage,materials,woodland,lighting,land,region,flyerStage,fatal=null
   const modeName=()=>gpu.residentActive()?'resident':'stock'
   const gpu=await openGPU(canvas,{residentGraph,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,
     worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,heatFactory:createHeatPresenter,heatCode:heatPresent,
@@ -55,7 +55,7 @@ export async function ridgeShowcase(canvas,{
   gpu.device.addEventListener('uncapturederror',e=>{fatal=e.error})
   gpu.device.lost.then(info=>{if(info.reason!=='destroyed')fatal=Error('WebGPU device lost: '+info.message)})
   const stop=()=>{gpu.liveMeter?.close();lighting?.dispose();woodland?.dispose();clouds?.dispose();contactStage?.dispose();materials?.dispose()
-    gpu.heat?.dispose();gpu.ocean?.release();gpu.device.destroy()}
+    flyerStage?.dispose();gpu.heat?.dispose();gpu.ocean?.release();gpu.device.destroy()}
   try{
     onProgress?.('Loading authored Ridge terrain and exact material layers…')
     const shader=relightRidgeLand(stockLand)
@@ -97,6 +97,9 @@ export async function ridgeShowcase(canvas,{
     const domain=ridgeWorldDomain(cloudPreset,flora,Boolean(gpu.ocean))
     let openingWarmed=false
     const backend={
+      async prepareFlyer(signal){
+        if(!flyerStage)flyerStage=await (await import('../flight/flyer/first-person-gpu.mjs')).createFlyerStage(gpu,signal)
+      },
       name:'Ridge — Cloudsurf',domain,clouds:clouds.description,adapter:gpu.adapterInfo,
       headroom,surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
       lightReceipt:lighting.workerReceipt,liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
@@ -166,9 +169,10 @@ export async function ridgeShowcase(canvas,{
         if(grass)list.push(grass)
         if(reflectionList)reflectionList.push(...list.slice(1))
         const heat=gpu.heat.update(pose,time,flags.heatWind)
+        const afterPresent=flags.flyer&&flyerStage?mark('Flyer pose and membrane upload',()=>flyerStage.frame(pose,uniforms,flags.flyer)):null
         const result=await mark('Main draw encode + submit',()=>gpu.draw(uniforms,list,[pass=>{
           pass.setPipeline(weather.program);pass.setBindGroup(1,weatherMat);pass.draw(3)
-        }],{...flags,...(reflectionList?{reflectionLandscape:reflectionList}:null),cpuStarted:begin,reportSubmit:Boolean(perf)||Boolean(flags.startup)}))
+        }],{...flags,afterPresent,...(reflectionList?{reflectionLandscape:reflectionList}:null),cpuStarted:begin,reportSubmit:Boolean(perf)||Boolean(flags.startup)}))
         if(fatal)throw fatal
         const counters={geometry:{viewTriangles,reflectionTriangles,sunTriangles:shadow.submitted.map(x=>x.terrainTriangles??land.triangles)},terrain:{cells:land.batches,authored:true,triangles:land.triangles,batches:land.batches},foliage:crowns?.stats??null,grass:receipt?.grass??null}
         return {...result,queueDepth,perfCounters:counters,water,lighting:light,shadow,heat,

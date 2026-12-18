@@ -566,3 +566,68 @@ test('camera picker syncs launch and pause, persists choices and respects Reduce
   ui[1].value='steady';ui[1].onchange()
   assert.equal(ui[0].value,'steady');assert.equal(cameraMenus([{}],storage).steady(false),true)
 })
+
+test('directional boost adds speed in a dive and follows a pulled-up nose without an upward assist',async t=>{
+  const {BOOST_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const area={...domain,convective:{...domain.convective,column:()=>()=>0}}
+  const make=pitch=>createPilot({domain:area,heightAt:()=>0,environment,
+    start:{...st,y:600,pitch,speed:44},profile:BOOST_PROFILE})
+  const go=STUNT_IDLE.slice();go[2]=1
+  const pull=STUNT_IDLE.slice();pull[5]=127;pull[0]=127
+  const dive=make(-.28),plain=make(-.28)
+  dive.step(go);plain.step(STUNT_IDLE)
+  assert.ok(dive.snapshot().velocity[1]<plain.snapshot().velocity[1]-.05)
+  assert.ok(dive.snapshot().velocity[2]<plain.snapshot().velocity[2]-.12)
+  repeat(dive,STUNT_IDLE,79);repeat(plain,STUNT_IDLE,79)
+  const diveSpeed=dive.snapshot().airSpeed,plainSpeed=plain.snapshot().airSpeed
+  assert.ok(diveSpeed>plainSpeed+12)
+  repeat(dive,pull,290);repeat(plain,pull,290)
+  assert.ok(dive.snapshot().velocity[1]>1)
+  assert.ok(dive.snapshot().velocity[1]>plain.snapshot().velocity[1]+6)
+  assert.equal(dive.snapshot().boostTicks,96)
+  assert.equal(dive.snapshot().pulses,1)
+  const up=make(.30),coast=make(.30)
+  repeat(up,pull,45);repeat(coast,pull,45)
+  up.step(go);coast.step(STUNT_IDLE)
+  assert.ok(up.snapshot().velocity[1]>coast.snapshot().velocity[1]+.10)
+  assert.ok(up.snapshot().velocity[2]<coast.snapshot().velocity[2]-.09)
+  t.diagnostic(JSON.stringify({boostedDiveMps:diveSpeed,unpoweredDiveMps:plainSpeed,
+    boostedVerticalAfterPull:dive.snapshot().velocity[1],unpoweredVerticalAfterPull:plain.snapshot().velocity[1]}))
+})
+
+test('directional ground boost obeys aim, has no launch kick, and new tapes replay without altering old profiles',async()=>{
+  const {BOOST_PROFILE,STUNT_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const start={...st,pitch:0},options={domain,start,environment,heightAt:flat}
+  const level=createPilot({...options,profile:BOOST_PROFILE})
+  const old=createPilot({...options,profile:STUNT_PROFILE})
+  const go=STUNT_IDLE.slice();go[2]=1
+  level.step(go);old.step(go)
+  assert.ok(level.grounded&&level.snapshot().fuel===1)
+  assert.ok(!old.grounded&&old.snapshot().velocity[1]>5)
+  const nose={...start,pitch:.65},up=createPilot({...options,start:nose,profile:BOOST_PROFILE})
+  const tape=createRecorder({domain,start:nose,environment,profile:BOOST_PROFILE})
+  up.step(go);tape.record(go,1)
+  assert.ok(up.snapshot().velocity[1]>0&&up.snapshot().velocity[1]<.09)
+  repeat(up,STUNT_IDLE,95);tape.record(STUNT_IDLE,95)
+  assert.ok(!up.grounded&&up.snapshot().velocity[2]<-10)
+  const saved=replayer(tape.export(),flat,domain)
+  saved.advance(96)
+  assert.deepEqual(saved.pilot.snapshot(),up.snapshot())
+})
+
+test('directional free look exposes and moves the body without steering or changing flight',async()=>{
+  const {BOOST_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const options={domain,environment,heightAt:()=>0,start:{...st,y:650,speed:45},profile:BOOST_PROFILE}
+  const p=createPilot(options),ref=createPilot(options)
+  const look=STUNT_IDLE.slice();look[6]=127;look[7]=-127;look[8]=1
+  repeat(p,look,190);repeat(ref,STUNT_IDLE,190)
+  const state=p.snapshot(),same=ref.snapshot()
+  assert.ok(state.head[0]>2.5&&state.head[1]<-1.3&&p.showFlyer())
+  assert.deepEqual(state.position,same.position)
+  assert.deepEqual(state.velocity,same.velocity)
+  assert.deepEqual(p.flyerState().orientation,ref.flyerState().orientation)
+  assert.notDeepEqual(p.pose(false,true),ref.pose(false,true))
+  const strafe=STUNT_IDLE.slice();strafe[1]=90
+  repeat(p,strafe,120)
+  assert.ok(p.flyerState().strafe>.6&&!p.showFlyer())
+})

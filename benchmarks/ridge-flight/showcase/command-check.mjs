@@ -691,6 +691,17 @@ test('integrated Ridge first visible view submits real authored geometry, popula
       'Terrain diffuse bounce two'])assert.ok(pipes.includes(label)||actual.some(q=>q[1]?.label===label),label+' '+pipes.join(', '))
     const observed=await backend.frame(start.pose,start.clock,{worldTick:0})
     const geometry=observed.perfCounters.geometry,total=observed.perfCounters.terrain.triangles
+    // The same live body stage is opt-in by frame. Bench/startup leave it absent.
+    assert.ok(!commands.flat(2).some(row=>row[1]?.label==='First-person flyer and cloth'))
+    await backend.prepareFlyer()
+    const body=pilot.flyerState()
+    commands.length=0
+    await backend.frame(start.pose,start.clock,{worldTick:0,flyer:body})
+    const queue=commands.flat(2)
+    const post=queue.findIndex(row=>row[1]?.label==='Temporal resolve + grade')
+    const suit=queue.findIndex(row=>row[1]?.label==='First-person flyer and cloth')
+    assert.ok(post>=0&&suit>post)
+    assert.equal(queue.filter(row=>row[1]?.label==='First-person flyer and cloth').length,1)
     assert.equal(total,19644162)
     assert.ok(geometry.viewTriangles>0&&geometry.viewTriangles<=total)
     assert.ok(geometry.reflectionTriangles>0&&geometry.reflectionTriangles<=total)

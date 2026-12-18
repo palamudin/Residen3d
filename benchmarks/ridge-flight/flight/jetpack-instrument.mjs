@@ -13,5 +13,5 @@ export function jetpackInstrument(p){
   const boost=j.availablePulse>=j.fullPulse?'full pulse ready':'short pulse ready'
   if(p.chargeCooldown>0)return line('waiting','Recharge in '+Math.max(.1,p.chargeCooldown).toFixed(1)+' s'+(fire?' · Ready':''))
   if(percent<99.99)return line('charging',fire?'Charging · '+boost:'Charging · Low charge')
-  return line('ready','Shift · Ready')
+  return line('ready',p.directionalBoost&&p.grounded?'Aim up or jump · Shift':'Shift · Ready')
 }

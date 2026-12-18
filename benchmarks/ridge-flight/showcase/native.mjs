@@ -45,7 +45,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,regio
   if(threeOpaque&&residentGraph)throw Error('Three opaque is a separate experimental ownership mode')
   const gpu=await openGPU(canvas,{residentGraph,wantProof,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,...(heat?{heatFactory:createHeatPresenter,heatCode:heatPresent}:null),requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
   if(!gpu)throw Error('Terrain stage requires WebGPU')
-  let fatal=null,pager=null,plants=null,grass=null,lighting=null
+  let fatal=null,pager=null,plants=null,grass=null,lighting=null,flyerStage=null
   gpu.device.addEventListener('uncapturederror',e=>{fatal=e.error})
   gpu.device.lost.then(info=>{if(info.reason!=='destroyed')fatal=Error('WebGPU device lost: '+info.message)})
   try{
@@ -101,6 +101,9 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,regio
       return {viewers,all,bands,contact}
     }
     return {
+      async prepareFlyer(signal){
+        if(!flyerStage)flyerStage=await (await import('../flight/flyer/first-person-gpu.mjs')).createFlyerStage(gpu,signal)
+      },
       domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean),site),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
       headroom,surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
@@ -218,7 +221,8 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,regio
           sunTriangles:occluders.map(cells=>cells.reduce((n,p)=>n+p.count/3,0))
         }:null
         const heatStatus=gpu.heat?.update(pose,time,flags.heatWind)??null
-        const outcome=await mark('Main draw encode + submit',()=>gpu.draw(uniforms,landscape,[pass=>{pass.setPipeline(weather.program);pass.setBindGroup(1,wet);pass.draw(3)}],{...flags,reflectionLandscape,cpuStarted:begin,reportSubmit:Boolean(perf)}))
+        const afterPresent=flags.flyer&&flyerStage?mark('Flyer pose and membrane upload',()=>flyerStage.frame(pose,uniforms,flags.flyer)):null
+        const outcome=await mark('Main draw encode + submit',()=>gpu.draw(uniforms,landscape,[pass=>{pass.setPipeline(weather.program);pass.setBindGroup(1,wet);pass.draw(3)}],{...flags,afterPresent,reflectionLandscape,cpuStarted:begin,reportSubmit:Boolean(perf)}))
         if(fatal)throw fatal
         if(flags.semanticOpaque){
           const {exactOpaqueWork,blendOpaqueTrace}=await import('./engine-three/packets.mjs')
@@ -228,7 +232,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,regio
         return {...outcome,water,shadow,heat:heatStatus,...(perf?{queueDepth:checkedDepth,perfWork:{foliagePending:crowns?.stats.missing??null,meadowPending:blades?.stats.waiting??null,giReady:worldLight?.ready??null,giAge:worldLight?.ageTicks??null,giOrigin:worldLight?.origin??null,waterSteps:water?.prepared??null,terrainPending:paging.missing},perfCounters:{foliage:crowns?.stats??null,grass:blades?.stats??null,geometry,terrain:{cells:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}}:null),...(flags.startup?{openingPass}:null),cloudReady:clouds.description.id,contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
           active:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}
       },
-      dispose(){gpu.liveMeter?.close();threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager.dispose();clouds.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy()}
+      dispose(){flyerStage?.dispose();gpu.liveMeter?.close();threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager.dispose();clouds.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy()}
     }
-  }catch(error){gpu.liveMeter?.close();threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager?.dispose();clouds?.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy();throw error}
+  }catch(error){flyerStage?.dispose();gpu.liveMeter?.close();threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager?.dispose();clouds?.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy();throw error}
 }

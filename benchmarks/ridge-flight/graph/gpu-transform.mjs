@@ -149,7 +149,7 @@ export function transformRidgeGpu(source) {
   one('      size: small, format, mipLevelCount:', '      size: small, format:sceneFormat, mipLevelCount:')
   one("if (!software) context.configure({ device, format, alphaMode: 'opaque' })",
       "if (!software) context.configure({ device, format, alphaMode: 'opaque', ...(wantProof && {usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC}) })");
-  one('async function draw(data, landscape, weather) {','async function draw(data, landscape, weather, {proof=false,workload=false,timed=false,worldTick,worldProgress,worldSignal,interactive=false,cpuStarted=0,perf=null,reportSubmit=false,reflectionLandscape=landscape}={}) {');
+  one('async function draw(data, landscape, weather) {','async function draw(data, landscape, weather, {proof=false,workload=false,timed=false,worldTick,worldProgress,worldSignal,interactive=false,cpuStarted=0,perf=null,reportSubmit=false,reflectionLandscape=landscape,afterPresent=null}={}) {');
   one('  async function pipeline(label, source, attributes, maps, topology',`  function textureData(label, width, height, data, mipChain=null) {
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||data.byteLength!==width*height*4)
       throw Error('Malformed authored texture '+label)
@@ -336,6 +336,7 @@ export function transformRidgeGpu(source) {
       index=1-index
     }
     heat?.encode(encoder,display,sceneDepth,common)
+    afterPresent?.({encoder,display,sceneDepth})
     if(stamp)encoder.resolveQuerySet(queries,0,2,timeBuffer,256*timedCount++)
     const collect=async()=>({
       trace:await Promise.all(trace.map(async row=>!Array.isArray(row)?row:Promise.all(row.map(async item=>Array.isArray(item)?[item[0],await item[1]]:item)))),
@@ -410,7 +411,7 @@ export function transformRidgeGpu(source) {
     const module = device.createShaderModule({label,code:exactCode})`)
   one('    return { program, bind: views => group(textureLayout, views) }',`    opaquePrograms.set(program,{source:exactCode,name:label,attributes,topology})
     return { program, bind: views => group(textureLayout, views) }`)
-  one('device, buffer, pipeline, texture, resize, draw,','device: sceneDevice, adapterInfo: adapter.info, gpuSamples, liveMeter, inFlightDepth:()=>software?null:inFlight, buffer, bufferParts, pipeline, depthPipeline, texture, textureData, worldLighting, worldSun, ocean, heat, opaqueInfo:()=>({device,common:opaqueGroups.get(common),program:p=>opaquePrograms.get(p),group:g=>opaqueGroups.get(g),bufferHash:b=>bufferDigest?.get(b),targets:{color:scenery,ambient:contactAmounts,depth}}), ambientFractions:()=>contactAmounts?.createView(), resize, draw, installWorldLayer, installExternalOpaque, setWorldGraph, setRenderLane, residentActive:()=>!!activeGraph, interactiveSupported:!software, canPresentInteractive:()=>!software&&inFlight<2,');
+  one('device, buffer, pipeline, texture, resize, draw,','device: sceneDevice, presentationFormat:format, adapterInfo: adapter.info, gpuSamples, liveMeter, inFlightDepth:()=>software?null:inFlight, buffer, bufferParts, pipeline, depthPipeline, texture, textureData, worldLighting, worldSun, ocean, heat, opaqueInfo:()=>({device,common:opaqueGroups.get(common),program:p=>opaquePrograms.get(p),group:g=>opaqueGroups.get(g),bufferHash:b=>bufferDigest?.get(b),targets:{color:scenery,ambient:contactAmounts,depth}}), ambientFractions:()=>contactAmounts?.createView(), resize, draw, installWorldLayer, installExternalOpaque, setWorldGraph, setRenderLane, residentActive:()=>!!activeGraph, interactiveSupported:!software, canPresentInteractive:()=>!software&&inFlight<2,');
   one('resetHistory() { previousClip = null }','resetHistory() { previousClip = null; activeGraph?.cut() }');
   // Resolution-owned bindings: re-use the exact same descriptors and views
   // until resize, but never cache a swapchain image or a dynamic world override.

@@ -16,9 +16,12 @@ export const PITCH_PROFILE='ridge-wing-flight/v8'
 export const RIDGE_PITCH_PROFILE='ridge-wing-flight/ridge-pitch-v1'
 export const STUNT_PROFILE='ridge-wing-flight/v9'
 export const RIDGE_STUNT_PROFILE='ridge-wing-flight/ridge-pitch-v2'
-export const stuntProfile=p=>p===STUNT_PROFILE||p===RIDGE_STUNT_PROFILE
+export const BOOST_PROFILE='ridge-wing-flight/v10'
+export const RIDGE_BOOST_PROFILE='ridge-wing-flight/ridge-pitch-v3'
+export const directionalProfile=p=>p===BOOST_PROFILE||p===RIDGE_BOOST_PROFILE
+export const stuntProfile=p=>p===STUNT_PROFILE||p===RIDGE_STUNT_PROFILE||directionalProfile(p)
 export const pitchProfile=p=>p===PITCH_PROFILE||p===RIDGE_PITCH_PROFILE||stuntProfile(p)
-export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE||p===STUNT_PROFILE
+export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE||p===STUNT_PROFILE||p===BOOST_PROFILE
 export const thermalProfile=p=>p===SURF_PROFILE||surfaceProfile(p)
 export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||pitchProfile(p)||thermalProfile(p)
 export const packetLength=p=>stuntProfile(p)?12:pitchProfile(p)?11:surfaceProfile(p)?10:9
@@ -77,13 +80,14 @@ function rotationProduct(p,q){
 }
 export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.environment,start=domain.start,profile=PROFILE}={}){
   if(!validProfile(profile))throw Error('Unsupported flight controller')
-  const legacy=profile===LEGACY_PROFILE,walk=surfaceProfile(profile),surf=thermalProfile(profile),modeled=pitchProfile(profile),quick=profile===PITCH_PROFILE||profile===AIR_RECHARGE_PROFILE||profile===STUNT_PROFILE
+  const legacy=profile===LEGACY_PROFILE,walk=surfaceProfile(profile),surf=thermalProfile(profile),modeled=pitchProfile(profile),quick=profile===PITCH_PROFILE||profile===AIR_RECHARGE_PROFILE||profile===STUNT_PROFILE||directionalProfile(profile)
   if(surf&&!domain.convective)throw Error('This flight needs a compatible coast thermals profile')
   if(typeof heightAt!=='function')throw Error('Flight needs the same authoritative surface height lookup')
   const env=validateEnvironment(environment,domain),origin=validateStart(start,domain,profile),initial=trimAtSpeed(walk?Math.max(.1,origin.speed):origin.speed)
   const upper=(x,z)=>{const y=heightAt(x,z);return Number.isFinite(y)?Math.max(0,y):0}
   const wind=createWind(env,upper,domain.thermal,surf?domain.convective:null)
   const groundField=(x,z)=>upper(x,z)+env.groundClearance
+  const directional=directionalProfile(profile),booster=surf?domain.convective.boostThrust:24.5
   const gust=walk?flightTurbulence(env.seed):null
   let airX=wind.x,airZ=wind.z
   let tick=0,x=origin.x,y=Math.max(origin.y,upper(origin.x,origin.z)+env.groundClearance),z=origin.z
@@ -113,7 +117,11 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   let airSpeed=origin.speed,flightPitch=-Math.asin(initial.s)
   let aimPitch=flightPitch+pitch*.43,strafeSpeed=0,viewYaw=yaw,viewPitch=aimPitch
   const stunts=stuntProfile(profile)?createManeuvers():null
-  let wingContacts=0,wasCarving=false
+  let wingContacts=0,wasCarving=false,strideInput=0,pitchInput=0
+  const thrustNose=(tilt=stunts?.tilt??0)=>{
+    const nose=clamp(aimPitch+.45*pitch,-1.29,1.17)
+    return tilt?mix(nose,Math.sign(tilt)*1.48,Math.abs(tilt)):nose
+  }
   // Camera-only head compliance. The fast response tracks gust/load; the
   // slow response recentres so steady wind does not become a permanent tilt.
   const headMotion=stunts?{r:0,p:0,y:0,cr:0,cp:0,cy:0}:null
@@ -148,6 +156,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
     step(input){
       const [elevate,lean,boost,brakeBits,aimX,aimY,lookX,lookY,look,space=0,mode=0,gesture=0]=inputPacket(input,profile)
       rightLook=Boolean(look)
+      if(directional){strideInput=mix(strideInput,lean/127,.16);pitchInput=mix(pitchInput,elevate/127,.16)}
       const fromGround=grounded,lookSign=mode===2?-1:1
       stunts?.step(gesture,fromGround,y-groundField(x,z),airSpeed,elevate,lean)
       const spinning=Boolean(stunts?.spinning),carve=stunts?.carve??0,tilt=stunts?.tilt??0
@@ -160,13 +169,14 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
           if(aimX)yaw=angle(yaw+aimX/127*3.35*DT)
           if(aimY)groundPitch=clamp(groundPitch+aimY/127*2.2*DT*lookSign,-.78,.72)
           aimYaw=yaw;aimPitch=groundPitch
-          const canLift=boost===1&&!wasHeld&&(quick?fuelSeconds>=RECHARGE.minPulseSeconds:fuelSeconds>.045)
+          const canLift=boost===1&&!wasHeld&&(quick?fuelSeconds>=RECHARGE.minPulseSeconds:fuelSeconds>.045)&&
+            (!directional||booster*Math.sin(groundPitch)>FIT.g+1)
           const canJump=jumpEdge&&Math.hypot(v.x,v.z)>=FOOT.jumpStart
           if(canLift||canJump){
-            if(canLift){pulseLeft=Math.min(boostPulse,fuelSeconds);pulses++;liftOffs++;groundJet=true;v.y=FOOT.jetKick}
+            if(canLift){pulseLeft=Math.min(boostPulse,fuelSeconds);pulses++;liftOffs++;groundJet=!directional;v.y=directional?0:FOOT.jetKick}
             else{v.y=FOOT.jumpSpeed;jumps++}
             grounded=false;spaceFromGround=Boolean(space)
-            aimPitch=clamp(groundPitch,-.58,.42);flightPitch=clamp(aimPitch,-.43,.30)
+            aimPitch=clamp(groundPitch,-.58,directional?.72:.42);flightPitch=clamp(aimPitch,-.43,.30)
             pitch=0;stride=0
           }else{
             spaceFromGround=Boolean(space)
@@ -211,7 +221,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
         // All also inverts the FPS/ground aim and RMB freelook.
         const aim=modeled&&fromGround?0:mode===0?aimY:-aimY
         const keys=modeled&&(fromGround||maneuverPitch)?0:elevate
-        if(aim||keys)aimPitch=clamp(aimPitch+((aim/127)*2.2+(keys/127)*.72)*DT,-1.09,.42)
+        if(aim||keys)aimPitch=clamp(aimPitch+((aim/127)*2.2+(keys/127)*.72)*DT,-1.09,directional?.72:.42)
         const liftDemand=clamp((aimPitch-flightPitch)*1.55+(keys/127)*.23,-.86,.65)
         pitch=mix(pitch,liftDemand,1-Math.exp(-4.8*DT))
       }
@@ -243,8 +253,9 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       // RMB camera motion has no effect on force, desired heading or trim.
       // Releasing blends to body view rather than steering toward the offset.
       if(rightLook){
-        headYaw=clamp(headYaw+(lookX/127)*1.8*DT,-1.65,1.65)
-        headPitch=clamp(headPitch+(lookY/127)*1.4*DT*lookSign,-.86,.86)
+        const neckYaw=directional?2.74:1.65
+        headYaw=clamp(headYaw+(lookX/127)*1.8*DT,-neckYaw,neckYaw)
+        headPitch=clamp(headPitch+(lookY/127)*1.4*DT*lookSign,directional?-1.44:-.86,.86)
       }else{headYaw*=.948;headPitch*=.948;}
       if(boost===1&&!wasHeld&&pulseLeft<=0&&(quick?fuelSeconds>=RECHARGE.minPulseSeconds:fuelSeconds>1e-9)){pulseLeft=Math.min(boostPulse,fuelSeconds);pulses++;if(walk)groundJet=false}
       wasHeld=boost===1
@@ -300,7 +311,11 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       const fX=-Math.sin(yaw),fZ=-Math.cos(yaw)
       let thrust=(walk&&groundJet?FOOT.groundJet:surf?domain.convective.boostThrust:14)*(burn/DT)
       let thrustForward=.62,thrustUp=.7846018
-      if(thrust&&tilt>0){
+      if(directional&&thrust){
+        thrust=booster*(burn/DT)
+        const direction=thrustNose(tilt)+(stunts?.flip??0)
+        thrustForward=Math.cos(direction);thrustUp=Math.sin(direction)
+      }else if(thrust&&tilt>0){
         const jetPitch=mix(Math.atan2(thrustUp,thrustForward),1.48,tilt)
         thrustForward=Math.cos(jetPitch);thrustUp=Math.sin(jetPitch)
         // Use the short lift nozzle only when fully flared. Fuel, recharge,
@@ -373,7 +388,18 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       }
       return [x,walk?y+eyeLift:y,z,...rotationProduct(mounted,head),53.13010419938223]},
 
+    // Visual body packet deliberately excludes neck/free-look offsets.
+    // A live overlay can use the same axis as thrust without feeding pose back into flight.
+    showFlyer(){return rightLook||Math.abs(headYaw)>.08||Math.abs(headPitch)>.08},
+    flyerState(){
+      const nose=grounded?0:thrustNose()
+      const q=stuntView(quaternion(yaw,nose,grounded?0:-bank),false)
+      return {orientation:q,airborne:!grounded,pitch:nose,bank,strafe:strideInput,
+        pitchInput,seconds:tick*DT,gust:gustSpeed,airspeed:airSpeed,boosting,
+        groundStride:stride,groundSpeed:grounded?Math.hypot(v.x,v.z):0}
+    },
     snapshot(){return {tick,seconds:tick*DT,position:[x,y,z],yaw,pitch,bank,velocity:[v.x,v.y,v.z],airSpeed,aimYaw,...(!legacy&&{aimPitch,strafeSpeed}),aimEngaged,rightLook,head:[headYaw,headPitch],airbrakes:[leftBrake,rightBrake],rollRate,yawRate,
+      ...(directional?{directionalBoost:true}:null),
       fuel:fuelSeconds/boostCapacity,updraft,boosting,contact,contactTicks,boostTicks,pulses,updraftTicks,positiveThermalTicks,minHeight,maxHeight,
       ...(stunts?{aerobatics:stunts.snapshot(),wingContacts}:null),
       ...(walk?{grounded,groundSpeed:grounded?Math.hypot(v.x,v.z):0,jumps,liftOffs,landings,chargeCooldown,gustSpeed,stride:grounded?stride:0}:null),
