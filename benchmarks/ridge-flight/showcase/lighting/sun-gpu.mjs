@@ -13,12 +13,13 @@ export async function createSceneSun(gpu,heightAt,watershed=false,ridgeCaster=nu
       device.queue.writeBuffer(worldSun.config,0,packet.config)
       const encoder=device.createCommandEncoder()
       const submitted=[]
-      for(const [i,{frame}] of packet.frames.entries()){
+      for(const [i,{frame,light}] of packet.frames.entries()){
         device.queue.writeBuffer(worldSun.frames[i],0,frame)
         const pass=encoder.beginRenderPass({label:'World sun depth '+i,colorAttachments:[],
           depthStencilAttachment:{view:worldSun.view[i],depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}})
         pass.setBindGroup(0,worldSun.caster[i])
-        if(ridgeCaster)ridgeCaster(pass,i)
+        let triangles=null
+        if(ridgeCaster)triangles=ridgeCaster(pass,i,light)
         else{
           pass.setPipeline(terra.program);pass.setBindGroup(1,terra.bindingen)
           for(const p of cells[i]){
@@ -31,7 +32,7 @@ export async function createSceneSun(gpu,heightAt,watershed=false,ridgeCaster=nu
           pass.setBindGroup(0,worldSun.grassCaster)
           grass=blades.depthDraw(pass)
         }
-        pass.end();submitted.push({cells:ridgeCaster?null:cells[i].length,ridgeGeometry:Boolean(ridgeCaster),treeDraws:trees,grassDraws:grass})
+        pass.end();submitted.push({cells:ridgeCaster?null:cells[i].length,ridgeGeometry:Boolean(ridgeCaster),...(Number.isFinite(triangles)?{terrainTriangles:triangles}:null),treeDraws:trees,grassDraws:grass})
       }
       // Grass geometry fades using the same point as the colour pass. Use
       // frame.rays' spare first row for the actual pilot eye in depth-only.

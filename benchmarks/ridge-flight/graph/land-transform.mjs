@@ -19,11 +19,43 @@ export function transformRidgeLand(source){
   one('    if (kind <= 2) harbour.trace(geo)','    if (!stage&&kind <= 2) harbour.trace(geo)')
   one('  const headland = shoreline(gpu.device,-400,-80,3)','  const headland = stage?null:shoreline(gpu.device,-400,-80,3)')
   one('  const harbour = shoreline(gpu.device,-2048,-1024,1)','  const harbour = stage?null:shoreline(gpu.device,-2048,-1024,1)')
-  one('    commands.push(pass => {','    triangles+=(geo.index?.count??position.count)/3*(instances.length/8)\n    commands.push(pass => {')
+  one(`    commands.push(pass => {
+      pass.setVertexBuffer(0, vertices)
+      pass.setVertexBuffer(1, placement)
+      if (indices) {
+        pass.setIndexBuffer(indices, geo.index.array instanceof Uint16Array ? 'uint16' : 'uint32')
+        pass.drawIndexed(geo.index.count, instances.length/8)
+      } else pass.draw(position.count, instances.length/8)
+    })`,`    const vertexCount=geo.index?.count??position.count,instanceCount=instances.length/8
+    const packed=stage?.prepareBatch?.(geo,kind,instances)
+    const scratch=[]
+    triangles+=vertexCount/3*instanceCount
+    commands.push((pass,planes)=>{
+      const runs=packed&&planes?stage.instanceRuns(packed,planes,scratch):null
+      if(runs&&!runs.length)return 0
+      pass.setVertexBuffer(0,vertices)
+      pass.setVertexBuffer(1,placement)
+      if(indices)pass.setIndexBuffer(indices,geo.index.array instanceof Uint16Array?'uint16':'uint32')
+      if(!runs){
+        if(indices)pass.drawIndexed(vertexCount,instanceCount)
+        else pass.draw(vertexCount,instanceCount)
+        return vertexCount/3*instanceCount
+      }
+      let submitted=0
+      for(let p=0;p<runs.length;p+=2){
+        const first=runs[p],count=runs[p+1]
+        if(indices)pass.drawIndexed(vertexCount,count,0,0,first)
+        else pass.draw(vertexCount,count,0,first)
+        submitted+=count
+      }
+      return vertexCount/3*submitted
+    })`)
   one('heights, stands, shore: [headland.upload(),harbour.upload()], cameras: gltf.cameras,',
     "heights, stands, shore: stage?null:[headland.upload(),harbour.upload()], cameras:gltf.cameras, triangles, batches:commands.length,\n"+
     "    bindCloud(view){if(!stage||material)throw Error('Unexpected Ridge cloud binding');material=pipeline.bind([...maps,view])},\n"+
-    "    geometry(pass){for(const command of commands)command(pass)},")
+    "    geometry(pass,planes){let n=0;for(const command of commands)n+=command(pass,planes);return n},")
+  one('    draw(pass) {','    draw(pass,planes) {')
+  one('      for (const command of commands) command(pass)','      let n=0;for(const command of commands)n+=command(pass,planes);return n')
   one('      pass.setPipeline(pipeline.program)','      if(!material)throw Error(\'Authored Ridge material arrays are not ready\')\n      pass.setPipeline(pipeline.program)')
   return source
 }

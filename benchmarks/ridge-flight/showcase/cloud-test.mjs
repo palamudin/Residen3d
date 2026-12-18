@@ -351,3 +351,17 @@ test('terrain-clipped cloud view preserves low gaps across two world seeds and w
   }
   t.diagnostic(JSON.stringify({scope:'terrain seeds filter view depth; the approved weather texture seed itself is unchanged',receipts}))
 })
+
+test('candidate cloud fast-out excludes only empty layers, even with the folded underside',()=>{
+  const map=cloudTextures()
+  for(const baseline of [false,true])for(let preset=0;preset<3;preset++){
+    const {flatness}=cloudRatio(preset,baseline),end=Math.max(2.02,3.48-1.42*flatness)
+    for(const h of [.80,1.079,1.08,end+.00001,(end+3.54)/2,3.54,4.78,4.799]){
+      for(const fold of [false,true])for(const [x,z] of [[.3,5.7],[6.3,1.1],[8.5,17.9]])
+        assert.equal(opticalDensity(map,x,h,z,preset,{baseline,fold}),0)
+    }
+  }
+  // rgba16float log depths around log2(166) are spaced 2^-8. Allow
+  // a full ULP plus f32 error (round-to-nearest is at most half a ULP).
+  assert.ok(Math.log2(177)-(Math.log2(166)+2**-8+.00001)>.08)
+})

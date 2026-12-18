@@ -3,7 +3,7 @@
 export function transformRidgeGpu(source) {
   source=source.replace(/\r\n/g,'\n')
   function one(old,next) {
-    if(source.split(old).length!==2)throw Error('Pinned Ridge GPU source anchor missing or ambiguous');
+    if(source.split(old).length!==2)throw Error('Pinned Ridge GPU source anchor missing or ambiguous: '+old.slice(0,100));
     source=source.replace(old,()=>next);
   }
   one('export async function openGPU(canvas) {','export async function openGPU(canvas, {residentGraph, wantProof=false, timedFrames=0, worldDeviceLimits=null, worldHistory=null, afterOpaque=null, sceneLinear=false, presentLinear=null, worldIrradiance=null, worldOcean=null, worldSunSpec=null, worldContact=null, requireCore=false, heatFactory=null, heatCode=null, createLiveMeter=null, fetchAsset=null, launchStage=null}={}) {');
@@ -149,7 +149,7 @@ export function transformRidgeGpu(source) {
   one('      size: small, format, mipLevelCount:', '      size: small, format:sceneFormat, mipLevelCount:')
   one("if (!software) context.configure({ device, format, alphaMode: 'opaque' })",
       "if (!software) context.configure({ device, format, alphaMode: 'opaque', ...(wantProof && {usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC}) })");
-  one('async function draw(data, landscape, weather) {','async function draw(data, landscape, weather, {proof=false,workload=false,timed=false,worldTick,worldProgress,worldSignal,interactive=false,cpuStarted=0,perf=null,reportSubmit=false}={}) {');
+  one('async function draw(data, landscape, weather) {','async function draw(data, landscape, weather, {proof=false,workload=false,timed=false,worldTick,worldProgress,worldSignal,interactive=false,cpuStarted=0,perf=null,reportSubmit=false,reflectionLandscape=landscape}={}) {');
   one('  async function pipeline(label, source, attributes, maps, topology',`  function textureData(label, width, height, data, mipChain=null) {
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||data.byteLength!==width*height*4)
       throw Error('Malformed authored texture '+label)
@@ -412,5 +412,51 @@ export function transformRidgeGpu(source) {
     return { program, bind: views => group(textureLayout, views) }`)
   one('device, buffer, pipeline, texture, resize, draw,','device: sceneDevice, adapterInfo: adapter.info, gpuSamples, liveMeter, inFlightDepth:()=>software?null:inFlight, buffer, bufferParts, pipeline, depthPipeline, texture, textureData, worldLighting, worldSun, ocean, heat, opaqueInfo:()=>({device,common:opaqueGroups.get(common),program:p=>opaquePrograms.get(p),group:g=>opaqueGroups.get(g),bufferHash:b=>bufferDigest?.get(b),targets:{color:scenery,ambient:contactAmounts,depth}}), ambientFractions:()=>contactAmounts?.createView(), resize, draw, installWorldLayer, installExternalOpaque, setWorldGraph, setRenderLane, residentActive:()=>!!activeGraph, interactiveSupported:!software, canPresentInteractive:()=>!software&&inFlight<2,');
   one('resetHistory() { previousClip = null }','resetHistory() { previousClip = null; activeGraph?.cut() }');
+  // Resolution-owned bindings: re-use the exact same descriptors and views
+  // until resize, but never cache a swapchain image or a dynamic world override.
+  one('  let current, previousClip', `  let current, previousClip
+  let attachmentViews=new WeakMap(),reflectionLevels=[],reflectionGroups=[],resolveGroups=[]
+  const targetView=texture=>{
+    let view=attachmentViews.get(texture)
+    if(!view){view=texture.createView();attachmentViews.set(texture,view)}
+    return view
+  }`)
+  one('    const size = [canvas.width, canvas.height]', `    attachmentViews=new WeakMap();reflectionTarget=null
+    reflectionLevels=[];reflectionGroups=[];resolveGroups=[]
+    const size = [canvas.width, canvas.height]`)
+  one('    worldLayer?.resize(canvas.width,canvas.height)\n    return [scenery.createView(), reflection.createView()]',`    worldLayer?.resize(canvas.width,canvas.height)
+    const mipLayout=reflectionPipeline.getBindGroupLayout(0)
+    reflectionTarget=reflection
+    reflectionLevels=Array.from({length:reflection.mipLevelCount},(_,baseMipLevel)=>
+      reflection.createView({baseMipLevel,mipLevelCount:1}))
+    reflectionGroups=reflectionLevels.slice(0,-1).map(view=>group(mipLayout,[view,sampler]))
+    return [targetView(scenery),targetView(reflection)]`)
+  one('  function mipmaps(encoder, map, pipeline, start=1, end=map.mipLevelCount, trace=null, passLabel=null) {',
+    '  let reflectionTarget=null\n  function mipmaps(encoder, map, pipeline, start=1, end=map.mipLevelCount, trace=null, passLabel=null) {')
+  one('    const level = baseMipLevel => map.createView({ baseMipLevel, mipLevelCount: 1 })',
+    '    const residentReflection=map===reflectionTarget\n    const level=baseMipLevel=>residentReflection?reflectionLevels[baseMipLevel]:map.createView({baseMipLevel,mipLevelCount:1})')
+  one('pass.setBindGroup(0, group(pipeline.getBindGroupLayout(0), [level(i-1), sampler]))',
+    'pass.setBindGroup(0, residentReflection?reflectionGroups[i-1]:group(pipeline.getBindGroupLayout(0),[level(i-1),sampler]))')
+  one('layer(landscape, reflectedColor, reflection.createView({ mipLevelCount: 1 }), reflectedDepth, true)',
+    'layer(reflectionLandscape,reflectedColor,reflectionLevels[0],reflectedDepth,true)')
+  one('layer(landscape,reflectedColor,reflection.createView({mipLevelCount:1}),reflectedDepth,true)',
+    'layer(reflectionLandscape,reflectedColor,reflectionLevels[0],reflectedDepth,true)')
+  one('view: target.createView(), resolveTarget','view: targetView(target), resolveTarget')
+  one('view: targetDepth.createView(),','view: targetView(targetDepth),')
+  one('(reflect?reflectedAmounts:contactAmounts).createView()','targetView(reflect?reflectedAmounts:contactAmounts)')
+  one('    layer(weather, color, current.createView(), sceneDepth)\n    compositeWorld()',
+    '    layer(weather,color,targetView(current),sceneDepth)\n    compositeWorld()')
+  one('layer(weather,color,current.createView(),sceneDepth);break','layer(weather,color,targetView(current),sceneDepth);break')
+  one("        view: texture.createView(), loadOp: 'clear', storeOp: 'store'",
+    "        view: texture===display&&!output?texture.createView():targetView(texture), loadOp: 'clear', storeOp: 'store'")
+  one(`    pass.setBindGroup(1, group(temporalLayout, [
+      worldView ?? current.createView(), history[read].createView(), sceneDepth.createView(), { buffer: previous }, ...(worldDeviceLimits?[{ buffer: worldLayer.surfaceDepth }]:[]), ...(heat?[...(!worldDeviceLimits?[null]:[]),{buffer:heat.visual},heat.volume]:[])
+    ]))`,`    const makeResolveGroup=view=>group(temporalLayout,[
+      view,targetView(history[read]),targetView(sceneDepth),{buffer:previous},
+      ...(worldDeviceLimits?[{buffer:worldLayer.surfaceDepth}]:[]),
+      ...(heat?[...(!worldDeviceLimits?[null]:[]),{buffer:heat.visual},heat.volume]:[])
+    ])
+    pass.setBindGroup(1,worldView||worldDeviceLimits?makeResolveGroup(worldView??targetView(current)):
+      resolveGroups[read]??(resolveGroups[read]=makeResolveGroup(targetView(current))))`)
   return source;
 }

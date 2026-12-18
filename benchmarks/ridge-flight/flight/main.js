@@ -51,6 +51,8 @@ if(rock())$('terrain-site').value='rock'
 if(['ridge','lake','road','thermal'].includes(value.get('site')))$('terrain-site').value=value.get('site')
 if(value.get('start')==='ground')$('launch-mode').value='ground'
 $('flora').value=value.get('flora')==='0'?'off':'on'
+const headroom=value.get('renderopt')==='1'
+$('bench-headroom').hidden=!headroom
 const cloudOpts=cloudDiagnostics(value),cloudQA=Object.values(cloudOpts).some(Boolean)?cloudOpts:null
 const baseReview=cloudBaseReview(value)
 if(baseReview)$('cloud').value=String(baseReview.preset)
@@ -265,7 +267,7 @@ function adoptCurrent(backend,release=()=>backend.dispose()){
 async function buildScene(view,signal,options,{demoTelemetry=false,progress=status}={}){
   const graph=await createResidentGraph(await wasm(signal))
   const telemetry=demoTelemetry?{createLiveMeter:createLiveGpuMeter}:null
-  const common={residentGraph:graph,...telemetry,cloudPreset:options.weather,cloudQA,flora:options.trees,signal,onProgress:progress}
+  const common={residentGraph:graph,headroom,...telemetry,cloudPreset:options.weather,cloudQA,flora:options.trees,signal,onProgress:progress}
   let backend
   if(options.coast){
     progress('Preparing the 20 × 20 km coastal terrain…')
@@ -493,7 +495,7 @@ async function benchRidge(job,{full=false}={}){
       signal.throwIfAborted()
       job.watch.note('Opening the Ridge WebGPU device and FFT ocean…')
       return launchStage('Ridge timed renderer initialization',()=>ridgeShowcase(view,{
-        residentGraph,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
+        residentGraph,headroom,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
       }))
     },...benchmarkUI(job,'Ridge',seconds)
   })
@@ -514,7 +516,7 @@ async function benchCoast(job){
       signal.throwIfAborted()
       job.watch.note('Opening the Rocky WebGPU device and FFT ocean…')
       return launchStage('Rocky timed renderer initialization',()=>expandedBackend(view,{
-        residentGraph,region:rockyRegion??=createRegion(COAST_BENCH.seed,'rocky'),site:'ridge',
+        residentGraph,headroom,region:rockyRegion??=createRegion(COAST_BENCH.seed,'rocky'),site:'ridge',
         cloudPreset:COAST_BENCH.cloudPreset,flora:true,workerCount:COAST_BENCH.workers,coastBenchmark:true,
         signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
       }))

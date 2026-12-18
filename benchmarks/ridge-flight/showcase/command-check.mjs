@@ -127,7 +127,8 @@ test('20 km scene replays identical terrain, volume and pass inputs on JS and C 
     new URL(url.startsWith('./coast')?'../vendor/ridge/public/'+url.slice(2):url,import.meta.url):url))
   const wasm=await readFile(new URL('../graph/graph.wasm',import.meta.url))
   const region=createRegion(),giPage=buildTerrainTransport(region,lightOrigin(3180,7750),{flora:true})
-  for(const haveFFT of [false,true]){
+  const baselineByWater=new Map()
+  for(const haveFFT of [false,true])for(const headroom of [false,true]){
   const traces=[]
   for(const branch of ['stock','resident']){
     const {canvas,device,commands}=fake()
@@ -141,7 +142,7 @@ test('20 km scene replays identical terrain, volume and pass inputs on JS and C 
       return {profile:'command-fixture',params:buffer(),surface:buffer(),foam:[buffer(),buffer()],caustics:buffer(),release(){},
         async advance(tick,x,z){staged.push([tick,x,z]);return {tick}}}
     }:null
-    const backend=await expandedBackend(canvas,{wantProof:true,cloudPreset:1,region,giPage,oceanFactory,residentGraph:branch==='resident'?await createResidentGraph(wasm):null})
+    const backend=await expandedBackend(canvas,{wantProof:true,headroom,cloudPreset:1,region,giPage,oceanFactory,residentGraph:branch==='resident'?await createResidentGraph(wasm):null})
     const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt})
     const setup=[]
     for(const s of commands)if(s[0]==='texture'||s[0]==='bitmap'||s[0]==='shader')setup.push(s)
@@ -176,23 +177,33 @@ test('20 km scene replays identical terrain, volume and pass inputs on JS and C 
       assert.ok(formats.slice(0,-1).every(x=>x==='rgba16float'))
       assert.ok(proof.stream.active>80&&proof.stream.triangles>5000)
       assert.equal(proof.uniforms.length,3)
+      const triangles=proof.trace.filter(row=>Array.isArray(row)&&row[0]==='drawIndexed')
+        .reduce((n,row)=>n+row[1]/3,0)
       // Submission order of the same writes may differ; consumption follows
       // each separated pass and the shader/terrain paths must match exactly.
-      frames.push({traceHash:sha(JSON.stringify(proof.trace)),input:proof.uniforms.map(sha),
+      frames.push({triangles,traceHash:sha(JSON.stringify(proof.trace)),input:proof.uniforms.map(sha),
         stream:proof.stream,position:pilot.snapshot().position,shadow:proof.shadow,
         hostDispatches:commands.flat(1).filter(a=>typeof a[0]==='object').map(a=>a.filter(x=>x[0]==='dispatch')),
         textureIds:labels})
     }
     setup.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
     const originalVol=setup.filter(x=>x[1]==='Tarmac 3D billow & pore density')
+    assert.equal(backend.headroom,headroom)
     assert.equal(originalVol.length,6)
     assert.equal(originalVol[0][3],'3441013b2811e84804da9b31f6a3a0bf7e839f836e3dfdc7837ea86e83370d17')
     traces.push({setup,frames,staged,clouds:backend.clouds})
     backend.dispose()
   }
   assert.deepEqual(traces[0],traces[1])
+  const triangles=traces[0].frames.map(f=>f.triangles)
+  if(!headroom)baselineByWater.set(haveFFT,triangles)
+  else{
+    const old=baselineByWater.get(haveFFT)
+    assert.ok(triangles.every((value,i)=>value<=old[i]))
+    assert.ok(triangles.some((value,i)=>value<old[i]))
+  }
   t.diagnostic(JSON.stringify({scope:'Host, command and attachment recording only, not WGSL execution, frame timing or pixels',
-    FFTBindings:haveFFT,frames:traces[0].frames.map(f=>({sha:f.traceHash,cells:f.stream.active,triangles:f.stream.triangles,dispatches:f.hostDispatches})),profile:traces[0].clouds}))
+    FFTBindings:haveFFT,headroom,frames:traces[0].frames.map(f=>({sha:f.traceHash,drawnBoth:f.triangles,cells:f.stream.active,triangles:f.stream.triangles,dispatches:f.hostDispatches})),profile:traces[0].clouds}))
   }
   const {canvas,device,commands}=fake()
   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{
@@ -591,7 +602,7 @@ test('integrated Ridge first visible view submits real authored geometry, popula
   const stages=[],outcomes=[]
   let realRegion
   const backend=await ridgeShowcase(canvas,{
-    cloudPreset:2,flora:true,residentGraph:graph,
+    cloudPreset:2,flora:true,residentGraph:graph,headroom:true,
     onProgress:stage=>stages.push(stage),giPage:region=>{
       realRegion=region
       return buildTerrainTransport(region,lightOrigin(0,-75),{flora:true})
@@ -667,7 +678,15 @@ test('integrated Ridge first visible view submits real authored geometry, popula
     for(const label of ['Ridge exact terrain and prop sun caster','Ridge author meadow wind-bent sun caster',
       'ridge-land','author depth atlas','grass','weather','Temporal AA','Contact ambient horizon','Tarmac supported volume ray and water reflection',
       'Terrain diffuse bounce two'])assert.ok(pipes.includes(label)||actual.some(q=>q[1]?.label===label),label+' '+pipes.join(', '))
-    t.diagnostic(JSON.stringify({scope:'original GLB/material bytes, exact authored terrain and placement; fake GPU, atlas pixel fixtures; no rendering',open,outcomes}))
+    const observed=await backend.frame(start.pose,start.clock,{worldTick:0})
+    const geometry=observed.perfCounters.geometry,total=observed.perfCounters.terrain.triangles
+    assert.equal(total,19644162)
+    assert.ok(geometry.viewTriangles>0&&geometry.viewTriangles<=total)
+    assert.ok(geometry.reflectionTriangles>0&&geometry.reflectionTriangles<=total)
+    assert.ok(geometry.sunTriangles.every(x=>x>0&&x<total))
+    assert.ok(geometry.viewTriangles+geometry.reflectionTriangles+geometry.sunTriangles.reduce((a,b)=>a+b,0)<total*4)
+    t.diagnostic(JSON.stringify({scope:'original GLB/material bytes, exact authored terrain and placement; fake GPU, atlas pixel fixtures; no rendering',open,outcomes,total,geometry}))
+
   }finally{backend.dispose()}
 })
 

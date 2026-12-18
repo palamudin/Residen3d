@@ -32,14 +32,30 @@ export function visibleCellIds(x,z,clips){
   }
   return ids
 }
-export function cellCasts(g,light){
-  // The opaque view's conservative broad AABB admits resources for
-  // shadow-only cells; the actual uploaded height bounds avoid drawing
-  // unnecessary near-band geometry outside the orthographic sun volume.
-  if(![g.x,g.z,g.low,g.high].every(Number.isFinite))throw Error('Missing terrain world bounds')
-  const planes=frustum(light),low=[g.x,g.low,g.z],high=[g.x+WORLD.cell,g.high,g.z+WORLD.cell]
-  return planes.every(v=>v[0]*(v[0]>0?high[0]:low[0])+v[1]*(v[1]>0?high[1]:low[1])+v[2]*(v[2]>0?high[2]:low[2])+v[3]>=0)
+export function cellCaster(light,{f32Guard=false}={}){
+  // Once per band, not once for every candidate tile. Keep the same
+  // arithmetic order and inclusive clip-plane boundary.
+  const planes=frustum(light)
+  // GPU evaluates the original clip components in f32, not the plane
+  // derived here in double. Bound each source component before cancellation
+  // (including w), then allow substantially more than four f32 round-offs.
+  const guard=f32Guard?1e-6+1e-5*Array.from({length:4},(_,row)=>
+    Math.abs(light[row])*32768+Math.abs(light[row+4])*32768+
+    Math.abs(light[row+8])*32768+Math.abs(light[row+12])).reduce((a,b)=>a+b,0):0
+  return g=>{
+    const {x,z,low,high}=g
+    if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(low)||!Number.isFinite(high))
+      throw Error('Missing terrain world bounds')
+    const east=x+WORLD.cell,north=z+WORLD.cell
+    if(f32Guard&&(x< -32768||z< -32768||low< -32768||east>32768||north>32768||high>32768))return true
+    for(let i=0;i<6;i++){
+      const p=planes[i],a=p[0],b=p[1],c=p[2]
+      if(!(a*(a>0?east:x)+b*(b>0?high:low)+c*(c>0?north:z)+p[3]>=-guard))return false
+    }
+    return true
+  }
 }
+export function cellCasts(g,light){return cellCaster(light)(g)}
 const envelopes=new WeakMap()
 export function geometricError(region){
   if(envelopes.has(region))return envelopes.get(region)

@@ -420,3 +420,26 @@ pass and submission identifiers. **Save flight / evidence** also includes
 the bounded telemetry journal when the flight ends. It is a live diagnostic,
 not a parity-qualified benchmark or a guarantee of GPU timings. With H off
 there are no live timestamp allocations, copies or mapping calls.
+
+### Resident headroom test (current Cloudsurf, 1080p)
+
+Start the regular FFT launcher. **Benchmark → Run Ridge** with the 93 s
+route, then repeat from a fresh tab using the optimized link. The same switch
+also applies to **Run Rocky coast** and **Run Ridge → Coast**.
+
+- Reference: `/wingsuit.html?menu=benchmark`
+- Optimization: `/wingsuit.html?menu=benchmark&renderopt=1`
+
+Use the same browser, machine, and display mode; close each tab after
+exporting its JSON. The export identifies the selected treatment under
+`graphics.optimization`, publishes per-pass GPU and CPU data, and counts
+submitted terrain triangles by view, reflection and sun cascade. Compare
+the two runs' route, pose hashes, driver/adapter and native extent before
+attributing a difference. Route draw counts can change because out-of-view
+work was skipped, not because meshes or LOD rules were lowered.
+
+The target is 2.78 ms for 3× headroom at 120 Hz, **not 360 presented
+FPS**. A pass sum above 2.78 ms identifies a miss for that sample; a lower
+sum is not proof of end-to-end headroom. The pass sums exclude copies,
+uploads, gaps, and presentation. The benchmark itself schedules 60
+poses/s and reports timestamp coverage rather than estimating missing work.

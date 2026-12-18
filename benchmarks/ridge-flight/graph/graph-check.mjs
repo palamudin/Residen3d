@@ -27,10 +27,10 @@ globalThis.GPUBufferUsage = { VERTEX:1, UNIFORM:2, COPY_DST:4, STORAGE:8 };
 globalThis.GPUShaderStage = { VERTEX:1 };
 globalThis.GPUTextureUsage = { TEXTURE_BINDING:1, COPY_DST:2, RENDER_ATTACHMENT:4 };
 const writes = [], passes = [];
-let gen = 0, capture = false, nextFrame = 0;
+let gen = 0, capture = false, nextFrame = 0, views=0, groups=0;
 const texture = (desc = {}) => ({
   ...desc, name: 'texture-'+(++gen), mipLevelCount: desc.mipLevelCount ?? 1,
-  createView(view={}) { return { texture: this.name, mip:view.baseMipLevel??0, count:view.mipLevelCount??this.mipLevelCount }; },
+  createView(view={}) { views++; return { texture: this.name, mip:view.baseMipLevel??0, count:view.mipLevelCount??this.mipLevelCount }; },
   destroy() {}
 });
 const pipeline = desc => ({ desc, getBindGroupLayout() { return {}; } });
@@ -38,7 +38,7 @@ const device = {
   createBuffer({size}) { const name='buffer-'+(++gen); return {size,name,getMappedRange:()=>new ArrayBuffer(size),unmap(){} }; },
   createSampler:()=>({}),
   createBindGroupLayout:({entries})=>({entries}),
-  createBindGroup:({layout,entries})=>({layout,entries}),
+  createBindGroup:({layout,entries})=>{groups++;return {layout,entries}},
   createPipelineLayout:desc=>desc,
   createShaderModule:desc=>desc,
   createRenderPipeline:pipeline,
@@ -133,11 +133,18 @@ for (let frame=0;frame<poses.length/8;frame++) {
   current.set([cam.position.x,cam.position.y,cam.position.z,frame/60,canvas.width,canvas.height,1,cam.projectionMatrix.elements[5]],32);
   writes.length=0; passes.length=0;
   const n=instance.plan(targets.A.mips);
+  views=groups=0;
   await gpu.draw(current,landscape,weather);
+  const originalAlloc=[views,groups];
   traceAndCheck(targets.A,n);
   writes.length=0; passes.length=0;
+  views=groups=0;
   await paired.draw(current,landscape,weather);
   traceAndCheck(targets.B,n);
+  if(![0,1,1800,1801,4000,4001].includes(frame)){
+    assert.deepEqual([views,groups],[1,0]); // Only the current swapchain image.
+    assert.deepEqual(originalAlloc,[13+2*(targets.A.mips-1),targets.A.mips]);
+  }
 }
 // Main compiled world path: the added layer is scheduled once, after weather and
 // before the temporal resolve. Switching the host mode preserves the instance/clock.

@@ -23,11 +23,12 @@ export async function createContact(gpu,width,height,depthView){
       dispose(){buffer.destroy();map.destroy()}}
   }catch(error){buffer.destroy();map.destroy();throw error}
 }
-export function contactWeather(source,maps){
+export function contactWeather(source,maps,headroom=false){
   const decl='@group(1) @binding('+maps+') var surface: texture_depth_multisampled_2d;'
   const begin='  var color=select(sky(ray),aerial(solid.rgb,ray,travel,hit.y),terrainDepth<1.);'
-  if(source.split(decl).length!==2||source.split(begin).length!==2)throw Error('Contact composition seam moved')
-  return source.replace(decl,
+  const finish='  }\n  color=color*sc.a+sc.rgb;'
+  if([decl,begin,finish].some(anchor=>source.split(anchor).length!==2))throw Error('Contact composition seam moved')
+  const bound=source.replace(decl,
     `@group(1) @binding(${maps}) var contactMask:texture_2d<f32>;
 @group(1) @binding(${maps+1}) var contactIndirect:texture_multisampled_2d<f32>;
 @group(1) @binding(${maps+2}) var surface: texture_depth_multisampled_2d;
@@ -45,7 +46,25 @@ fn contactAt(uv:vec2f,travel:f32)->f32 {
     sum+=source.x*w;den+=w;
   }
   return select(1.,sum/max(.00001,den),den>.00001);
-}`).replace(begin,`  let share=textureLoad(contactIndirect,vec2i(pos.xy),i).rgb;
+}`)
+  if(!headroom)return bound.replace(begin,`  let share=textureLoad(contactIndirect,vec2i(pos.xy),i).rgb;
   let mask=contactAt(uv,travel);
   var color=select(sky(ray),aerial(solid.rgb*(1.-share*(1.-mask)),ray,travel,hit.y),terrainDepth<1.);`)
+  return bound.replace(begin,'  var color:vec3f;').replace(finish,`  }else if terrainDepth<1. {
+    // The only non-neutral mask sources are at <=165 m. Beyond 176 m
+    // the log depth difference is >.08 even with rgba16float rounding.
+    // All surviving taps would be 1, so neither mask nor share can matter.
+    var lit=solid.rgb;
+    if travel<176. {
+      let mask=contactAt(uv,travel);
+      if mask!=1. {
+        let share=textureLoad(contactIndirect,vec2i(pos.xy),i).rgb;
+        lit=solid.rgb*(1.-share*(1.-mask));
+      }
+    }
+    color=aerial(lit,ray,travel,hit.y);
+  }else{
+    color=sky(ray);
+  }
+  color=color*sc.a+sc.rgb;`)
 }

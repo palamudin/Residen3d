@@ -196,6 +196,16 @@ export async function runFlightBenchmark({
     const timing=decideRidgeRun({summary,renderer:settings.mode,adapter,goal,submitted:accepted,poseOrder:submittedTicks,seconds,settings,passCounts:summary.gpu.states})
     delete summary.latest
     delete summary.latestWork
+    const geometry=stats.frames.filter(r=>r.outcome==='submitted').map(r=>r.counters?.geometry).filter(Boolean)
+    if(geometry.length){
+      const mean=items=>items.reduce((sum,n)=>sum+n,0)/items.length
+      summary.terrainTrianglesPerFrame={
+        samples:geometry.length,view:mean(geometry.map(v=>v.viewTriangles)),
+        reflection:mean(geometry.map(v=>v.reflectionTriangles)),
+        sun:geometry[0].sunTriangles.map((_,i)=>mean(geometry.map(v=>v.sunTriangles[i]))),
+        scope:'Submitted terrain triangles only; includes instancing; not post-clip triangles, vertex invocations, GPU occupancy, or foliage.'
+      }
+    }
     const submittedWork=stats.frames.filter(r=>r.outcome==='submitted').map(r=>[r.endTick,...compactWork(r,Boolean(course.streamed))])
     const [scheduleSha256,controlsSha256,poseSha256,sourceSha256,observedWorkSha256]=await Promise.all([
       jsonHash(goal),jsonHash(flight.record),hash(poseBytes),jsonHash(manifest),jsonHash(submittedWork)
@@ -205,7 +215,8 @@ export async function runFlightBenchmark({
     const routeEvidence=course.routeEvidence?.({start,backend,final,ticks:submittedTicks,posed,samples:stats.frames})
     return {kind:course.kind,protocol:settings.id,build:manifest,sourceSha256,
       viewport,adapter,browser,graphics:{renderer:settings.mode,scene:backend.domain.id,terrain:backend.surfaceProfile,
-        clouds:backend.clouds,ocean:backend.ocean,flora:true,contact:true,reflections:true,temporalAA:true,audio:false},
+        clouds:backend.clouds,ocean:backend.ocean,optimization:backend.headroom?'headroom/1':'reference',
+        contactComposition:backend.headroom?'branch-and-range/1':'original',flora:true,contact:true,reflections:true,temporalAA:true,audio:false},
       route:{seconds,hz:settings.hz,controller:flight.record.profile,realControls:flight.record,controlSource:course.source,
         scheduleSha256,controlsSha256,poseSha256,observedWorkSha256,expected:goal.length,submitted:accepted,nextTick:null,
         warmupFrames:settings.warmupFrames,final,...routeEvidence},

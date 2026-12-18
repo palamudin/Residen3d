@@ -3,16 +3,21 @@ import shader from './cloud-kernel.wgsl?raw'
 import {cloudBaseProfile} from './cloud-underbase.mjs'
 import {cooperate} from '../flight/load-tasks.mjs'
 
-export async function createCloudLayer(device,region,width,height,preset,{baseline=false,fullResolution=false,separateSkyHistory=false,baseVariant=null,signal}={}){
+export async function createCloudLayer(device,region,width,height,preset,{baseline=false,fullResolution=false,separateSkyHistory=false,baseVariant=null,headroom=false,signal}={}){
   const mode=cloudRatio(preset,baseline),sun=cloudSun(),baseProfile=cloudBaseProfile(baseVariant)
   const sh=device.createShaderModule({label:'Tarmac optical cloud transport',code:shader})
   const info=await sh.getCompilationInfo()
   const invalid=info.messages.find(x=>x.type==='error')
   if(invalid)throw Error('Tarmac cloud port line '+invalid.lineNum+': '+invalid.message)
-  const [ray,sunPass]=await Promise.all(['rayField','sunMap'].map(entryPoint=>device.createComputePipelineAsync({
-    label:entryPoint==='rayField'?'Tarmac supported volume ray and water reflection':'Tarmac cloud-to-ground transmission',
-    layout:'auto',compute:{module:sh,entryPoint,...baseProfile.pipeline(entryPoint)}
-  })))
+  const [ray,sunPass]=await Promise.all(['rayField','sunMap'].map(entryPoint=>{
+    const special=baseProfile.pipeline(entryPoint)
+    const compute=headroom?{module:sh,entryPoint,constants:{...special.constants,CLOUD_SKIP_EMPTY_SUPPORT:1}}:
+      {module:sh,entryPoint,...special}
+    return device.createComputePipelineAsync({
+      label:entryPoint==='rayField'?'Tarmac supported volume ray and water reflection':'Tarmac cloud-to-ground transmission',
+      layout:'auto',compute
+    })
+  }))
   const source=await prepareCloudTextures(cooperate,signal)
   const create=(label,w,h=1,d=1,kind='2d',format='rgba8unorm',levels=1,storage=false)=>
     device.createTexture({label,dimension:kind,size:[w,h,d],format,mipLevelCount:levels,
@@ -53,7 +58,7 @@ export async function createCloudLayer(device,region,width,height,preset,{baseli
   let last=-1,rayGroup=null
   return {
     description:{id:(baseline?'tarmac-optical-clouds/1':CLOUD.id)+baseProfile.suffix,preset:mode.name,
-      ...baseProfile.description,coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
+      ...baseProfile.description,...(headroom?{emptySupportEarlyOut:true}:null),coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
       screen:[dw,dh],sunSteps:CLOUD.sunSteps,viewSteps:CLOUD.primarySteps,ambientSource:'Tarmac optical depth',shadowSteps:CLOUD.shadowSteps,
       integration:baseline?'uniform aligned midpoint':'fixed metre cells + footprint LOD',skyHistory:!separateSkyHistory},
     sky:skyView,sea:seaView,shadow:shadowView,stop:stopView,

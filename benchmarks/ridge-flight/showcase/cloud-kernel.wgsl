@@ -1,5 +1,6 @@
 override CLOUD_BASE_SHAPE:bool=false;
 override CLOUD_BASE_LIGHT:bool=false;
+override CLOUD_SKIP_EMPTY_SUPPORT:bool=false;
 
 struct CloudInput {
   rays:mat4x4f,
@@ -51,6 +52,12 @@ fn lowDeckCoordinate(h:f32,p:vec2f,flatness:f32)->vec2f {
 fn cloudDensityAt(world:vec3f,eye:vec3f,clock:f32,stableLod:f32,footprint:f32)->f32 {
   let h=world.y*.001;
   if h<.8 || h>4.8 { return 0.; }
+  if CLOUD_SKIP_EMPTY_SUPPORT {
+    // Both profiles are 1 outside their support; their extinction is zero.
+    // The optional lower remap is unmodified at <=1.08 and >=2.02.
+    let lowerTop=max(2.02,3.48-1.42*cfg.controls.x);
+    if h<=1.08 || h>=4.78 || (h>=lowerTop && h<=3.54) { return 0.; }
+  }
   let speedScale=1.+.24*smoothstep(3.54,3.80,h);
   let p=vec3f(world.x*.001,h,-world.z*.001)+vec3f(4.7,0.,10.8)+
     vec3f(cfg.wind.x,0.,-cfg.wind.y)*(clock*.001*speedScale);

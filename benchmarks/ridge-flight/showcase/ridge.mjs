@@ -21,6 +21,7 @@ import {meadowShading} from './shader-sources.mjs'
 import {withOpenOcean} from './ocean/weather-adapter.mjs'
 import {createRidgeRegion,ridgeWorldDomain,RIDGE_ROSTER,ridgeTreeIdentity,RIDGE_SURFACE,ridgeGroundStart} from './ridge-region.mjs'
 import {ridgeMaterialArrays} from './ridge-materials.mjs'
+import {prepareRidgeBatch,ridgeCullPlanes,ridgeInstanceRuns} from './ridge-cull.mjs'
 import {relightRidgeLand,ridgeDepthSource} from './ridge-land-shader.mjs'
 import lightContact from './lighting/contact-out.wgsl?raw'
 import weatherSource from './weather.wgsl?raw'
@@ -38,7 +39,7 @@ async function wasm(name,signal){
   return r.arrayBuffer()
 }
 export async function ridgeShowcase(canvas,{
-  residentGraph,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
+  residentGraph,headroom=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
   oceanFactory=defaultOceanFactory,createLiveMeter=null,
   makeLand=buildLand,makeMaterials=ridgeMaterialArrays,makeRegion=createRidgeRegion,
   forestFactory,plantAssetFactory,meadowFactory=meadow,giPage=null
@@ -61,19 +62,21 @@ export async function ridgeShowcase(canvas,{
     const maps=makeMaterials(gpu.device,{signal}).then(m=>{materials=m;return m.views})
     const caster=gpu.depthPipeline('Ridge exact terrain and prop sun caster',ridgeDepthSource(shader),landLayout,0)
     const [terrain,terrainCaster,cameraBytes,weather]=await Promise.all([
-      launchStage('Authored Ridge geometry and exact coast materials (coast/coast.glb.bin)',()=>makeLand(gpu,{shader,materials:maps,fetchAsset,signal})),
+      launchStage('Authored Ridge geometry and exact coast materials (coast/coast.glb.bin)',()=>makeLand(gpu,{shader,materials:maps,fetchAsset,signal,
+        ...(headroom?{prepareBatch:prepareRidgeBatch,instanceRuns:ridgeInstanceRuns}:null)})),
       caster,wasm('camera',signal),
-      gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherSource):weatherSource,gpu.ocean?6:5),[],gpu.ocean?8:7)
+      gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherSource):weatherSource,gpu.ocean?6:5,headroom),[],gpu.ocean?8:7)
     ])
     land=terrain
     region=await makeRegion(land,{signal,progress:onProgress})
     const c=await createResidentCamera(cameraBytes,canvas.width,canvas.height,lens)
     const js=createStockCamera(canvas.width,canvas.height,lens)
     const [scene,reflection]=gpu.resize(),opaqueDepth=gpu.terrainDepth().createView()
-    const sun=await createSceneSun(gpu,region.heightAt,false,pass=>{
-      pass.setPipeline(terrainCaster.program);pass.setBindGroup(1,terrainCaster.bindingen);land.geometry(pass)
+    const sun=await createSceneSun(gpu,region.heightAt,false,(pass,_,light)=>{
+      pass.setPipeline(terrainCaster.program);pass.setBindGroup(1,terrainCaster.bindingen)
+      return land.geometry(pass,headroom?ridgeCullPlanes(light):null)
     })
-    clouds=await createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,signal})
+    clouds=await createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,headroom,signal})
     clouds.bindDepth(opaqueDepth)
     land.bindCloud(clouds.shadow)
     contactStage=await createContact(gpu,canvas.width,canvas.height,opaqueDepth)
@@ -95,7 +98,7 @@ export async function ridgeShowcase(canvas,{
     let openingWarmed=false
     const backend={
       name:'Ridge — Cloudsurf',domain,clouds:clouds.description,adapter:gpu.adapterInfo,
-      surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
+      headroom,surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
       lightReceipt:lighting.workerReceipt,liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
       setRenderLane:gpu.setRenderLane,reset:gpu.resetHistory,dispose:stop,
       async prepareFlight(start){
@@ -150,15 +153,24 @@ export async function ridgeShowcase(canvas,{
         const light=mark('Irradiance worker polling and dispatch',()=>lighting.step(pose,time))
         const shadow=mark('Shadow command encode and submit',()=>sun.draw(shadowPlan,null,crowns,
           grass?{stats:{active:true},depthDraw:pass=>grass(pass,true)}:null))
-        const list=[land.draw]
+        let viewTriangles=land.triangles,reflectionTriangles=land.triangles
+        let list=[land.draw],reflectionList
+        if(headroom){
+          const primary=uniforms.subarray(0,16),mirror=primary.slice()
+          for(let i=4;i<8;i++)mirror[i]*=-1
+          const mainPlanes=ridgeCullPlanes(primary),mirrorPlanes=ridgeCullPlanes(mirror)
+          list=[pass=>{viewTriangles=land.draw(pass,mainPlanes)??land.triangles}]
+          reflectionList=[pass=>{reflectionTriangles=land.draw(pass,mirrorPlanes)??land.triangles}]
+        }
         if(crowns)list.push(crowns.draw)
         if(grass)list.push(grass)
+        if(reflectionList)reflectionList.push(...list.slice(1))
         const heat=gpu.heat.update(pose,time,flags.heatWind)
         const result=await mark('Main draw encode + submit',()=>gpu.draw(uniforms,list,[pass=>{
           pass.setPipeline(weather.program);pass.setBindGroup(1,weatherMat);pass.draw(3)
-        }],{...flags,cpuStarted:begin,reportSubmit:Boolean(perf)||Boolean(flags.startup)}))
+        }],{...flags,...(reflectionList?{reflectionLandscape:reflectionList}:null),cpuStarted:begin,reportSubmit:Boolean(perf)||Boolean(flags.startup)}))
         if(fatal)throw fatal
-        const counters={terrain:{cells:land.batches,authored:true,triangles:land.triangles,batches:land.batches},foliage:crowns?.stats??null,grass:receipt?.grass??null}
+        const counters={geometry:{viewTriangles,reflectionTriangles,sunTriangles:shadow.submitted.map(x=>x.terrainTriangles??land.triangles)},terrain:{cells:land.batches,authored:true,triangles:land.triangles,batches:land.batches},foliage:crowns?.stats??null,grass:receipt?.grass??null}
         return {...result,queueDepth,perfCounters:counters,water,lighting:light,shadow,heat,
           cloudReady:clouds.description.id,flora:counter(crowns),grass:receipt?.grass??null,
           stream:{active:land.batches,triangles:land.triangles,authored:true},
