@@ -24,6 +24,8 @@ export async function createContact(gpu,width,height,depthView){
   }catch(error){buffer.destroy();map.destroy();throw error}
 }
 export function contactWeather(source,maps,headroom=false){
+  // Vite raw imports can preserve Windows checkout line endings.
+  source=source.replaceAll('\r\n','\n')
   const decl='@group(1) @binding('+maps+') var surface: texture_depth_multisampled_2d;'
   const begin='  var color=select(sky(ray),aerial(solid.rgb,ray,travel,hit.y),terrainDepth<1.);'
   const finish='  }\n  color=color*sc.a+sc.rgb;'

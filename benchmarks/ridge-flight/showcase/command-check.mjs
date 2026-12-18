@@ -9,6 +9,8 @@ import {createResidentGraph} from '../graph/bridge.mjs'
 import {createPilot,IDLE} from '../flight/controller.mjs'
 import {expandedBackend} from './native.mjs'
 import {ridgeShowcase} from './ridge.mjs'
+import {contactWeather} from './lighting/contact-gpu.mjs'
+import {withOpenOcean} from './ocean/weather-adapter.mjs'
 import {createCloudLayer} from './cloud-gpu.mjs'
 import {underbaseStart} from './cloud-underbase.mjs'
 import {RIDGE_MATERIALS,ridgeMaterialArrays} from './ridge-materials.mjs'
@@ -33,6 +35,15 @@ function validateModule({label='unnamed',code}){
     semantic.add(hash)
   }catch(e){throw Error(label+': '+(e.formatted??e.message))}
 }
+test('weather composition is identical for LF and Windows CRLF, including FFT and headroom',async()=>{
+  const source=(await readFile(new URL('./weather.wgsl',import.meta.url),'utf8')).replaceAll('\r\n','\n')
+  for(const ocean of [false,true])for(const headroom of [false,true]){
+    const compose=raw=>contactWeather(ocean?withOpenOcean(raw):raw,ocean?6:5,headroom)
+    assert.equal(compose(source.replaceAll('\n','\r\n')),compose(source))
+    assert.match(compose(source),headroom?/if travel<176\./:/let share=textureLoad\(contactIndirect/)
+    assert.throws(()=>compose(source.replace('color=color*sc.a+sc.rgb','color=sc.rgb')),/Contact composition seam moved/)
+  }
+})
 // Mirror WebGPU's entry-point selection rule at pipeline creation, not
 // shader parsing: a valid module can expose several functions per stage.
 function pipelineStage(stage,descriptor){
