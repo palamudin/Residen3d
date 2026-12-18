@@ -1,42 +1,35 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Resident | Ridge Flight Bench</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resident | Full-quality Ridge flight</title>
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <header>
-<div><div class="eyebrow">RESIDENT / FUNCTIONALITY BENCH</div><h1>Ridge flight bench</h1><p>One coastal map. One flight path. Three configurations.</p></div>
-<div class="tag">1920 × 1080 · matched poses</div>
+  <div><div class="eyebrow">RESIDENT / MATCHED RIDGE BENCH</div><h1>One Ridge, two frame graphs</h1>
+  <p>Original SamG quality in both lanes. The Wasm port controls the frame graph; the original shaders and draw routines are shared.</p></div>
+  <a class="tag" href="./stock.html" target="_blank" rel="noopener">Explore untouched Ridge ↗</a>
 </header>
 <main>
 <section class="panel controls" aria-label="Bench controls">
-<label>System <select id="system">
-<option value="ridge-wasm">Resident C/Wasm + Ridge WebGPU</option>
-<option value="ridge-js">JavaScript + Ridge WebGPU</option>
-<option value="three">JavaScript + Three.js WebGL2</option>
-</select></label>
-<label>Flight duration <select id="duration">
-<option value="15">15 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="93">93 s (original)</option>
-</select></label>
-<button id="preview">Preview selected</button><button id="run" class="primary">Run selected</button>
-<button id="both">Run both (JS vs C/Wasm)</button><button id="compare">Compare renderers</button><button id="stop" disabled>Stop</button>
+  <label>Preview <select id="system"><option value="stock">Ridge original JS graph</option><option value="resident">Resident C/Wasm graph</option></select></label>
+  <label>Flight duration <select id="duration"><option value="15">15 s · smoke</option><option value="30">30 s · smoke</option><option value="60">60 s · smoke</option><option value="93" selected>93 s · full pose stream</option></select></label>
+  <button id="preview">Preview selected</button><button id="smoke">Fly selected untimed</button>
+  <button id="proof">Verify pixels and draws</button><button id="both" class="primary">Verify and run both</button><button id="stop" disabled>Stop</button>
 </section>
-<section class="viewport" id="viewport" aria-label="Flight preview">
-<div class="placeholder">Select a system and run the flight.</div>
-</section>
+<section class="viewport" id="viewport" aria-label="Flight preview"><div class="placeholder">Choose a frame graph above.</div></section>
 <section class="panel results">
-<div class="summary"><div><div id="status" role="status" aria-live="polite">Ready</div><p id="details">Fly the same route through the full map at every duration.</p></div><button id="save" disabled>Save JSON</button></div>
-<div id="records"></div>
+  <div class="summary"><div><div id="status" role="status" aria-live="polite">Ready</div>
+  <p id="details">1920 × 1080 · identical camera path · unchanged shaders and lighting</p></div><button id="save" disabled>Save JSON</button></div>
+  <div id="records"></div>
 </section>
-<details class="panel"><summary>What is being compared?</summary>
-<p><b>Run both:</b> original Ridge WebGPU renderer in both passes. JavaScript is compared with Resident C/Wasm flight playback and C/Wasm frustum-plane generation for tree visibility. The original Ridge WGSL still draws the world.</p>
-<p><b>Compare renderers:</b> Ridge WebGPU and Three.js WebGL2 use the same map, seeded assets and route. The Three.js adapter simplifies shading, sky, water and reflections. These results are a functionality comparison, not equivalent-work FPS.</p>
-<p>Each duration schedules 60 deterministic poses per nominal second and covers the full route. Passes run one at a time, paced by visible browser animation frames, with no skipped poses. Actual wall time can exceed the selection. Browser + renderer completion timings, not GPU timestamps.</p>
+<details class="panel"><summary>What actually changes?</summary>
+  <p>Resident schedules reflection, reflection mips, opaque, weather/sea, and temporal resolve from C/Wasm and produces the reflected and temporal uniform blocks. Both bench lanes share the original scene, resources and shader programs. This is not a standalone port of every draw routine and not yet the combined multi-biome world.</p>
+  <p>Proof compares exact final pixel, draw trace, and uniform hashes at nine route checkpoints. No timed result is shown after a failed proof. The 93-second selection on hardware also requires workload and uniform parity on every pose of a continuous replay, plus exact pixels at its checkpoints, before four timed runs: stock, Resident, Resident, stock. Shorter flights are functional only. Pixel equality is checked at landmarks, not claimed for every pixel of every frame.</p>
+  <p>GPU timestamps cover first reflection pass to last temporal pass where supported. CPU encode, serialized completion, and wall time mean different things. The page is paced at 60 poses per second; elapsed wall time can exceed the nominal duration. The resident gate does not infer a speedup.</p>
 </details>
-<footer>Original scene and WebGPU renderer: <a href="https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036">SamG-Coder · Ridge</a> · Trees: <a href="https://github.com/SamG-Coder/ProcThreeTree">ProcThreeTree</a> · MIT. Resident benchmark adds replay, C/Wasm integrations and the Three.js adapter.</footer>
+<footer>Original full-quality scene and WebGPU renderer: <a href="https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036">SamG-Coder · Ridge</a> · Trees: <a href="https://github.com/SamG-Coder/ProcThreeTree">ProcThreeTree</a> · MIT. Resident adds deterministic replay, validation and the C/Wasm frame graph.</footer>
 </main>
 <script type="module" src="./main.js"></script>
 </body>

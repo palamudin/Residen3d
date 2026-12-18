@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build --base=./",
-    "test": "node --test test.mjs"
+    "test": "node --test test.mjs parity-test.mjs world-test.mjs"
   },
   "dependencies": {
     "three": "0.187.0",

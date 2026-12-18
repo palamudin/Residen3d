@@ -1,0 +1,25 @@
+{
+  "scope": "Actual original High fire GPU solver and exact optical loop on shared GPUDevice + controlled synthetic world depth/colour; not a Ridge render or performance measurement",
+  "adapter": "swiftshader",
+  "quality": {
+    "quality": "high",
+    "grid": [
+      64,
+      128,
+      64
+    ],
+    "pressure": 24,
+    "rayStep": 0.035
+  },
+  "renderSize": [
+    48,
+    32
+  ],
+  "simTicks": 14,
+  "restoredOpaque": true,
+  "differentBytesForExposedFlame": 196,
+  "before": "3f61b828a62aae98bce9e9a63de69304fa4a834df985adeb4bb7efc6c9968848",
+  "open": "82f3b34ee1c0a013f39c6b22440981c15da79914d0207d501e3257b91d262e81",
+  "restored": "3f61b828a62aae98bce9e9a63de69304fa4a834df985adeb4bb7efc6c9968848",
+  "errors": []
+}

@@ -1,3 +1,7 @@
 vendor/
 node_modules/
 dist/
+stock.html
+upstream-pin.generated.json
+qa-local.html
+qa-fire-local.html

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resident | Ridge + RealFire integration trial</title><link rel="stylesheet" href="./style.css"></head>
+<body><header><div><div class="eyebrow">RESIDENT / UNTIMED WORLD INTEGRATION</div><h1>Ridge + RealFire</h1>
+<p>Original High fire optics and fluid fields in the actual Ridge world. This integration does not qualify a performance comparison.</p>
+</div></header><main><section class="panel controls">
+<label>Frame graph<select id="system"><option value="stock">Original Ridge JS</option><option value="resident">Resident C/Wasm</option></select></label>
+<button id="beach">Preview burning tree from Beach</button><button id="flight">Run full authored flight</button><button id="stop" disabled>Stop</button>
+</section>
+<section class="viewport" id="viewport"><div class="placeholder">Depth-aware experimental scene integration, not a timing result.</div></section>
+<section class="panel"><div id="status" role="status">Ready</div></section>
+<footer>Coast and viewport: <a href="https://github.com/SamG-Coder/Ridge">SamG-Coder · Ridge</a>. Fire solver and optics: <a href="https://github.com/SamG-Coder/RealFireThreeJS">Samuel Grahame · RealFireThreeJS</a> (MIT). Resident adds shared GPU state, timeline, world-depth composition and frame-graph controls.</footer>
+</main><script type="module" src="./world/main.js"></script></body></html>

@@ -1,27 +1,24 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
+import { transformRidgeGpu } from './graph/gpu-transform.mjs'
+const world=process.env.RESIDENT_WORLD_FIRE==='1'
+const path=name=>fileURLToPath(new URL(name,import.meta.url))
 export default defineConfig({
-  server:{ fs:{allow:[fileURLToPath(new URL('.',import.meta.url)),fileURLToPath(new URL('../../dist/',import.meta.url))]} },
+  server:{fs:{allow:[path('.'),path('../../dist/')]}},
   optimizeDeps:{noDiscovery:true,include:['three','three/addons/loaders/GLTFLoader.js','threejs-tree-gen']},
   publicDir:'vendor/ridge/public',
   plugins:[{
-    name:'resident-ridge-adapter-exports',
+    name:'resident-ridge-instrumented-gpu-entry',
     transform(source,id) {
-      const file=id.split('?')[0].replaceAll('\\','/')
-      if(file.endsWith('/vendor/ridge/src/coast/land.js')) return source+'\nexport { terrain };\n'
-      if(file.endsWith('/vendor/ridge/src/coast/forest.js')) {
-        const sig='export async function forest(gpu, stands) {', init='const frustum = new Frustum()'
-        if(!source.includes(sig)||!source.includes(init))throw Error('Unexpected Ridge forest upstream; rerun verified setup.')
-        return source.replace(sig,'export async function forest(gpu, stands, residentFrustum) {')
-          .replace(init,'const frustum = residentFrustum ?? new Frustum()')
-      }
-      if(file.endsWith('/vendor/ridge/src/coast/gpu.js')) {
-        const key='device, buffer, pipeline, texture, resize, draw,'
-        if(!source.includes(key))throw Error('Unexpected Ridge GPU upstream; rerun verified setup.')
-        return source.replace(key,'device, adapterInfo: adapter.info, buffer, pipeline, texture, resize, draw,')
-      }
-      if(file.endsWith('/vendor/ridge/src/coast/meadow.js')) return source+'\nexport { growTile };\n'
+      // The separately playable stock application resolves gpu.js without this query
+      // and uses the author's original source, including its original draw scheduler.
+      if(id.replaceAll('\\','/').endsWith('/vendor/ridge/src/coast/gpu.js?resident-bench'))
+        return transformRidgeGpu(source)
+    },
+    generateBundle() {
+      if (world) this.emitFile({type:'asset',fileName:'third-party/RealFireThreeJS-LICENSE.txt',source:readFileSync(path('vendor/real-fire/LICENSE'))})
     }
   }],
-  build:{assetsInlineLimit:0}
+  build:{assetsInlineLimit:0,rollupOptions:{input:{bench:path('./index.html'),stock:path('./stock.html'),...(world?{world:path('./world.html')}:{})}}}
 })

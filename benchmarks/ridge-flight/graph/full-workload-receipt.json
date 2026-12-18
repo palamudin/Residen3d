@@ -1,0 +1,9 @@
+{
+  "scope": "Original Ridge WGSL descriptors and real JavaScript scene/resource callbacks; command recorder only, no draw execution or pixels",
+  "source": "30f8c61b7792fc2c0132566a1474a122bf1fc036",
+  "frames": 5580,
+  "exactWorkloadMatches": 5580,
+  "sceneTrees": 360,
+  "peakSubmittedTriangles": 194128954,
+  "traceSha256": "bb4d0feffd0f71a385d9ed4ec23d7de5b42ed08c2e5ae7fb5e3623db17b893f1"
+}
