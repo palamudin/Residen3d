@@ -1,17 +1,29 @@
-import {IDLE,GROUND_IDLE,PITCH_IDLE,pitchProfile,surfaceProfile} from './controller.mjs'
+import {IDLE,GROUND_IDLE,PITCH_IDLE,STUNT_IDLE,pitchProfile,surfaceProfile,stuntProfile} from './controller.mjs'
 import {pitchCode} from './pitch-mode.mjs'
+import {stuntGestures} from './aerobatics.mjs'
 const keyset=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space'])
 const q=x=>Math.round(Math.max(-1,Math.min(1,x))*127)
 const cap=x=>Math.max(-4,Math.min(4,x))
-export function liveControls(canvas,{profile,pitchMode}={}){
+export function liveControls(canvas,{profile,pitchMode,onGround=()=>false}={}){
   const held=new Set(), release=new AbortController(),opt={signal:release.signal}
   let active=true,aimYaw=0,aimPitch=0,lookYaw=0,lookPitch=0,dragging=false,looking=false
-  const current=surfaceProfile(profile),remappable=pitchProfile(profile),neutral=remappable?PITCH_IDLE:current?GROUND_IDLE:IDLE
+  const current=surfaceProfile(profile),remappable=pitchProfile(profile),stunt=stuntProfile(profile)?stuntGestures():null
+  const neutral=stunt?STUNT_IDLE:remappable?PITCH_IDLE:current?GROUND_IDLE:IDLE
   const control=[...neutral], locked=()=>document.pointerLockElement===canvas
   const armed=()=>active&&!document.hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName??'')
-  const clear=()=>{held.clear();aimYaw=aimPitch=lookYaw=lookPitch=0;dragging=false;looking=false}
-  addEventListener('keydown',e=>{if(armed()&&keyset.has(e.code)){if(!e.repeat||held.has(e.code))held.add(e.code);e.preventDefault();}},opt)
-  addEventListener('keyup',e=>held.delete(e.code),opt)
+  const clear=()=>{held.clear();stunt?.cancel();aimYaw=aimPitch=lookYaw=lookPitch=0;dragging=false;looking=false}
+  addEventListener('keydown',e=>{
+    if(!armed()||!keyset.has(e.code))return
+    if(!e.repeat&&!held.has(e.code)){
+      held.add(e.code)
+      if(stunt){
+        if(onGround())stunt.ground()
+        else if(!e.altKey&&!e.metaKey)stunt.press(e.code,e.timeStamp)
+      }
+    }
+    e.preventDefault()
+  },opt)
+  addEventListener('keyup',e=>{held.delete(e.code);stunt?.release(e.code,e.timeStamp)},opt)
   addEventListener('blur',clear,opt)
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()},opt)
   document.addEventListener('pointerlockchange',()=>{if(!locked())clear()},opt)
@@ -37,7 +49,10 @@ export function liveControls(canvas,{profile,pitchMode}={}){
     if(looking){lookYaw=cap(lookYaw-x*.105);lookPitch=cap(lookPitch-y*.111)}
     else{aimYaw=cap(aimYaw-x*.071);aimPitch=cap(aimPitch-y*.082)}
   },opt)
-  canvas.addEventListener('lostpointercapture',()=>{dragging=false},opt)
+  canvas.addEventListener('lostpointercapture',()=>{
+    if(dragging&&!locked())stunt?.cancel()
+    dragging=false
+  },opt)
   const any=(...keys)=>Number(keys.some(key=>held.has(key)))
   return {
     setActive(value){active=Boolean(value);if(!active)clear()},
@@ -46,6 +61,7 @@ export function liveControls(canvas,{profile,pitchMode}={}){
       if(!active)return neutral
       control[0]=q(any('KeyS','ArrowDown')-any('KeyW','ArrowUp'));control[1]=q(any('KeyA','ArrowLeft')-any('KeyD','ArrowRight'));
       control[2]=any('ShiftLeft','ShiftRight');control[3]=!current&&held.has('Space')?3:any('KeyQ')+2*any('KeyE');if(current)control[9]=any('Space');if(remappable)control[10]=pitchCode(pitchMode?.())
+      if(stunt){if(onGround())stunt.ground();control[11]=stunt.next()}
       control[4]=looking?0:q(aimYaw);control[5]=looking?0:q(aimPitch);
       control[6]=looking?q(lookYaw):0;control[7]=looking?q(lookPitch):0;control[8]=+looking;
       // Consume normalized deltas once; event batching does not reweight

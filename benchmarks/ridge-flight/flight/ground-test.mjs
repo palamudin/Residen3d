@@ -368,3 +368,121 @@ test('live Authored Ridge really inverts flight pitch and stores its settings wi
   replay.advance(110)
   assert.deepEqual(replay.pilot.snapshot(),on.snapshot())
 })
+
+test('aerobatics are versioned; single key taps and holds reproduce old control and poses exactly',async()=>{
+  const {STUNT_PROFILE,RIDGE_STUNT_PROFILE}=await import('./controller.mjs')
+  const simple=[...PITCH_IDLE]
+  const rx=[RIDGE_PITCH_PROFILE,RIDGE_STUNT_PROFILE,RIDGE_DOMAIN]
+  const coast=[PITCH_PROFILE,STUNT_PROFILE,domain]
+  for(const [oldProfile,newProfile,area] of [rx,coast]){
+    const base={domain:area,heightAt:()=>0,start:{...area.start,y:180,speed:45}}
+    const old=createPilot({...base,profile:oldProfile}),next=createPilot({...base,profile:newProfile})
+    for(const [field,value,n] of [[1,127,1],[1,0,20],[1,-127,85],[0,127,40],[0,-127,30],[0,0,24]]){
+      simple[field]=value
+      for(let i=0;i<n;i++){old.step(simple);next.step([...simple,0])}
+      simple[field]=0
+      const {aerobatics,wingContacts,...unchanged}=next.snapshot()
+      assert.equal(aerobatics.phase,'idle');assert.equal(wingContacts,0)
+      assert.deepEqual(unchanged,old.snapshot());assert.deepEqual(next.pose(),old.pose())
+    }
+  }
+})
+
+test('four aerobatic directions rotate a continuous full local turn; Steady camera changes no position',async()=>{
+  const {STUNT_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const relative=(a,b)=>{
+    const [x,y,z,w]=a,[X,Y,Z,W]=b
+    return [-x*W+w*X-y*Z+z*Y,-y*W+w*Y-z*X+x*Z,-z*W+w*Z-x*Y+y*X,w*W+x*X+y*Y+z*Z]
+  }
+  for(let kind=1;kind<=4;kind++){
+    const p=createPilot({domain,heightAt:()=>0,environment,start:{...st,y:1100,speed:47},profile:STUNT_PROFILE})
+    const man=[...STUNT_IDLE];man[11]=kind
+    p.step(man)
+    let prior=relative(p.pose(true).slice(3,7),p.pose().slice(3,7)),path=0,largest=0,half=null
+    const count=kind<=2?96:110
+    const localAxis=kind<=2?2:0,direction=kind===1||kind===4?1:-1
+    for(let i=1;i<count;i++){
+      p.step(STUNT_IDLE)
+      const steady=p.pose(true),view=p.pose(),q=relative(steady.slice(3,7),view.slice(3,7))
+      assert.deepEqual(steady.slice(0,3),view.slice(0,3))
+      const d=2*Math.acos(Math.min(1,Math.abs(q.reduce((s,x,j)=>s+x*prior[j],0))))
+      path+=d;largest=Math.max(largest,d);prior=q
+      if(i===count/2-1)half=q
+    }
+    assert.ok(half[localAxis]*direction>.9999)
+    assert.ok(Math.abs(half[3])<1e-5)
+    assert.ok(Math.abs(path-2*Math.PI)<1e-3&&largest<.14,JSON.stringify({kind,path,largest}))
+    assert.equal(p.snapshot().aerobatics.phase,'idle')
+    assert.equal(p.snapshot().pulses,0)
+  }
+})
+
+test('hard left/right carve, full dive, and nose-up Shift use real momentum with ordinary fuel rules',async()=>{
+  const {STUNT_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const straight={...domain,environment,convective:{...domain.convective,column:()=>()=>0}}
+  const setup=()=>createPilot({domain:straight,environment,heightAt:()=>0,start:{...st,y:950,speed:47},profile:STUNT_PROFILE})
+  function pass(kind,until,boost=false){
+    const p=setup()
+    for(let i=0;i<until;i++){
+      const a=[...STUNT_IDLE]
+      if(kind<=2)a[1]=kind===1?127:-127
+      else a[0]=kind===3?-127:127
+      a[2]=boost&&i>=235&&i<331?1:0
+      a[11]=8*kind+(i===0?kind:0)
+      p.step(a)
+    }
+    return p
+  }
+  const lh=pass(1,435).snapshot(),rh=pass(2,435).snapshot()
+  assert.ok(lh.yaw>.49&&rh.yaw<-.49)
+  assert.ok(lh.position[0]<st.x-20&&rh.position[0]>st.x+20)
+  const down=pass(3,980),dv=down.snapshot().velocity,[X,Y,Z,W]=down.pose().slice(3,7)
+  assert.ok(2*(W*X-Y*Z)<-.99)
+  assert.ok(dv[1]<-1.75*Math.hypot(dv[0],dv[2]))
+  const ordinaryFlare=pass(4,331).snapshot(),rise=pass(4,331,true).snapshot(),starting=pass(4,235).snapshot()
+  assert.equal(ordinaryFlare.pulses,0);assert.ok(ordinaryFlare.velocity[1]<0)
+  assert.equal(rise.pulses,1);assert.equal(rise.boostTicks,96)
+  assert.ok(rise.velocity[1]>8&&rise.chargeCooldown>1.75)
+  assert.ok(Math.hypot(rise.velocity[0],rise.velocity[2])<Math.hypot(starting.velocity[0],starting.velocity[2])-3)
+  const later=pass(4,435,true).snapshot()
+  assert.ok(later.position[1]>starting.position[1])
+})
+
+test('released second tap does not re-latch, wing strike and ground landing settle the maneuver',async()=>{
+  const {STUNT_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const start={...st,x:0,z:0,y:21,speed:44},configuration={domain,environment,profile:STUNT_PROFILE}
+  const clear=()=>0,a=[...STUNT_IDLE],continuation=[...STUNT_IDLE]
+  a[1]=continuation[1]=127;a[11]=9;continuation[11]=8
+  const p=createPilot({...configuration,heightAt:clear,start:{...start,y:200}})
+  p.step(a);repeat(p,continuation,12);p.step(STUNT_IDLE);repeat(p,continuation,140)
+  assert.equal(p.snapshot().aerobatics.phase,'idle')
+  const wall=(x,z)=>x<-.84&&z<-7?32:0
+  const tip=createPilot({...configuration,start,heightAt:wall})
+  tip.step(a);repeat(tip,continuation,24)
+  assert.equal(tip.snapshot().wingContacts,1)
+  assert.equal(tip.snapshot().aerobatics.phase,'unwind')
+  assert.ok(tip.snapshot().position[0]>-.84&&!tip.grounded)
+  repeat(tip,continuation,40);assert.equal(tip.snapshot().aerobatics.phase,'idle')
+  const land=createPilot({...configuration,start:{...start,y:11},heightAt:clear})
+  land.step(a);repeat(land,continuation,88)
+  assert.ok(land.grounded)
+  assert.equal(land.snapshot().landings,1)
+  repeat(land,a,100)
+  assert.equal(land.snapshot().aerobatics.phase,'idle')
+  assert.equal(land.snapshot().position[1],environment.groundClearance)
+})
+
+test('aerobatic tape replays 360 degrees, release and reset deterministically from a bookmark',async()=>{
+  const {STUNT_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const start={...st,y:1200,speed:44}
+  const p=createPilot({domain,start,heightAt:flat,environment,profile:STUNT_PROFILE})
+  const writer=createRecorder({domain,start,environment,profile:STUNT_PROFILE})
+  const steer=(held,edge)=>{const a=[...STUNT_IDLE];a[0]=-127;a[11]=held*8+edge;return a}
+  const record=(a,n)=>{writer.record(a,n);repeat(p,a,n)}
+  record(steer(3,3),1);record(steer(3,0),219);record(steer(0,5),1);record(STUNT_IDLE,55)
+  const saved=writer.export(),player=replayer(saved,flat,domain)
+  for(const tick of [50,110,219,221,saved.ticks])player.advance(tick)
+  assert.deepEqual(player.pilot.snapshot(),p.snapshot());assert.deepEqual(player.pilot.pose(),p.pose())
+  const invalid=structuredClone(saved);invalid.segments[0][12]=19
+  assert.throws(()=>validateTape(invalid,domain),/Invalid aerobatic command/)
+})

@@ -1,6 +1,6 @@
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,projectAim,MAX_TICKS,SIM_HZ,PITCH_PROFILE,RIDGE_PITCH_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,SIM_HZ,STUNT_PROFILE,RIDGE_STUNT_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {pitchMenus} from './pitch-mode.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
@@ -332,7 +332,7 @@ async function runLive(job,record,span=null){
     const start=useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}):
       !replay&&!options.coast&&options.site==='thermal'?ridgeThermalStart(backend.heightAt,backend.domain):
       cloudLaunch?underbaseStart(backend.domain,backend.heightAt,options.coast):undefined
-    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?PITCH_PROFILE:RIDGE_PITCH_PROFILE})
+    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?STUNT_PROFILE:RIDGE_STUNT_PROFILE})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot}
   },signal,status)
@@ -341,7 +341,7 @@ async function runLive(job,record,span=null){
   const recorder=replay?null:createRecorder({start:pilot.start,environment:pilot.environment,domain:backend.domain,profile:pilot.profile})
   const marker=document.createElement('i');marker.className='flight-aim';marker.hidden=true
   marker.setAttribute('aria-hidden','true');$('render-surface').append(marker)
-  const controls=record?null:liveControls(view,{profile:pilot.profile,pitchMode:()=>selectedPitch.value})
+  const controls=record?null:liveControls(view,{profile:pilot.profile,pitchMode:()=>selectedPitch.value,onGround:()=>pilot.grounded})
   const heatReadout=document.createElement('aside');heatReadout.className='heat-readout';heatReadout.hidden=true
   const legend=document.createElement('small'),heatValue=document.createElement('strong')
   legend.textContent='4 red · 14 orange · 28 amber · 43 yellow · 55+ white (m/s)'
@@ -405,7 +405,7 @@ async function runLive(job,record,span=null){
           else for(let i=0;i<step;i++){const input=controls.packet();pilot.step(input);recorder.record(input)}
         }
         timing?timing.span(replay?'Replay input + pilot fixed steps':'Live input + pilot fixed steps',stepPilot):stepPilot()
-        pose=timing?timing.span('Pose reconstruction',()=>pilot.pose()):pilot.pose()
+        pose=timing?timing.span('Pose reconstruction',()=>pilot.pose(reducedMotion.matches)):pilot.pose(reducedMotion.matches)
         clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
         heatWind=controls?.heat&&thermalProfile(pilot.profile)?pilot.wind:undefined
         render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,perf:timing,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})
@@ -421,7 +421,7 @@ async function runLive(job,record,span=null){
         heatValue.textContent='THERMAL VISION  /  '+wind.toFixed(1)+' m/s here'+(render?.heat?.refilling?' · mapping nearby air':'')
       }
       const {submitted=true,backpressure=false,cpuEncodeMs=null}=render??{}
-      const p=pilot.snapshot(),aim=p.rightLook||p.grounded?null:projectAim(pose,p.aimYaw,p.aimPitch,view.width/view.height)
+      const p=pilot.snapshot(),aim=p.rightLook||p.grounded||['spin','unwind'].includes(p.aerobatics?.phase)?null:projectAim(pose,p.aimYaw,p.aimPitch,view.width/view.height)
       marker.hidden=!aim
       if(aim){const fit=coveredAim(aim,view.width,view.height,$('render-surface').clientWidth,$('render-surface').clientHeight)
         marker.style.left=fit.x*100+'%';marker.style.top=fit.y*100+'%';marker.classList.toggle('at-edge',fit.edge)}
@@ -430,7 +430,7 @@ async function runLive(job,record,span=null){
       trace.record(frame.timestamp,{tick:p.tick,position:p.position,renderer,submitted,backpressure,cpuEncodeMs,gpuMs:null,
         solver:{water:pilot.environment.water,skySeconds:clock,showcase:Boolean(backend.domain),stream:render?.stream??null,flora:render?.flora??null,grass:render?.grass??null,lighting:render?.lighting??null,meadowPreparation:render?.grassPreparation??null,ocean:render?.water??null,thermalVision:render?.heat??null}})
       if(frames++%12===0){
-        $('flight-mode').textContent=span?'BOOKMARK REPLAY':record?'INPUT REPLAY':p.grounded?'ON FOOT':'FREE FLIGHT'
+        $('flight-mode').textContent=span?'BOOKMARK REPLAY':record?'INPUT REPLAY':p.aerobatics?.tag?.toUpperCase()||(p.grounded?'ON FOOT':'FREE FLIGHT')
         $('flight-meta').textContent=Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h'+(p.grounded?' ground':' air')
         updateJetpack(p)
       }
