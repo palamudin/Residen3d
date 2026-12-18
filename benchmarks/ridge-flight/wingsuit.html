@@ -52,12 +52,14 @@
         </select>
         <small id="pitch-help">Flight only affects steering. All also inverts vertical look.</small>
       </div>
+      <div class="sky-setting" id="camera-options" hidden><span>Flight camera</span><select id="camera-mode"><option value="auto">Auto</option><option value="dynamic">Dynamic</option><option value="steady">Steady</option></select></div>
     <section class="menu-page" id="pane-flight" aria-label="Flight setup">
       <div id="setup" class="flight-settings">
         <div class="sky-setting"><span>World</span><select id="world"><option value="ridge">Ridge · Cloudsurf</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></div>
         <div class="sky-setting" id="terrain-stations" hidden><span>Launch station</span><select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></div>
         <div class="sky-setting" id="launch-options" hidden><span>Launch mode</span><select id="launch-mode"><option value="air">Air launch · selected station</option><option value="ground">Ground launch · dry staging area</option></select></div>
         <div class="sky-setting"><span>Pitch inversion</span><select id="pitch-welcome" aria-describedby="pitch-welcome-help"><option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option></select></div>
+        <div class="sky-setting"><span>Flight camera</span><select id="camera-welcome"><option value="auto">Auto</option><option value="dynamic">Dynamic</option><option value="steady">Steady</option></select></div>
         <div class="sky-setting" id="cloud-options" hidden><span>Cloud coverage</span><select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></div>
         <div class="sky-setting" id="flora-options" hidden><span>Vegetation</span><select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland</option></select></div>
         <div class="sky-setting" id="worker-options" hidden><span>Meadow workers</span><select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></div>
@@ -69,7 +71,7 @@
       </div>
       <label class="sky-setting tape-picker"><span>Import flight recording</span><input type="file" id="load" accept="application/json,.json"></label>
       <p id="help" class="chord-help"><kbd>WASD</kbd> Run on foot / W nose down, S up, A/D strafe · <kbd>SHIFT</kbd> Tap for jetpack · recharges while idle · <kbd>SPACE</kbd> Jump while running / airbrakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Thermal vision · <kbd>H</kbd> Render data</p>
-      <p class="chord-help">In flight, tap <kbd>A</kbd>/<kbd>D</kbd> twice for a barrel roll or <kbd>W</kbd>/<kbd>S</kbd> twice for a flip. Keep the second press held to carve, dive, or flare upward. Press <kbd>Shift</kbd> to boost; a nose-up flare directs it higher. Reduced Motion keeps the camera steadier.</p>
+      <p class="chord-help">In flight, tap <kbd>A</kbd>/<kbd>D</kbd> twice for a barrel roll or <kbd>W</kbd>/<kbd>S</kbd> twice for a flip. Keep the second press held to carve, dive, or flare upward. Press <kbd>Shift</kbd> to boost; a nose-up flare directs it higher. Dynamic follows the suit through banks, tricks and gusts. Steady tones down camera motion. Auto follows your system’s reduced-motion setting.</p>
     </section>
     <section class="menu-page" id="pane-benchmark" aria-label="Benchmark choices" hidden>
       <article>

@@ -114,6 +114,21 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   let aimPitch=flightPitch+pitch*.43,strafeSpeed=0,viewYaw=yaw,viewPitch=aimPitch
   const stunts=stuntProfile(profile)?createManeuvers():null
   let wingContacts=0,wasCarving=false
+  // Camera-only head compliance. The fast response tracks gust/load; the
+  // slow response recentres so steady wind does not become a permanent tilt.
+  const headMotion=stunts?{r:0,p:0,y:0,cr:0,cp:0,cy:0}:null
+  function updateHeadMotion(rest){
+    if(!headMotion)return
+    const h=headMotion
+    const gx=airX-wind.x,gz=airZ-wind.z
+    const side=gx*Math.cos(yaw)-gz*Math.sin(yaw)
+    const fore=-gx*Math.sin(yaw)-gz*Math.cos(yaw)
+    const r=rest?0:clamp(side*.026,-.13,.13)
+    const p=rest?0:clamp(fore*.019-acceleration.y*.0035,-.10,.10)
+    const y=rest?0:clamp(side*.010,-.052,.052)
+    h.r=mix(h.r,r,.32);h.p=mix(h.p,p,.32);h.y=mix(h.y,y,.32)
+    h.cr=mix(h.cr,r,.073);h.cp=mix(h.cp,p,.073);h.cy=mix(h.cy,y,.073)
+  }
   function stuntView(body,steady){
     if(!stunts||steady)return body
     const roll=stunts.roll,flip=stunts.flip
@@ -168,7 +183,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
             airSpeed=Math.hypot(v.x,v.z);gustSpeed=0;updraft=0;contact=false;boosting=false
             leftBrake=rightBrake=rollRate=yawRate=strafeSpeed=bank=pitch=0
             wasCarving=false
-            wasHeld=boost===1;charging(0);tick++
+            wasHeld=boost===1;charging(0);updateHeadMotion(true);tick++
             minHeight=Math.min(minHeight,y);maxHeight=Math.max(maxHeight,y)
             return
           }
@@ -328,23 +343,35 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       if(walk)eyeLift=mix(eyeLift,grounded?FOOT.walkEye:0,1-Math.exp(-7.2*DT))
       if(y>=domain.y[1])v.y=Math.min(v.y,0)
       minHeight=Math.min(minHeight,y);maxHeight=Math.max(maxHeight,y)
+      updateHeadMotion(grounded||contact)
       tick++
     },
-    pose(steady=false,screenBank=false){
+    pose(steady=false,liveView=false){
       const head=quaternion(headYaw,headPitch,0)
       if(grounded){
-        const bob=strideCamera(stride,Math.hypot(v.x,v.z),yaw),poise=stunts?.cameraTilt??0
+        const bob=liveView&&steady?{x:0,z:0,height:0,roll:0}:strideCamera(stride,Math.hypot(v.x,v.z),yaw),poise=stunts?.cameraTilt??0
         const groundView=poise?mix(groundPitch,Math.sign(poise)*(steady?.73:1.49),Math.abs(poise)):groundPitch
         const body=quaternion(yaw,groundView,bob.roll)
         return [x+bob.x,y+eyeLift+bob.height,z+bob.z,...rotationProduct(stuntView(body,steady),head),53.13010419938223]
       }
       const poise=stunts?.cameraTilt??0,carve=stunts?.cameraCarve??0
-      const cameraPitch=poise?mix(viewPitch,Math.sign(poise)*(steady?.73:1.49),Math.abs(poise)):viewPitch
-      // World bank drives forces; the live screen tilt follows the steering side.
-      // Preserve the fixed benchmark pose tape and stunt rotation direction.
-      const visualBank=(screenBank?-1:1)*bank*(carve&&!steady?.23+.52*Math.abs(carve):.23)
-      const body=legacy?quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75):quaternion(viewYaw,cameraPitch,visualBank)
-      return [x,walk?y+eyeLift:y,z,...rotationProduct(stuntView(body,steady),head),53.13010419938223]},
+      const dynamic=liveView&&!steady
+      // The live eye is attached to the moving suit, not the mouse aim ray.
+      // Keep enough lead to see the turn coming; free look is applied last.
+      const cameraYaw=dynamic?angle(yaw+angle(viewYaw-yaw)*.62):viewYaw
+      const trackPitch=dynamic?mix(viewPitch,clamp(flightPitch+pitch*.55,-1.35,1),.54):viewPitch
+      const cameraPitch=poise?mix(trackPitch,Math.sign(poise)*(steady?.73:1.49),Math.abs(poise)):trackPitch
+      const visualBank=liveView?-bank*(steady?.18:.62+.30*Math.abs(carve)):
+        bank*(carve&&!steady?.23+.52*Math.abs(carve):.23)
+      const body=legacy&&!liveView?quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75):quaternion(cameraYaw,cameraPitch,visualBank)
+      let mounted=stuntView(body,steady)
+      if(dynamic&&headMotion){
+        // Local buffeting rides with the suit through the inversion. Taper
+        // during the fastest turns so the stunt remains easy to read.
+        const h=headMotion,w=stunts?.spinning ? .28 : 1
+        mounted=rotationProduct(mounted,quaternion((h.y-h.cy)*w,(h.p-h.cp)*w,(h.r-h.cr)*w))
+      }
+      return [x,walk?y+eyeLift:y,z,...rotationProduct(mounted,head),53.13010419938223]},
 
     snapshot(){return {tick,seconds:tick*DT,position:[x,y,z],yaw,pitch,bank,velocity:[v.x,v.y,v.z],airSpeed,aimYaw,...(!legacy&&{aimPitch,strafeSpeed}),aimEngaged,rightLook,head:[headYaw,headPitch],airbrakes:[leftBrake,rightBrake],rollRate,yawRate,
       fuel:fuelSeconds/boostCapacity,updraft,boosting,contact,contactTicks,boostTicks,pulses,updraftTicks,positiveThermalTicks,minHeight,maxHeight,

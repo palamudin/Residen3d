@@ -65,7 +65,7 @@ export function flightTurbulence(seed){
   return (x,y,z,t,agl)=>{
     const s=sat((agl-8)/57),gain=s*s*(3-2*s)
     // Three zero-mean horizontal gust bands, coherent over world space.
-    // No separate camera shake and no second vertical term over thermal wind.
+    // The live camera reads these same gusts; no second physical wind term.
     const a=11*t*omega+x*.016+z*.019+y*.004,b=23*t*omega-x*.024+z*.027-y*.006,c=41*t*omega+x*.041-z*.035+y*.007
     return [gain*(1.39*Math.sin(a+phase[0])+.91*Math.sin(b+phase[1])+.53*Math.sin(c+phase[2])),
       gain*(1.42*Math.sin(a+phase[3])+.87*Math.sin(b+phase[4])+.55*Math.sin(c+phase[5]))]

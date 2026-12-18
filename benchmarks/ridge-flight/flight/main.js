@@ -3,6 +3,7 @@ import {width,height} from '../route.js'
 import {createPilot,projectAim,MAX_TICKS,SIM_HZ,STUNT_PROFILE,RIDGE_STUNT_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {pitchMenus} from './pitch-mode.mjs'
+import {cameraMenus} from './camera-mode.mjs'
 import {textPickers} from './text-picker.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {frameTrace} from './trace.mjs'
@@ -63,6 +64,8 @@ const dialog=$('flight-menu'),viewport=$('viewport'),surface=$('render-surface')
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const canAnimateTitle=()=>['title','welcome'].includes(screen)&&!document.hidden&&!reducedMotion.matches
 const selectedPitch=pitchMenus([$('pitch-welcome'),$('pitch-mode')])
+const selectedCamera=cameraMenus([$('camera-welcome'),$('camera-mode')])
+const steadyCamera=()=>selectedCamera.steady(reducedMotion.matches)
 const pickers=textPickers(dialog)
 function styleRows(rows,selected){
   for(const row of rows)row.dataset.selected=String(row===selected)
@@ -76,6 +79,7 @@ const pickPage=(page,{focus=false}={})=>{
   dialog.toggleAttribute('data-detail',!home)
   $('cloud-title').textContent=loading?'Preparing the airspace':home?(paused?'Flight paused':'Settings'):pageTitle[page]
   $('pitch-options').hidden=!paused||!home
+  $('camera-options').hidden=!paused||!home
   $('menu-nav').hidden=loading||!home
   $('flight-actions').hidden=!loading&&(!paused||!home)
   $('back-title').hidden=loading||paused&&home
@@ -338,7 +342,7 @@ async function runLive(job,record,span=null){
       cloudLaunch?underbaseStart(backend.domain,backend.heightAt,options.coast):undefined
     const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?STUNT_PROFILE:RIDGE_STUNT_PROFILE})
     if(span)replay.advance(span.fromTick)
-    return {replay,pilot,openingPose:pilot.pose(reducedMotion.matches,true)}
+    return {replay,pilot,openingPose:pilot.pose(steadyCamera(),true)}
   },signal,status)
   viewport.dataset.titleReady='true' // The actual gameplay opening has settled even if Escape was pressed while loading.
   const trace=frameTrace(),livePerf=createFlightPerformance(),gpuMeter=backend.liveMeter
@@ -409,7 +413,7 @@ async function runLive(job,record,span=null){
           else for(let i=0;i<step;i++){const input=controls.packet();pilot.step(input);recorder.record(input)}
         }
         timing?timing.span(replay?'Replay input + pilot fixed steps':'Live input + pilot fixed steps',stepPilot):stepPilot()
-        pose=timing?timing.span('Pose reconstruction',()=>pilot.pose(reducedMotion.matches,true)):pilot.pose(reducedMotion.matches,true)
+        pose=timing?timing.span('Pose reconstruction',()=>pilot.pose(steadyCamera(),true)):pilot.pose(steadyCamera(),true)
         clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
         heatWind=controls?.heat&&thermalProfile(pilot.profile)?pilot.wind:undefined
         render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,perf:timing,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})

@@ -506,3 +506,63 @@ test('live camera bank follows the turn without changing integrated flight or be
     assert.deepEqual(pilot.pose(),fixed)
   }
 })
+
+test('mounted live camera shows all four full inversions; Steady keeps its horizon upright',async()=>{
+  const {STUNT_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const up=([,,,x,,z])=>1-2*(x*x+z*z)
+  const distance=(a,b)=>2*Math.acos(Math.min(1,Math.abs(a.slice(3,7).reduce((sum,n,i)=>sum+n*b[3+i],0))))
+  for(let kind=1;kind<=4;kind++){
+    const p=createPilot({domain,heightAt:()=>0,environment,start:{...st,y:950,speed:47},profile:STUNT_PROFILE})
+    const n=kind<=2?96:110,trigger=STUNT_IDLE.slice()
+    trigger[11]=kind
+    let last=p.pose(false,true),travel=0
+    for(let i=0;i<n;i++){
+      p.step(i?STUNT_IDLE:trigger)
+      const state=p.snapshot(),dynamic=p.pose(false,true),steady=p.pose(true,true)
+      assert.deepEqual(dynamic.slice(0,3),steady.slice(0,3))
+      assert.deepEqual(p.snapshot(),state)
+      const jump=distance(last,dynamic)
+      assert.ok(jump<.19,JSON.stringify({kind,i,jump}))
+      travel+=jump;last=dynamic
+      if(i===n/2-1){assert.ok(up(dynamic)<-.8);assert.ok(up(steady)>.8)}
+    }
+    assert.ok(travel>5.9&&up(last)>.75)
+  }
+})
+
+test('live head buffet follows the physics gust and is deterministic without affecting fixed poses',async()=>{
+  const {STUNT_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const start={...st,y:910,yaw:0,bank:0,speed:44}
+  const p=createPilot({domain,heightAt:()=>0,environment,start,profile:STUNT_PROFILE})
+  const control=createPilot({domain,heightAt:()=>0,environment,start,profile:STUNT_PROFILE})
+  const rightY=([,,,x,y,z,w])=>2*(x*y+z*w)
+  const noseY=([,,,x,y,z,w])=>2*(x*w-y*z)
+  const roll=pose=>Math.asin(Math.max(-1,Math.min(1,rightY(pose)/Math.max(.01,Math.sqrt(1-noseY(pose)**2)))))
+  let peak=0,previous=null
+  for(let i=0;i<170;i++){
+    p.step(STUNT_IDLE);control.step(STUNT_IDLE)
+    const q=p.pose(false,true),s=p.snapshot()
+    const buffet=roll(q)+.62*s.bank
+    peak=Math.max(peak,Math.abs(buffet))
+    if(previous!==null)assert.ok(Math.abs(buffet-previous)<.025)
+    previous=buffet
+    assert.ok(Math.abs(roll(p.pose(true,true))+.18*s.bank)<1e-10)
+    assert.deepEqual(p.pose(),control.pose())
+    assert.deepEqual(q,control.pose(false,true))
+  }
+  assert.ok(peak>.005&&peak<.12,JSON.stringify({peak}))
+})
+
+test('camera picker syncs launch and pause, persists choices and respects Reduced Motion in Auto',async()=>{
+  const {cameraMenus}=await import('./camera-mode.mjs')
+  const ui=[{},{}],values=new Map()
+  const storage=()=>({getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)})
+  const choice=cameraMenus(ui,storage)
+  assert.deepEqual(ui.map(c=>c.value),['auto','auto'])
+  assert.equal(choice.steady(true),true)
+  assert.equal(choice.steady(false),false)
+  ui[0].value='dynamic';ui[0].onchange()
+  assert.equal(ui[1].value,'dynamic');assert.equal(choice.steady(true),false)
+  ui[1].value='steady';ui[1].onchange()
+  assert.equal(ui[0].value,'steady');assert.equal(cameraMenus([{}],storage).steady(false),true)
+})
