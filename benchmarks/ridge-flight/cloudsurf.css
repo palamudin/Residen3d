@@ -71,3 +71,5 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
 .telemetry #capture-perf{width:auto;margin:.45rem 0 .7rem;padding:.4rem .65rem;font-size:.78rem}
 .telemetry dt{overflow-wrap:anywhere}
 .telemetry dd{overflow-wrap:anywhere}
+
+.bench-report:not([hidden]) {display:block;margin-top:1rem;font-variant-numeric:tabular-nums;line-height:1.5}

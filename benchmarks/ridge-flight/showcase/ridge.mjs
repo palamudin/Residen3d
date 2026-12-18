@@ -96,7 +96,7 @@ export async function ridgeShowcase(canvas,{
     const backend={
       name:'Ridge — Cloudsurf',domain,clouds:clouds.description,adapter:gpu.adapterInfo,
       surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
-      liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
+      lightReceipt:lighting.workerReceipt,liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
       setRenderLane:gpu.setRenderLane,reset:gpu.resetHistory,dispose:stop,
       async prepareFlight(start){
         if(!start)return
@@ -162,7 +162,7 @@ export async function ridgeShowcase(canvas,{
         return {...result,queueDepth,perfCounters:counters,water,lighting:light,shadow,heat,
           cloudReady:clouds.description.id,flora:counter(crowns),grass:receipt?.grass??null,
           stream:{active:land.batches,triangles:land.triangles,authored:true},
-          perfWork:perf?{terrainPending:0,foliagePending:crowns?.stats.missing??null,meadowPending:grass?false:null,giReady:light.ready,waterSteps:water?.prepared??null}:null}
+          perfWork:perf?{terrainPending:0,foliagePending:crowns?.stats.missing??null,meadowPending:grass?false:null,giReady:light.ready,giAge:light.ageTicks??null,giOrigin:light.origin??null,waterSteps:water?.prepared??null}:null}
       }
     }
     return backend

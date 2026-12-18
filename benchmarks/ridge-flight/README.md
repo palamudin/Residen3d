@@ -34,6 +34,38 @@ coverage but no captured pixels, driver timing or quality sign-off in that
 verification. The pinned author reference and earlier matched
 frame-graph tool remain historical and separate from the Cloudsurf menu.
 
+## Benchmark the integrated game
+
+Use the same `--showcase-fft` launch above. In **Benchmark**, leave **93 s · full
+coast route** selected and choose **Run integrated Ridge benchmark**. Leave
+the tab visible until it finishes; Escape or hiding it during measurement
+discards partial data. **Save benchmark JSON** downloads a single
+`cloudsurf-ridge-performance.json`. The 30-second option exercises the first
+part of the route and is labeled a diagnostic, not a separate comparable
+score. No audio runs. There is no standalone Sam comparison in this menu.
+
+The benchmark uses the actual playable Ridge with 60 untimed stationary frames
+at the initial pose. Resolution is fixed to
+1920×1080; Cloudy, authored woodland and meadow, live lighting/shadows,
+contact, atmosphere and FFT water are all required. The pinned original
+flight tape drives the pilot at 120 Hz and supplies one pose per two physics
+ticks; its legacy controller is explicit in the receipt. All 5,580 scheduled
+poses must submit for a full report. Timing uses the interactive two-slot
+queue, not a wait on GPU completion for each measured frame. A slower
+browser can take longer than the simulated 93 seconds. The deliberate
+60-pose/s scheduler and browser callbacks are not a display FPS measurement.
+
+The compact export ties each submission to the actual render callback, pose
+tick, per-pass GPU query and app phase. It includes source/asset/route hashes,
+adapter, exact extents/profile, worker compute and request latency separately,
+submission interval average/P50/P95/P99/P99.9 and slowest-tail 1%/0.1% lows.
+The receipt fingerprints actual submitted geometry and active GI pages as well as the planned poses. Streamer completion may vary by machine; use those hashes to detect different observed work rather than treating the input tape alone as parity. GPU timing includes the measured render/compute passes; it does not include
+uploads, idle gaps, desktop processes or hardware occupancy. Time is marked
+partial or unavailable if query coverage is incomplete or unsupported, never
+filled with CPU intervals. Resident and the original experimental benchmark
+below are different workloads. Hardware measurements come from the actual
+browser run, not these host tests.
+
 ## Archived matched Ridge frame-graph benchmark
 
 First matched slice of the Resident world program. It is **not** the planned 20 × 20 km showcase or a standalone replacement for every Ridge renderer subsystem.

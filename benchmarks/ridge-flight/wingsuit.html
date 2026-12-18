@@ -6,7 +6,7 @@
   <div class="render-surface" id="render-surface" aria-label="Rendered flight"></div>
   <div class="flight-hud" id="flight-hud" hidden>
     <div class="airmark"><span>CLOUDSURF</span><small id="flight-mode">FREE FLIGHT</small></div>
-    <div class="flight-data"><div class="pilot-instruments"><div id="jetpack" class="jetpack" aria-label="Jetpack instrument"><div><strong>JETPACK</strong><span id="jetpack-percent">100%</span></div><div class="jetpack-track" id="jetpack-fill" aria-hidden="true"></div><meter id="jetpack-meter" min="0" max="100" value="100" aria-label="Remaining jetpack charge"></meter><small id="jetpack-status">Shift · Ready</small></div><output id="flight-meta" aria-label="Flight instruments"></output></div><div class="hud-controls"><button id="hud-tech" type="button" aria-keyshortcuts="H" aria-controls="telemetry" aria-expanded="false"><kbd>H</kbd> Render data</button><button id="hud-menu" type="button" aria-keyshortcuts="Escape"><kbd>ESC</kbd> Menu</button></div></div>
+    <div class="flight-data"><div class="pilot-instruments"><div id="jetpack" class="jetpack" aria-label="Jetpack instrument"><div><strong>JETPACK</strong><span id="jetpack-percent">100%</span></div><div class="jetpack-track" id="jetpack-fill" aria-hidden="true"></div><meter id="jetpack-meter" min="0" max="100" value="100" aria-label="Remaining jetpack charge"></meter><small id="jetpack-status">Shift · Ready</small></div><output id="flight-meta" aria-label="Flight instruments"></output></div><div class="hud-controls"><button id="hud-tech" type="button" aria-keyshortcuts="H" aria-controls="telemetry" aria-expanded="false"><kbd>H</kbd> Render data</button><button id="hud-menu" type="button" aria-keyshortcuts="Escape"><kbd>ESC</kbd> <span id="hud-menu-label">Menu</span></button></div></div>
   </div>
   <aside class="telemetry" id="telemetry" hidden aria-label="Live render telemetry">
     <div><span class="section-index">LIVE INSTRUMENTS · H TO STOP SAMPLING</span><h2>Render data</h2></div>
@@ -52,8 +52,13 @@
       <p id="help" class="chord-help"><kbd>WASD</kbd> Run on foot / W nose down, S up, A/D strafe · <kbd>SHIFT</kbd> Tap for jetpack · recharges while idle · <kbd>SPACE</kbd> Jump while running / airbrakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Thermal vision · <kbd>H</kbd> Render data</p>
     </section>
     <section class="menu-page" id="pane-benchmark" aria-label="Benchmark choices" hidden>
-      <article class="mode-card"><span class="section-index">RESIDENT / SAME PLAYABLE RIDGE</span><h2>Render benchmark</h2>
-        <p>The integrated visual pass is available in Free Flight. Press <kbd>H</kbd> for live diagnostics. A repeatable benchmark uses the same game scene and renderer; live samples are not benchmark results.</p>
+      <article class="mode-card"><span class="section-index">RESIDENT / INTEGRATED RIDGE</span><h2>Render benchmark</h2>
+        <p>Same Ridge as Free Flight, locked to Resident C/Wasm, 1080p, Cloudy, full woodland and FFT water. Replays actual controls, not a camera rail. Leave this tab visible. Escape cancels and discards partial data.</p>
+        <div id="bench-settings" class="flight-settings">
+          <label>Route length<select id="bench-duration"><option value="93" selected>93 s · full coast route</option><option value="30">30 s · first section, diagnostics</option></select></label>
+        </div>
+        <button class="primary" id="benchmark" type="button">Run integrated Ridge benchmark</button>
+        <output id="bench-report" class="bench-report" hidden aria-live="polite"></output>
         <button id="pair" type="button" hidden disabled>Archived Ridge run</button><span id="pair-route" hidden></span>
         <button id="review" type="button" hidden disabled>Archived coast review</button>
         <button id="engine" type="button" hidden disabled>Archived engine review</button>

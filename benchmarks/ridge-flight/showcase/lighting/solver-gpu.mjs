@@ -18,11 +18,29 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
   if(worker&&region.ridgeGrid)worker.postMessage({ridgeGrid:region.ridgeGrid})
   const words=new Uint32Array(16),scalars=new Float32Array(words.buffer)
   scalars.set(GI_AXIS,4);scalars.set(GI_SUN,8);scalars.set(GI_SKY,12)
-  let inbox=prebuilt,underway=null,ready=null,last=-1,err=null,finished=null,waiting=null
+  let inbox=prebuilt,underway=null,ready=null,last=-1,err=null,finished=null,waiting=null,serial=0
+  // This is a streamed CPU worker, not a measure of hardware occupancy.
+  const journal=[]
+  const clock=()=>performance.now()
   const notify=()=>{finished?.();finished=null;waiting=null}
-  function request(want){underway=want;waiting=new Promise(resolve=>{finished=resolve});worker.postMessage({seed:region.seed,profile:region.profile,origin:want,flora:!!flora})}
+  function request(want){
+    const job=++serial
+    underway={want,job,requestedAt:clock()};waiting=new Promise(resolve=>{finished=resolve})
+    worker.postMessage({seed:region.seed,profile:region.profile,origin:want,flora:!!flora,job})
+  }
   if(worker){
-    worker.onmessage=({data})=>{if(data.error)err=Error(data.error);else inbox=data;underway=null;notify()}
+    worker.onmessage=({data})=>{
+      if(data.error)err=Error(data.error)
+      else{
+        inbox=data
+        if(underway?.job===data.job&&Number.isFinite(data.workerComputeMs)){
+          journal.push({id:data.job,worker:'Ridge/terrain diffuse preparation',origin:data.origin,
+            workerComputeMs:data.workerComputeMs,requestToResultMs:clock()-underway.requestedAt,sites:data.count})
+          if(journal.length>1024)journal.shift()
+        }
+      }
+      underway=null;notify()
+    }
     worker.onerror=e=>{err=Error(e.message);underway=null;notify()}
   }
   function upload(p){
@@ -39,7 +57,7 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
     const groups=passes.map((pass,i)=>device.createBindGroup({layout:pass.getBindGroupLayout(0),
       entries:bindings[i].map(([binding,resource])=>({binding,resource}))}))
     ready?.dispose()
-    ready={origin:p.origin,span:p.span,siteCount:p.count,grid:p.side,maxLinks:p.maxLinks,groups,
+    ready={origin:p.origin,span:p.span,siteCount:p.count,grid:p.side,maxLinks:p.maxLinks,groups,firstTick:null,
       dispose(){[sites,links,a,b].forEach(v=>v.destroy())}}
     last=-1
   }
@@ -65,6 +83,7 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
         request(want)
       }
       if(!ready)return {ready:false,profile:LIGHT_GRID.id}
+      ready.firstTick??=Math.floor(t*120+1e-5)
       const tag=Math.floor(t*8)
       if(last!==tag){
         last=tag
@@ -79,8 +98,9 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
         device.queue.submit([commands.finish()])
         device.queue.writeBuffer(worldLighting.params,0,new Float32Array([...ready.origin,ready.span,LIGHT_GRID.edge]))
       }
-      return {ready:true,origin:ready.origin,siteCount:ready.siteCount,profile:LIGHT_GRID.id}
+      return {ready:true,origin:ready.origin,siteCount:ready.siteCount,profile:LIGHT_GRID.id,ageTicks:Math.floor(t*120+1e-5)-ready.firstTick}
     },
+    workerReceipt:()=>journal.slice(),
     dispose(){worker?.terminate();notify();ready?.dispose();props.destroy()}
   }
 }

@@ -6,6 +6,7 @@ import {pitchMenus} from './pitch-mode.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {frameTrace} from './trace.mjs'
 import {createFlightPerformance} from './performance.mjs'
+import benchIdentity from '../upstream-pin.generated.json'
 import {ridgeWorldDomain} from '../showcase/ridge-region.mjs'
 import {fetchAsset,launchStage} from './asset-fetch.mjs'
 import {createLiveGpuMeter} from './live-gpu-meter.mjs'
@@ -22,7 +23,7 @@ const $=id=>document.getElementById(id)
 let operation=null,current=null,report=null,loaded=null,marked=null,pendingMode=null,clearPictures=null
 let screen='welcome',menuPage='flight',showTelemetry=false,telemetryRows=null
 const status=message=>{$('status').textContent=message}
-const buttons=['free','replay','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
+const buttons=['free','replay','benchmark','bench-duration','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
 const originalRegion=createRegion()
 let watershedRegion=null,rockyRegion=null
 const rock=()=>$('world').value==='rocky'
@@ -59,7 +60,7 @@ const pickPage=page=>{
 function state(next,{focus=true}={}){
   screen=next
   dialog.dataset.state=next
-  const loading=next==='loading',paused=next==='paused',flying=next==='flight'
+  const loading=next==='loading',paused=next==='paused',measuring=next==='benchmarking',flying=next==='flight'||measuring
   $('menu-lead').textContent=loading?'Preparing the airspace.':paused?'Flight paused.':next==='review'?'Matched render inspection.':'Take the ridge. Find the lift.'
   $('menu-nav').hidden=loading
   $('pair-route').hidden=true
@@ -67,11 +68,15 @@ function state(next,{focus=true}={}){
   $('resume').hidden=!paused
   $('stop').textContent=loading?'Cancel':paused?'End flight':'Stop'
   $('setup').hidden=paused
+  $('bench-settings').hidden=paused
+  $('benchmark').hidden=paused
   $('pitch-options').hidden=!paused
   $('pitch-welcome-help').hidden=paused
   $('journeys').hidden=paused
   $('load').parentElement.hidden=paused
   $('flight-hud').hidden=!flying
+  $('hud-tech').hidden=measuring;$('jetpack').hidden=measuring
+  $('hud-menu-label').textContent=measuring?'Cancel benchmark':'Menu'
   syncTelemetry()
   pickPage(menuPage)
   if(flying){
@@ -89,6 +94,8 @@ function reflectMode({keepStatus=false}={}){
   const coast=expanded()
   $('pair').hidden=true;$('pair').disabled=true
   $('pair-route').hidden=true
+  $('benchmark').disabled=Boolean(operation)||!__RESIDENT_FFT__
+  $('benchmark').title=__RESIDENT_FFT__?'':'Restart the Cloudsurf launcher with --showcase-fft'
   $('replay').disabled=Boolean(operation)||(coast&&!loaded)
   $('replay').textContent=loaded?'Replay loaded flight':'Replay the 93 s flight'
   $('review').hidden=true
@@ -148,6 +155,10 @@ function renderTelemetry({renderer,backend,view,live}){
   if(grass)known.push(['Meadow submission',num(grass.primaryBlades)+' blades · '+num(grass.heads)+' seed heads · '+num(grass.draws)+' draws'])
   if(real?.work)known.push(['Stream work (not punctual timings)',
     (real.work.terrainPending??0)+' terrain cells pending · '+(real.work.foliagePending??0)+' foliage pending · meadow '+(real.work.meadowPending?'pending':'settled')+' · GI '+(real.work.giReady?'ready':'pending')+' · '+(real.work.waterSteps??0)+' FFT steps'])
+  if(backend.lightReceipt){
+    const recent=backend.lightReceipt().at(-1)
+    if(recent)known.push(['GI preparation worker · last completed','Compute '+ms(recent.workerComputeMs)+' / request to result '+ms(recent.requestToResultMs)])
+  }
   if(backend.domain&&!backend.name)known.push(['Meadow worker duty (proxy)',workers?pct(workers.duty)+' of job wall × workers · '+workers.jobs+' jobs':'No finished meadow worker job in this window'])
   if(workers){
     known.push(['Meadow job wall',rowStat(workers.jobWall)])
@@ -322,18 +333,55 @@ async function runLive(job,record,span=null){
     }else status('Flight ended before the first simulation tick.')
   }
 }
+async function benchRidge(job){
+  const signal=job.controller.signal,view=canvas(),seconds=Number($('bench-duration').value)
+  const {runRidgeBenchmark,RIDGE_BENCH}=await launchStage('Integrated benchmark module',()=>import('./ridge-benchmark.mjs'))
+  const [w,h]=[view.width,view.height]
+  if(w!==RIDGE_BENCH.width||h!==RIDGE_BENCH.height)throw Error('The timed profile has an unexpected internal extent')
+  const result=await runRidgeBenchmark({
+    record:authored,manifest:benchIdentity,seconds,signal,viewport:[w,h],progress:status,
+    makeBackend:async()=>{
+      current?.dispose();current=null
+      $('bench-report').hidden=true
+      const {ridgeShowcase}=await launchStage('Ridge renderer module',()=>import('../showcase/ridge.mjs'))
+      const residentGraph=await createResidentGraph(await wasm(signal))
+      return launchStage('Ridge timed renderer initialization',()=>ridgeShowcase(view,{
+        residentGraph,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:status,createLiveMeter:createLiveGpuMeter
+      }))
+    },
+    onReady(){
+      showTelemetry=false;telemetryRows=null
+      $('flight-mode').textContent='RENDER BENCHMARK'
+      $('flight-meta').textContent='Starting '+seconds+' s of recorded flight'
+      state('benchmarking')
+    },
+    onSample({tick,accepted,goal}){
+      $('flight-meta').textContent=Math.floor(tick/SIM_HZ)+' / '+seconds+' s · '+accepted.toLocaleString()+' / '+goal.toLocaleString()+' submitted'
+    }
+  })
+  const s=result.summary,g=s.gpu
+  const render='Submitted '+s.accepted.toLocaleString()+' frames · '+ms(s.submitted.mean)+' mean submit interval'+
+    ' · 1% / 0.1% lows '+fps(s.submitted.low1)+' / '+fps(s.submitted.low01)+
+    ' · '+(g.complete?ms(g.frame.mean)+' measured GPU pass sum ('+g.complete.toLocaleString()+' complete frames)':
+      g.status?.reason??'No complete GPU samples')
+  $('bench-report').textContent=render
+  $('bench-report').hidden=false
+  status((result.timing.fullWorkload?'Full route complete.':'First section complete.')+' Save the performance JSON.')
+  return result
+}
 async function start(kind){
   if(operation)return
-  if(kind==='bookmark'&&!marked)return
+  if(kind==='bookmark'&&!marked||kind==='benchmark'&&!__RESIDENT_FFT__)return
   if(expanded()&&(kind==='pair'||kind==='replay'&&!loaded)||!expanded()&&['review','engine'].includes(kind))return
   const isLive=['free','replay','bookmark'].includes(kind),controller=new AbortController()
   const job={kind,controller,gate:isLive?flightGate():null,input:null,visibility:null}
   operation=job;buttons.forEach(id=>$(id).disabled=true);$('bookmark').disabled=true
-  $('stop').disabled=false;$('system').disabled=!isLive;$('save').disabled=true
-  report=null;status(isLive?'Preparing launch assets…':'Preparing controlled rendering lanes…');state('loading')
+  $('stop').disabled=false;$('system').disabled=!isLive;$('save').disabled=true;$('save').textContent=kind==='benchmark'?'Save benchmark JSON':'Save flight / evidence'
+  report=null;status(isLive?'Preparing launch assets…':kind==='benchmark'?'Preparing the fixed integrated Ridge workload…':'Preparing controlled rendering lanes…');state('loading')
   clearPictures?.();clearPictures=null;$('comparison').hidden=true;$('comparison').replaceChildren()
   try{
-    if(kind==='review'||kind==='engine'){
+    if(kind==='benchmark')report=await benchRidge(job)
+    else if(kind==='review'||kind==='engine'){
       current?.dispose();current=null
       const {reviewExpanded,displayReview}=await import('../showcase/review.mjs')
       const output=await reviewExpanded({canvas,region:region(),site:terrainSite(),cloudPreset:cloudPreset(),flora:flora(),workerCount:meadowWorkers(),fft:__RESIDENT_FFT__,
@@ -355,10 +403,10 @@ async function start(kind){
     current?.dispose();current=null
   }finally{
     operation=null;buttons.forEach(id=>$(id).disabled=false);$('system').disabled=false;$('stop').disabled=true;$('save').disabled=!report;$('bookmark').disabled=!marked
-    reflectMode({keepStatus:true});pickPage(isLive?'flight':'benchmark');state(!isLive&&report?'review':'welcome')
+    reflectMode({keepStatus:true});pickPage(isLive?'flight':'benchmark');state(!isLive&&report&&kind!=='benchmark'?'review':'welcome')
   }
 }
-for(const id of ['free','replay','pair','bookmark','review','engine'])$(id).onclick=()=>start(id)
+for(const id of ['free','replay','benchmark','pair','bookmark','review','engine'])$(id).onclick=()=>start(id)
 $('terrain-site').onchange=$('world').onchange=$('cloud').onchange=$('flora').onchange=$('meadow-workers').onchange=()=>{loaded=null;marked=null;$('bookmark').disabled=true;$('load').value='';current?.dispose();current=null;reflectMode()}
 $('system').onchange=()=>{if(operation)pendingMode=$('system').value;else current?.setRenderLane($('system').value)}
 $('stop').onclick=()=>operation?.controller.abort(new DOMException('User stopped','AbortError'))
@@ -368,7 +416,7 @@ function resume(){
   job.input.resume();state('flight',{focus:!document.hidden})
 }
 $('resume').onclick=resume
-$('hud-menu').onclick=()=>operation?.input?.pause()
+$('hud-menu').onclick=()=>{if(operation?.kind==='benchmark')operation.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'));else operation?.input?.pause()}
 $('hud-tech').onclick=toggleTelemetry
 document.addEventListener('visibilitychange',()=>{
   const job=operation
@@ -382,6 +430,7 @@ addEventListener('keydown',e=>{
     e.preventDefault();toggleTelemetry();return
   }
   if(e.key!=='Escape')return
+  if(job?.kind==='benchmark'){e.preventDefault();job.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'));return}
   if(job?.input)job.input.key(e)
   else if(job?.gate){e.preventDefault();job.gate.pause();status('Loading continues. Flight will wait for Resume.')}
 })
@@ -400,5 +449,6 @@ $('load').onchange=async()=>{
 }
 $('save').onclick=()=>{
   if(!report)return
-  downloadJSON(report,report.kind==='resident-expanded-visual-review/1'?'resident-coast-visual-review.json':'resident-wingsuit-evidence.json')
+  downloadJSON(report,report.kind==='cloudsurf-integrated-ridge-performance/1'?'cloudsurf-ridge-performance.json':
+    report.kind==='resident-expanded-visual-review/1'?'resident-coast-visual-review.json':'resident-wingsuit-evidence.json')
 }

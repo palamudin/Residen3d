@@ -1,0 +1,192 @@
+import {SIM_HZ,RIDGE_DOMAIN} from './controller.mjs'
+import {replayer} from './tape.mjs'
+import {waitForVisible} from './load-tasks.mjs'
+import {createFlightPerformance,PERF_CAPTURE_LIMIT} from './performance.mjs'
+export const RIDGE_BENCH=Object.freeze({
+  id:'cloudsurf-integrated-ridge/1',duration:[30,93],warmupFrames:60,hz:60,width:1920,height:1080,
+  cloudPreset:1,flora:true,fft:true,mode:'resident',audio:false
+})
+const fail=text=>new DOMException(text,'AbortError')
+const enc=new TextEncoder()
+const hash=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),v=>v.toString(16).padStart(2,'0')).join('')
+const jsonHash=value=>hash(enc.encode(JSON.stringify(value)))
+const micro=value=>Number.isFinite(value)?Math.round(value*1000):null
+const compactWork=r=>[
+  r.counters?.terrain?.batches??null,r.counters?.terrain?.triangles??null,
+  r.counters?.foliage?.primaryMesh??null,r.counters?.foliage?.primaryImpostors??null,
+  r.counters?.grass?.primaryBlades??null,r.counters?.grass?.heads??null,r.counters?.grass?.draws??null,
+  r.work?.giReady??null,r.work?.waterSteps??null,r.work?.giAge??null,r.work?.giOrigin?.[0]??null,r.work?.giOrigin?.[1]??null
+]
+export function ridgeBenchmarkSchedule(seconds,record,settings=RIDGE_BENCH){
+  if(!settings.duration.includes(seconds)||record.hz!==SIM_HZ||record.ticks<seconds*SIM_HZ||SIM_HZ%settings.hz)
+    throw Error('Unsupported Cloudsurf benchmark duration or controls tape')
+  const dt=SIM_HZ/settings.hz
+  return Array.from({length:seconds*settings.hz},(_,i)=>(i+1)*dt)
+}
+export function benchmarkFrame(signal){
+  signal.throwIfAborted()
+  return new Promise((resolve,reject)=>{
+    const id=requestAnimationFrame(t=>{signal.removeEventListener('abort',stop);resolve(t)})
+    function stop(){cancelAnimationFrame(id);reject(signal.reason??fail('Benchmark stopped'))}
+    signal.addEventListener('abort',stop,{once:true})
+  })
+}
+// JSON kept small enough for a full flight export. Time values are µs and
+// GPU durations ns. Dictionary indices are zero-based; null means absent.
+export function encodeBenchmarkJournal(data){
+  const names=[],ids=new Map()
+  const id=name=>{
+    if(name==null)return null
+    if(!ids.has(name)){ids.set(name,names.length);names.push(name)}
+    return ids.get(name)
+  }
+  const rows=[],cpu=[],submissions=[],passes=[]
+  let previousFrame=0,previousSubmit=0
+  for(const r of data.frames){
+    if(r.id!==previousFrame+1)throw Error('Incomplete benchmark profiling journal')
+    previousFrame=r.id
+    rows.push([r.id,r.endTick,micro(r.raf),micro(r.start),micro(r.end),r.queue,micro(r.submitAt),id(r.outcome),...compactWork(r)])
+    for(const c of r.cpu)cpu.push([r.id,id(c.name),id(c.scope),micro(c.ms)])
+    if(r.id!==r.gpu?.id)throw Error('This callback has no matching timestamp frame')
+    const owned=new Map()
+    for(const s of r.gpu.submissions){
+      if(!Number.isSafeInteger(s.id)||s.id<=previousSubmit)throw Error('Repeated GPU submission ID in benchmark journal')
+      previousSubmit=s.id;owned.set(s.id,new Set(s.passIds))
+      submissions.push([r.id,s.id,micro(s.at),id(s.label),s.commandBuffers,s.foreign])
+    }
+    for(const [i,p] of r.gpu.passes.entries()){
+      if(p.id!==r.id+'/'+i||p.submissionId!==null&&!owned.get(p.submissionId)?.has(p.id))
+        throw Error('A GPU timestamp pair was not tied to its own submitted frame')
+      passes.push([r.id,i,p.submissionId,id(p.name),id(p.phase),id(p.kind),id(p.status),p.nanos,
+        p.query?.[0]??null,p.query?.[1]??null,p.query?.[2]??null])
+    }
+  }
+  return {schema:'cloudsurf-render-journal/1',time:'microseconds from performance time origin; gpu-duration in nanoseconds',
+    names,columns:{
+      frames:['frame-id','world-tick','raf','cpu-start','cpu-end','main-queue-slots','main-submit','outcome',
+        'terrain-batches','terrain-triangles','primary-mesh-crowns','primary-impostors','grass-blades','seed-heads','meadow-draws',
+        'gi-ready','FFT-steps','GI-page-age-ticks','GI-page-west','GI-page-south'],
+      cpu:['frame-id','name','scope','duration'],submissions:['frame-id','submission-id','submit-clock','phase','command-buffers','unattributed'],
+      gpuPasses:['frame-id','pass-index','submission-id','name','phase','kind','status','duration-ns','bank','bank-epoch','start-query']
+    },frames:rows,cpu,submissions,gpuPasses:passes}
+}
+export function decideRidgeRun({summary,renderer,adapter,goal,submitted,poseOrder,seconds,settings,passCounts}){
+  const hardware=adapter?.isFallbackAdapter===false
+  const route=poseOrder.length===goal.length&&poseOrder.every((tick,i)=>tick===goal[i])&&summary.accepted===goal.length
+  const cadence=route&&summary.submitted.count===goal.length-1&&summary.skipped===0
+  const observed=summary.gpu.status?.timestamps===true&&summary.gpu.complete>0
+  return {hardware,route,submissionCadenceAvailable:cadence,
+    fullWorkload:route&&seconds===Math.max(...settings.duration)&&renderer===settings.mode,
+    gpuPassTimingsAvailable:hardware&&observed,
+    gpuFrameTotalsComplete:hardware&&route&&observed&&summary.gpu.complete===submitted&&
+      Object.entries(passCounts).every(([name,count])=>!['missing-pair','invalid','repeated','capped','readback-busy','not-submitted','pending','unavailable','conflict'].includes(name)||count===0),
+    gpuSampleCoverage:submitted?summary.gpu.complete/submitted:null,
+    scope:'This is a same-scene single Resident run, not an A/B score, screenshot proof, display FPS claim, or hardware occupancy measurement.'}
+}
+export async function runRidgeBenchmark({
+  makeBackend,record,manifest,seconds,signal,page=document,frame=benchmarkFrame,
+  progress=()=>{},onReady=()=>{},onSample=()=>{},settings=RIDGE_BENCH,
+  viewport=[RIDGE_BENCH.width,RIDGE_BENCH.height],browser=globalThis.navigator?.userAgent??null
+}){
+  const goal=ridgeBenchmarkSchedule(seconds,record,settings)
+  const backend=await makeBackend(),raw=backend.adapter
+  const adapter=raw?Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter','subgroupMinSize','subgroupMaxSize'].filter(k=>k in raw).map(k=>[k,raw[k]])):null
+  const meter=backend.liveMeter
+  const scope=new AbortController()
+  const stop=()=>scope.abort(signal.reason??fail('Benchmark stopped'))
+  const hidden=()=>{if(page.hidden)scope.abort(fail('The timed tab was hidden. Partial timing discarded.'))}
+  const timingSignal=scope.signal
+  let watched=false
+  try{
+    signal.throwIfAborted()
+    if(!backend.interactiveSupported||!meter||adapter?.isFallbackAdapter===true)
+      throw Error('A hardware WebGPU renderer is required for this benchmark; Free Flight is still available.')
+    if(backend.surfaceProfile!=='ridge-authored-in-cloudsurf/1'||backend.clouds?.preset!=='Cloudy'||backend.ocean?.name!=='clearwater-fft/1')
+      throw Error('This bench requires integrated Ridge, its cloudy high-quality profile, and the FFT launcher (--showcase-fft).')
+    backend.setRenderLane(settings.mode)
+    const flight=replayer(record,backend.heightAt,RIDGE_DOMAIN)
+    const pose=flight.pilot.pose(),start={pose,worldTick:0,clock:flight.pilot.environment.skyStart}
+    await backend.prepareFlight(start)
+    const opening=await backend.prepareOpeningView(start)
+    if(!(opening.terrainBatches>0)||opening.flora?.readyWorldSpecies!==5||!opening.grass||opening.water!=='clearwater-fft/1')
+      throw Error('The timed opening is missing required authored scene work.')
+    if(page.hidden)progress('Ridge is ready. Return to this tab to start timing.')
+    await waitForVisible(page,signal)
+    signal.addEventListener('abort',stop,{once:true});page.addEventListener('visibilitychange',hidden);watched=true
+    if(signal.aborted)stop()
+    hidden();timingSignal.throwIfAborted()
+    progress('Warming the exact Ridge view…')
+    for(let i=0;i<settings.warmupFrames;i++){
+      timingSignal.throwIfAborted()
+      await backend.frame(pose,start.clock,{worldTick:0})
+    }
+    // Preserve the settled stationary sky/foam and all warm resources.
+    // Only accepting a new camera frame advances the logical route.
+    const perf=createFlightPerformance({capacity:Math.max(12,Math.min(PERF_CAPTURE_LIMIT,goal.length*3))})
+    const duty=Uint32Array.from(goal),poseBytes=new ArrayBuffer(goal.length*72),posed=new DataView(poseBytes)
+    const submittedTicks=[],counts={cappedAttempts:0},options={interactive:true,
+      presentPermit:()=>!timingSignal.aborted&&!page.hidden}
+    const warmWorkerIds=new Set((backend.lightReceipt?.()??[]).map(x=>x.id))
+    let nextAt=null,attempts=0,accepted=0,firstRaf=null,lastRaf=null,lastUpdate=-1,prepared=null
+    onReady({backend,opening})
+    perf.enable(true,0)
+    while(accepted<goal.length){
+      timingSignal.throwIfAborted()
+      const raf=await frame(timingSignal)
+      timingSignal.throwIfAborted()
+      if(nextAt!==null&&raf+.20<nextAt){counts.cappedAttempts++;continue}
+      if(++attempts>perf.capacity)throw Error('The renderer exceeded the maximum safe attempts; restart with no competing 3D application.')
+      const tick=duty[accepted],sample=perf.start(raf,tick,settings.mode,meter)
+      let result=null
+      try{
+        if(!prepared)prepared=sample.span('Recorded input + pilot fixed-step pose',()=>flight.advance(tick))
+        result=await backend.frame(prepared,start.clock+tick/SIM_HZ,{...options,worldTick:tick,perf:sample})
+      }finally{
+        const valid=!!result&&!timingSignal.aborted&&!page.hidden
+        sample.finish({...result,tick},valid?'complete':'discarded')
+      }
+      timingSignal.throwIfAborted()
+      if(!result.submitted){
+        if(!result.backpressure)throw Error('A workload frame did not submit outside of the declared GPU queue backpressure.')
+        continue
+      }
+      if(!Number.isFinite(result.submitAt)||result.water?.tick!==tick/2||!result.cloudReady||
+        !result.perfWork?.giReady||result.flora?.missing!==0||!result.grass||result.shadow?.submitted?.length!==2)
+        throw Error('Missing required Ridge draw/lighting/FFT receipt at world tick '+tick)
+      const base=accepted*72
+      posed.setFloat64(base,tick,true)
+      prepared.forEach((value,i)=>posed.setFloat64(base+8+i*8,value,true))
+      if(firstRaf===null)firstRaf=raf
+      lastRaf=raf;nextAt=nextAt===null?raf+1000/settings.hz:Math.max(raf+.101,nextAt+1000/settings.hz)
+      submittedTicks.push(tick);accepted++;prepared=null
+      const step=Math.floor(tick/SIM_HZ)
+      if(step!==lastUpdate){
+        lastUpdate=step;onSample({tick,seconds,accepted,goal:goal.length,backend})
+      }
+    }
+    const notes=(backend.lightReceipt?.()??[]).map(x=>({...x,observed:warmWorkerIds.has(x.id)?'before timing':'during timing'}))
+    await meter.drain(2000)
+    timingSignal.throwIfAborted()
+    const stats=perf.export(meter.status()),summary=stats.summary,journal=encodeBenchmarkJournal(stats)
+    const timing=decideRidgeRun({summary,renderer:settings.mode,adapter,goal,submitted:accepted,poseOrder:submittedTicks,seconds,settings,passCounts:summary.gpu.states})
+    delete summary.latest
+    delete summary.latestWork
+    const submittedWork=stats.frames.filter(r=>r.outcome==='submitted').map(r=>[r.endTick,...compactWork(r)])
+    const [scheduleSha256,controlsSha256,poseSha256,sourceSha256,observedWorkSha256]=await Promise.all([
+      jsonHash(goal),jsonHash(flight.record),hash(poseBytes),jsonHash(manifest),jsonHash(submittedWork)
+    ])
+    timingSignal.throwIfAborted()
+    return {kind:'cloudsurf-integrated-ridge-performance/1',protocol:settings.id,build:manifest,sourceSha256,
+      viewport,adapter,browser,graphics:{renderer:settings.mode,scene:backend.domain.id,terrain:backend.surfaceProfile,
+        clouds:backend.clouds,ocean:backend.ocean,flora:true,contact:true,reflections:true,temporalAA:true,audio:false},
+      route:{seconds,hz:settings.hz,controller:flight.record.profile,realControls:flight.record,controlSource:'authored Ridge input replay, not camera rails',
+        scheduleSha256,controlsSha256,poseSha256,observedWorkSha256,expected:goal.length,submitted:accepted,nextTick:null,
+        warmupFrames:settings.warmupFrames,final:flight.pilot.snapshot()},
+      opening,timing,summary,definition:stats.definition,journal,workers:{GI:notes},
+      pacer:{scheduledPosesPerSecond:settings.hz,pacing:'Up to one scheduled pose per animation callback; slower runs never drop a pose. The intentional rate cap is not display FPS.',
+        skippedAnimationCallbacksForPacing:counts.cappedAttempts,measuredSceneCallbackSpanMs:lastRaf-firstRaf}}
+  }finally{
+    if(watched){page.removeEventListener('visibilitychange',hidden);signal.removeEventListener('abort',stop)}
+    backend.dispose()
+  }
+}

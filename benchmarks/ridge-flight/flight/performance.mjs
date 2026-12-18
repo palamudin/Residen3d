@@ -1,4 +1,5 @@
 export const PERF_WINDOW=2048
+export const PERF_CAPTURE_LIMIT=32768
 export const PERF_DEFINITION=Object.freeze({
   cadence:'1,000 / mean interval (ms) between actual main scene queue.submit calls in the same uninterrupted segment; not browser callback or display FPS.',
   lows:'1,000 / mean of the slowest floor(p × N) eligible submitted-frame intervals; at least 100 for 1%, 1,000 for 0.1%.',
@@ -27,7 +28,7 @@ function append(m,k,x){
 }
 
 export function createFlightPerformance({now=()=>performance.now(),capacity=PERF_WINDOW}={}){
-  if(!Number.isInteger(capacity)||capacity<12||capacity>PERF_WINDOW)throw Error('Invalid live stats window')
+  if(!Number.isInteger(capacity)||capacity<12||capacity>PERF_CAPTURE_LIMIT)throw Error('Invalid live stats window')
   const ring=Array(capacity),markers=[]
   let serial=0,segment=0,cursor=0,used=0,previous=null,attempt=null,active=false
   const rows=()=>Array.from({length:used},(_,i)=>ring[(cursor-used+i+capacity)%capacity])
@@ -38,6 +39,7 @@ export function createFlightPerformance({now=()=>performance.now(),capacity=PERF
   }
   return {
     get active(){return active},
+    get capacity(){return capacity},
     enable(want,tick){
       want=!!want
       if(want!==active){active=want;cut(want?'enabled':'disabled',tick)}
