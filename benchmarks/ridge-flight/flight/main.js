@@ -12,7 +12,7 @@ import {fetchAsset,launchStage} from './asset-fetch.mjs'
 import {createLiveGpuMeter} from './live-gpu-meter.mjs'
 import {liveControls} from './live-input.mjs'
 import {buildFlightPath,pairedFlight} from './paired.mjs'
-import {prepareLive} from './load-tasks.mjs'
+import {awaitPreparation,prepareLive,watchPreparation,yieldToMenuPaint} from './load-tasks.mjs'
 import {titleStage,titleShot,titleKey} from './title-scene.mjs'
 import {flightGate,pauseControls,coveredAim,deskEscape} from './session.mjs'
 import authored from './ridge-flight-controls.json'
@@ -23,7 +23,7 @@ import {flightDomain} from '../showcase/world-flight.mjs'
 
 const $=id=>document.getElementById(id)
 let operation=null,current=null,report=null,loaded=null,marked=null,pendingMode=null,clearPictures=null
-let screen='welcome',menuPage='flight',showTelemetry=false,telemetryRows=null
+let screen='welcome',menuPage='home',showTelemetry=false,telemetryRows=null
 let currentRelease=null,currentRetire=Promise.resolve(),selectedTitle='free'
 const status=message=>{$('status').textContent=message}
 const timedActions=['benchmark','coast-benchmark','suite-benchmark']
@@ -54,37 +54,44 @@ const cloudOpts=cloudDiagnostics(value),cloudQA=Object.values(cloudOpts).some(Bo
 const baseReview=cloudBaseReview(value)
 if(baseReview)$('cloud').value=String(baseReview.preset)
 const pages=['flight','benchmark','tech','credits']
-const pageTitle={flight:'Flight setup',benchmark:'Render benchmark',tech:'Rendering',credits:'Credits'}
-const pageTip={flight:'Choose your world and launch settings.',benchmark:'Record repeatable Ridge and Rocky coast flights.',
-  tech:'Choose the renderer and inspect the scene workload.',credits:'The artwork, code and systems behind this build.'}
+const skyMenuScreens=['title','welcome','review','paused','loading']
+const pageTitle={flight:'Flight',benchmark:'Benchmark',tech:'Tech',credits:'Credits'}
 const dialog=$('flight-menu'),viewport=$('viewport'),surface=$('render-surface')
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
-const canAnimateTitle=()=>screen==='title'&&!document.hidden&&!reducedMotion.matches
+const canAnimateTitle=()=>['title','welcome'].includes(screen)&&!document.hidden&&!reducedMotion.matches
 const selectedPitch=pitchMenus([$('pitch-welcome'),$('pitch-mode')])
-const pickPage=page=>{
-  if(!pages.includes(page))return
+function styleRows(rows,selected){
+  for(const row of rows)row.dataset.selected=String(row===selected)
+}
+const pickPage=(page,{focus=false}={})=>{
+  if(page!=='home'&&!pages.includes(page))return
   if(menuPage!==page)$('menu-scroll').scrollTop=0
   menuPage=page
-  const paused=screen==='paused',loading=screen==='loading'
-  $('cloud-title').textContent=loading?'Preparing the airspace':paused&&page==='flight'?'Flight paused':pageTitle[page]
-  $('menu-lead').textContent=loading?'The world will appear when the first view is ready.':paused&&page==='flight'?
-    'Your position and flight clock are held.':pageTip[page]
-  $('pitch-options').hidden=!paused||page!=='flight'
-  $('menu-key-help').textContent=paused?'H shows render data in flight':loading?'Loading continues without tab focus':'Escape returns to the title'
+  dialog.dataset.page=page
+  const paused=screen==='paused',loading=screen==='loading',home=page==='home'
+  dialog.toggleAttribute('data-detail',!home)
+  $('cloud-title').textContent=loading?'Preparing the airspace':home?(paused?'Flight paused':'Settings'):pageTitle[page]
+  $('pitch-options').hidden=!paused||!home
+  $('menu-nav').hidden=loading||!home
+  $('flight-actions').hidden=!loading&&(!paused||!home)
+  $('back-title').hidden=loading||paused&&home
+  $('back-title').setAttribute('aria-label',home?'Back to title':paused?'Back to pause menu':'Back to settings')
+  $('bench-from-pause').hidden=!paused||page!=='benchmark'
   for(const p of pages)$('pane-'+p).hidden=p!==page||loading||screen==='title'
-  for(const b of $('menu-nav').querySelectorAll('[data-page]'))b.setAttribute('aria-pressed',String(b.dataset.page===page))
+  if(focus&&!loading){
+    const target=home?(paused?$('resume'):$('menu-nav').querySelector('[data-selected=true]')):$('cloud-title')
+    target?.focus({preventScroll:true})
+  }
 }
 function state(next,{focus=true}={}){
   screen=next
   dialog.dataset.state=next
   viewport.dataset.screen=next
   $('title-card').hidden=next!=='title'
-  $('back-title').hidden=next!=='welcome'&&next!=='review'
-  const loading=next==='loading',paused=next==='paused',measuring=next==='benchmarking',flying=next==='flight'||measuring
+  $('scene-furniture').hidden=!skyMenuScreens.includes(next)
+  const loading=next==='loading',paused=next==='paused',measuring=next==='benchmarking'||next==='warmup',flying=next==='flight'||measuring
   $('menu-scroll').scrollTop=0
-  $('menu-nav').hidden=loading
   $('pair-route').hidden=true
-  $('flight-actions').hidden=!loading&&!paused
   $('resume').hidden=!paused
   $('stop').textContent=loading?'Cancel':paused?'End flight':'Stop'
   $('setup').hidden=paused
@@ -111,8 +118,8 @@ function state(next,{focus=true}={}){
   }else{
     if(!dialog.open)dialog.showModal()
     if(focus){
-      if(paused)$('resume').focus({preventScroll:true})
-      else if(loading)$('stop').focus({preventScroll:true})
+      if(loading)$('stop').focus({preventScroll:true})
+      else pickPage(menuPage,{focus:true})
     }
   }
 }
@@ -120,10 +127,8 @@ function reflectMode({keepStatus=false}={}){
   const coast=expanded()
   $('pair').hidden=true;$('pair').disabled=true
   $('pair-route').hidden=true
-  for(const id of timedActions){
-    $(id).disabled=Boolean(operation)||!__RESIDENT_FFT__
-    $(id).title=__RESIDENT_FFT__?'':'Restart the Cloudsurf launcher with --showcase-fft'
-  }
+  $('fft-needed').hidden=__RESIDENT_FFT__
+  for(const id of timedActions)$(id).disabled=Boolean(operation)
   $('replay').disabled=Boolean(operation)||(coast&&!loaded)
   $('replay').textContent=loaded?'Replay loaded flight':'Replay the 93 s flight'
   $('review').hidden=true
@@ -214,9 +219,21 @@ dialog.addEventListener('cancel',e=>{
   e.preventDefault()
   // Native dropdowns may consume the first Escape themselves. Once the
   // dialog sees a cancel, never trap focus on the select or file input.
-  exitDesk()
+  if(!exitDesk()&&operation?.timed)cancelTimed()
 })
-for(const b of $('menu-nav').querySelectorAll('[data-page]'))b.addEventListener('click',()=>pickPage(b.dataset.page))
+const settingsRows=[...$('menu-nav').querySelectorAll('[data-page]')]
+for(const b of settingsRows){
+  b.onclick=()=>pickPage(b.dataset.page,{focus:true})
+  b.onfocus=()=>styleRows(settingsRows,b)
+  b.onpointerenter=e=>{if(e.pointerType==='mouse')styleRows(settingsRows,b)}
+}
+dialog.addEventListener('keydown',e=>{
+  if(menuPage!=='home'||screen==='loading'||!['ArrowUp','ArrowDown','Home','End'].includes(e.key)||
+     !dialog.querySelector('#menu-nav')?.contains(e.target))return
+  e.preventDefault()
+  const i=settingsRows.indexOf(e.target),n=settingsRows.length
+  settingsRows[e.key==='Home'?0:e.key==='End'?n-1:(i+(e.key==='ArrowUp'?-1:1)+n)%n].focus({preventScroll:true})
+})
 async function wasm(signal){
   const response=await fetchAsset(new URL('../graph/graph.wasm',import.meta.url),{signal})
   return await response.arrayBuffer()
@@ -273,7 +290,7 @@ const title=titleStage({
     await releaseCurrent()
     signal.throwIfAborted()
     const view=canvas(),backend=await buildScene(view,signal,options,{demoTelemetry:true,progress:message=>{
-      if(screen==='title')$('title-status').textContent=message
+      if(screen==='title'||screen==='welcome')$('title-status').textContent=message
       else if(screen==='loading'&&operation?.kind&&['free','replay','bookmark'].includes(operation.kind))status(message)
     }})
     return {view,backend,shot:titleShot(backend)}
@@ -344,7 +361,7 @@ async function runLive(job,record,span=null){
     trace.discontinuity('manual pause',pilot.tick);prevPaint=null
     livePerf.cut('manual pause',pilot.tick);gpuMeter?.disable()
     heatReadout.hidden=true;marker.hidden=true;status('Simulation held at '+(pilot.tick/SIM_HZ).toFixed(2)+' s.')
-    pickPage('flight');state('paused')
+    pickPage('home');state('paused')
   }})
   const lockChange=()=>unlock.pointer()
   document.addEventListener('pointerlockchange',lockChange)
@@ -371,7 +388,7 @@ async function runLive(job,record,span=null){
   gate.setHidden(document.hidden);gate.ready();unlock.sync()
   pendingMode=null;showTelemetry=false;telemetryRows=null
   if(span)trace.discontinuity('bookmark start: previous controller inputs replayed; fresh GPU history',pilot.tick)
-  if(gate.paused){status('Loaded · waiting for Resume.');state('paused')}else state('flight',{focus:!document.hidden})
+  if(gate.paused){status('Loaded · waiting for Resume.');pickPage('home');state('paused')}else state('flight',{focus:!document.hidden})
   try{
     while(pilot.tick<limit){
       const frame=await gate.next(signal)
@@ -436,9 +453,17 @@ async function runLive(job,record,span=null){
     }else status('Flight ended before the first simulation tick.')
   }
 }
-function benchmarkUI(title,seconds){
+function benchmarkUI(job,title,seconds){
   return {
+    onWarming(){
+      showTelemetry=false;telemetryRows=null
+      $('flight-mode').textContent=title.toUpperCase()+' · UNTIMED WARM-UP'
+      $('flight-meta').textContent='Preparing the first timed frame'
+      state('warmup')
+    },
     onReady(){
+      job.measuring=true
+      job.watch.hold()
       showTelemetry=false;telemetryRows=null
       $('flight-mode').textContent=title.toUpperCase()+' · BENCHMARK'
       $('flight-meta').textContent='Starting '+seconds+' s of recorded flight'
@@ -452,37 +477,47 @@ function benchmarkUI(title,seconds){
 }
 async function benchRidge(job,{full=false}={}){
   const signal=job.controller.signal,view=canvas()
-  const {runRidgeBenchmark,RIDGE_BENCH}=await launchStage('Integrated benchmark module',()=>import('./ridge-benchmark.mjs'))
+  job.measuring=false
+  job.watch.note('Loading the Ridge route and benchmark controller…')
+  const {runRidgeBenchmark,RIDGE_BENCH}=await awaitPreparation(signal,()=>launchStage('Integrated benchmark module',()=>import('./ridge-benchmark.mjs')))
   const seconds=full?Math.max(...RIDGE_BENCH.duration):Number($('bench-duration').value)
   return runRidgeBenchmark({
-    record:authored,manifest:benchIdentity,seconds,signal,viewport:[view.width,view.height],progress:status,
+    record:authored,manifest:benchIdentity,seconds,signal,viewport:[view.width,view.height],progress:job.note,
     makeBackend:async()=>{
+      job.watch.note('Loading the fresh Ridge renderer and Resident WebAssembly…')
       await releaseCurrent()
       const {ridgeShowcase}=await launchStage('Ridge renderer module',()=>import('../showcase/ridge.mjs'))
       const residentGraph=await createResidentGraph(await wasm(signal))
+      signal.throwIfAborted()
+      job.watch.note('Opening the Ridge WebGPU device and FFT ocean…')
       return launchStage('Ridge timed renderer initialization',()=>ridgeShowcase(view,{
-        residentGraph,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:status,createLiveMeter:createLiveGpuMeter
+        residentGraph,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
       }))
-    },...benchmarkUI('Ridge',seconds)
+    },...benchmarkUI(job,'Ridge',seconds)
   })
 }
 async function benchCoast(job){
   const signal=job.controller.signal,view=canvas()
-  const {runCoastBenchmark,COAST_BENCH,COAST_SECONDS,COAST_LEGS,coastLeg}=await launchStage('Rocky benchmark module',()=>import('./coast-benchmark.mjs'))
-  const ui=benchmarkUI('Rocky coast',COAST_SECONDS)
+  job.measuring=false
+  job.watch.note('Loading the Rocky route and benchmark controller…')
+  const {runCoastBenchmark,COAST_BENCH,COAST_SECONDS,COAST_LEGS,coastLeg}=await awaitPreparation(signal,()=>launchStage('Rocky benchmark module',()=>import('./coast-benchmark.mjs')))
+  const ui=benchmarkUI(job,'Rocky coast',COAST_SECONDS)
   return runCoastBenchmark({
-    manifest:benchIdentity,signal,viewport:[view.width,view.height],progress:status,
+    manifest:benchIdentity,signal,viewport:[view.width,view.height],progress:job.note,
     makeBackend:async()=>{
+      job.watch.note('Loading the Rocky terrain renderer and Resident WebAssembly…')
       await releaseCurrent()
       const {expandedBackend}=await launchStage('Rocky renderer module',()=>import('../showcase/native.mjs'))
       const residentGraph=await createResidentGraph(await wasm(signal))
+      signal.throwIfAborted()
+      job.watch.note('Opening the Rocky WebGPU device and FFT ocean…')
       return launchStage('Rocky timed renderer initialization',()=>expandedBackend(view,{
         residentGraph,region:rockyRegion??=createRegion(COAST_BENCH.seed,'rocky'),site:'ridge',
         cloudPreset:COAST_BENCH.cloudPreset,flora:true,workerCount:COAST_BENCH.workers,coastBenchmark:true,
-        signal,onProgress:status,createLiveMeter:createLiveGpuMeter
+        signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
       }))
     },
-    onReady:ui.onReady,onSample:sample=>ui.onSample({...sample,leg:COAST_LEGS[coastLeg(sample.tick)]})
+    onWarming:ui.onWarming,onReady:ui.onReady,onSample:sample=>ui.onSample({...sample,leg:COAST_LEGS[coastLeg(sample.tick)]})
   })
 }
 function showBenchmarkReport(parts){
@@ -511,17 +546,36 @@ async function benchAll(job){
 async function start(kind){
   if(operation)return
   const timed=timedActions.includes(kind)
-  if(kind==='bookmark'&&!marked||timed&&!__RESIDENT_FFT__)return
+  if(kind==='bookmark'&&!marked)return
+  if(timed&&(!__RESIDENT_FFT__||!navigator.gpu)){
+    pickPage('benchmark')
+    status(!__RESIDENT_FFT__?'The timed renderer needs the FFT launcher. Restart with --showcase-fft.':
+      'This browser has no WebGPU. Use a hardware-accelerated browser on the gaming rig.')
+    $('status').scrollIntoView({block:'nearest'})
+    return
+  }
   if(expanded()&&(kind==='pair'||kind==='replay'&&!loaded)||!expanded()&&['review','engine'].includes(kind))return
   const isLive=['free','replay','bookmark'].includes(kind),controller=new AbortController()
-  const job={kind,timed,controller,gate:isLive?flightGate():null,input:null,visibility:null}
+  const watch=timed?watchPreparation(controller,message=>{
+    status(message)
+    if(screen==='warmup')$('flight-meta').textContent=message
+  }):null
+  const job={kind,timed,controller,watch,measuring:false,note:(...args)=>{if(!job.measuring)watch?.note(...args)},gate:isLive?flightGate():null,input:null,visibility:null}
   operation=job;buttons.forEach(id=>$(id).disabled=true);$('bookmark').disabled=true
   $('stop').disabled=false;$('system').disabled=!isLive;$('save').disabled=true;$('save').textContent=timed?'Save benchmark JSON':'Save flight / evidence'
   report=null;$('bench-report').hidden=true
   status(isLive?'Preparing launch assets…':timed?'Preparing the fixed renderer and recorded route…':'Preparing controlled rendering lanes…');state('loading')
   clearPictures?.();clearPictures=null;$('comparison').hidden=true;$('comparison').replaceChildren()
   try{
-    if(!isLive)await title.release()
+    if(!isLive){
+      const message='Retiring the previous live scene…'
+      if(timed){
+        job.watch.note(message)
+        await yieldToMenuPaint(controller.signal)
+        await awaitPreparation(controller.signal,()=>title.release())
+      }else await title.release()
+      controller.signal.throwIfAborted()
+    }
     if(timed){
       if(kind==='suite-benchmark')report=await benchAll(job)
       else {
@@ -552,8 +606,10 @@ async function start(kind){
     if(error.name!=='AbortError')console.error(error)
     await releaseCurrent()
   }finally{
+    job.watch?.hold()
     operation=null;buttons.forEach(id=>$(id).disabled=false);$('system').disabled=false;$('stop').disabled=true;$('save').disabled=!report;$('bookmark').disabled=!marked
-    reflectMode({keepStatus:true});pickPage(isLive?'flight':'benchmark');state(!isLive&&report&&!timed?'review':'welcome')
+    const nextPage=job.menuAfter??(isLive?'flight':'benchmark')
+    reflectMode({keepStatus:true});pickPage(nextPage);state(!isLive&&report&&!timed?'review':'welcome')
   }
 }
 for(const id of ['free','replay',...timedActions,'pair','bookmark','review','engine'])$(id).onclick=()=>start(id)
@@ -574,8 +630,7 @@ function chooseTitle(name){
   if(operation||screen!=='title')return
   focusTitle(name)
   if(name==='settings'){
-    pickPage('flight');state('welcome')
-    $('world').focus({preventScroll:true})
+    styleRows(settingsRows,settingsRows[0]);pickPage('home');state('welcome')
     return
   }
   if(name==='thermals'||name==='coast'){
@@ -603,11 +658,20 @@ function exitDesk(){
     returnToTitle();return true
   }
   if(target==='pause-home'){
-    pickPage('flight');$('resume').focus({preventScroll:true});return true
+    pickPage('home',{focus:true});return true
+  }
+  if(target==='desk-home'){
+    pickPage('home',{focus:true});return true
   }
   return false
 }
-$('back-title').onclick=returnToTitle
+$('back-title').onclick=exitDesk
+$('bench-from-pause').onclick=()=>{
+  if(operation?.gate&&screen==='paused'){
+    operation.menuAfter='benchmark'
+    operation.controller.abort(new DOMException('Flight ended for benchmark setup','AbortError'))
+  }
+}
 $('system').onchange=()=>{if(operation)pendingMode=$('system').value;else current?.setRenderLane($('system').value)}
 $('stop').onclick=()=>operation?.controller.abort(new DOMException('User stopped','AbortError'))
 function resume(){
@@ -616,7 +680,10 @@ function resume(){
   job.input.resume();state('flight',{focus:!document.hidden})
 }
 $('resume').onclick=resume
-$('hud-menu').onclick=()=>{if(operation?.timed)operation.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'));else operation?.input?.pause()}
+function cancelTimed(){
+  operation?.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'))
+}
+$('hud-menu').onclick=()=>{if(operation?.timed)cancelTimed();else operation?.input?.pause()}
 $('hud-tech').onclick=toggleTelemetry
 const updateTitleMotion=()=>title.setAnimation(canAnimateTitle())
 reducedMotion.addEventListener('change',updateTitleMotion)
@@ -643,7 +710,7 @@ addEventListener('keydown',e=>{
   }
   if(e.key!=='Escape')return
   if(exitDesk()){e.preventDefault();return}
-  if(job?.timed){e.preventDefault();job.controller.abort(new DOMException('Benchmark stopped. Partial timing discarded.','AbortError'));return}
+  if(job?.timed){e.preventDefault();cancelTimed();return}
   if(job?.input)job.input.key(e)
   else if(job?.gate){e.preventDefault();job.gate.pause();status('Loading continues. Flight will wait for Resume.')}
 })
@@ -670,8 +737,8 @@ $('save').onclick=()=>{
 
 
 reflectMode()
-const requestedPage=value.get('menu')==='settings'?'flight':value.get('menu')
-const firstPage=pages.includes(requestedPage)?requestedPage:null
-pickPage(firstPage??'flight')
+const requestedPage=value.get('menu')==='settings'?'home':value.get('menu')
+const firstPage=requestedPage==='home'||pages.includes(requestedPage)?requestedPage:null
+pickPage(firstPage??'home')
 state(firstPage?'welcome':'title',{focus:false})
 if(firstPage)warmTitle()

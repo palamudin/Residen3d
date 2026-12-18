@@ -1,6 +1,6 @@
 import {SIM_HZ,RIDGE_DOMAIN} from './controller.mjs'
 import {replayer} from './tape.mjs'
-import {waitForVisible} from './load-tasks.mjs'
+import {awaitPreparation,waitForVisible,yieldToMenuPaint} from './load-tasks.mjs'
 import {createFlightPerformance,PERF_CAPTURE_LIMIT} from './performance.mjs'
 export const RIDGE_BENCH=Object.freeze({
   id:'cloudsurf-integrated-ridge/1',duration:[30,93],warmupFrames:60,hz:60,width:1920,height:1080,
@@ -101,13 +101,13 @@ export function decideRidgeRun({summary,renderer,adapter,goal,submitted,poseOrde
 export const runRidgeBenchmark=options=>runFlightBenchmark({...options,course:RIDGE_COURSE})
 export async function runFlightBenchmark({
   makeBackend,record,manifest,seconds,signal,page=document,frame=benchmarkFrame,
-  progress=()=>{},onReady=()=>{},onSample=()=>{},settings=RIDGE_BENCH,course=RIDGE_COURSE,
+  progress=()=>{},onWarming=()=>{},onReady=()=>{},onSample=()=>{},settings=RIDGE_BENCH,course=RIDGE_COURSE,
   viewport=[RIDGE_BENCH.width,RIDGE_BENCH.height],browser=globalThis.navigator?.userAgent??null
 }){
   if(viewport[0]!==settings.width||viewport[1]!==settings.height)
     throw Error('The timed profile has an unexpected internal extent')
   const goal=ridgeBenchmarkSchedule(seconds,record,settings)
-  const backend=await makeBackend(),raw=backend.adapter
+  const backend=await awaitPreparation(signal,makeBackend,b=>b.dispose()),raw=backend.adapter
   const adapter=raw?Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter','subgroupMinSize','subgroupMaxSize'].filter(k=>k in raw).map(k=>[k,raw[k]])):null
   const meter=backend.liveMeter
   const scope=new AbortController()
@@ -123,18 +123,26 @@ export async function runFlightBenchmark({
     backend.setRenderLane(settings.mode)
     const flight=replayer(record,backend.heightAt,course.domain(backend))
     const pose=flight.pilot.pose(),start={pose,worldTick:0,clock:flight.pilot.environment.skyStart}
-    await backend.prepareFlight(start)
-    const opening=await backend.prepareOpeningView(start)
+    progress('Staging '+course.title+' assets and initial GPU work…')
+    await awaitPreparation(signal,()=>backend.prepareFlight(start))
+    progress('Submitting the first complete '+course.title+' frame…')
+    const opening=await awaitPreparation(signal,()=>backend.prepareOpeningView(start))
     course.checkOpening(opening)
-    if(page.hidden)progress(course.title+' is ready. Return to this tab to start timing.')
+    if(page.hidden)progress(course.title+' is ready. Return to this tab to start timing.',{waitingForFocus:true})
     await waitForVisible(page,signal)
     signal.addEventListener('abort',stop,{once:true});page.addEventListener('visibilitychange',hidden);watched=true
     if(signal.aborted)stop()
     hidden();timingSignal.throwIfAborted()
-    progress('Warming the exact '+course.title+' view…')
+    onWarming({backend,opening})
+    progress('Warming '+course.title+' · 0 / '+settings.warmupFrames+' untimed frames')
+    await yieldToMenuPaint(timingSignal,page)
     for(let i=0;i<settings.warmupFrames;i++){
       timingSignal.throwIfAborted()
-      await backend.frame(pose,start.clock,{worldTick:0})
+      await awaitPreparation(timingSignal,()=>backend.frame(pose,start.clock,{worldTick:0}))
+      if((i+1)%5===0){
+        progress('Warming '+course.title+' · '+(i+1)+' / '+settings.warmupFrames+' untimed frames')
+        await yieldToMenuPaint(timingSignal,page)
+      }
     }
     // Preserve the settled stationary sky/foam and all warm resources.
     // Only accepting a new camera frame advances the logical route.

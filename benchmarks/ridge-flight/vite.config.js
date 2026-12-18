@@ -66,5 +66,5 @@ export default defineConfig({
         fileName:'third-party/'+filename,source:readFileSync(path(source))})
     }
   }],
-  build:{assetsInlineLimit:0,rollupOptions:{input:{bench:path('./index.html'),stock:path('./stock.html'),wingsuit:path('./wingsuit.html'),stream:path('./stream.html'),...(world?{world:path('./world.html')}:{})}}}
+  build:{assetsInlineLimit:0,rollupOptions:{input:{landing:path('./index.html'),bench:path('./ridge-bench.html'),stock:path('./stock.html'),wingsuit:path('./wingsuit.html'),stream:path('./stream.html'),...(world?{world:path('./world.html')}:{})}}}
 })

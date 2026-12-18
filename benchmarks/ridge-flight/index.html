@@ -1,37 +1,6 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Resident | Full-quality Ridge flight</title>
-<link rel="stylesheet" href="./style.css">
-</head>
-<body>
-<header>
-  <div><div class="eyebrow">RESIDENT / MATCHED RIDGE BENCH</div><h1>One Ridge, two frame graphs</h1>
-  <p>Original SamG quality in both lanes. The Wasm port controls the frame graph; the original shaders and draw routines are shared.</p></div>
-  <a class="tag" href="./stock.html" target="_blank" rel="noopener">Explore untouched Ridge ↗</a>
-</header>
-<main>
-<section class="panel"><a href="./wingsuit.html">Cloudsurf Free Flight and replay</a> · <a href="./wingsuit.html?menu=benchmark">Cloudsurf Ridge and Rocky render benchmark</a></section>
-<section class="panel controls" aria-label="Bench controls">
-  <label>Preview <select id="system"><option value="stock">Ridge original JS graph</option><option value="resident">Resident C/Wasm graph</option></select></label>
-  <label>Flight duration <select id="duration"><option value="15">15 s · smoke</option><option value="30">30 s · smoke</option><option value="60">60 s · smoke</option><option value="93" selected>93 s · full pose stream</option></select></label>
-  <button id="preview">Preview selected</button><button id="smoke">Fly selected untimed</button>
-  <button id="proof">Verify pixels and draws</button><button id="both" class="primary">Verify and run both</button><button id="stop" disabled>Stop</button>
-</section>
-<section class="viewport" id="viewport" aria-label="Flight preview"><div class="placeholder">Choose a frame graph above.</div></section>
-<section class="panel results">
-  <div class="summary"><div><div id="status" role="status" aria-live="polite">Ready</div>
-  <p id="details">1920 × 1080 · identical camera path · unchanged shaders and lighting</p></div><button id="save" disabled>Save JSON</button></div>
-  <div id="records"></div>
-</section>
-<details class="panel"><summary>What actually changes?</summary>
-  <p>Resident schedules reflection, reflection mips, opaque, weather/sea, and temporal resolve from C/Wasm and produces the reflected and temporal uniform blocks. Both bench lanes share the original scene, resources and shader programs. This is not a standalone port of every draw routine and not yet the combined multi-biome world.</p>
-  <p>Proof compares exact final pixel, draw trace, and uniform hashes at nine route checkpoints. No timed result is shown after a failed proof. The 93-second selection on hardware also requires workload and uniform parity on every pose of a continuous replay, plus exact pixels at its checkpoints, before four timed runs: stock, Resident, Resident, stock. Shorter flights are functional only. Pixel equality is checked at landmarks, not claimed for every pixel of every frame.</p>
-  <p>GPU timestamps cover first reflection pass to last temporal pass where supported. CPU encode, serialized completion, and wall time mean different things. The page is paced at 60 poses per second; elapsed wall time can exceed the nominal duration. The resident gate does not infer a speedup.</p>
-</details>
-<footer>Original full-quality scene and WebGPU renderer: <a href="https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036">SamG-Coder · Ridge</a> · Trees: <a href="https://github.com/SamG-Coder/ProcThreeTree">ProcThreeTree</a> · MIT. Resident adds deterministic replay, validation and the C/Wasm frame graph.</footer>
-</main>
-<script type="module" src="./main.js"></script>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloudsurf | Resident</title>
+<style>body{color-scheme:dark;background:#152a31;color:#edf6f8;font:1rem system-ui,sans-serif}a{color:inherit}</style>
+<script>location.replace('./wingsuit.html'+location.search+location.hash)</script>
+</head><body><a href="./wingsuit.html">Open Cloudsurf</a></body></html>

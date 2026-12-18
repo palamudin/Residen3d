@@ -41,14 +41,16 @@ function cellular(x,y,z,n,k){
 }
 const byte=x=>Math.round(saturate(x)*255)
 let cached=null
-export function cloudTextures(){
-  if(cached)return cached
+function* buildCloudTextures(){
   const N=CLOUD.volumeSize,W=CLOUD.weatherSize,voxels=new Uint8Array(N**3*4),weather=new Uint8Array(W**2*4)
-  for(let z=0,o=0;z<N;z++)for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+  for(let z=0,o=0;z<N;z++){
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
     const a=x/N,b=y/N,c=z/N
     voxels[o++]=byte(.64*cellular(a,b,c,5,0)+.36*periodic(a,b,c,6,10))
     voxels[o++]=byte(.63*cellular(a,b,c,9,19)+.37*periodic(a,b,c,10,17))
     voxels[o++]=0;voxels[o++]=255
+    }
+    if(z%2===1)yield
   }
   for(let y=0,o=0;y<W;y++)for(let x=0;x<W;x++)for(let k=0;k<4;k++){
     weather[o++]=byte(.71*periodic(x/W,y/W,0,7,k*9)+.29*periodic(x/W,y/W,0,19,k*13+4))
@@ -63,18 +65,39 @@ export function cloudTextures(){
       for(let j=Math.floor(a);j<Math.ceil(b)&&j<src;j++)hit.push([j,(Math.min(b,j+1)-Math.max(a,j))/scale])
       return hit
     })
-    for(let z=0,o=0;z<next;z++)for(let y=0;y<next;y++)for(let x=0;x<next;x++){
+    for(let z=0,o=0;z<next;z++){
+      for(let y=0;y<next;y++)for(let x=0;x<next;x++){
       let r=0,g=0
       for(const [c,cw] of taps[z])for(const [b,bw] of taps[y])for(const [a,aw] of taps[x]){
         const id=((c*src+b)*src+a)*4,w=aw*bw*cw
         r+=w*current[id];g+=w*current[id+1]
       }
       level[o++]=Math.round(r);level[o++]=Math.round(g);level[o++]=0;level[o++]=255
+      }
+      if(z%4===3)yield
     }
     volume.push({size:next,data:level});src=next
   }
-  cached=Object.freeze({weather,weatherSize:W,volume:Object.freeze(volume)})
-  return cached
+  return Object.freeze({weather,weatherSize:W,volume:Object.freeze(volume)})
+}
+export function cloudTextures(){
+  if(cached)return cached
+  const work=buildCloudTextures()
+  let next=work.next()
+  while(!next.done)next=work.next()
+  return cached=next.value
+}
+export async function prepareCloudTextures(yieldTask,signal){
+  signal?.throwIfAborted()
+  if(cached)return cached
+  const work=buildCloudTextures()
+  let next=work.next()
+  while(!next.done){
+    await yieldTask(signal)
+    signal?.throwIfAborted()
+    next=work.next()
+  }
+  return cached=next.value
 }
 export function cloudRatio(preset,baseline=false){
   if(!Number.isInteger(preset)||!CLOUD_PRESETS[preset])throw Error('Unknown Tarmac cloud coverage preset')

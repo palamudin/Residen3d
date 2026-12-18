@@ -123,8 +123,8 @@ test('the timed qualification waits on a visibility event after setup, while men
   const ids=new Set()
   for(const m of html.matchAll(/ id="([^"]+)"/g)){assert.ok(!ids.has(m[1]),m[1]);ids.add(m[1])}
   for(const m of src.matchAll(/\$\('([a-z-]+)'\)/g))assert.ok(ids.has(m[1]),m[1])
-  assert.match(html,/data-page="benchmark"[^>]*>Benchmark/)
-  assert.match(html,/data-page="credits"[^>]*>Credits/)
+  assert.match(html,/data-page="benchmark"[^>]*><span>Benchmark/)
+  assert.match(html,/data-page="credits"[^>]*><span>Credits/)
   assert.doesNotMatch(html,/href="\.\/stock\.html"/)
   assert.match(src,/import\('\.\.\/showcase\/ridge\.mjs'\)/)
   assert.ok(html.includes('aria-keyshortcuts="Escape"')&&html.includes('aria-keyshortcuts="H"'))
@@ -198,16 +198,18 @@ test('asset startup reports the local source on failure, rejects HTML masqueradi
 })
 
 
-test('Flight Desk Escape exits every welcome tab or returns to a still-paused flight',()=>{
+test('Shared menu Escape returns through Settings and does not resume a paused flight',()=>{
   for(const page of ['flight','benchmark','tech','credits']){
-    assert.equal(deskEscape('welcome',page,null),'title')
-    assert.equal(deskEscape('review',page,null),'title')
-    assert.equal(deskEscape('paused',page,{}),page==='flight'?null:'pause-home')
+    assert.equal(deskEscape('welcome',page,null),'desk-home')
+    assert.equal(deskEscape('review',page,null),'desk-home')
+    assert.equal(deskEscape('paused',page,{}),'pause-home')
   }
-  for(const mode of ['title','loading','benchmarking','flight'])assert.equal(deskEscape(mode,'tech',{}),null)
+  assert.equal(deskEscape('welcome','home',null),'title')
+  assert.equal(deskEscape('paused','home',{}),null)
+  for(const mode of ['title','loading','warmup','benchmarking','flight'])assert.equal(deskEscape(mode,'tech',{}),null)
   const html=readFileSync(new URL('../wingsuit.html',import.meta.url),'utf8')
   const main=readFileSync(new URL('./main.js',import.meta.url),'utf8')
-  assert.ok(html.indexOf('id="back-title"')<html.indexOf('id="menu-scroll"'))
+  assert.match(html,/<footer class="menu-footer">[\s\S]*?id="back-title"/)
   assert.ok(html.indexOf('id="resume"')<html.indexOf('id="menu-scroll"'))
   assert.match(main,/if\(exitDesk\(\)\)\{e.preventDefault\(\);return\}/)
   assert.doesNotMatch(main,/if\(e.target\?\.matches\?\.\('select,input'\)\)return/)

@@ -67,32 +67,59 @@ export async function bakeAuthorAtlas(prep,{signal,progress=()=>{},cache=true,so
 // The original texels stay untouched. 192/2^6 is still exactly 3, so
 // every box footprint in this stack stays inside its authored view tile.
 export const ATLAS_LOD=6
-export function atlasMips(data,size,count=ATLAS_LOD){
+function* reduceAtlasMips(data,size,count){
   if(data.length!==size*size*4||size%2**count)throw Error('Atlas mip would cross a view tile boundary')
   const chain=[{data,size}]
   for(let m=1;m<=count;m++){
     const dim=size>>1,out=new Uint8Array(dim*dim*4)
-    for(let y=0;y<dim;y++)for(let x=0;x<dim;x++){
-      const o=(y*dim+x)*4,i=(y*2*size+x*2)*4,j=i+size*4
-      for(let k=0;k<4;k++)out[o+k]=(data[i+k]+data[i+k+4]+data[j+k]+data[j+k+4]+2)>>2
+    for(let y=0;y<dim;y++){
+      for(let x=0;x<dim;x++){
+        const o=(y*dim+x)*4,i=(y*2*size+x*2)*4,j=i+size*4
+        for(let k=0;k<4;k++)out[o+k]=(data[i+k]+data[i+k+4]+data[j+k]+data[j+k+4]+2)>>2
+      }
+      if(y%24===23)yield
     }
     chain.push({data:out,size:dim});data=out;size=dim
   }
   return chain
 }
-export function uploadAuthorAtlas(device,packet){
+export function atlasMips(data,size,count=ATLAS_LOD){
+  const work=reduceAtlasMips(data,size,count)
+  let next=work.next()
+  while(!next.done)next=work.next()
+  return next.value
+}
+export async function prepareAtlasMips(data,size,{signal,yieldTask=cooperate,count=ATLAS_LOD}={}){
+  signal?.throwIfAborted()
+  const work=reduceAtlasMips(data,size,count)
+  let next=work.next()
+  while(!next.done){
+    await yieldTask(signal)
+    signal?.throwIfAborted()
+    next=work.next()
+  }
+  return next.value
+}
+export async function uploadAuthorAtlas(device,packet,{signal}={}){
   if(!validate(packet,packet?.id))throw Error('Missing or invalid authored depth atlas')
-  function one(label,data){
-    const chain=atlasMips(data,packet.size)
+  const owned=[]
+  async function one(label,data){
+    const chain=await prepareAtlasMips(data,packet.size,{signal})
+    signal?.throwIfAborted()
     const texture=device.createTexture({label,size:[packet.size,packet.size],format:'rgba8unorm',mipLevelCount:chain.length,
       usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST})
-    for(const [mipLevel,level] of chain.entries())
+    owned.push(texture)
+    for(const [mipLevel,level] of chain.entries()){
       device.queue.writeTexture({texture,mipLevel},level.data,{bytesPerRow:level.size*4},[level.size,level.size])
-    return texture
+      await cooperate(signal)
+    }
+    return texture.createView()
   }
-  const color=one('Authored ProcThreeTree colour and coverage',packet.color)
-  const surface=one('Authored ProcThreeTree normal, depth and roughness',packet.surface)
-  const material=one('Authored ProcThreeTree leaf fraction and intrinsic occlusion',packet.material)
-  return {color:color.createView(),surface:surface.createView(),material:material.createView(),center:packet.center,radius:packet.radius,
-    dispose(){color.destroy();surface.destroy();material.destroy()}}
+  try{
+    const color=await one('Authored ProcThreeTree colour and coverage',packet.color)
+    const surface=await one('Authored ProcThreeTree normal, depth and roughness',packet.surface)
+    const material=await one('Authored ProcThreeTree leaf fraction and intrinsic occlusion',packet.material)
+    return {color,surface,material,center:packet.center,radius:packet.radius,
+      dispose(){owned.forEach(texture=>texture.destroy())}}
+  }catch(error){owned.forEach(texture=>texture.destroy());throw error}
 }

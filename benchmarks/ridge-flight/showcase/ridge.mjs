@@ -73,7 +73,7 @@ export async function ridgeShowcase(canvas,{
     const sun=await createSceneSun(gpu,region.heightAt,false,pass=>{
       pass.setPipeline(terrainCaster.program);pass.setBindGroup(1,terrainCaster.bindingen);land.geometry(pass)
     })
-    clouds=await createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,cloudQA??undefined)
+    clouds=await createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,signal})
     clouds.bindDepth(opaqueDepth)
     land.bindCloud(clouds.shadow)
     contactStage=await createContact(gpu,canvas.width,canvas.height,opaqueDepth)

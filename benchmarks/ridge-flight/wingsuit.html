@@ -4,20 +4,22 @@
 <body class="cloudsurf">
 <main class="skydeck" id="viewport" data-screen="title" data-title-ready="false" aria-label="Cloudsurf flight viewport">
   <div class="render-surface" id="render-surface" aria-label="Rendered flight"></div>
-  <section class="title-card" id="title-card" aria-labelledby="title-brand">
+  <div class="scene-furniture" id="scene-furniture" role="presentation">
     <h1 class="title-brand" id="title-brand"><img src="./art/cloudsurf-lockup.svg" width="1200" height="300" fetchpriority="high" alt="Cloudsurf · Wingsuit, Coast, Thermals"></h1>
-    <nav class="title-launch" id="title-launch" aria-label="Choose a flight">
-      <button data-title="free" data-selected="true" type="button"><span>Free Flight</span></button>
-      <button data-title="thermals" type="button"><span>Fly the Thermals</span></button>
-      <button data-title="coast" type="button"><span>Coast Review</span></button>
-      <button data-title="settings" type="button"><span>Settings</span></button>
+    <small class="title-build"><i aria-hidden="true"></i> WIP · v0.1</small>
+    <p class="title-status" id="title-status" role="status"></p>
+  </div>
+  <section class="title-card" id="title-card" aria-label="Cloudsurf main menu">
+    <nav class="sky-actions" id="title-launch" aria-label="Choose a flight">
+      <button class="sky-choice" data-title="free" data-selected="true" type="button"><span>Free Flight</span></button>
+      <button class="sky-choice" data-title="thermals" type="button"><span>Fly the Thermals</span></button>
+      <button class="sky-choice" data-title="coast" type="button"><span>Coast Review</span></button>
+      <button class="sky-choice" data-title="settings" type="button"><span>Settings</span></button>
     </nav>
     <button class="title-prompt" id="title-prompt" type="button">
       <span class="title-key">Press <kbd>any key</kbd> to start</span>
       <span class="title-touch"><span aria-hidden="true"></span> Tap to start</span>
     </button>
-    <small class="title-build"><i aria-hidden="true"></i> WIP · v0.1</small>
-    <p class="title-status" id="title-status" role="status"></p>
   </section>
   <div class="flight-hud" id="flight-hud" hidden>
     <div class="airmark"><span>CLOUDSURF</span><small id="flight-mode">FREE FLIGHT</small></div>
@@ -28,62 +30,60 @@
     <p id="data-note">Submission cadence is not display FPS. Slowest 1% and 0.1% use the mean of the corresponding slowest submitted intervals. CPU rows are app phases, not OS processes. GPU rows time existing passes, not hardware occupancy.</p>
     <button id="capture-perf" type="button">Save performance samples</button><dl id="data-values"></dl>
   </aside>
-  <dialog class="flight-menu" id="flight-menu" aria-labelledby="cloud-title">
-    <header class="menu-header">
-      <div class="menu-heading">
-        <span class="section-index">CLOUDSURF / FLIGHT DESK</span>
-        <h1 id="cloud-title">Flight setup</h1>
-      </div>
-      <button id="back-title" type="button" aria-keyshortcuts="Escape" hidden><span aria-hidden="true">‹</span> Back to title</button>
+  <dialog class="flight-menu" id="flight-menu" aria-labelledby="cloud-title" data-page="home">
+    <header class="menu-heading">
+      <h2 id="cloud-title" tabindex="-1">Settings</h2>
     </header>
-    <nav class="menu-nav" id="menu-nav" aria-label="Cloudsurf settings">
-      <button data-page="flight" aria-pressed="true" type="button">Flight</button>
-      <button data-page="benchmark" aria-pressed="false" type="button">Benchmark</button>
-      <button data-page="tech" aria-pressed="false" type="button">Tech</button>
-      <button data-page="credits" aria-pressed="false" type="button">Credits</button>
-    </nav>
-    <div class="menu-actions" id="flight-actions" hidden>
-      <button class="primary" id="resume" type="button">Resume flight</button><button id="stop" type="button" disabled>End flight</button>
+    <div class="sky-actions menu-actions" id="flight-actions" hidden>
+      <button class="sky-choice" id="resume" type="button" data-selected="true"><span>Resume flight</span></button>
+      <button class="sky-choice" id="stop" type="button" disabled>End flight</button>
     </div>
-    <div class="menu-scroll" id="menu-scroll" role="region" aria-label="Settings content" tabindex="0">
-      <p class="menu-lead" id="menu-lead">Choose your world and launch settings.</p>
+    <nav class="sky-actions menu-nav" id="menu-nav" aria-label="Cloudsurf settings">
+      <button class="sky-choice" data-page="flight" data-selected="true" type="button"><span>Flight</span></button>
+      <button class="sky-choice" data-page="benchmark" type="button"><span>Benchmark</span></button>
+      <button class="sky-choice" data-page="tech" type="button"><span>Tech</span></button>
+      <button class="sky-choice" data-page="credits" type="button"><span>Credits</span></button>
+    </nav>
+    <div class="menu-scroll" id="menu-scroll" role="region" aria-label="Settings content">
       <p class="menu-status" id="status" role="status" aria-live="polite"></p>
-      <label id="pitch-options" hidden>Pitch inversion
+      <label class="sky-setting" id="pitch-options" hidden><span>Pitch inversion</span>
         <select id="pitch-mode" aria-describedby="pitch-help">
           <option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option>
         </select>
-        <small id="pitch-help">Flight only: push the mouse to dive. All: also invert on-foot aim and right-mouse look. Ground W/S stay normal. Replays keep the pitch mode recorded in the file.</small>
+        <small id="pitch-help">Flight only affects steering. All also inverts vertical look.</small>
       </label>
     <section class="menu-page" id="pane-flight" aria-label="Flight setup">
       <div id="setup" class="flight-settings">
-        <label>World<select id="world"><option value="ridge">Ridge · Cloudsurf</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></label>
-        <label id="terrain-stations" hidden>Launch station<select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></label>
-        <label id="launch-options" hidden>Launch mode<select id="launch-mode"><option value="air">Air launch · selected station</option><option value="ground">Ground launch · dry staging area</option></select></label>
-        <label>Pitch inversion<select id="pitch-welcome" aria-describedby="pitch-welcome-help"><option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option></select></label>
-        <label id="cloud-options" hidden>Cloud coverage<select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></label>
-        <label id="flora-options" hidden>Vegetation<select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland</option></select></label>
-        <label id="worker-options" hidden>Meadow workers<select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></label>
+        <label class="sky-setting"><span>World</span><select id="world"><option value="ridge">Ridge · Cloudsurf</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></label>
+        <label class="sky-setting" id="terrain-stations" hidden><span>Launch station</span><select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></label>
+        <label class="sky-setting" id="launch-options" hidden><span>Launch mode</span><select id="launch-mode"><option value="air">Air launch · selected station</option><option value="ground">Ground launch · dry staging area</option></select></label>
+        <label class="sky-setting"><span>Pitch inversion</span><select id="pitch-welcome" aria-describedby="pitch-welcome-help"><option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option></select></label>
+        <label class="sky-setting" id="cloud-options" hidden><span>Cloud coverage</span><select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></label>
+        <label class="sky-setting" id="flora-options" hidden><span>Vegetation</span><select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland</option></select></label>
+        <label class="sky-setting" id="worker-options" hidden><span>Meadow workers</span><select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></label>
       </div>
       <p id="pitch-welcome-help" class="chord-help">Pitch inversion applies on your first flight tick. <strong>Flight only</strong> inverts airborne steering; <strong>All</strong> also inverts vertical mouse look.</p>
-      <div id="journeys" class="menu-actions">
-        <button class="primary launch" id="free" type="button">Free Flight <span aria-hidden="true">↗</span></button><button id="replay" type="button">Replay the 93 s flight</button>
-        <button id="bookmark" type="button" disabled>Replay last marked spot</button>
+      <div id="journeys" class="sky-actions detail-actions">
+        <button class="sky-choice" id="free" type="button"><span>Free Flight</span></button><button class="sky-choice" id="replay" type="button">Replay the 93 s flight</button>
+        <button class="sky-choice" id="bookmark" type="button" disabled>Replay last marked spot</button>
       </div>
-      <label class="tape-picker">Import flight recording<input type="file" id="load" accept="application/json,.json"></label>
+      <label class="sky-setting tape-picker"><span>Import flight recording</span><input type="file" id="load" accept="application/json,.json"></label>
       <p id="help" class="chord-help"><kbd>WASD</kbd> Run on foot / W nose down, S up, A/D strafe · <kbd>SHIFT</kbd> Tap for jetpack · recharges while idle · <kbd>SPACE</kbd> Jump while running / airbrakes · <kbd>Q/E</kbd> Split brakes<br><kbd>RMB</kbd> Free look · <kbd>CTRL</kbd> Thermal vision · <kbd>H</kbd> Render data</p>
     </section>
     <section class="menu-page" id="pane-benchmark" aria-label="Benchmark choices" hidden>
-      <article class="mode-card"><span class="section-index">RESIDENT C/WASM</span><h2>Render benchmark</h2>
-        <p>Both tests match the playable worlds at fixed 1080p, Cloudy, full woodland and FFT sea. They replay pilot controls, not a camera rail. Keep this tab visible. Escape cancels the current run.</p>
+      <article>
+        <p>Resident C/Wasm · 1080p · Cloudy · FFT. Keep this tab visible during timing.</p>
+        <p id="fft-needed" hidden>Start the Cloudsurf launcher with <kbd>--showcase-fft</kbd> to time these routes.</p>
+        <button class="sky-choice" id="bench-from-pause" type="button" hidden><span>End flight and open benchmarks</span></button>
         <div id="bench-settings" class="flight-settings">
-          <label>Route length<select id="bench-duration"><option value="93" selected>93 s · full Ridge route</option><option value="30">30 s · first section, diagnostics</option></select></label>
+          <label class="sky-setting"><span>Route length</span><select id="bench-duration"><option value="93" selected>93 s · full Ridge route</option><option value="30">30 s · first section, diagnostics</option></select></label>
         </div>
-        <div class="benchmark-actions">
-          <button id="benchmark" type="button">Run Ridge</button>
-          <button id="coast-benchmark" type="button">Run Rocky coast · 90 s</button>
-          <button class="primary" id="suite-benchmark" type="button">Run Ridge → Coast</button>
+        <div class="sky-actions detail-actions">
+          <button class="sky-choice" id="benchmark" type="button"><span>Run Ridge</span></button>
+          <button class="sky-choice" id="coast-benchmark" type="button"><span>Run Rocky coast · 90 s</span></button>
+          <button class="sky-choice" id="suite-benchmark" data-selected="true" type="button"><span>Run Ridge → Coast</span></button>
         </div>
-        <p>Rocky flies low, high, low and high across the 20 × 20 km world. The combined run flies all 93 s of Ridge first, then Rocky, and keeps separate timing records.</p>
+        <p>One recorded flight per map. Rocky flies low, high, low and high. The combined run saves both reports.</p>
         <output id="bench-report" class="bench-report" hidden aria-live="polite"></output>
         <button id="pair" type="button" hidden disabled>Archived Ridge run</button><span id="pair-route" hidden></span>
         <button id="review" type="button" hidden disabled>Archived coast review</button>
@@ -91,23 +91,26 @@
       </article>
     </section>
     <section class="menu-page" id="pane-tech" aria-label="Renderer settings and tools" hidden>
-      <label>Renderer<select id="system"><option value="stock">JS frame graph</option><option value="resident" selected>Resident C/Wasm</option></select></label>
+      <label class="sky-setting"><span>Renderer</span><select id="system"><option value="stock">JS frame graph</option><option value="resident" selected>Resident C/Wasm</option></select></label>
       <p>Choose the frame graph for Free Flight and replay. <kbd>H</kbd> in flight shows the work being submitted.</p>
       <div class="tech-links"><a href="./stream.html">Dense vegetation worker scaling (4 vs 8)</a></div>
     </section>
     <section class="menu-page" id="pane-credits" aria-label="Cloudsurf credits" hidden>
-      <article class="mode-card"><span class="section-index">ORIGINAL ASSETS AND RESEARCH</span><h2>SamG-Coder</h2>
+      <article><h3>SamG-Coder</h3>
         <p><a href="https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036">Ridge</a>: original Blender coastline, props, vegetation placements, materials, and source tools. <a href="https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.14.0">ProcThreeTree</a>: author recipes, meshes and depth impostors.</p>
         <p><a href="https://github.com/SamG-Coder/clearwater/tree/3bfdafc15ccc47ab664b67d14ebabb4e04ba8a07">ClearWater</a> (Lumaris) supplies the original FFT, foam and caustic kernels. CUDA WebShader is by SamG-Coder and contributors. These run inside Cloudsurf, not in a separate demo.</p>
         <p><a href="./third-party/Ridge-LICENSE.txt">Ridge license</a> · <a href="./third-party/ProcThreeTree-LICENSE.txt">Procedural trees license</a></p>
       </article>
-      <article class="mode-card"><span class="section-index">THIS BUILD</span><h2>Cloudsurf / Resident</h2>
+      <article><h3>Cloudsurf / Resident</h3>
         <p>Resident's C/Wasm frame graph, pilot simulation, live atmosphere and diffuse lighting, game UI and performance capture.</p>
       </article>
     </section>
     <section id="comparison" class="comparison-drawer" hidden aria-label="Matched coast captures"></section>
     </div>
-    <footer class="menu-footer"><button id="save" type="button" disabled>Save flight / evidence</button><span id="menu-key-help">Escape returns to the title</span></footer>
+    <footer class="menu-footer">
+      <button class="sky-choice" id="save" type="button" disabled>Save flight / evidence</button>
+      <button class="sky-choice" id="back-title" type="button" aria-keyshortcuts="Escape"><span>Back</span></button>
+    </footer>
   </dialog>
   <noscript><p class="title-noscript">Enable JavaScript to fly Cloudsurf.</p></noscript>
 </main><script type="module" src="./flight/main.js"></script></body></html>

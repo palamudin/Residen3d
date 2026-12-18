@@ -51,3 +51,67 @@ export function waitForVisible(page,signal){
     signal.addEventListener('abort',abort,{once:true})
   })
 }
+
+// Some driver promises cannot be cancelled by the browser. Stop waiting in
+// the menu, but dispose any device that subsequently finishes opening.
+export function awaitPreparation(signal,work,discard){
+  if(signal?.aborted)return Promise.reject(signal.reason??noAbort())
+  if(!signal)return Promise.resolve().then(work)
+  return new Promise((resolve,reject)=>{
+    const stop=()=>reject(signal.reason??noAbort())
+    signal.addEventListener('abort',stop,{once:true})
+    Promise.resolve().then(()=>{
+      signal.throwIfAborted()
+      return work()
+    }).then(value=>{
+      signal.removeEventListener('abort',stop)
+      if(signal.aborted){
+        try{discard?.(value)}catch(error){console.warn('Error retiring aborted scene preparation',error)}
+        return
+      }
+      resolve(value)
+    },error=>{
+      signal.removeEventListener('abort',stop)
+      reject(error)
+    })
+  })
+}
+
+export function watchPreparation(controller,display,{interval=150000,schedule=setTimeout,unschedule=clearTimeout}={}){
+  let timer=null
+  const hold=()=>{if(timer!==null)unschedule(timer);timer=null}
+  return {
+    note(stage,{waitingForFocus=false}={}){
+      hold()
+      if(controller.signal.aborted)return
+      display(stage)
+      if(!waitingForFocus)timer=schedule(()=>{
+        controller.abort(Error('Benchmark preparation stalled: '+stage+' Reload this tab before retrying.'))
+      },interval)
+    },
+    hold
+  }
+}
+
+// Let a visible loading state reach a paint before a heavier phase. The
+// short fallback and visibility event keep boot independent of tab focus.
+export function yieldToMenuPaint(signal,page=document){
+  if(page.hidden||typeof requestAnimationFrame!=='function')return cooperate(signal)
+  if(signal?.aborted)return Promise.reject(signal.reason??noAbort())
+  return new Promise((resolve,reject)=>{
+    let raf=0,timer=0,finished=false
+    const finish=()=>{
+      if(finished)return
+      finished=true
+      cancelAnimationFrame(raf);clearTimeout(timer)
+      page.removeEventListener('visibilitychange',visibility)
+      signal?.removeEventListener('abort',finish)
+      if(signal?.aborted)reject(signal.reason??noAbort());else resolve()
+    }
+    const visibility=()=>{if(page.hidden)finish()}
+    page.addEventListener('visibilitychange',visibility)
+    signal?.addEventListener('abort',finish,{once:true})
+    raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(finish)})
+    timer=setTimeout(finish,85)
+  })
+}

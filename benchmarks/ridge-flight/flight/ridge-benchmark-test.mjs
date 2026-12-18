@@ -105,3 +105,57 @@ test('timing journal rejects stale IDs and does not qualify partial, fallback or
   assert.equal(partial.gpuFrameTotalsComplete,false)
   assert.equal(partial.gpuSampleCoverage,2/3)
 })
+
+test('preparation stages separate opening, visible gate, and progressively checked untimed warm-up',async()=>{
+  const f=fixture(),status=[]
+  f.options.progress=(label,flags)=>status.push([label,flags])
+  f.options.onWarming=()=>status.push(['warm-up frame revealed'])
+  f.page.hidden=true
+  const pending=runRidgeBenchmark({...f.options,seconds:30})
+  await new Promise(r=>setImmediate(r))
+  assert.ok(f.done.includes('opening'))
+  assert.equal(status.at(-1)[1].waitingForFocus,true)
+  assert.equal(f.ready,0)
+  f.page.hidden=false;f.page.dispatchEvent(new Event('visibilitychange'))
+  await pending
+  assert.ok(status.some(([label])=>label==='warm-up frame revealed'))
+  assert.ok(status.some(([label])=>label.includes('60 / 60 untimed frames')))
+  assert.equal(f.ready,1)
+})
+
+test('a stalled driver cannot trap loading; a late fresh renderer is disposed, and foreground waits do not tick the watchdog',async()=>{
+  const {awaitPreparation,watchPreparation}=await import('./load-tasks.mjs')
+  const f=fixture(),pending=new Map(),labels=[]
+  let id=0,open,discarded=0
+  const guard=watchPreparation(f.abort,label=>labels.push(label),{
+    schedule:fn=>{pending.set(++id,fn);return id},unschedule:id=>pending.delete(id)
+  })
+  const ready=awaitPreparation(f.abort.signal,()=>new Promise(r=>{open=r}),()=>discarded++)
+  await Promise.resolve()
+  guard.note('Waiting for the foreground',{waitingForFocus:true})
+  assert.equal(pending.size,0)
+  guard.note('Retiring title scenery…')
+  guard.note('Opening Ridge WebGPU…')
+  assert.equal(pending.size,1)
+  pending.values().next().value()
+  await assert.rejects(ready,/preparation stalled: Opening Ridge WebGPU/)
+  open({})
+  await new Promise(r=>setImmediate(r))
+  assert.equal(discarded,1)
+  guard.hold();assert.equal(pending.size,0)
+  assert.deepEqual(labels,['Waiting for the foreground','Retiring title scenery…','Opening Ridge WebGPU…'])
+})
+
+test('a held first GPU opening is cancelled and its exact backend is disposed',async()=>{
+  const f=fixture()
+  f.backend.prepareOpeningView=()=>new Promise(()=>{})
+  const stages=[]
+  f.options.progress=label=>stages.push(label)
+  const held=runRidgeBenchmark(f.options)
+  await new Promise(r=>setImmediate(r))
+  assert.equal(stages.at(-1),'Submitting the first complete Ridge frame…')
+  f.abort.abort(new DOMException('Stopped during opening','AbortError'))
+  await assert.rejects(held,/Stopped during opening/)
+  assert.equal(f.done.at(-1),'disposed')
+  assert.equal(f.ready,0)
+})

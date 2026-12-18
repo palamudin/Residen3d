@@ -56,7 +56,7 @@ export async function expandedBackend(canvas,{residentGraph,region=createRegion(
       gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherShader):weatherShader,gpu.ocean?6:5),[],gpu.ocean?8:7),
       Promise.all(mats.map(name=>gpu.texture(name+'.webp'))),
       fetchAsset(new URL('../graph/camera.wasm',import.meta.url),{signal}).then(res=>res.arrayBuffer()),
-      createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,cloudQA??undefined)
+      createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,signal})
     ])
     const csr=createStockCamera(canvas.width,canvas.height,lens)
     const c=await createResidentCamera(bin,canvas.width,canvas.height,lens)

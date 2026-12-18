@@ -151,7 +151,7 @@ test('native UI actions preserve keyboard and full-viewport fallback contracts',
   const logo=readFileSync(new URL('../art/cloudsurf-lockup.svg',import.meta.url))
   assert.equal(createHash('sha256').update(logo).digest('hex'),'678eed83b74af85f607ed2f164e31a18dc204db0675a16e57a6c7c5677688d2d')
   assert.doesNotMatch(String(logo),/<script|foreignObject|javascript:|href=|url\(|\son\w+=/i)
-  assert.deepEqual([...html.matchAll(/<button data-title="([^"]+)"/g)].map(r=>r[1]),TITLE_ACTIONS)
+  assert.deepEqual([...html.matchAll(/<button class="sky-choice" data-title="([^"]+)"/g)].map(r=>r[1]),TITLE_ACTIONS)
   assert.doesNotMatch(html+css,/\.png["')]|@font-face|https?:\/\/fonts/i)
   for(const id of ['pitch-welcome','pitch-mode','resume','hud-tech','save','pane-credits','pane-benchmark','world','back-title']){
     assert.match(html,new RegExp('id="'+id+'"'))
@@ -161,6 +161,11 @@ test('native UI actions preserve keyboard and full-viewport fallback contracts',
   assert.match(css,/hover:none.*pointer:coarse/)
   assert.match(css,/title-ready=false.*visibility:hidden/)
   assert.match(css,/loading.*::backdrop.*backdrop-filter:none/)
+  assert.doesNotMatch(html+css,/mode-card|FLIGHT DESK|--desk-edge/)
+  assert.match(css,/\.flight-menu\[open\]\{[\s\S]*?inset:auto var\(--sky-menu-right\) var\(--sky-menu-bottom\)[\s\S]*?background:none;border:0;box-shadow:none/)
+  assert.match(file('index.html'),/location.replace\('\.\/wingsuit\.html'\+location.search\+location.hash\)/)
+  assert.match(file('ridge-bench.html'),/ARCHIVED MATCHED RIDGE BENCH/)
+  assert.match(file('vite.config.js'),/landing:path\('\.\/index\.html'\),bench:path\('\.\/ridge-bench\.html'\)/)
 })
 
 

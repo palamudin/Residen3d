@@ -118,7 +118,8 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
     try{
       const ready=await bakeAuthorAtlas({tree},{sourceTree:tree,signal:halt.signal,progress:(a,b)=>onProgress?.('Baking '+(KINDS[role]??role)+' '+a+'/'+b)})
       halt.signal.throwIfAborted()
-      atlas=uploadAuthorAtlas(gpu.device,ready)
+      onProgress?.('Preparing exact atlas mip and upload · '+(KINDS[role]??role))
+      atlas=await uploadAuthorAtlas(gpu.device,ready,{signal:halt.signal})
       const volume=crownVolume(gpu.device,tree.children[1].geometry,h)
       const materials={}
       for(const kind of ['bark','leaf']){

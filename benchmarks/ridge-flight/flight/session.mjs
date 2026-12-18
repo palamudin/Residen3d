@@ -100,11 +100,10 @@ export function coveredAim(aim,viewW,viewH,areaW,areaH){
 }
 
 
-// Navigation never advances the simulation. The first Escape exits setup
-// even if a native form control is focused; a paused submenu returns to its
-// own pause controls, not to title or live input.
+// Navigation never advances flight time. Closed form controls cannot trap
+// Escape; native open dropdowns may reserve the first press for themselves.
 export function deskEscape(screen,page,operation){
-  if(!operation&&(screen==='welcome'||screen==='review'))return 'title'
-  if(screen==='paused'&&page!=='flight')return 'pause-home'
+  if(!operation&&(screen==='welcome'||screen==='review'))return page==='home'?'title':'desk-home'
+  if(screen==='paused'&&page!=='home')return 'pause-home'
   return null
 }

@@ -36,8 +36,7 @@ From the Resident checkout, run:
 node .\benchmarks\ridge-flight\run.mjs --showcase-fft
 ```
 
-Open **`/wingsuit.html`** on the local address printed by the launcher and choose
-**Ridge · Cloudsurf → Free Flight**. The separate 20 km worlds are still
+Open the local address printed by the launcher and choose **Free Flight**. The title and subordinate Settings share the same live scene, logo and controls. Direct bookmarks to **`/wingsuit.html`** still work. The separate 20 km worlds are still
 available in the World selector or at `/wingsuit.html?showcase=1`. The first
 Ridge launch prepares five original crown atlases and the initial light page
 before revealing the scene; later runs can use the local atlas cache. Hold
@@ -60,7 +59,7 @@ benchmark timings below applies to this integrated workload.
 The new runtime has CPU-authored asset, shader-semantic and first-submission
 coverage but no captured pixels, driver timing or quality sign-off in that
 verification. The pinned author reference and earlier matched
-frame-graph tool remain historical and separate from the Cloudsurf menu.
+frame-graph tool at **`/ridge-bench.html`** remain historical and separate from the Cloudsurf menu.
 
 ## Benchmark the integrated game
 

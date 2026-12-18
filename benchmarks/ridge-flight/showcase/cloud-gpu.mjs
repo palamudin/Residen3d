@@ -1,8 +1,9 @@
-import {CLOUD,cloudTextures,cloudRatio,cloudSun} from './cloud-field.mjs'
+import {CLOUD,prepareCloudTextures,cloudRatio,cloudSun} from './cloud-field.mjs'
 import shader from './cloud-kernel.wgsl?raw'
 import {cloudBaseProfile} from './cloud-underbase.mjs'
+import {cooperate} from '../flight/load-tasks.mjs'
 
-export async function createCloudLayer(device,region,width,height,preset,{baseline=false,fullResolution=false,separateSkyHistory=false,baseVariant=null}={}){
+export async function createCloudLayer(device,region,width,height,preset,{baseline=false,fullResolution=false,separateSkyHistory=false,baseVariant=null,signal}={}){
   const mode=cloudRatio(preset,baseline),sun=cloudSun(),baseProfile=cloudBaseProfile(baseVariant)
   const sh=device.createShaderModule({label:'Tarmac optical cloud transport',code:shader})
   const info=await sh.getCompilationInfo()
@@ -12,7 +13,7 @@ export async function createCloudLayer(device,region,width,height,preset,{baseli
     label:entryPoint==='rayField'?'Tarmac supported volume ray and water reflection':'Tarmac cloud-to-ground transmission',
     layout:'auto',compute:{module:sh,entryPoint,...baseProfile.pipeline(entryPoint)}
   })))
-  const source=cloudTextures()
+  const source=await prepareCloudTextures(cooperate,signal)
   const create=(label,w,h=1,d=1,kind='2d',format='rgba8unorm',levels=1,storage=false)=>
     device.createTexture({label,dimension:kind,size:[w,h,d],format,mipLevelCount:levels,
       usage:GPUTextureUsage.TEXTURE_BINDING|(storage?GPUTextureUsage.STORAGE_BINDING:GPUTextureUsage.COPY_DST)})
@@ -31,7 +32,17 @@ export async function createCloudLayer(device,region,width,height,preset,{baseli
   const data=new Float32Array(32),settings=device.createBuffer({size:data.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
   const ground=device.createBuffer({size:sn*sn*4,usage:GPUBufferUsage.STORAGE,mappedAtCreation:true})
   const samples=new Float32Array(ground.getMappedRange()),step=region.size/sn
-  for(let y=0;y<sn;y++)for(let x=0;x<sn;x++)samples[y*sn+x]=region.heightAt(region.x0+(x+.5)*step,region.z0+(y+.5)*step)
+  try{
+    for(let y=0;y<sn;y++){
+      for(let x=0;x<sn;x++)samples[y*sn+x]=region.heightAt(region.x0+(x+.5)*step,region.z0+(y+.5)*step)
+      if(y%16===15)await cooperate(signal)
+    }
+  }catch(error){
+    ground.destroy()
+    settings.destroy()
+    for(const texture of [v,w,sky,sea,shadow,stop])texture.destroy()
+    throw error
+  }
   ground.unmap()
   const sampler=device.createSampler({addressModeU:'repeat',addressModeV:'repeat',addressModeW:'repeat',minFilter:'linear',magFilter:'linear',mipmapFilter:'linear'})
   const group=(pipeline,which,resources)=>device.createBindGroup({layout:pipeline.getBindGroupLayout(which),

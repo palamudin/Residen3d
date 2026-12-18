@@ -28,82 +28,54 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
 .telemetry h2{font-size:1.2rem;margin:.15rem 0 .6rem}
 .telemetry dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.35rem .75rem;margin:.5rem 0}
 .telemetry dt{color:var(--sky-soft)}.telemetry dd{margin:0;overflow-wrap:anywhere}.telemetry p{font-size:.72rem}
-.flight-menu{width:min(38rem,calc(100% - 2rem));max-height:calc(100dvh - 2rem);border:1px solid var(--sky-line);border-radius:1.2rem;padding:clamp(.95rem,3.7vw,1.8rem);overflow:auto;box-shadow:0 20px 90px #01080cb2;color:#effbf7;background:linear-gradient(145deg,#18333aee,#091c21f7 72%);scrollbar-color:#467a79 #112c31}
-.flight-menu::backdrop{background:#02131519;backdrop-filter:none}
-.flight-menu h1{font:780 clamp(2.7rem,8vw,4.8rem)/.92 system-ui,sans-serif;letter-spacing:-.075em;margin:.8rem 0 .48rem}
-.flight-menu h1 span{color:var(--sky-cyan)}
-.menu-lead{margin:.2rem 0;color:#d0e7df;font-size:1.06rem;letter-spacing:.015em}
-.menu-header,.menu-footer{display:flex;justify-content:space-between;align-items:center;gap:.75rem}
-.section-index,.alpha-mark{font:680 .66rem ui-monospace,monospace;letter-spacing:.12em;color:var(--sky-cyan)}
-.alpha-mark{color:#ddf4dc;border:1px solid var(--sky-line);border-radius:2rem;padding:.26rem .6rem}
-.menu-status{margin:.85rem 0 .9rem;color:#bce1d7;overflow-wrap:anywhere;font-family:ui-monospace,monospace;font-size:.76rem;min-height:1.1em}
-.menu-nav{display:flex;gap:.4rem;border-bottom:1px solid var(--sky-line);padding-bottom:.62rem;margin-bottom:.8rem}
-.menu-nav button{border-color:transparent;background:transparent;color:#aac9c4}
-.menu-nav button[aria-pressed=true]{background:#245053;border-color:#92dbd968;color:white}
-.flight-menu button:not([data-page]),.flight-menu select,.menu-link{min-height:2.37rem}
-.flight-menu .primary,.menu-link{background:#a3f1df;color:#0b292a;font-weight:720;border:1px solid #b7f6e4;border-radius:.55rem}
-.menu-link{display:inline-flex;align-items:center;padding:.4rem .7rem;text-decoration:none;font-size:.82rem}
-.launch span{margin-left:.45rem}
-.flight-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.72rem}
-.flight-settings label,.menu-page>label{min-width:0}.flight-settings select{width:100%}
-.menu-actions,.tech-links{display:flex;gap:.52rem;align-items:center;flex-wrap:wrap;margin:.85rem 0}
-.tape-picker input{max-width:100%;font-size:.74rem}
-.chord-help{font-size:.72rem;line-height:1.9;margin:.8rem 0 .25rem}
-.menu-footer{margin-top:.95rem;border-top:1px solid var(--sky-line);padding-top:.85rem}
-.menu-footer span{font-size:.68rem;color:var(--sky-soft)}
-.mode-card{padding:.75rem;margin:.63rem 0;border:1px solid var(--sky-line);border-radius:.75rem;background:#0a242ab1}
-.mode-card h2{margin:.25rem 0 .35rem;font-size:1.1rem}.mode-card p,.tech-links{font-size:.815rem}
+.section-index{font:680 .66rem ui-monospace,monospace;letter-spacing:.12em;color:var(--sky-cyan)}
 .comparison-drawer article{padding:.45rem 0;border-top:1px solid var(--sky-line)}
 .comparison-drawer h3{font-size:.9rem}
-.flight-menu[data-state=loading]{background:linear-gradient(145deg,#193841f5,#0b211fec)}
-.flight-menu[data-state=loading] .menu-status:before{display:inline-block;content:"";width:.55rem;height:.55rem;margin-right:.55rem;border-radius:50%;background:var(--sky-cyan);animation:load-breath 1.6s ease-in-out infinite}
-@keyframes load-breath{50%{opacity:.25}}
-@media(max-width:520px){.flight-menu{width:calc(100% - .9rem);max-height:calc(100dvh - .9rem)}.flight-data{font-size:.73rem}.hud-controls button{font-size:0;padding:.4rem}.hud-controls kbd{font-size:.69rem}.flight-settings{grid-template-columns:1fr}.section-index{font-size:.6rem}.telemetry{max-height:calc(100% - 7rem)}}
-@media(prefers-reduced-motion:reduce){.flight-menu[data-state=loading] .menu-status:before{animation:none}}
-
-/* Withhold the live canvas until the actual opening view has completed. The
-   canvas is still in the compositor so WebGPU staging needs no focus/RAF. */
-.flight-menu[data-state=loading]::backdrop{background:radial-gradient(ellipse at 70% 12%,#2b4d54 0%,#0b2027 47%,#060d12 100%);backdrop-filter:none}
-
 .telemetry{pointer-events:auto}
 .telemetry dl{grid-template-columns:minmax(7.5rem,45%) minmax(0,1fr)}
-.telemetry .section-index{font-size:.64rem}
 .telemetry #capture-perf{width:auto;margin:.45rem 0 .7rem;padding:.4rem .65rem;font-size:.78rem}
-.telemetry dt{overflow-wrap:anywhere}
-.telemetry dd{overflow-wrap:anywhere}
-
-.bench-report:not([hidden]) {display:block;margin-top:1rem;font-variant-numeric:tabular-nums;line-height:1.5}
+.telemetry dt,.telemetry dd{overflow-wrap:anywhere}
+@media(max-width:520px){.flight-data{font-size:.73rem}.hud-controls button{font-size:0;padding:.4rem}.hud-controls kbd{font-size:.69rem}.telemetry{max-height:calc(100% - 7rem)}}
 
 /* Cloudsurf title furniture. The only artwork is the supplied vector lockup;
    the backplate is the actual canvas, not a screenshot or a second renderer. */
-.skydeck{--title-amber:#e6b066;--title-pad:min(3.4vw,3rem)}
+.skydeck{--title-amber:#e6b066;--title-pad:min(3.4vw,3rem);
+  --sky-menu-right:max(6.45vw,env(safe-area-inset-right));--sky-menu-bottom:max(10.5dvh,calc(env(safe-area-inset-bottom) + 4.5rem));
+  --sky-face:system-ui,"Segoe UI",sans-serif;--sky-title-font:clamp(1.13rem,2.25vw,4.2rem);
+  --sky-shadow:0 2px 11px #081511,0 1px 2px #081511}
 .skydeck[data-screen=title] .render-surface,.skydeck[data-title-ready=false] .render-surface{
   background:radial-gradient(ellipse at 54% 1%,#e2edf3ab 0%,transparent 54%),
     linear-gradient(174deg,#adcadc 0%,#7698ad 29%,#425c68 48%,#243c3f 69%,#122625 100%)
 }
 .skydeck:not([data-screen=flight]):not([data-screen=benchmarking])[data-title-ready=false] .render-surface canvas{visibility:hidden}
-.title-card{position:absolute;inset:0;overflow:hidden;color:#f4f7f8;isolation:isolate}
-.title-card::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+.scene-furniture,.title-card{position:absolute;inset:0;overflow:hidden;color:#f4f7f8;isolation:isolate}
+.scene-furniture{pointer-events:none}
+.skydeck[data-screen=paused] .title-brand{width:min(33vw,32rem,52dvh);top:max(4dvh,env(safe-area-inset-top))}
+.skydeck[data-screen=paused] .scene-furniture::before{opacity:.3}
+.scene-furniture::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(180deg,#e1edf24d 0%,#d9e9f03b 14%,transparent 33%)}
-.title-card::after{content:"";position:absolute;right:0;bottom:0;left:0;height:36%;z-index:-1;pointer-events:none;
+.scene-furniture::after{content:"";position:absolute;right:0;bottom:0;left:0;height:36%;z-index:-1;pointer-events:none;
   background:linear-gradient(180deg,transparent,#0a1b1866)}
 .title-brand{position:absolute;top:max(env(safe-area-inset-top),6.7dvh);left:50%;transform:translateX(-50%);
   width:min(49vw,112rem,80dvh);margin:0;line-height:0}
 .title-brand img{display:block;width:100%;height:auto;filter:drop-shadow(0 1px 15px #e0edf1bb)}
-.title-launch{position:absolute;right:max(6.45vw,env(safe-area-inset-right));bottom:max(10.5dvh,calc(env(safe-area-inset-bottom) + 4.5rem));
-  display:grid;justify-items:start;gap:clamp(0rem,.55dvh,.95rem);max-width:calc(100% - 2 * var(--title-pad))}
-.title-launch button{position:relative;display:block;max-width:100%;min-height:clamp(44px,4dvh,92px);padding:.22rem 0 .29rem 1.3rem;
-  border:0;border-radius:.16rem;background:none;color:#e7ecebed;text-align:left;touch-action:manipulation;
-  font:500 clamp(1.13rem,2.25vw,4.2rem)/1.19 system-ui,"Segoe UI",sans-serif;letter-spacing:.012em;
-  text-shadow:0 2px 11px #081511,0 1px 2px #081511}
-.title-launch button span{position:relative;display:inline-block;white-space:nowrap}
-.title-launch button::before{content:"";position:absolute;left:0;top:50%;width:4px;height:4px;
-  border-radius:3px;background:currentColor;opacity:.52;transform:translateY(-50%)}
-.title-launch button[data-selected=true],.title-launch button:is(:hover,:focus-visible){color:#fff;font-weight:600}
-.title-launch button:is([data-selected=true],:hover,:focus-visible)::before{height:65%;background:var(--title-amber);opacity:1}
-.title-launch button:is([data-selected=true],:hover,:focus-visible) span::after{content:"";position:absolute;top:100%;left:0;right:0;
+#title-launch{position:absolute;right:var(--sky-menu-right);bottom:var(--sky-menu-bottom);
+  max-width:calc(100% - 2 * var(--title-pad))}
+.sky-actions{display:grid;justify-items:start;gap:clamp(0rem,.55dvh,.95rem)}
+.skydeck .sky-choice{
+  position:relative;display:block;max-width:100%;min-height:clamp(44px,4dvh,92px);padding:.22rem 0 .29rem 1.3rem;
+  border:0;border-radius:.16rem;background:none;color:#eef3f2;text-align:left;touch-action:manipulation;
+  font:500 var(--sky-title-font)/1.19 var(--sky-face);letter-spacing:.022em;
+  text-shadow:var(--sky-shadow);transition:color .14s ease
+}
+.sky-choice span{position:relative;display:inline-block}
+.sky-choice::before{content:"";position:absolute;left:0;top:50%;width:4px;height:4px;
+  border-radius:3px;background:currentColor;opacity:.52;transform:translateY(-50%);transition:height .15s ease,opacity .15s ease}
+.skydeck .sky-choice:not(:disabled):is([data-selected=true],:hover,:focus-visible){color:#fff}
+.sky-choice:not(:disabled):is([data-selected=true],:hover,:focus-visible)::before{height:65%;background:var(--title-amber);opacity:1}
+.sky-choice:not(:disabled):is([data-selected=true],:hover,:focus-visible) span::after{content:"";position:absolute;top:100%;left:0;right:0;
   height:2px;background:var(--title-amber);box-shadow:0 1px 5px #071a18}
-.title-card button:focus-visible{outline:2px solid var(--title-amber);outline-offset:6px}
+.skydeck :is(button,select,a,input):focus-visible{outline:2px solid var(--title-amber);outline-offset:4px}
 .title-prompt{position:absolute;left:50%;bottom:max(5dvh,calc(.6rem + env(safe-area-inset-bottom)));transform:translateX(-50%);
   min-height:44px;white-space:nowrap;padding:.3rem .45rem;border:0;background:none;color:#f4f7f8;
   font:650 clamp(.59rem,1.42vw,2rem)/1.3 system-ui,sans-serif;letter-spacing:.26em;text-transform:uppercase;
@@ -120,17 +92,92 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
 .title-status{position:absolute;left:max(var(--title-pad),env(safe-area-inset-left));bottom:max(7.5dvh,calc(1.65rem + env(safe-area-inset-bottom)));
   max-width:min(26rem,46%);margin:0;color:#e6f1eceb;font:.69rem/1.3 system-ui;text-shadow:0 1px 5px #071512}
 .title-noscript{position:absolute;z-index:2;left:1rem;top:1rem;background:#142827;padding:.8rem;color:white}
-#back-title{padding:.22rem .52rem;border-color:transparent;background:none;color:#e6bd87}
-.flight-menu[data-state=welcome] .section-index{color:#e5bf8b}
-.flight-menu[data-state=welcome] .menu-nav button[aria-pressed=true]{background:#533e2d;border-color:#e3bc795f}
+/* This top-layer element provides keyboard focus containment only. It has
+   no visible panel: the same live title scene, mark, rows and anchor stay. */
+.flight-menu[open]{
+  position:fixed;inset:auto var(--sky-menu-right) var(--sky-menu-bottom) auto;margin:0;
+  width:min(34rem,calc(100vw - var(--sky-menu-right) - max(.7rem,env(safe-area-inset-left))));
+  max-width:none;height:auto;max-height:64dvh;padding:0 .35rem 0 .35rem;overflow:hidden;
+  display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;gap:0;
+  background:none;border:0;box-shadow:none;color:#f7faf8;text-shadow:var(--sky-shadow)
+}
+.flight-menu::backdrop,.flight-menu[data-state=loading]::backdrop{background:transparent;backdrop-filter:none}
+.flight-menu[data-page=home][data-state=welcome]{width:max-content;max-width:calc(100vw - 2 * var(--title-pad))}
+.flight-menu[data-page=home][data-state=welcome] .menu-scroll{display:none}
+.menu-heading h2{margin:.12rem 0 .4rem 1.3rem;color:#f7e6cf;
+  font:650 clamp(.71rem,1.2vw,1rem)/1.15 var(--sky-face);letter-spacing:.235em;text-transform:uppercase}
+.menu-heading h2:focus{outline:none}
+.menu-nav,.menu-actions{min-width:0}
+.menu-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:#efead69c transparent;scroll-padding-block:.55rem;padding:0 .32rem .35rem 1.3rem}
+.menu-page{min-width:0}
+.menu-footer{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem 1.25rem;margin:0;padding:0;color:inherit}
+.menu-footer #save:disabled{display:none}
+.flight-menu[data-page=home][data-state=welcome] #back-title{font-size:var(--sky-title-font)}
+.flight-menu :is(.menu-actions,.menu-footer,.detail-actions) .sky-choice{
+  --sky-title-font:clamp(1rem,1.55vw,1.55rem);min-height:44px
+}
+.flight-menu .detail-actions .sky-choice,.flight-menu[data-state=paused][data-page=home] .menu-nav .sky-choice{
+  --sky-title-font:clamp(1rem,1.55vw,1.55rem)
+}
+.detail-actions .sky-choice{padding-left:.85rem}
+.detail-actions .sky-choice::before{width:3px}
+.menu-status,.flight-menu .menu-page p,.sky-setting small{
+  color:#f4f7f3;line-height:1.38;overflow-wrap:anywhere;font-size:clamp(.74rem,1vw,.91rem)
+}
+.flight-menu #status{margin:.28rem 0 .65rem;font-weight:520;color:#f8dfb7}
+.flight-menu #status:empty{display:none}
+.flight-menu h3{font-weight:620;color:#fff;font-size:1rem;margin:.55rem 0 .15rem}
+.flight-menu .menu-page article+article{margin-top:1.1rem}
+.flight-menu .menu-page p{margin:.38rem 0 .58rem}
+.flight-menu a{color:#fff0d2;text-decoration-color:var(--title-amber);text-underline-offset:.19em}
+.flight-settings{display:grid;min-width:0}
+.sky-setting{
+  display:grid;grid-template-columns:minmax(6rem,auto) minmax(0,1fr);align-items:center;gap:0 .75rem;
+  min-height:44px;color:#f7f9f7;font:500 clamp(.84rem,1.15vw,1rem)/1.25 var(--sky-face);
+  border-bottom:1px solid #ecf2e943
+}
+.sky-setting:focus-within{border-bottom-color:var(--title-amber)}
+.sky-setting select,.sky-setting input{
+  min-width:0;width:100%;min-height:44px;font:inherit;
+  border:0;border-radius:0;background:transparent;color:#fff0d6;text-shadow:var(--sky-shadow)
+}
+.sky-setting select{font:inherit;font-weight:560;padding:.3rem .25rem;text-align:end}
+.sky-setting option{background:#17282b;color:#f6fbfa;text-shadow:none}
+.sky-setting small{grid-column:1/-1;font-size:.71rem}
+.sky-setting input[type=file]{font:inherit;font-size:.78rem;padding:.45rem 0}
+.sky-setting input::file-selector-button{border:0;background:transparent;color:#fff0d6;font:inherit;font-weight:600;padding:.25rem .3rem}
+.flight-menu .tech-links{margin-top:.75rem;font-size:.85rem}
+.flight-menu .chord-help{font-size:.73rem!important;line-height:1.68!important}
+.flight-menu kbd{border-color:#dcf3ea77;color:#fff0d0}
+.bench-report:not([hidden]){display:block;margin:.65rem 0;font-variant-numeric:tabular-nums;line-height:1.5;white-space:pre-line}
+.flight-menu[data-state=loading] .menu-status:before{display:inline-block;content:"";width:.4rem;height:.4rem;
+  margin-right:.45rem;border-radius:50%;background:var(--title-amber);animation:load-breath 1.6s ease-in-out infinite}
+@keyframes load-breath{50%{opacity:.26}}
+
 @media(max-width:680px) and (orientation:portrait){
   .title-brand{top:max(env(safe-area-inset-top),8.2dvh);width:min(87vw,31rem,60dvh)}
-  .title-launch{right:auto;left:50%;transform:translateX(-50%);justify-items:center;bottom:max(10.5dvh,calc(env(safe-area-inset-bottom) + 4.9rem));gap:.15rem}
-  .title-launch button{padding:.26rem 1rem .36rem;font-size:clamp(1.12rem,5.65vw,2.2rem);text-align:center}
-  .title-launch button::before{content:none}
-  .title-launch button[data-selected=true]::before,.title-launch button[data-selected=true]::after{
-    content:"";position:absolute;top:50%;height:60%;width:3px;background:var(--title-amber);border-radius:2px;transform:translateY(-50%);opacity:1}
-  .title-launch button[data-selected=true]::after{right:0}
+  #title-launch,.flight-menu[open]{
+    right:auto;left:50%;transform:translateX(-50%);bottom:max(10.5dvh,calc(env(safe-area-inset-bottom) + 4.9rem))
+  }
+  #title-launch{justify-items:center;gap:.15rem}
+  .skydeck{--sky-title-font:clamp(1.12rem,5.65vw,2.2rem)}
+  #title-launch .sky-choice,.flight-menu[data-page=home][data-state=welcome] .sky-choice{
+    padding:.26rem 1rem .36rem;text-align:center
+  }
+  #title-launch .sky-choice::before,.flight-menu[data-page=home][data-state=welcome] .sky-choice::before{opacity:0}
+  #title-launch .sky-choice[data-selected=true]::before,#title-launch .sky-choice[data-selected=true]::after,
+  .flight-menu[data-page=home][data-state=welcome] .sky-choice[data-selected=true]::before,
+  .flight-menu[data-page=home][data-state=welcome] .sky-choice[data-selected=true]::after{
+    content:"";position:absolute;top:50%;height:60%;width:3px;background:var(--title-amber);border-radius:2px;
+    transform:translateY(-50%);opacity:1
+  }
+  #title-launch .sky-choice[data-selected=true]::after,.flight-menu .sky-choice[data-selected=true]::after{right:0}
+  .flight-menu[open]{width:calc(100vw - 1.65rem);max-width:calc(100vw - 1.65rem);max-height:63dvh;bottom:max(4dvh,env(safe-area-inset-bottom))}
+  .flight-menu[data-page=home][data-state=welcome] :is(.sky-actions,.menu-footer){justify-items:center;justify-content:center}
+  .flight-menu[data-page=home][data-state=welcome] .menu-heading h2{text-align:center;margin-inline:0}
+  .flight-menu .menu-scroll{padding-left:.7rem}
+  .menu-heading h2{margin-left:.7rem}
   .title-prompt{font-size:clamp(.61rem,2.72vw,1.05rem);bottom:max(4.9dvh,calc(env(safe-area-inset-bottom) + .76rem))}
   .title-build{left:auto;right:max(2vw,env(safe-area-inset-right));bottom:max(1.8dvh,env(safe-area-inset-bottom))}
   .title-status{left:max(3vw,env(safe-area-inset-left));bottom:max(1.9dvh,env(safe-area-inset-bottom));font-size:.61rem}
@@ -138,89 +185,15 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
 @media(hover:none) and (pointer:coarse){.title-key{display:none}.title-touch{display:inline-flex}}
 @media(max-height:490px) and (orientation:landscape){
   .title-brand{width:min(41vw,62dvh);top:max(2.5dvh,env(safe-area-inset-top))}
-  .title-launch{bottom:max(10dvh,calc(env(safe-area-inset-bottom) + .46rem));gap:0}
-  .title-launch button{font-size:1.12rem;padding-block:.1rem}
+  .skydeck{--sky-menu-bottom:max(8dvh,calc(env(safe-area-inset-bottom) + .46rem));--sky-title-font:1.12rem}
+  .flight-menu[open]{max-height:82dvh;width:min(53vw,29rem)}
+  .flight-menu[data-state=paused][data-page=home] .menu-nav{grid-template-columns:1fr 1fr}
+  #title-launch{gap:0}
+  #title-launch .sky-choice{padding-block:.1rem}
   .title-prompt{left:max(3.4vw,env(safe-area-inset-left));bottom:max(8.7dvh,calc(env(safe-area-inset-bottom) + 1.4rem));transform:none}
   .title-status{top:3dvh;bottom:auto;max-width:25%}
 }
-@media(max-width:390px){.flight-menu[data-state=welcome] .menu-header .section-index{display:none}.menu-nav{flex-wrap:wrap}}
-
-/* Every Settings view uses the title's flight desk, including during pause.
-   Header, Back and Resume never scroll away; the live viewport stays behind it. */
-.flight-menu[open]{
-  --desk-top:max(4.2dvh,calc(env(safe-area-inset-top) + .5rem));
-  --desk-side:max(3vw,calc(env(safe-area-inset-right) + .65rem));
-  --desk-amber:#e6b066;
-  --desk-edge:#ddeaf933;
-  position:fixed;inset:var(--desk-top) var(--desk-side) auto auto;margin:0;
-  width:clamp(23rem,33vw,33rem);max-width:calc(100vw - var(--desk-side) - max(.65rem,env(safe-area-inset-left)));
-  max-height:calc(100dvh - var(--desk-top) - max(1.2rem,env(safe-area-inset-bottom)));
-  height:min(45rem,84dvh);padding:0;overflow:hidden;border:1px solid var(--desk-edge);border-radius:.88rem;
-  display:grid;grid-template:"header" auto "navigation" auto "actions" auto "content" minmax(0,1fr) "footer" auto/100%;
-  background:linear-gradient(155deg,#17272ce8,#0a171be8 76%);
-  box-shadow:0 12px 45px #07111671;color:#f3f6f6;
+@media(prefers-reduced-motion:reduce){
+  .sky-choice,.sky-choice::before{transition:none}
+  .flight-menu[data-state=loading] .menu-status:before{animation:none}
 }
-.flight-menu::backdrop{background:transparent;backdrop-filter:none}
-.flight-menu .menu-header{grid-area:header;align-items:center;padding:1.12rem 1.15rem .65rem;min-width:0}
-.flight-menu .menu-heading{display:grid;gap:.33rem;min-width:0}
-.flight-menu .menu-header .section-index{display:block;color:#e2b778;font:680 .63rem/1.2 ui-monospace,monospace;letter-spacing:.155em}
-.flight-menu #cloud-title{margin:0;color:#f4f7f8;font:660 clamp(1.42rem,2.25vw,2.1rem)/1.05 system-ui,sans-serif;letter-spacing:-.035em}
-.flight-menu #back-title{align-self:flex-start;flex:0 0 auto;padding:.28rem .55rem;min-height:44px;color:#f2e5d2;background:#ede6d90c;
-  border:1px solid #eddbc033;border-radius:.35rem;font-weight:620;white-space:nowrap}
-.flight-menu #back-title span{margin-right:.2em;font-size:1.18em}
-.flight-menu .menu-nav{grid-area:navigation;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:.23rem;margin:0;padding:0 .95rem;border-bottom:1px solid var(--desk-edge)}
-.flight-menu .menu-nav button,.flight-menu[data-state=welcome] .menu-nav button{
-  position:relative;min-height:44px;padding:.34rem .18rem;border:0;border-radius:.25rem .25rem 0 0;
-  color:#cad4d7;background:transparent;font-size:.76rem;white-space:nowrap}
-.flight-menu .menu-nav button[aria-pressed=true],.flight-menu[data-state=welcome] .menu-nav button[aria-pressed=true]{
-  background:#eed9b411;color:#fff;box-shadow:inset 0 -2px var(--desk-amber)}
-.flight-menu .menu-nav button:hover,.flight-menu #back-title:hover{background:#eed9b421}
-.flight-menu #flight-actions{grid-area:actions;margin:0;padding:.65rem 1.1rem 0}
-.flight-menu .menu-scroll{grid-area:content;min-height:0;overflow:auto;overscroll-behavior:contain;
-  scrollbar-width:thin;scrollbar-color:#829195 #132127;padding:.85rem 1.1rem 1rem;
-  scroll-padding-block:.7rem;background:transparent}
-.flight-menu .menu-footer{grid-area:footer;margin:0;padding:.62rem 1.1rem max(.62rem,env(safe-area-inset-bottom));
-  border-top:1px solid var(--desk-edge);background:#1120218c;min-height:2.5rem}
-.flight-menu .menu-footer span{color:#c5d2d4;line-height:1.35}
-.flight-menu .menu-footer button:disabled{display:none}
-.flight-menu .menu-lead{margin:0 0 .25rem;color:#d0dadd;font-size:.86rem;line-height:1.4}
-.flight-menu .menu-status{margin:.45rem 0 .8rem;color:#c1cbd0;font:520 .69rem/1.4 ui-monospace,monospace}
-.flight-menu .flight-settings{gap:.75rem}
-.flight-menu .flight-settings label,.flight-menu .menu-page>label,.flight-menu #pitch-options{color:#d3dee0;font-weight:580}
-.flight-menu select,.flight-menu button:not([data-page]){border-radius:.35rem}
-.flight-menu select{min-height:44px;background:#e7f7fa0e;border-color:#e9f9fe30;color:#f0f5f6}
-.flight-menu select option{background:#17292f;color:#f0f5f6}
-.flight-menu button:not([data-page]):not(.primary):not(#back-title){background:#edf9fc10;border-color:#e9f9fe2b}
-.flight-menu .primary{background:#edc283;color:#251a10;border-color:#efd6a4}
-.flight-menu .primary:hover{background:#f5d4a2}
-.flight-menu :is(button,select,a,input):focus-visible{outline:2px solid var(--desk-amber);outline-offset:2px}
-.flight-menu .mode-card{border-color:#e9f9fe22;border-radius:.46rem;background:#e7f7fa08;padding:.8rem}
-.flight-menu .mode-card :is(h2,p),.flight-menu .chord-help{line-height:1.47}
-.flight-menu a{color:#ecd0a5}
-.flight-menu label small,.flight-menu .chord-help{color:#c1ced2}
-.flight-menu[data-state=loading][open]{height:auto;min-height:10.8rem;display:grid;background:#15272bf3}
-.flight-menu[data-state=loading]::backdrop{background:radial-gradient(ellipse at 70% 12%,#2b4d54 0%,#0b2027 47%,#060d12 100%)}
-@media(max-width:680px) and (orientation:portrait){
-  .flight-menu[open]{
-    --desk-side:max(.55rem,env(safe-area-inset-right));
-    --desk-bottom:max(.55rem,env(safe-area-inset-bottom));
-    inset:auto var(--desk-side) var(--desk-bottom) auto;
-    width:calc(100vw - var(--desk-side) - max(.55rem,env(safe-area-inset-left)));
-    height:min(36rem,69dvh);
-    max-height:calc(100dvh - var(--desk-bottom) - max(.55rem,env(safe-area-inset-top)));
-  }
-  .flight-menu .menu-header{padding:.78rem .82rem .47rem}
-  .flight-menu .menu-nav{padding-inline:.73rem}
-  .flight-menu .menu-scroll{padding-inline:.86rem}
-  .flight-menu .menu-footer{padding-inline:.86rem}
-  .flight-menu .menu-nav button{min-height:44px;font-size:.69rem}
-}
-@media(max-height:450px) and (orientation:landscape){
-  .flight-menu[open]{height:min(34rem,92dvh);--desk-top:max(2dvh,env(safe-area-inset-top))}
-  .flight-menu .menu-header{padding:.48rem .85rem .3rem}
-  .flight-menu .menu-footer{padding-block:.34rem}
-}
-
-.benchmark-actions{display:flex;flex-wrap:wrap;gap:.45rem}
-.bench-report{white-space:pre-line}
