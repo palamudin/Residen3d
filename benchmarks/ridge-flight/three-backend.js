@@ -1,7 +1,7 @@
 // Adapter for the same Ridge scene data. Materials are reduced; a render-path
 // functionality comparison, not the same-work performance control.
 import * as T from 'three'
-import { grow } from 'threejs-tree-gen'
+import { grow as growTree } from 'threejs-tree-gen'
 import { terrain } from './vendor/ridge/src/coast/land.js'
 import { growTile } from './vendor/ridge/src/coast/meadow.js'
 import { assemble } from './vendor/ridge/src/coast/scene.js'
@@ -250,7 +250,7 @@ export async function threeBackend(canvas) {
     for(const name of species){
       const placements=stands[name]
       const p=recipe(name)
-      const tree=grow(p)
+      const tree=growTree(p)
       const data=new Float32Array(placements.length*12)
       const meshes=[]
       for(const leaf of [false,true]){
@@ -277,7 +277,7 @@ export async function threeBackend(canvas) {
     }
     const blade=bladeBase(0,16),flower=bladeBase(16,18*6)
     const grassMat=track(new T.ShaderMaterial({uniforms:{seconds},vertexShader:grassV,fragmentShader:grassF,side:T.DoubleSide}))
-    function grow(east,north){
+    function growGrassTile(east,north){
       const tile=growTile(east,north,heights)
       const meshes=[]
       for(const [name,base] of [['blades',blade],['flowers',flower]]) {
@@ -297,7 +297,7 @@ export async function threeBackend(canvas) {
         if(!tileMap.has(key)){
           const ground=Math.max(heights.Meadow(x,y),heights.Headland(x,y),heights.Harbour(x,y))
           if(ground<6||p.y-ground>33)continue
-          tileMap.set(key,grow(i,j))
+          tileMap.set(key,growGrassTile(i,j))
         }
       }
       // Original Ridge retains invisible neighbour tiles while still in the 11×11 lattice.
