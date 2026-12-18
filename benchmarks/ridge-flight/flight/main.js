@@ -3,6 +3,7 @@ import {width,height} from '../route.js'
 import {createPilot,projectAim,MAX_TICKS,SIM_HZ,STUNT_PROFILE,RIDGE_STUNT_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {pitchMenus} from './pitch-mode.mjs'
+import {textPickers} from './text-picker.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
 import {frameTrace} from './trace.mjs'
 import {createFlightPerformance} from './performance.mjs'
@@ -60,12 +61,13 @@ const dialog=$('flight-menu'),viewport=$('viewport'),surface=$('render-surface')
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const canAnimateTitle=()=>['title','welcome'].includes(screen)&&!document.hidden&&!reducedMotion.matches
 const selectedPitch=pitchMenus([$('pitch-welcome'),$('pitch-mode')])
+const pickers=textPickers(dialog)
 function styleRows(rows,selected){
   for(const row of rows)row.dataset.selected=String(row===selected)
 }
 const pickPage=(page,{focus=false}={})=>{
   if(page!=='home'&&!pages.includes(page))return
-  if(menuPage!==page)$('menu-scroll').scrollTop=0
+  if(menuPage!==page){pickers.close();$('menu-scroll').scrollTop=0}
   menuPage=page
   dialog.dataset.page=page
   const paused=screen==='paused',loading=screen==='loading',home=page==='home'
@@ -84,6 +86,7 @@ const pickPage=(page,{focus=false}={})=>{
   }
 }
 function state(next,{focus=true}={}){
+  if(screen!==next)pickers.close()
   screen=next
   dialog.dataset.state=next
   viewport.dataset.screen=next
@@ -145,6 +148,7 @@ function reflectMode({keepStatus=false}={}){
   $('system').options[0].textContent='JS frame graph'
   const cloudStation=baseReview&&terrainSite()==='ridge'
   $('launch-mode').options[0].textContent=cloudStation?'Air launch · 1,220 m cloud-base review':'Air launch · selected station'
+  pickers.refresh()
   if(!keepStatus)status(cloudStation?'Cloud-base review · same opening pose · use Free Flight and Air launch':coast?
     (rock()?'Rock relief':watershed()?'Coastal watershed':'Original 20 km coast')+' · '+(__RESIDENT_FFT__?'Native FFT water':'Reference water'):
     'Authored Ridge · Cloudsurf lighting and vegetation · '+(__RESIDENT_FFT__?'FFT sea':'reference sea'))
@@ -217,8 +221,6 @@ function renderTelemetry({renderer,backend,view,live}){
 }
 dialog.addEventListener('cancel',e=>{
   e.preventDefault()
-  // Native dropdowns may consume the first Escape themselves. Once the
-  // dialog sees a cancel, never trap focus on the select or file input.
   if(!exitDesk()&&operation?.timed)cancelTimed()
 })
 const settingsRows=[...$('menu-nav').querySelectorAll('[data-page]')]

@@ -46,21 +46,21 @@
     </nav>
     <div class="menu-scroll" id="menu-scroll" role="region" aria-label="Settings content">
       <p class="menu-status" id="status" role="status" aria-live="polite"></p>
-      <label class="sky-setting" id="pitch-options" hidden><span>Pitch inversion</span>
+      <div class="sky-setting" id="pitch-options" hidden><span>Pitch inversion</span>
         <select id="pitch-mode" aria-describedby="pitch-help">
           <option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option>
         </select>
         <small id="pitch-help">Flight only affects steering. All also inverts vertical look.</small>
-      </label>
+      </div>
     <section class="menu-page" id="pane-flight" aria-label="Flight setup">
       <div id="setup" class="flight-settings">
-        <label class="sky-setting"><span>World</span><select id="world"><option value="ridge">Ridge · Cloudsurf</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></label>
-        <label class="sky-setting" id="terrain-stations" hidden><span>Launch station</span><select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></label>
-        <label class="sky-setting" id="launch-options" hidden><span>Launch mode</span><select id="launch-mode"><option value="air">Air launch · selected station</option><option value="ground">Ground launch · dry staging area</option></select></label>
-        <label class="sky-setting"><span>Pitch inversion</span><select id="pitch-welcome" aria-describedby="pitch-welcome-help"><option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option></select></label>
-        <label class="sky-setting" id="cloud-options" hidden><span>Cloud coverage</span><select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></label>
-        <label class="sky-setting" id="flora-options" hidden><span>Vegetation</span><select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland</option></select></label>
-        <label class="sky-setting" id="worker-options" hidden><span>Meadow workers</span><select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></label>
+        <div class="sky-setting"><span>World</span><select id="world"><option value="ridge">Ridge · Cloudsurf</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></div>
+        <div class="sky-setting" id="terrain-stations" hidden><span>Launch station</span><select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></div>
+        <div class="sky-setting" id="launch-options" hidden><span>Launch mode</span><select id="launch-mode"><option value="air">Air launch · selected station</option><option value="ground">Ground launch · dry staging area</option></select></div>
+        <div class="sky-setting"><span>Pitch inversion</span><select id="pitch-welcome" aria-describedby="pitch-welcome-help"><option value="none">None</option><option value="flight">Flight only</option><option value="all">All</option></select></div>
+        <div class="sky-setting" id="cloud-options" hidden><span>Cloud coverage</span><select id="cloud"><option value="0">Partly cloudy</option><option value="1">Cloudy</option><option value="2">Overcast</option></select></div>
+        <div class="sky-setting" id="flora-options" hidden><span>Vegetation</span><select id="flora"><option value="off">Terrain only</option><option value="on">Author-grown woodland</option></select></div>
+        <div class="sky-setting" id="worker-options" hidden><span>Meadow workers</span><select id="meadow-workers"><option value="4">4 workers</option><option value="8">8 workers</option></select></div>
       </div>
       <p id="pitch-welcome-help" class="chord-help">Pitch inversion applies on your first flight tick. <strong>Flight only</strong> inverts airborne steering; <strong>All</strong> also inverts vertical mouse look.</p>
       <div id="journeys" class="sky-actions detail-actions">
@@ -77,7 +77,7 @@
         <p id="fft-needed" hidden>Start the Cloudsurf launcher with <kbd>--showcase-fft</kbd> to time these routes.</p>
         <button class="sky-choice" id="bench-from-pause" type="button" hidden><span>End flight and open benchmarks</span></button>
         <div id="bench-settings" class="flight-settings">
-          <label class="sky-setting"><span>Route length</span><select id="bench-duration"><option value="93" selected>93 s · full Ridge route</option><option value="30">30 s · first section, diagnostics</option></select></label>
+          <div class="sky-setting"><span>Route length</span><select id="bench-duration"><option value="93" selected>93 s · full Ridge route</option><option value="30">30 s · first section, diagnostics</option></select></div>
         </div>
         <div class="sky-actions detail-actions">
           <button class="sky-choice" id="benchmark" type="button"><span>Run Ridge</span></button>
@@ -92,7 +92,7 @@
       </article>
     </section>
     <section class="menu-page" id="pane-tech" aria-label="Renderer settings and tools" hidden>
-      <label class="sky-setting"><span>Renderer</span><select id="system"><option value="stock">JS frame graph</option><option value="resident" selected>Resident C/Wasm</option></select></label>
+      <div class="sky-setting"><span>Renderer</span><select id="system"><option value="stock">JS frame graph</option><option value="resident" selected>Resident C/Wasm</option></select></div>
       <p>Choose the frame graph for Free Flight and replay. <kbd>H</kbd> in flight shows the work being submitted.</p>
       <div class="tech-links"><a href="./stream.html">Dense vegetation worker scaling (4 vs 8)</a></div>
     </section>

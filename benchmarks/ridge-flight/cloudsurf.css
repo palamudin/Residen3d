@@ -143,7 +143,6 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
   border:0;border-radius:0;background:transparent;color:#fff0d6;text-shadow:var(--sky-shadow)
 }
 .sky-setting select{font:inherit;font-weight:560;padding:.3rem .25rem;text-align:end}
-.sky-setting option{background:#17282b;color:#f6fbfa;text-shadow:none}
 .sky-setting small{grid-column:1/-1;font-size:.71rem}
 .sky-setting input[type=file]{font:inherit;font-size:.78rem;padding:.45rem 0}
 .sky-setting input::file-selector-button{border:0;background:transparent;color:#fff0d6;font:inherit;font-weight:600;padding:.25rem .3rem}
@@ -196,4 +195,19 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
 @media(prefers-reduced-motion:reduce){
   .sky-choice,.sky-choice::before{transition:none}
   .flight-menu[data-state=loading] .menu-status:before{animation:none}
+}
+
+/* Choices are in the menu flow, not on a second panel over the scenery. */
+div.sky-setting{border-bottom:0}
+.sky-setting .text-picker,.sky-setting .text-picker-options button{
+  display:flex;align-items:center;justify-content:flex-end;gap:.4rem;min-width:0;width:100%;
+  min-height:44px;margin:0;padding:.3rem .25rem;border:0;border-radius:0;box-shadow:none;
+  background:none;color:#fff0d6;font:inherit;font-weight:560;text-align:end;text-shadow:var(--sky-shadow)
+}
+.text-picker-chevron{flex:none;color:var(--title-amber)}
+.sky-setting .text-picker-options{grid-column:1/-1;padding:0 1rem .2rem 0;background:none}
+.sky-setting .text-picker-options[hidden]{display:none}
+.sky-setting .text-picker[aria-expanded=true] .text-picker-chevron{transform:rotate(180deg)}
+.sky-setting :is(.text-picker,.text-picker-options button):is(:hover,:focus-visible,[aria-pressed=true]){
+  color:var(--title-amber);outline:none;text-decoration:underline;text-underline-offset:.24em
 }
