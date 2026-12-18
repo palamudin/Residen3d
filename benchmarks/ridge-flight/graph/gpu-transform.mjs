@@ -1,6 +1,8 @@
 // A strictly anchored source adapter. The original Ridge checkout is not
 // modified. If its API moves, stop rather than silently changing quality.
 export function transformRidgeGpu(source) {
+  // Git for Windows may materialize the pinned source with CRLF.
+  source=source.replace(/\r\n/g,'\n');
   function one(old,next) {
     if(source.split(old).length!==2)throw Error('Pinned Ridge GPU source anchor missing or ambiguous');
     source=source.replace(old,()=>next);
