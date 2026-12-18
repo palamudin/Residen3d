@@ -1,5 +1,28 @@
 # Cloudsurf and the Resident Ridge benchmark
 
+## Cloudsurf title
+
+The title uses the selected real world as its scenery. With the existing
+`/wingsuit.html?showcase=1&terrain=rocky` link this is the 20 × 20 km coast;
+the plain URL still selects authored Ridge. **Free Flight** keeps the selected
+world/launch settings. **Fly the Thermals** starts at the rising pocket on the
+coast; **Coast Review** is a playable coastline view, not a comparison or a
+timed run. Use **Settings** for launch setup, replay, benchmark, renderer
+settings or credits. The existing `?menu=benchmark`, `?menu=tech` and other
+menu links still open their panels directly.
+
+The title displays immediately while resources warm without depending on tab
+focus. A first populated canvas submission replaces the gradient. One staged
+world is handed to matching gameplay without setting up its renderer again.
+Title motion stops behind Settings, in a hidden tab, and with reduced motion
+enabled. It advances neither pilot simulation nor recorded FFT ticks; the
+benchmark always starts its own fresh, fixed workload. The touch prompt is
+menu navigation, not touch flight controls.
+
+The only imported artwork is the supplied `art/cloudsurf-lockup.svg`; menu
+labels are real text with a local system typeface. No preview screenshot,
+external font, or button image is shipped.
+
 ## Review Cloudsurf's integrated Ridge
 
 From the Resident checkout, run:
@@ -36,7 +59,7 @@ frame-graph tool remain historical and separate from the Cloudsurf menu.
 
 ## Benchmark the integrated game
 
-Use the same `--showcase-fft` launch above. In **Benchmark**, leave **93 s · full
+Use the same `--showcase-fft` launch above. In **Settings → Benchmark**, leave **93 s · full
 coast route** selected and choose **Run integrated Ridge benchmark**. Leave
 the tab visible until it finishes; Escape or hiding it during measurement
 discards partial data. **Save benchmark JSON** downloads a single

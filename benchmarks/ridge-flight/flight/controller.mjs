@@ -59,7 +59,7 @@ export function inputPacket(input,profile=PROFILE){
   for(const i of [0,1,4,5,6,7])if(!Number.isInteger(input[i])||Math.abs(input[i])>127)throw Error('Invalid flight command axis')
   return input
 }
-function quaternion(yaw,pitch,roll){
+export function quaternion(yaw,pitch,roll){
   const x=pitch*.5,y=yaw*.5,z=roll*.5
   const [c1,c2,c3]=[Math.cos(x),Math.cos(y),Math.cos(z)], [s1,s2,s3]=[Math.sin(x),Math.sin(y),Math.sin(z)]
   return [s1*c2*c3+c1*s2*s3,c1*s2*c3-s1*c2*s3,c1*c2*s3-s1*s2*c3,c1*c2*c3+s1*s2*s3]

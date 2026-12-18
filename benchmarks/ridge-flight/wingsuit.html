@@ -2,8 +2,23 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cloudsurf | Resident</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./cloudsurf.css"></head>
 <body class="cloudsurf">
-<main class="skydeck" id="viewport" aria-label="Cloudsurf flight viewport">
+<main class="skydeck" id="viewport" data-screen="title" data-title-ready="false" aria-label="Cloudsurf flight viewport">
   <div class="render-surface" id="render-surface" aria-label="Rendered flight"></div>
+  <section class="title-card" id="title-card" aria-labelledby="title-brand">
+    <h1 class="title-brand" id="title-brand"><img src="./art/cloudsurf-lockup.svg" width="1200" height="300" fetchpriority="high" alt="Cloudsurf · Wingsuit, Coast, Thermals"></h1>
+    <nav class="title-launch" id="title-launch" aria-label="Choose a flight">
+      <button data-title="free" data-selected="true" type="button"><span>Free Flight</span></button>
+      <button data-title="thermals" type="button"><span>Fly the Thermals</span></button>
+      <button data-title="coast" type="button"><span>Coast Review</span></button>
+      <button data-title="settings" type="button"><span>Settings</span></button>
+    </nav>
+    <button class="title-prompt" id="title-prompt" type="button">
+      <span class="title-key">Press <kbd>any key</kbd> to start</span>
+      <span class="title-touch"><span aria-hidden="true"></span> Tap to start</span>
+    </button>
+    <small class="title-build"><i aria-hidden="true"></i> WIP · v0.1</small>
+    <p class="title-status" id="title-status" role="status"></p>
+  </section>
   <div class="flight-hud" id="flight-hud" hidden>
     <div class="airmark"><span>CLOUDSURF</span><small id="flight-mode">FREE FLIGHT</small></div>
     <div class="flight-data"><div class="pilot-instruments"><div id="jetpack" class="jetpack" aria-label="Jetpack instrument"><div><strong>JETPACK</strong><span id="jetpack-percent">100%</span></div><div class="jetpack-track" id="jetpack-fill" aria-hidden="true"></div><meter id="jetpack-meter" min="0" max="100" value="100" aria-label="Remaining jetpack charge"></meter><small id="jetpack-status">Shift · Ready</small></div><output id="flight-meta" aria-label="Flight instruments"></output></div><div class="hud-controls"><button id="hud-tech" type="button" aria-keyshortcuts="H" aria-controls="telemetry" aria-expanded="false"><kbd>H</kbd> Render data</button><button id="hud-menu" type="button" aria-keyshortcuts="Escape"><kbd>ESC</kbd> <span id="hud-menu-label">Menu</span></button></div></div>
@@ -14,7 +29,7 @@
     <button id="capture-perf" type="button">Save performance samples</button><dl id="data-values"></dl>
   </aside>
   <dialog class="flight-menu" id="flight-menu" aria-labelledby="cloud-title">
-    <div class="menu-header"><span class="section-index">RESIDENT / FLIGHT WORKSHOP</span><span class="alpha-mark">WIP</span></div>
+    <div class="menu-header"><button id="back-title" type="button" hidden>‹ Title screen</button><span class="section-index">RESIDENT / FLIGHT WORKSHOP</span><span class="alpha-mark">WIP</span></div>
     <h1 id="cloud-title">Cloudsurf<span aria-hidden="true">.</span></h1>
     <p class="menu-lead" id="menu-lead">Take the ridge. Find the lift.</p>
     <p class="menu-status" id="status" role="status" aria-live="polite"></p>
@@ -82,5 +97,5 @@
     <section id="comparison" class="comparison-drawer" hidden aria-label="Matched coast captures"></section>
     <div class="menu-footer"><button id="save" type="button" disabled>Save flight / evidence</button><span>Escape pauses · H toggles render data</span></div>
   </dialog>
-  <noscript>Enable JavaScript to fly Cloudsurf.</noscript>
+  <noscript><p class="title-noscript">Enable JavaScript to fly Cloudsurf.</p></noscript>
 </main><script type="module" src="./flight/main.js"></script></body></html>
