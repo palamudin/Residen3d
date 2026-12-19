@@ -1,5 +1,5 @@
 import {tour,fly,RADIUS,DURATION,SHOTS} from './camera.mjs'
-import {createRenderer} from './gpu.mjs'
+import {createRenderer,valleyWeight} from './gpu.mjs'
 import {runSurvey} from './bench.mjs'
 
 const $=id=>document.getElementById(id)
@@ -20,7 +20,8 @@ function fail(e){
 }
 function config(){
   return {quality:+$('quality').value,debug:+$('debug').value,seed:17,detail:+$('detail').value,
-    rocks:$('rocks').checked,snow:+$('snow').value,shadows:$('shadows').checked,fast:$('fast').checked}
+    rocks:$('rocks').checked,snow:+$('snow').value,shadows:$('shadows').checked,fast:$('fast').checked,
+    reuse:$('reuse').checked}
 }
 function resize(){
   if(controller)return
@@ -54,6 +55,13 @@ const buttons=SHOTS.map((s,i)=>{
   return btn
 })
 function hud(){
+  if($('settings').open){
+    const stats=renderer.cacheStats()
+    const mode=!$('reuse').checked?'Direct evaluation':valleyWeight(camera.eye)?'Valley map':'Outside the valley'
+    $('mapStatus').textContent=mode+' · '+
+      stats.bytes/1048576+' MiB allocated · '+stats.builds+(stats.builds===1?' build':' builds')+
+      ($('debug').value==='4'?' · Green shows cached surface samples.':'')
+  }
   const [x,y,z]=camera.eye,h=Math.hypot(x,y+RADIUS,z)-RADIUS
   const i=index()
   $('alt').textContent=h>1000?(h/1000).toFixed(1)+' km':h.toFixed(1)+' m'
@@ -112,7 +120,9 @@ function showReport(data){
     const row=$('results').insertRow()
     for(const cell of [entry.name??'Full route',value(entry.gpu.p50),value(entry.gpu.p95)])row.insertCell().textContent=cell
   }
-  $('coverage').textContent=data.gpu.count+' / '+data.frames+' GPU timestamps · '+value(data.cpu.p50)+' median CPU submission. GPU times cover the planet pass only.'
+  $('coverage').textContent=data.gpu.count+' / '+data.frames+' GPU timestamps · '+value(data.cpu.p50)+' median CPU submission. '+
+    (data.settings.reuse?'Terrain reuse on':'Terrain reuse off')+' · '+data.mapBuilds+
+    (data.mapBuilds===1?' map build':' map builds')+' during timing.'
   $('state').textContent=data.gpu.available?'':'This adapter does not expose GPU timestamps.'
   $('report').hidden=$('download').hidden=false
 }
@@ -153,6 +163,7 @@ for(const [button,panel] of [['bench','survey'],['tune','settings'],['help','key
     setPlay(false)
     held.clear()
     dialog.showModal()
+    if(panel==='settings')hud()
   }
   dialog.querySelector('.close').onclick=()=>dialog.close()
   dialog.onclick=e=>{

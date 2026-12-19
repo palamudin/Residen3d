@@ -14,6 +14,7 @@ Run `node benchmarks/sdf-planet/run.mjs` from the repository root with Node.js 2
 - Drag to look, scroll to move, use **WASD** to fly and **E/Q** to rise or descend. Hold **Shift** to accelerate. Return to any shot to rejoin the tour. Free flight protects the reference sphere only. It can go through hills and rocks.
 - **H** hides the controls. The camera button saves a clean PNG. Fit screen caps the buffer at 1920 × 1080. Fixed resolutions preserve 16∶9.
 - In settings, **Ray steps** shows the fraction of the march budget used, from blue through green to orange. **Surfaces** distinguishes terrain, stones, the arch and water. **Normals** shows the final shading normals.
+- **Reuse valley terrain** keeps a 16 MiB elevation and relief map on the GPU. Switch it off for direct evaluation. In **Cache coverage**, green indicates a surface lookup inside the cached region. Slate indicates direct evaluation. The settings panel also shows allocated memory and the number of builds.
 - **Benchmark** pins the shaded view to 1080p with the other current settings. It warms up 24 views and measures 360 scheduled poses across six legs. Switching tabs discards a run. **Save JSON** includes the full timing series and adapter information.
 
 ## What the GPU keeps
@@ -27,7 +28,28 @@ A single screen triangle launches rays. No terrain or object mesh, per-stone obj
 
 The experiment is separate from the [Cloudsurf flight](../ridge-flight/). The planet has no vehicle physics, persistent edits, cloud simulation or terrain collision system. The arch provides the overhang test. General caves cannot be represented by the radial terrain function alone. Thin features and grazing views can show missed intersections or flicker.
 
-## One measured comparison
+## Reusing terrain between frames
+
+The first eligible frame renders two values per texel into a 2048 × 2048 RG16Float texture. A square 1,024 m across is centred on the valley, with samples every 0.5 m. Each texel maps to the curved reference sphere before the shader evaluates the base elevation and relief amplitude. During subsequent frames, primary rays, surface normals, contact shading and shadow rays can all look up these terms. Fine noise, the stone and arch fields, material sampling and lighting still run at the current sample position.
+
+Changing the seed or terrain octave count causes a rebuild on the next eligible frame. A camera cut, window resize, snowline change or trip to orbit preserves the stored world data. Disabling reuse bypasses the map and retains its allocation. The renderer blends back to direct evaluation at the edges of the patch, across a 48 m camera transition, and uses direct evaluation for coarse footprints and high-altitude rays. This avoids carrying previous screen colours into newly visible terrain.
+
+### Four matched runs at 1080p
+
+The [timings and image checks](1080p-valley-reuse.json) use the local RTX 4090, headless Chrome 159, high precision, nine octaves, rocks and shadows enabled, a 510 m snowline and open-space skipping enabled throughout. Each row has 360 valid GPU timestamps.
+
+| Run | Reuse | GPU mean | Median | p95 | Largest sample |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Off | 4.196 ms | 3.637 ms | 6.688 ms | 7.471 ms |
+| 2 | On | 3.570 ms | 3.408 ms | 5.308 ms | 6.881 ms |
+| 3 | On | 3.572 ms | 3.473 ms | 5.308 ms | 6.816 ms |
+| 4 | Off | 4.195 ms | 3.703 ms | 6.685 ms | 7.602 ms |
+
+Mean GPU time fell **14.9%**, from 4.195 to 3.571 ms. Both enabled runs reused the same map for 156 of 360 poses. The other 204 took the direct path. No builds occurred inside the measured windows. A separate first draw, including the build, measured 5.571 ms, followed by 5.243 ms for the same warm view. These two samples give a first-use example. They do not isolate build cost.
+
+Linear interpolation and half precision change some intersections. Across ten fixed 1080p captures the largest mean absolute RGB channel difference was 1.686 on a 0–255 scale. The valley return at 41 s had the most pixels differing by more than 16 in at least one channel, 51,416 of 2,073,600 (2.48%). Ridgeline, horizon, orbit and the 35 s descent shot matched exactly. Five camera-cut and terrain-change checks matched fresh map builds byte for byte.
+
+## Earlier open-space skipping comparison
 
 [Raw results](1080p-lovelace.json) from Windows, headless Chrome 159, the local RTX 4090 system and high precision with nine octaves, rocks, shadows and a 510 m snowline. WebGPU identified the adapter as NVIDIA Lovelace. The two settings were run in reverse order for the second pair.
 
@@ -53,9 +75,11 @@ node benchmarks/sdf-planet/bake-volume.mjs --check --src benchmarks/matter-lab/s
 
 Omit `--check` to regenerate the volume. Omit `--src` to load the pinned Studio source from Git commit `78edf73`. The baker checks the source digest before evaluating the scripts.
 
-With the server running, Chrome installed and Playwright available to Node, run `node benchmarks/sdf-planet/smoke.cjs`. This probes the shader at all 2,880 tour camera origins on a 60 Hz grid, tests playback and navigation, checks a PNG, cancels a run and validates a complete survey. The field value at the eye tests whether it is inside geometry. It is an estimate, so a positive value does not measure exact clearance.
+With the server running, Chrome installed and Playwright available to Node, run `node benchmarks/sdf-planet/smoke.cjs`. This probes both shader paths at all 2,880 tour camera origins on a 60 Hz grid, tests playback and navigation, checks a PNG, cancels a run and validates a complete survey. The field value at the eye tests whether it is inside geometry. It is an estimate, so a positive value does not measure exact clearance.
 
-Set `PLANET_PORT` for another server port. To repeat the four-run comparison and six image pairs, use PowerShell with a new output filename.
+Run `node benchmarks/sdf-planet/reuse-check.cjs reuse-results.json` for the four-run valley comparison, ten paired images and invalidation tests. Choose a new filename each time. The JSON includes the time series, error metrics and map counters. A hit counts a draw using a previously built map. It does not count individual texture reads.
+
+Set `PLANET_PORT` for another server port. For the separate four-run open-space skipping comparison with six image pairs, use PowerShell with a new output filename. This comparison uses the current default valley setting. The earlier measurements above predate the map.
 
 ```powershell
 $env:PLANET_COMPARE = '1'

@@ -1,7 +1,40 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {noiseBytes,packFrame,passTimer,rockMips,volumeView} from './gpu.mjs'
+import {noiseBytes,packFrame,passTimer,rockMips,volumeView,valleyState,valleyWeight} from './gpu.mjs'
 import {RADIUS} from './camera.mjs'
+
+test('the map fades to the direct path above and outside the valley',()=>{
+  assert.equal(valleyWeight([0,4,18]),1)
+  assert.equal(valleyWeight([0,168,0]),.5)
+  assert.equal(valleyWeight([0,192,0]),0)
+  assert.equal(valleyWeight([598,0,0]),.5)
+  assert.equal(valleyWeight([0,0,-650]),0)
+  assert.equal(valleyWeight([0,-64000,0]),0)
+})
+
+test('a valley map survives view changes and rebuilds only for changed terrain or an explicit reset',()=>{
+  const state=valleyState()
+  const base={seed:17,detail:9,reuse:true}
+  function draw(delta,build){
+    const frame={...base,...delta}
+    assert.equal(state.needsBuild(frame),build)
+    state.submitted(frame,build)
+  }
+  draw({reuse:false},false)
+  assert.deepEqual(state.stats(),{builds:0,hits:0,bytes:0})
+  draw({},true)
+  draw({width:1440,quality:1,rocks:false,shadows:false,fast:false,snow:500,debug:2},false)
+  draw({reuse:false,seed:89},false)
+  draw({},false)
+  draw({detail:4},true)
+  draw({detail:4,seed:16},true)
+  draw({},true)
+  state.reset()
+  draw({},true)
+  assert.equal(state.stats().builds,5)
+  assert.equal(state.stats().hits,2)
+  assert.ok(state.stats().bytes>0)
+})
 
 test('Matter mipmaps filter albedo in linear light and preserve both tiles through mip 7',()=>{
   const plane=new Uint8Array(256*128*4)

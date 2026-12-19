@@ -11,6 +11,9 @@ struct Camera {
 @group(0) @binding(3) var wrap: sampler;
 @group(0) @binding(4) var density: texture_3d<f32>;
 @group(0) @binding(5) var porphyry: texture_3d<f32>;
+@group(0) @binding(8) var valleyMap: texture_2d<f32>;
+override reuseTerrain:bool=false;
+const extent=1024.;
 
 @vertex fn vertex(@builtin(vertex_index) id:u32) -> @builtin(position) vec4f {
   return vec4f( f32(id & 1u)*4.-1., f32(id & 2u)*2.-1., 0., 1.);
@@ -88,7 +91,7 @@ fn stones(p:vec3f,h:f32,span:f32,foot:f32)->f32{
 
 // Base radial displacement and curved, progressively smaller folds.
 // World coordinates wrap at the noise lattice, without a latitude seam.
-fn land(q:vec3f,dist:f32,foot:f32)->f32{
+fn terrainTerms(q:vec3f,dist:f32,foot:f32)->vec2f{
   let range=length(q);
   let fast=cam.flags.z>.5;
   let outer=smoothstep(1800.,7400.,range);
@@ -117,7 +120,7 @@ fn land(q:vec3f,dist:f32,foot:f32)->f32{
     if i>=count || amp<.012 || period<foot*1.6 { break; }
     // The bound is a step only. Never accept a coarse estimate as a hit
     // or use it to compute finite differences at the surface.
-    if fast && dist-height>2.01*amp+130.+6.*foot {return height+2.01*amp+88.;}
+    if fast && dist-height>2.01*amp+130.+6.*foot {return vec2f(height+2.01*amp+88.,0.);}
     let ridge=1.-abs(soft(axis)*2.-1.);
     height+=amp*ridge*ridge;
     axis=axis.yzx*2.03+vec3f(3.7,6.1,1.);
@@ -131,6 +134,36 @@ fn land(q:vec3f,dist:f32,foot:f32)->f32{
   let local=q*vec3f(.009,.002,.012);
   if hills>0. {height+=hills*(.21+soft(local)*.75+noise(local*3.2)*.31);}
   let relief=1.+gorge*6.6+outer*4.;
+  return vec2f(height,relief);
+}
+
+// Build in reference-sphere coordinates. Only base elevation and relief
+// amplitude survive across draws. No camera, lighting or output size enters.
+@fragment fn buildValley(@builtin(position) pos:vec4f)->@location(0) vec2f{
+  let xz=(pos.xy*cam.padding.x-.5)*extent;
+  let r2=dot(xz,xz);
+  let y= -r2/(32000.+sqrt(32000.*32000.-r2));
+  return terrainTerms(vec3f(xz.x,y,xz.y),0.,0.);
+}
+
+fn coverage(q:vec3f,dist:f32,foot:f32)->f32{
+  // The last possible octave has a period above 2.75 m. Stay below
+  // its cutoff and the first possible high-altitude early return.
+  let edge=max(abs(q.x),abs(q.z));
+  if !reuseTerrain || q.y< -10. || dist>128. || foot>1.6 || edge>=extent*.5-1. {return 0.;}
+  return cam.padding.y*(1.-smoothstep(extent*.5-9.,extent*.5-1.,edge));
+}
+fn land(q:vec3f,dist:f32,foot:f32)->f32{
+  let weight=coverage(q,dist,foot);
+  var terms=vec2f(0.);
+  if weight<1. {terms=terrainTerms(q,dist,foot);}
+  if weight>0. {
+    let stored=textureSampleLevel(valleyMap,wrap,q.xz/extent+.5,0.).xy;
+    terms=mix(terms,stored,weight);
+  }
+  var height=terms.x;
+  let relief=terms.y;
+  if relief==0. {return height;}
   height+=relief*(2.4*(soft(q*.047)-.50)+.95*(noise(q.yzx*.113)-.5)+.32*(noise(q*.37)-.5));
   if foot<1.2 {
     height+=(1.-smoothstep(.25,1.2,foot))*(noise(q*1.2)-.5)*.12;
@@ -219,6 +252,10 @@ fn sky(o:vec3f,r:vec3f)->vec3f{
 }
 fn shade(p:vec3f,rd:vec3f,kind:f32,t:f32,foot:f32)->vec3f{
   let up=normalize(p-center);
+  if cam.view.z==4. {
+    let h=altitude(p);
+    return mix(vec3f(.16,.21,.29),vec3f(.14,.88,.71),coverage(p-h*up,h,foot));
+  }
   let eps=max(.003,foot*.63);
   var n=normal(p,foot,eps);
   let slope=clamp(dot(n,up),0.,1.);

@@ -71,6 +71,7 @@ export async function runSurvey({renderer,drawFrame,signal,onProgress,settings,f
     }
     if(warmup)await wait(true)
     let pending=0
+    const warmed=renderer.cacheStats?.()
     const start=performance.now()
     for(const {time:from,end,first,last} of legs){
       for(let frame=first;frame<last;frame++){
@@ -95,10 +96,12 @@ export async function runSurvey({renderer,drawFrame,signal,onProgress,settings,f
     }
     await wait(true)
     const wallMs=performance.now()-start
+    const end=renderer.cacheStats?.()
     const stations=legs.map(({name,time,first,last})=>({name,time,...summarize(samples.slice(first,last),available)}))
     return {kind:'resident3d-sdf-survey/1',settings:pinned,adapter:renderer.adapter??null,browser:navigator.userAgent,
       durationSeconds:DURATION,warmup,wallMs,...summarize(samples,available),stations,
-      scope:'CPU measures synchronous draw submission. GPU measures timestamped passes only. Wall time includes RAF pacing and final drain. Tour time is simulated.',
+      ...(end&&warmed?{mapBuilds:end.builds-warmed.builds,mapBytes:end.bytes}:{}),
+      scope:'CPU measures synchronous draw submission. GPU time includes any terrain map builds during timing. Wall time includes RAF pacing and final drain. Tour time is simulated.',
       columns:['timeSeconds','cpuMs','gpuMs'],samples}
   }finally{
     signal?.removeEventListener('abort',abort)

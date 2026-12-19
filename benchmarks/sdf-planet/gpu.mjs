@@ -1,6 +1,34 @@
 import {RADIUS} from './camera.mjs'
 
 const width=256,height=128,planeBytes=width*height*4
+export const cacheSize=2048
+
+// The map stops paying for itself above the valley. Ease between the
+// two height estimates just before switching back to the direct pipeline.
+export function valleyWeight([x,y,z]){
+  const distance=Math.max(Math.abs(x)-430,Math.abs(y),Math.abs(z)-430)
+  const u=Math.min(1,Math.max(0,(distance-144)/48))
+  return 1-u*u*(3-2*u)
+}
+
+// The map holds a single world-space patch. Height and relief do not
+// depend on the eye, shading, march quality or target size.
+export function valleyState(){
+  let seed,detail,ready=false,builds=0,hits=0
+  return {
+    reset(){ready=false},
+    needsBuild(frame){
+      return Boolean(frame.reuse)&&(!ready||seed!==frame.seed||detail!==frame.detail)
+    },
+    submitted(frame,build){
+      if(!frame.reuse)return
+      if(build){
+        seed=frame.seed;detail=frame.detail;ready=true;builds++
+      }else hits++
+    },
+    stats:()=>({builds,hits,bytes:builds?cacheSize*cacheSize*4:0})
+  }
+}
 const linear=Float32Array.from({length:256},(_,i)=>{
   const x=i/255
   return x<=.04045?x/12.92:((x+.055)/1.055)**2.4
@@ -148,13 +176,18 @@ export async function createRenderer(canvas,onError=console.error){
     const module=device.createShaderModule({label:'planet.wgsl',code})
     const errors=(await module.getCompilationInfo()).messages.filter(m=>m.type==='error')
     if(errors.length)throw Error(errors.map(e=>'planet.wgsl '+e.lineNum+':'+e.linePos+' '+e.message).join('\n'))
-    const pipeline=await device.createRenderPipelineAsync({
-      label:'Planet field',layout:'auto',vertex:{module,entryPoint:'vertex'},
-      fragment:{module,entryPoint:'fragment',targets:[{format}]}
+    const pipeline=(label,entryPoint,targetFormat,constants={})=>device.createRenderPipelineAsync({
+      label,layout:'auto',vertex:{module,entryPoint:'vertex'},
+      fragment:{module,entryPoint,constants,targets:[{format:targetFormat}]}
     })
+    const [direct,cached,baker]=await Promise.all([
+      pipeline('Planet field','fragment',format),
+      pipeline('Planet with valley map','fragment',format,{reuseTerrain:true}),
+      pipeline('Build valley map','buildValley','rg16float')
+    ])
     const data=new Float32Array(32)
     const uniforms=device.createBuffer({size:data.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
-    const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+    const common=[
       {binding:0,resource:{buffer:uniforms}},
       {binding:1,resource:materialView(device,new Uint8Array(atlas,0,planeBytes),true)},
       {binding:2,resource:materialView(device,new Uint8Array(atlas,planeBytes),false)},
@@ -162,29 +195,55 @@ export async function createRenderer(canvas,onError=console.error){
         minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',lodMaxClamp:7})},
       {binding:4,resource:volumeView(device,'Planet noise',[128,128,128],'r8unorm',noiseBytes())},
       {binding:5,resource:volumeView(device,'Matter Porphyry',[80,80,84],'rgba8unorm',volume)}
-    ]})
+    ]
+    const cache=valleyState()
+    const bind=(p,entries)=>device.createBindGroup({layout:p.getBindGroupLayout(0),entries})
+    const mapView=size=>device.createTexture({label:'Valley elevation and relief',size:[size,size],
+      format:'rg16float',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT}).createView()
+    const base={pipe:direct,group:bind(direct,[...common,{binding:8,resource:mapView(1)}])}
+    const bakeGroup=bind(baker,[common[0],common[3],common[4]])
+    let mapped=null,lastPath=base
     timer=timestamps?passTimer(device,onError):null
     context.configure({device,format,alphaMode:'opaque'})
-    function render(view,slot){
+    function render(view,slot,path,build=false){
       const encoder=device.createCommandEncoder()
-      const pass=encoder.beginRenderPass({label:'Planet field',timestampWrites:slot?timer.writes:undefined,
+      const marks=slot?timer.writes:undefined
+      if(build){
+        const bake=encoder.beginRenderPass({label:'Build valley map',
+          timestampWrites:marks?{querySet:marks.querySet,beginningOfPassWriteIndex:0}:undefined,
+          colorAttachments:[{view:path.map,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}]})
+        bake.setPipeline(baker);bake.setBindGroup(0,bakeGroup);bake.draw(3);bake.end()
+      }
+      const pass=encoder.beginRenderPass({label:'Planet field',
+        timestampWrites:build&&marks?{querySet:marks.querySet,endOfPassWriteIndex:1}:marks,
         colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]})
-      pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.draw(3);pass.end()
+      pass.setPipeline(path.pipe);pass.setBindGroup(0,path.group);pass.draw(3);pass.end()
       if(slot)timer.copy(encoder,slot)
       return encoder
     }
     return {
       adapter:{vendor:info.vendor??'',architecture:info.architecture??'',device:info.device??'',
         description:info.description??'',isFallbackAdapter:info.isFallbackAdapter??adapter.isFallbackAdapter??null},
-      timestamps,dispose,
+      timestamps,dispose,cacheStats:cache.stats,resetCache:cache.reset,
       draw(params){
         if(closed)throw Error('Renderer has been disposed')
+        const weight=params.reuse?valleyWeight(params.camera.eye):0
+        if(weight&&!mapped){
+          const map=mapView(cacheSize)
+          mapped={map,pipe:cached,group:bind(cached,[...common,{binding:8,resource:map}])}
+        }
+        const path=weight?mapped:base
+        const build=weight>0&&cache.needsBuild(params)
         const texture=context.getCurrentTexture()
         packFrame(data,texture.width,texture.height,params)
+        data[28]=1/cacheSize
+        data[29]=weight
         device.queue.writeBuffer(uniforms,0,data)
         const slot=params.onTiming&&timer?.take()
-        const encoder=render(texture.createView(),slot)
+        const encoder=render(texture.createView(),slot,path,build)
         device.queue.submit([encoder.finish()])
+        if(weight)cache.submitted(params,build)
+        lastPath=path
         drawn=true
         if(slot)timer.read(slot,params.frame,params.onTiming)
       },
@@ -200,7 +259,7 @@ export async function createRenderer(canvas,onError=console.error){
         const preview=target.getContext('webgpu')
         preview.configure({device,format,alphaMode:'opaque'})
         try{
-          const encoder=render(preview.getCurrentTexture().createView())
+          const encoder=render(preview.getCurrentTexture().createView(),null,lastPath)
           device.queue.submit([encoder.finish()])
           return await new Promise((resolve,reject)=>target.toBlob(blob=>{
             if(blob)resolve(blob)

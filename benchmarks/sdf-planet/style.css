@@ -101,3 +101,8 @@ progress{margin-bottom:14px;width:100%;accent-color:var(--hot)}
  h1{font-size:30px}
  #settings,#survey{margin:12px var(--side) auto auto;max-height:93dvh}
 }
+@media(max-height:760px){
+ #settings{margin-top:12px;max-height:calc(100dvh - 24px);padding:18px}
+ #settings label{min-height:39px}
+ #settings p{margin:8px 0}
+}

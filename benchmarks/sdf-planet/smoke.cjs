@@ -3,9 +3,9 @@ const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const {chromium}=require('playwright')
 
-async function probeRoute(){
+async function probeRoute(reuseTerrain){
   const {tour,DURATION}=await import('./camera.mjs')
-  const {packFrame,noiseBytes,volumeView}=await import('./gpu.mjs')
+  const {packFrame,noiseBytes,volumeView,cacheSize}=await import('./gpu.mjs')
   const gpu=await navigator.gpu.requestAdapter()
   const device=await gpu.requestDevice()
   try{
@@ -18,7 +18,8 @@ async function probeRoute(){
       @compute @workgroup_size(64) fn probe(@builtin(global_invocation_id) id:vec3u){
         if id.x<arrayLength(&eyes) {values[id.x]=field(eyes[id.x].xyz,0.).x;}
       }`})
-    const pipeline=await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'probe'}})
+    const pipeline=await device.createComputePipelineAsync({layout:'auto',
+      compute:{module,entryPoint:'probe',constants:{reuseTerrain}}})
     const n=DURATION*60
     const eye=new Float32Array(n*4)
     for(let i=0;i<n;i++)eye.set(tour(i/60).eye,4*i)
@@ -28,15 +29,33 @@ async function probeRoute(){
     const values=buf(4*n,STORAGE|COPY_SRC),result=buf(4*n,MAP_READ|COPY_DST)
     const data=new Float32Array(32)
     packFrame(data,1920,1080,{camera:tour(0),time:0,frame:0,quality:2,debug:0,detail:9,seed:17,rocks:true,fast:true,snow:510,shadows:true})
+    // Test both endpoints of the distance fade, including full map weight.
+    data[28]=1/cacheSize
+    data[29]=1
     device.queue.writeBuffer(uniforms,0,data)
     device.queue.writeBuffer(points,0,eye)
-    const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+    const common=[
       {binding:0,resource:{buffer:uniforms}},
       {binding:3,resource:device.createSampler({addressModeU:'repeat',addressModeV:'repeat',addressModeW:'repeat',magFilter:'linear',minFilter:'linear'})},
-      {binding:4,resource:volumeView(device,'probe',[128,128,128],'r8unorm',noiseBytes())},
-      {binding:6,resource:{buffer:points}},{binding:7,resource:{buffer:values}}
+      {binding:4,resource:volumeView(device,'probe',[128,128,128],'r8unorm',noiseBytes())}
+    ]
+    const side=reuseTerrain?cacheSize:1
+    const view=device.createTexture({size:[side,side],format:'rg16float',
+      usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.RENDER_ATTACHMENT}).createView()
+    const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[...common,
+      {binding:6,resource:{buffer:points}},{binding:7,resource:{buffer:values}},
+      {binding:8,resource:view}
     ]})
-    const encoder=device.createCommandEncoder(),pass=encoder.beginComputePass()
+    const encoder=device.createCommandEncoder()
+    if(reuseTerrain){
+      const baker=await device.createRenderPipelineAsync({layout:'auto',vertex:{module,entryPoint:'vertex'},
+        fragment:{module,entryPoint:'buildValley',targets:[{format:'rg16float'}]}})
+      const build=encoder.beginRenderPass({colorAttachments:[{view,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}]})
+      build.setPipeline(baker)
+      build.setBindGroup(0,device.createBindGroup({layout:baker.getBindGroupLayout(0),entries:common}))
+      build.draw(3);build.end()
+    }
+    const pass=encoder.beginComputePass()
     pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.dispatchWorkgroups(Math.ceil(n/64));pass.end()
     encoder.copyBufferToBuffer(values,0,result,0,n*4)
     device.queue.submit([encoder.finish()])
@@ -57,9 +76,11 @@ async function smoke(){
     page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
     await page.goto('http://127.0.0.1:'+(process.env.PLANET_PORT||8771)+'/')
     await page.waitForFunction(()=>document.querySelector('#notice').hidden)
-    const check=await page.evaluate(probeRoute)
-    console.log('Route field',check)
-    assert.ok(check.minimum>0)
+    for(const reuse of [false,true]){
+      const check=await page.evaluate(probeRoute,reuse)
+      console.log('Route field',{reuse,...check})
+      assert.ok(check.minimum>0)
+    }
     const click=selector=>page.locator(selector).click()
     const place=()=>page.textContent('#place')
     assert.equal(await place(),'Basalt valley')
@@ -75,6 +96,10 @@ async function smoke(){
     await page.keyboard.press('ArrowLeft')
     await page.waitForFunction(()=>document.querySelector('#place').textContent==='Planetary limb')
     await click('#tune')
+    assert.equal(await page.isChecked('#reuse'),true)
+    await page.selectOption('#debug','4')
+    await page.uncheck('#reuse')
+    await page.waitForFunction(()=>document.querySelector('#mapStatus').textContent.includes('Direct evaluation'))
     await page.selectOption('#debug','3')
     await page.selectOption('#res','720')
     await page.waitForFunction(()=>document.querySelector('canvas').height===720)
@@ -90,6 +115,7 @@ async function smoke(){
     assert.equal(image.readUInt32BE(20),720)
     await click('#tune')
     await click('#reset')
+    assert.equal(await page.isChecked('#reuse'),true)
     await page.keyboard.press('Escape')
     await click('#bench')
     await click('#run')
@@ -102,6 +128,8 @@ async function smoke(){
     assert.equal(report.frames,360)
     assert.equal(report.stations.length,6)
     assert.equal(report.settings.width,1920)
+    assert.equal(report.settings.reuse,true)
+    assert.equal(report.mapBuilds,0)
     assert.equal(report.settings.height,1080)
     assert.equal(report.samples.length,360)
     assert.equal(report.cpu.count,360)
@@ -126,7 +154,7 @@ async function smoke(){
         runs.push(other)
         await page.keyboard.press('Escape')
       }
-      const comparison=await page.evaluate(async()=>{
+      const comparison=await page.evaluate(async reportReuse=>{
         const {createRenderer}=await import('./gpu.mjs')
         const {tour,SHOTS}=await import('./camera.mjs')
         const canvas=document.createElement('canvas')
@@ -137,7 +165,7 @@ async function smoke(){
         try{
           for(const {name,time} of SHOTS){
             async function pixels(fast){
-              r.draw({camera:tour(time),time,frame:0,fast,quality:2,seed:17,rocks:true,detail:9,debug:0,shadows:true,snow:510})
+              r.draw({camera:tour(time),time,frame:0,fast,reuse:reportReuse,quality:2,seed:17,rocks:true,detail:9,debug:0,shadows:true,snow:510})
               const img=await createImageBitmap(await r.capture())
               ctx.drawImage(img,0,0)
               img.close()
@@ -154,7 +182,7 @@ async function smoke(){
           }
         }finally{r.dispose()}
         return rows
-      })
+      },report.settings.reuse)
       console.log('Matching shots',comparison)
       if(process.argv[2]){
         const data={kind:'resident3d-sdf-comparison/1',comparison,runs}
