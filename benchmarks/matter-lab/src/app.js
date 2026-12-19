@@ -177,6 +177,7 @@ function drawAxes(cos,sin,e){
 function queue(){invalidateStill();if(!renderQueued){renderQueued=true;requestAnimationFrame(frame)}}
 function frame(now){
  renderQueued=false;
+ if(!document.body.classList.contains('studio'))return;
  if(graphics?.busy()){queue();return}
  if(!building&&water){
   let steps=advance||(paused||drag||document.hidden?0:3);advance=0;
@@ -248,6 +249,7 @@ screenEl.onpointermove=e=>{
 };
 screenEl.onlostpointercapture=()=>{drag=null;if(studioCore&&live&&tool>=2&&paused)updateMaps();queue()};
 document.addEventListener('keydown',e=>{
+ if(!document.body.classList.contains('studio'))return;
  if(document.querySelector('dialog[open]')||e.target.tagName==='INPUT')return;
  if(e.key==='l'||e.key==='L'){if(studioCore)lightPanel(panel.hidden)}
  if((e.key==='g'||e.key==='G')&&studioCore)channel(cam.channel===11?0:11);

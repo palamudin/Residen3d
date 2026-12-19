@@ -5,3 +5,4 @@
 /studio-check/*.rgba
 /src/studio.c
 /materials/
+/src/optics.inc

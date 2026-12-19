@@ -8,6 +8,7 @@ const b64 = name => fs.readFileSync(name).toString('base64');
 
 if (process.argv.includes('--compile')) {
   require('./src/compile.cjs');
+  require('./src/mech-build.cjs');
   execFileSync(process.env.ZIG || 'zig', [
     'cc', '-target', 'wasm32-freestanding', '-msimd128', '-O3', '-ffast-math',
     '-nostdlib', '-Wl,--no-entry', '-Wl,--export-memory', '-Wl,--strip-all',
@@ -16,14 +17,19 @@ if (process.argv.includes('--compile')) {
 }
 const thumbs = [0,1,2,3].map(n => JSON.stringify(b64(n+'.webp'))).join(',');
 const engine = ['probe.js','core.js','surface.js','flow.js','render.js'].map(read).join('');
+const evThumbs = [0,1,2,3,4,5].map(n=>JSON.stringify(b64('test'+n+'.webp'))).join(',');
+const shell = read('page.html');
+const page = shell.replace('</style>',read('events.css')+'\n</style>').replace('<body>','<body>\n'+read('events.html').replace('LAB_MARK',shell.match(/<div class="brand">(<svg.*?<\/svg>)/)[1]));
 const main = ['resident.js','rig.js','gpu.js'].map(read).join('\n')+'\n'
   + read('init.js').replace('THUMBNAILS', thumbs)
   + read('runtime.js')+'\n'+read('app.js')+read('controls.js')
-  + '\nsync();selectTool(0);channel(0);movePanel();build();\n\n';
+  + '\n;(()=>{\n'+['cells.js','events.js','mesh.js','lab.js'].map(read).join('\n').replace('EV_THUMBS',evThumbs)+'\n})();\n';
 new Function(engine + '\n' + main);
-const output = read('page.html')+'<script id="engine">\n'+engine+'\n</script>\n'
+const output = page+'<script id="engine">\n'+engine+'\n</script>\n'
   + '<script type="application/octet-stream" id="wasm">'+b64('studio.wasm')+'</script>\n'
   + '<script id="wgsl" type="text/wgsl">\n'+read('studio.wgsl')+'</script>\n'
+  + '<script type="application/octet-stream" id="dynamicsWasm">'+b64('mechanics.wasm')+'</script>\n'
+  + '<script id="meshWGSL" type="text/wgsl">\n'+read('mechanics.wgsl')+'</script>\n'
   + '<script>\n'+main+'\n</script>\n</body></html>\n';
 const target = join(__dirname, 'index.html');
 if (process.argv.includes('--check')) {

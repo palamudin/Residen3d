@@ -1,0 +1,73 @@
+<div id="eventsApp">
+<header>
+ <div class="brand">LAB_MARK Matter Lab</div>
+ <div class="actions">
+  <button class="soft" id="toStudio" aria-label="Surface studio"><i data-i="cube"></i><span>Surface studio</span></button>
+  <button class="soft" id="evMatrix" aria-label="Event matrix"><i data-i="tiles"></i><span>Event matrix</span></button>
+  <button class="primary" id="evSave"><i data-i="download"></i>Export run</button>
+ </div>
+</header>
+<div class="evlayout">
+ <main id="evMain">
+  <div id="evCases" aria-label="Experiments"></div>
+  <div id="evStage">
+   <div id="evOrbit" tabindex="0" aria-label="3D specimen. Drag to orbit. Right-drag to pan. Scroll to zoom.">
+    <canvas id="evCPU"></canvas><canvas id="evGPU" hidden></canvas>
+   </div>
+   <div class="evbar row">
+    <div class="seg" id="evMode"></div>
+    <div class="cluster">
+     <button id="evCut" title="Cut away the front half" aria-label="Section" aria-pressed="false"><i data-i="scan"></i><span>Section</span></button>
+     <button id="evRig" class="icon" title="Hide or show the press" aria-label="Hide fixtures" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 3h18v4H3zm0 14h18v4H3zM12 7v10"/></svg></button>
+     <button id="evHome" class="icon" title="Reset view" aria-label="Reset view"><i data-i="home"></i></button>
+     <button id="evWide" class="icon" title="Expand viewport" aria-label="Expand viewport"><i data-i="wide"></i></button>
+    </div>
+   </div>
+   <div id="evLegend" hidden></div>
+   <div id="evBusy" role="status">Growing cells…</div>
+   <div class="evbase row">
+    <div id="evStatus"></div>
+    <div class="cluster"><button class="icon" id="evLight" aria-pressed="false" aria-label="Drag to rotate lighting" title="Drag in the scene to move the light"><i data-i="light"></i></button><button class="icon" id="evMinus" aria-label="Zoom out"><i data-i="minus"></i></button><output id="evZoom">100%</output><button class="icon" id="evPlus" aria-label="Zoom in"><i data-i="plus"></i></button></div>
+   </div>
+  </div>
+  <div id="evDeck">
+   <div class="row evLegendRow"><div class="pair"><select id="evMetric" aria-label="Timeline metric"><option>Bond failure</option><option>Free volume</option></select><span id="evBroken"></span></div>
+    <div class="pair evKeys"><span>Opening</span><span>Shear</span><span>Crush</span><span id="evRef" hidden>Pinned</span></div>
+    <button id="evPin" title="Pin the current trace for comparison" disabled>Pin run</button>
+   </div>
+   <div id="evGraph"><canvas id="evTrace"></canvas><input type="range" min="0" max="300" value="0" id="evSeek" aria-label="Simulation tick"></div>
+   <div class="row" id="evTransport">
+    <div class="pair">
+     <button class="primary" id="evPlay"><i data-i="play"></i>Run</button>
+     <button class="icon" id="evStart" title="Rewind" aria-label="Rewind"><i data-i="reset"></i></button>
+     <button class="icon" id="evStep" title="One tick" aria-label="Step forward"><i data-i="step"></i></button>
+     <select id="evSpeed" aria-label="Playback speed"><option>0.1×</option><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>2×</option></select>
+    </div>
+    <div class="pair"><button id="evFirst" disabled>First break</button><output id="evTick"></output></div>
+   </div>
+  </div>
+ </main>
+ <aside id="evPanel">
+  <section>
+   <div class="row"><h2>Specimen</h2><button class="evText" id="evReset"><i data-i="reset"></i>Reset</button></div>
+   <div class="evInputs">
+    <label>Material<select id="evMat"></select></label>
+    <label>Geometry<select id="evForm"></select></label>
+   </div>
+   <div class="row" id="evSeedRow"><label for="evSeed">Seed</label><div class="pair"><input id="evSeed" type="number" min="0" max="999999"><button class="icon" id="evDice" title="New seed" aria-label="New seed"><i data-i="dice"></i></button></div></div>
+   <div id="evSubstance"></div>
+  </section>
+  <section>
+   <div class="row"><h2>Load cycle</h2><label class="pair"><input type="checkbox" id="evUnload">Release after ramp</label></div>
+   <div id="evDrive"></div>
+   <button id="evReverse" hidden>Swap inside and outside</button>
+  </section>
+  <section>
+   <div class="row"><h2>Response</h2><button class="evText" id="evDetail">Details <i data-i="chart"></i></button></div>
+   <div id="evReadings"></div>
+   <p id="evNote"></p>
+  </section>
+ </aside>
+</div>
+</div>
+<dialog id="evDialog"><div class="row dialogHead"><h2 id="evTitle">Event matrix</h2><button class="icon close" aria-label="Close"><i data-i="close"></i></button></div><div class="dialogBody" id="evBody"></div></dialog>
