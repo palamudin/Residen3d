@@ -3,6 +3,7 @@ import {selectTreeLOD} from 'threejs-tree-gen'
 import {cooperate} from '../flight/load-tasks.mjs'
 import {authorBakeTree} from './plant-mesh-source.mjs'
 import {bakeAuthorAtlas,uploadAuthorAtlas} from './author-atlas.mjs'
+import {createPlantBatch} from './plant-batch.mjs'
 import {plantPlot,plotAt,PLOT,KINDS} from './planting.mjs'
 import {WORLD} from './region.mjs'
 import {SHADOW} from './lighting/sun-frame.mjs'
@@ -14,17 +15,6 @@ import depthShader from './author-depth.wgsl?raw'
 
 const plotCount=WORLD.size/PLOT
 const NEAR_MESH_TRIANGLES=1_600_000
-function gpuBatch(device){
-  let buffer=null,size=0
-  return {write(data){
-    if(data.byteLength>size){
-      size=Math.max(1024,2**Math.ceil(Math.log2(data.byteLength)))
-      buffer?.destroy();buffer=device.createBuffer({usage:GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST,size})
-    }
-    if(data.length)device.queue.writeBuffer(buffer,0,data)
-    return buffer
-  },dispose(){buffer?.destroy()}}
-}
 function regularPbr(gpu,role,map){
   const {data,width,height}=map.albedo.image
   const base=gpu.textureData(role+' author albedo',width,height,data,map.albedo.mipmaps.length?map.albedo.mipmaps:null)
@@ -84,7 +74,7 @@ function opaqueCaster(source){
 }
 `
 }
-export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,makeForest=requestForestPages,makeAsset=null,requiredRoles=TREE_ROLES,allowLocal=true,identity=(role,t)=>treeId(t[0],t[2])}={}){
+export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,makeForest=requestForestPages,makeAsset=null,requiredRoles=TREE_ROLES,allowLocal=true,reuseUploads=false,identity=(role,t)=>treeId(t[0],t[2])}={}){
   const meshAttrs=[['vertex',3,3,2,4],['instance',4,4,4]],atlasAttrs=[['instance',4,4,4,4]]
   const [meshPipeline,depthPipeline,meshSun,atlasSun]=await Promise.all([
     gpu.pipeline('forest',forestShading(original),meshAttrs,4),
@@ -281,7 +271,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       frameId++
       const pending=[],draws=[]
       const stats={mesh:[0,0,0],impostors:0,totalEligible:0,readySpecies:assets.size,readyWorldSpecies:requiredRoles.reduce((n,k)=>n+Number(assets.has(k)),0),missing:0,triangles:0,
-        worldTrees:worldCount,atlasInstanceBytes:worldCount*64,staticDraws:0,farImpostors:0,farthestPage:0,pastOldRadius:0,
+        worldTrees:worldCount,instanceUploadBytes:0,instanceReusedBytes:0,atlasInstanceBytes:worldCount*64,staticDraws:0,farImpostors:0,farthestPage:0,pastOldRadius:0,
         primaryExpected:0,primaryMesh:0,primaryImpostors:0,overlap:0,primaryOverlap:0,primaryFarPages:0,plannedDraws:0}
       const scene=visible(pose,clips,focal,draws,stats)
       const nearCandidates=[],nearLevels=new Map()
@@ -344,15 +334,10 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
         }
         for(const [kind,levels] of choice.entries())for(const [level,roots] of levels.entries()){
           if(!roots.length)continue
-          const isDepth=level===3,step=isDepth?16:12,key=role+':'+level+':'+kind
-          if(!batches.has(key))batches.set(key,gpuBatch(gpu.device))
-          const packed=new Float32Array(roots.length*step)
-          for(let i=0;i<roots.length;i++){
-            packed.set(roots[i].transform,i*step)
-            if(roots[i].blend!==undefined)packed[i*step+7]=roots[i].blend
-            if(isDepth)packed.set(asset.atlasBounds,i*step+12)
-          }
-          const buffer=batches.get(key).write(packed)
+          const isDepth=level===3,key=role+':'+level+':'+kind
+          if(!batches.has(key))batches.set(key,createPlantBatch(gpu.device,{reuseUploads}))
+          const {buffer,uploaded,reused}=batches.get(key).stage(roots,isDepth?asset.atlasBounds:null)
+          stats.instanceUploadBytes+=uploaded;stats.instanceReusedBytes+=reused
           if(!kind){
             // An overlap intentionally submits two complementary masks, but
             // the readiness/H counters count the one primary owner only.

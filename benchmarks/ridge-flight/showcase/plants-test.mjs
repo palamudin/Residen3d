@@ -86,3 +86,31 @@ test('dense grass patches overlap without seams or seeded stubble changes and fo
   assert.deepEqual(overlap(a),overlap(b))
   assert.equal(meadowPatch(r,0,-9000).blades.length,0)
 })
+
+test('stable foliage packets skip only identical GPU uploads, including atlas and blend lanes',async()=>{
+  const {createPlantBatch}=await import('./plant-batch.mjs')
+  const prior=globalThis.GPUBufferUsage
+  globalThis.GPUBufferUsage={VERTEX:1,COPY_DST:2}
+  let upload=[]
+  const device={createBuffer:x=>({...x,destroy(){this.destroyed=true}}),
+    queue:{writeBuffer:(b,off,p)=>upload.push({b,off,data:Uint32Array.from(new Uint32Array(p.buffer,p.byteOffset,p.length))})}}
+  const stable=createPlantBatch(device,{reuseUploads:true}),always=createPlantBatch(device)
+  try{
+    const a={transform:Float32Array.of(1,2,3,4,5,6,7,8,9,10,11,12)},b={transform:Float32Array.from(a.transform,(x)=>x+1),blend:4101.25}
+    const initial=stable.stage([a,b],[.1,.2,.3,.4])
+    assert.equal(initial.uploaded,128)
+    assert.equal(stable.stage([a,b],[.1,.2,.3,.4]).reused,128)
+    assert.equal(upload.length,1)
+    always.stage([a,b],[.1,.2,.3,.4])
+    assert.deepEqual(upload[0].data,upload[1].data)
+    a.transform[0]=-0
+    assert.equal(stable.stage([a,b],[.1,.2,.3,.4]).uploaded,128)
+    a.transform[0]=0
+    assert.equal(stable.stage([a,b],[.1,.2,.3,.4]).uploaded,128)
+    assert.equal(stable.stage([b,a],[.1,.2,.3,.4]).uploaded,128)
+    assert.equal(stable.stage([b,a],[.1,.2,.3,.45]).uploaded,128)
+    assert.equal(stable.stage([b],[.1,.2,.3,.45]).uploaded,64)
+    assert.equal(stable.stage(Array(33).fill(b),null).uploaded,33*48)
+    assert.ok(initial.buffer.destroyed)
+  }finally{stable.dispose();always.dispose();globalThis.GPUBufferUsage=prior}
+})

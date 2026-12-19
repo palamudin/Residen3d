@@ -83,7 +83,7 @@ export async function ridgeShowcase(canvas,{
     lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:typeof giPage==='function'?giPage(region):giPage})
     let authorMeadow=null
     if(flora){
-      woodland=await createWorldPlants(gpu,region,clouds,{signal,onProgress,requiredRoles:RIDGE_ROSTER,allowLocal:false,
+      woodland=await createWorldPlants(gpu,region,clouds,{signal,onProgress,reuseUploads:headroom,requiredRoles:RIDGE_ROSTER,allowLocal:false,
         identity:ridgeTreeIdentity,makeForest:forestFactory??(()=>region.pages),
         makeAsset:plantAssetFactory&&((role,pipes)=>plantAssetFactory(role,gpu,pipes))})
       const shader=meadowShading(stockMeadow)

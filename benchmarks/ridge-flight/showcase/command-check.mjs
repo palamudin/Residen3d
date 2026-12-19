@@ -693,6 +693,9 @@ test('integrated Ridge first visible view submits real authored geometry, popula
       'Terrain diffuse bounce two'])assert.ok(pipes.includes(label)||actual.some(q=>q[1]?.label===label),label+' '+pipes.join(', '))
     const observed=await backend.frame(start.pose,start.clock,{worldTick:0})
     const geometry=observed.perfCounters.geometry,total=observed.perfCounters.terrain.triangles
+    assert.ok(observed.perfCounters.foliage.instanceReusedBytes>0,'an identical held Ridge view must reuse at least one plant batch')
+    t.diagnostic(JSON.stringify({detail,stableViewBytes:observed.perfCounters.foliage.instanceReusedBytes,
+      writtenBytes:observed.perfCounters.foliage.instanceUploadBytes}))
     // The same live body stage is opt-in by frame. Bench/startup leave it absent.
     assert.ok(!commands.flat(2).some(row=>row[1]?.label==='First-person flyer and cloth'))
     await backend.prepareFlyer()

@@ -80,7 +80,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,regio
     contactStage=await createContact(gpu,canvas.width,canvas.height,opaqueDepth)
     if(liveGI||giPage)lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:giPage})
     if(flora){
-      plants=await createWorldPlants(gpu,region,clouds,{signal,onProgress,makeForest:forestFactory,makeAsset:plantAssetFactory&&((role,pipes)=>plantAssetFactory(role,gpu,pipes))})
+      plants=await createWorldPlants(gpu,region,clouds,{signal,onProgress,reuseUploads:headroom,makeForest:forestFactory,makeAsset:plantAssetFactory&&((role,pipes)=>plantAssetFactory(role,gpu,pipes))})
       grass=await createMeadowCover(gpu,region,clouds,{workerCount,makePool:meadowPool})
     }
     const wet=weather.bind([scenery,reflection,clouds.sky,clouds.sea,clouds.stop,...(gpu.ocean?[clouds.shadow]:[]),contactStage.view,gpu.ambientFractions(),opaqueDepth])
