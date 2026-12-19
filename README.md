@@ -63,7 +63,7 @@ Grades for Resident2d follow the measured Resident3d ladder and are provisional 
 
 ![Resident2d Raster2d, 1M sprites, Zoom In camera](assets/resident2d-zoom.png)
 
-*Raster2d, 1,000,000 sprites, Zoom In camera (headless render). The rest of this README is about Resident3d.*
+*Raster2d, 1,000,000 sprites, Zoom In camera (headless render). Below: Matter Lab Studio, the Ridge flight bench, then Resident3d in detail.*
 
 ---
 
