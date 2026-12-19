@@ -30,7 +30,7 @@ Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-cl
 
 For Cloudsurf with the optional Matter Lab rocks, run `node benchmarks/ridge-flight/run.mjs --showcase-fft` and follow the [Rocky Coast benchmark guide](benchmarks/ridge-flight/showcase/surface/MATTER.md). The existing flight and its terrain collision model remain available.
 
-Under **Benchmark → FFT water**, choose **Shared ray per pixel** to solve the water intersection once while keeping four shoreline samples. The [FFT comparison](benchmarks/ridge-flight/showcase/ocean/VISIBILITY.md) includes measurements from 15 image pairs, five timed segments and a tool for comparing two full flight exports.
+Under **Benchmark → FFT water**, choose **Shared ray per pixel** to solve the water intersection once while keeping four shoreline samples. The [FFT comparison](benchmarks/ridge-flight/showcase/ocean/VISIBILITY.md) includes measurements from 22 image pairs across both worlds, five timed segments and a tool for comparing two full flight exports.
 
 On the generated coast, **Benchmark → Coast terrain → Reuse samples** keeps up to 16 MiB of vertex data for changes in detail or edge stitching. The [terrain comparison](benchmarks/ridge-flight/showcase/surface/TERRAIN-SAMPLES.md) checks geometry and submission delays at all 5,400 Rocky poses. Both options default to the reference renderer.
 

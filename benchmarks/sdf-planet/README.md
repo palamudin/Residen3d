@@ -56,6 +56,12 @@ At altitude the [pixel classifier](../pixel-work/) traces a checkerboard of full
 
 **View → Pixel decisions** shows the guide rays in slate, background shading in blue, reused colors in green and deferred traces in red. An entirely full-rate view stays shaded with a full-trace label. The geometry diagnostics always use full tracing. The benchmark always uses the shaded view with the selected sampling mode.
 
+| Adaptive shading at 12 s | Same pose with Pixel decisions |
+| --- | --- |
+| ![Sunlit rock slopes on the ridgeline](ridgeline-adaptive.png) | ![Red traces cluster around the skyline, dark crevices and detailed rock faces](ridgeline-decisions.png) |
+
+These are native 720 × 405 captures. Open the second image at full size to see the alternating guide pixels. Changing resolution changes the decisions.
+
 The classifier uses 15.82 MiB at 1920 × 1080 in addition to the optional valley map. Its pipelines load on first selection. The renderer checks that the device can cover a completely full work queue before allocating it. Insufficient limits select full tracing. A disabled path may retain the last allocation for reuse. Survey JSON records the sampling mode, the actual number of checkerboard frames and the maximum active allocation.
 
 Two 1080p comparisons used headless Chrome 159 on an RTX 4090 with nine octaves, high precision, rocks, shadows, open-space skipping and valley reuse. Each comparison ran full, adaptive, adaptive, full. Each flight warmed up 24 poses and collected 360 GPU timestamps. Timing begins with the first pass and includes classification, deferred tracing and the final interleave. Image capture follows all timed flights.

@@ -38,14 +38,14 @@ async function wasm(name,signal){
 }
 export async function ridgeShowcase(canvas,{
   residentGraph,headroom=false,sharedSea=false,pairedSun=false,detail=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
-  oceanFactory=defaultOceanFactory,createLiveMeter=null,
+  oceanFactory=defaultOceanFactory,createLiveMeter=null,wantProof=false,
   makeLand=buildLand,makeMaterials=ridgeMaterialArrays,makeRegion=createRidgeRegion,
   forestFactory,plantAssetFactory,meadowFactory=meadow,giPage=null
 }={}){
   let sea=null
   let clouds,contactStage,materials,woodland,lighting,land,region,flyerStage,fatal=null
   const modeName=()=>gpu.residentActive()?'resident':'stock'
-  const gpu=await openGPU(canvas,{residentGraph,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,
+  const gpu=await openGPU(canvas,{residentGraph,wantProof,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,
     worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,heatFactory:createHeatPresenter,heatCode:heatPresent,
     worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptionsFor(pairedSun),worldContact:lightContact,
     worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,

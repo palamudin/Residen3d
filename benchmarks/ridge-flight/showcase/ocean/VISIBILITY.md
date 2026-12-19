@@ -30,6 +30,10 @@ After 16 warmup frames per run, each route ran reference, shared, shared, refere
 
 Times include the sky and sea draw and both new compute dispatches when enabled. They exclude FFT simulation, commands outside those passes, other rendering, uploads, queue waits and presentation. Quantized zero timings are included. The last column in each raw sample sums all recorded passes when valid. It is separate from the sky and sea comparison.
 
+## Authored Ridge checkpoints
+
+The [Ridge capture results](1080p-ridge-visibility.json) cover 0, 2, 14, 30, 52, 68 and 92 seconds of the recorded Ridge tape. This untimed pass uses the same 1080p resolution with vegetation disabled and waits for indirect lighting and wave history. The two water modes submitted equal terrain counts and produced identical RGBA bytes at all seven views.
+
 ## Full flights with woodland
 
 The [paired flight report](1080p-fft-flights.json) compares the shared option first and the reference second on the same system. Both sessions used the public **Run Ridge → Coast** button, Cloudy, nine sun taps, the native meadow, woodland, full FFT simulation and adaptive Matter on Rocky. All 10,980 submissions per setting had complete GPU timing. Both Rocky runs passed all ten functional checks.
@@ -49,6 +53,7 @@ To compare the five segments, make Playwright available to Node and install Chro
 node benchmarks/ridge-flight/run.mjs --showcase-fft --setup-only
 Set-Location benchmarks/ridge-flight
 node showcase/ocean/visibility-check.mjs --route=rock,road,lake,uplands,sea --out comparison.json
+node showcase/ocean/visibility-check.mjs --route=ridge --out ridge-images.json
 ```
 
 Add `--flora` to include the authored vegetation or `--headroom` to test the separate rendering option. The foliage rebuild on each trial can take several minutes. A nonzero image difference makes the script exit with an error after saving its measurements. Inspect that image comparison before drawing performance conclusions.

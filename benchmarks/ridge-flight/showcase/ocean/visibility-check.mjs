@@ -23,23 +23,39 @@ async function trial({settings,route,sharedSea,timing}){
   const graph=await createResidentGraph(await (await fetch('/graph/graph.wasm')).arrayBuffer())
   const canvas=Object.assign(document.createElement('canvas'),{width,height})
   document.body.replaceChildren(canvas)
-  const region=window.region??=createRegion(undefined,'rocky')
-  const b=await expandedBackend(canvas,{residentGraph:graph,region,site,cloudPreset,matter,liveGI,
-    flora,headroom,sharedSea,wantProof:!timing,createLiveMeter:timing?createLiveGpuMeter:null})
+  const ridge=route==='ridge'
+  const options={residentGraph:graph,cloudPreset,flora,headroom,sharedSea,wantProof:!timing,
+    createLiveMeter:timing?createLiveGpuMeter:null}
+  const b=ridge?await (await import('/showcase/ridge.mjs')).ridgeShowcase(canvas,options):
+    await expandedBackend(canvas,{...options,region:(window.region??=createRegion(undefined,'rocky')),site,matter,liveGI})
   try{
     if(b.adapter.isFallbackAdapter!==false||!b.ocean||b.sharedSea!==sharedSea)
       throw Error('Expected the selected FFT path on a hardware adapter')
-    const {sequence}=reviewSequence(route,b.domain,b.heightAt)
+    async function ridgeViews(){
+      const {replayer}=await import('/flight/tape.mjs')
+      const {RIDGE_DOMAIN,SIM_HZ}=await import('/flight/controller.mjs')
+      const tape=await (await fetch('/flight/ridge-flight-controls.json')).json()
+      const run=replayer(tape,b.heightAt,RIDGE_DOMAIN)
+      return [0,2,14,30,52,68,92].map(seconds=>{
+        const tick=seconds*SIM_HZ
+        const pose=tick?run.advance(tick):run.pilot.pose()
+        return {tick,pose,clock:run.pilot.environment.skyStart+seconds,capture:true}
+      })
+    }
+    const sequence=ridge?await ridgeViews():reviewSequence(route,b.domain,b.heightAt).sequence
     const baseline=window.images??=new Map()
-    const row={route,sharedSea,adapter:b.adapter,seaBytes:b.seaBytes,views:sequence.length,captures:[],samples:[]}
+    const {vendor,architecture,device,description,isFallbackAdapter}=b.adapter
+    const adapter={vendor,architecture,device,description,isFallbackAdapter}
+    const row={route,sharedSea,adapter,seaBytes:b.seaBytes,views:sequence.length,captures:[],samples:[]}
     const rows=[]
     const draw=f=>b.frame(f.pose,f.clock,{worldTick:f.tick,settle:true,proof:!timing&&f.capture})
     if(timing)for(let i=0;i<warmup;i++)await draw(sequence[0])
     for(const f of sequence){
+      if(ridge)await b.prepareFlight({pose:f.pose,worldTick:f.tick,clock:f.clock})
       if(timing)b.liveMeter.open(f.tick+1)
       const r=await draw(f)
       if(timing)rows.push(b.liveMeter.end())
-      if(!r.stream.ready||!r.lighting.ready||r.water?.tick!==Math.floor(f.tick/2))
+      if(!(ridge?r.stream.authored:r.stream.ready)||!r.lighting.ready||r.water?.tick!==Math.floor(f.tick/2))
         throw Error('Scene or FFT tick incomplete at '+f.tick)
       if(timing||!f.capture)continue
       const bytes=r.pixels,triangles=r.stream.triangles
@@ -109,8 +125,10 @@ try{
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
   await page.route('**/favicon.ico',r=>r.fulfill({status:204}))
   await page.goto(new URL('licenses.txt',server.resolvedUrls.local[0]).href)
-  const report={kind:'residen3d-fft-visibility/1',browser:browser.version(),settings,
-    scope:'The comparison sums wave classification and sky/sea GPU pass times. It excludes simulation, uploads, presentation and other passes. Zeroes include quantized timestamps.',
+  const proofsOnly=routes.every(route=>route==='ridge')
+  const report={kind:'residen3d-fft-visibility/1',browser:browser.version(),
+    settings:proofsOnly?{...settings,matter:null,site:'ridge',warmup:0}:settings,
+    scope:proofsOnly?'Ridge RGBA comparison only, no timing.':'The comparison sums wave classification and sky/sea GPU pass times. It excludes simulation, uploads, presentation and other passes. Zeroes include quantized timestamps.',
     columns:['tick','classificationNs','weatherNs','allRecordedPassesNs'],routes:[]}
   for(const route of routes){
     const run=async(sharedSea,timing)=>{
@@ -118,10 +136,17 @@ try{
       assert.deepEqual(errors,[])
       return result
     }
-    await run(false,false)
-    const {captures}=await run(true,false)
-    assert.equal(captures.length,3)
+    const original=await run(false,false)
+    const {captures,adapter,seaBytes}=await run(true,false)
+    assert.deepEqual(adapter,original.adapter)
+    assert.equal(original.seaBytes,0)
+    assert.equal(seaBytes,3*65536*16+4+settings.width*settings.height*4)
+    assert.equal(captures.length,route==='ridge'?7:3)
     console.log(route,'changed pixels',captures.map(c=>c.changed))
+    if(route==='ridge'){
+      report.ridge={adapter,seaBytes,captures,scope:'Untimed checkpoints on the authored tape with settled lighting. Rocky material settings apply only to the generated coast.'}
+      continue
+    }
     const rows=[]
     for(const shared of [false,true,true,false])rows.push(await run(shared,true))
     const summary=summarize(rows)
@@ -129,7 +154,8 @@ try{
     console.log(route,summary)
   }
   if(values.out)writeFileSync(values.out,JSON.stringify(report)+'\n',{flag:'wx'})
-  assert.ok(report.routes.every(r=>r.captures.every(c=>c.changed===0)),'Inspect differing RGBA captures')
+  const captures=[...report.routes.flatMap(r=>r.captures),...(report.ridge?.captures??[])]
+  assert.ok(captures.length&&captures.every(c=>c.changed===0),'Inspect differing RGBA captures')
 }finally{
   await browser?.close()
   await server.close()
