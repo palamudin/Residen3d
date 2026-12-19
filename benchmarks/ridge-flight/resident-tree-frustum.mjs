@@ -1,10 +1,10 @@
-// Adapter for Resident's checked-in sim_st.wasm (src/sim.c build_cmd_frame).
+// Adapter for Residen3d's checked-in sim_st.wasm (src/sim.c build_cmd_frame).
 // The C module writes six normalized WebGPU-depth planes; the host tests
 // Ridge's original sphere bounds and the upstream renderer still draws them.
 export async function createResidentTreeFrustum(wasmBytes) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   const ex = instance.exports;
-  if (ex.cmd_bytes() !== 384) throw new Error("Unsupported Resident command ABI");
+  if (ex.cmd_bytes() !== 384) throw new Error("Unsupported Residen3d command ABI");
   const vp = new Float32Array(ex.memory.buffer, ex.vp_ptr(), 16);
   const planes = new Float32Array(ex.memory.buffer, ex.cmd_ptr(), 24);
   let ready = false;

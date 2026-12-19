@@ -1,4 +1,4 @@
-/* Resident, src/index.html. Adapted for Matter Lab. 
+/* Residen3d, src/index.html. Adapted for Matter Lab.
 MIT License
 
 Copyright (c) 2026 palamudin

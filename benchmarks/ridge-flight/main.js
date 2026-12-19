@@ -3,7 +3,7 @@ import { createWasmFlight } from './wasm-flight.mjs'
 import { createResidentTreeFrustum } from './resident-tree-frustum.mjs'
 import { summarize } from './timing.js'
 
-const names={'ridge-js':'JavaScript + Ridge WebGPU','ridge-wasm':'Resident C/Wasm + Ridge WebGPU','three':'JavaScript + Three.js WebGL2'}
+const names={'ridge-js':'JavaScript + Ridge WebGPU','ridge-wasm':'Residen3d C/Wasm + Ridge WebGPU','three':'JavaScript + Three.js WebGL2'}
 const $=id=>document.getElementById(id)
 const controls=['system','duration','preview','run','both','compare']
 const runModes={
@@ -161,7 +161,7 @@ $('save').addEventListener('click',()=>{
   if(!report)return
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)+'\n'],{type:'application/json'}))
-  a.download='resident-ridge-flight.json'
+  a.download='residen3d-ridge-flight.json'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 })

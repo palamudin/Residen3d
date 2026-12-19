@@ -1,4 +1,4 @@
-// Resident benchmark camera cursor. Rendering and route authoring are independent.
+// Residen3d benchmark camera cursor. Rendering and route authoring are independent.
 #include <stdint.h>
 enum { ScalarCount = 8, MaxPoses = 16384 };
 static double route[MaxPoses][ScalarCount];

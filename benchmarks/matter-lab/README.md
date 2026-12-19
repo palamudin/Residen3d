@@ -96,4 +96,4 @@ Run the following from this folder with Node.js 24.
 - `node bench.cjs` verifies cached vs full relighting and strip vs full-frame captures, measures SIMD kernel medians and writes local test fixtures.
 - On Linux x64, after generating fixtures, run `npm ci --prefix studio-check` then `node studio-check/validate.mjs`. Fifteen cases compare Dawn with SwiftShader against a full SIMD recomputation. The checks cover GPU uploads, cache states and RGB mean absolute error with a 0.05 threshold on an 8-bit scale. Software Vulkan timings are only useful for validation.
 
-The [Resident renderer](https://github.com/palamudin/Resident) supplies the staging ring and timer in [src/resident.js](src/resident.js). The [MIT notice](LICENSE-Resident.txt) is also included in the standalone page.
+The [Residen3d renderer](https://github.com/palamudin/Residen3d) supplies the staging ring and timer in [src/resident.js](src/resident.js). The [MIT notice](LICENSE-Resident.txt) is also included in the standalone page.

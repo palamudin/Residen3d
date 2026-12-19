@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Resident | Ridge Flight Bench</title>
+<title>Residen3d | Ridge Flight Bench</title>
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
 <header>
-<div><div class="eyebrow">RESIDENT / FUNCTIONALITY BENCH</div><h1>Ridge flight bench</h1><p>One coastal map. One flight path. Three configurations.</p></div>
+<div><div class="eyebrow">Residen3d / FUNCTIONALITY BENCH</div><h1>Ridge flight bench</h1><p>One coastal map. One flight path. Three configurations.</p></div>
 <div class="tag">1920 × 1080 · matched poses</div>
 </header>
 <main>
 <section class="panel controls" aria-label="Bench controls">
 <label>System <select id="system">
-<option value="ridge-wasm">Resident C/Wasm + Ridge WebGPU</option>
+<option value="ridge-wasm">Residen3d C/Wasm + Ridge WebGPU</option>
 <option value="ridge-js">JavaScript + Ridge WebGPU</option>
 <option value="three">JavaScript + Three.js WebGL2</option>
 </select></label>
@@ -32,11 +32,11 @@
 <div id="records"></div>
 </section>
 <details class="panel"><summary>What is being compared?</summary>
-<p><b>Run both:</b> original Ridge WebGPU renderer in both passes. JavaScript is compared with Resident C/Wasm flight playback and C/Wasm frustum-plane generation for tree visibility. The original Ridge WGSL still draws the world.</p>
+<p><b>Run both:</b> original Ridge WebGPU renderer in both passes. JavaScript is compared with Residen3d C/Wasm flight playback and C/Wasm frustum-plane generation for tree visibility. The original Ridge WGSL still draws the world.</p>
 <p><b>Compare renderers:</b> Ridge WebGPU and Three.js WebGL2 use the same map, seeded assets and route. The Three.js adapter simplifies shading, sky, water and reflections. These results are a functionality comparison, not equivalent-work FPS.</p>
 <p>Each duration schedules 60 deterministic poses per nominal second and covers the full route. Passes run one at a time, paced by visible browser animation frames, with no skipped poses. Actual wall time can exceed the selection. Browser + renderer completion timings, not GPU timestamps.</p>
 </details>
-<footer>Original scene and WebGPU renderer: <a href="https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036">SamG-Coder · Ridge</a> · Trees: <a href="https://github.com/SamG-Coder/ProcThreeTree">ProcThreeTree</a> · MIT. Resident benchmark adds replay, C/Wasm integrations and the Three.js adapter.</footer>
+<footer>Original scene and WebGPU renderer: <a href="https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036">SamG-Coder · Ridge</a> · Trees: <a href="https://github.com/SamG-Coder/ProcThreeTree">ProcThreeTree</a> · MIT. Residen3d benchmark adds replay, C/Wasm integrations and the Three.js adapter.</footer>
 </main>
 <script type="module" src="./main.js"></script>
 </body>

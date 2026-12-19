@@ -17,6 +17,9 @@ async function smoke() {
       : route.abort());
     await page.goto('http://localhost/');
     await page.waitForFunction(() => window.__bench?.info());
+    assert.match(await page.title(), /^Residen3d\b/);
+    assert.match(await page.locator('h1').first().innerText(), /^Residen3d\b/);
+    assert.equal(await page.evaluate(() => window.__bench.describe().page), 'Residen3d');
     const report = await page.evaluate(async () => {
       const b = window.__bench;
       b.pause(true);

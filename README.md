@@ -1,18 +1,18 @@
 <div align="center">
 
-# Resident
+# Residen3d
 
 **Up to 256 million moving cubes · 18 rendering modes · Three.js, C/Wasm and WebGPU**
 
 Select **Raster** to see how many cubes the GPU rejects using its depth pyramid. Switch to **Raster − HiZ** to measure the cost of that test. The live panel shows GPU time by pass, and the exported report counts valid timing samples. The 256M setting requires a storage buffer limit of at least 2,048,000,000 bytes and enough available GPU memory for all buffers.
 
-[![WebGPU](https://img.shields.io/badge/WebGPU-WGSL_Compute_%2B_Indirect-059669?style=flat-square)](#why-resident-is-faster-the-5-bottlenecks)
-[![WebAssembly](https://img.shields.io/badge/Wasm-Clang_SIMD128_%2B_Threads-0284c7?style=flat-square)](#2-structure-of-arrays--freestanding-clang-simd128-68x-faster-math)
-[![Binary Size](https://img.shields.io/badge/Wasm_Core-10.5_KB_(0_libc_%2F_0_Emscripten)-d97706?style=flat-square)](#rebuilding-from-c-source)
-[![Three.js](https://img.shields.io/badge/Baselines-Three.js_r170_(WebGL_%26_WebGPU)-475569?style=flat-square)](#benchmark-results-1000000-dynamic-cubes)
+[![WebGPU](https://img.shields.io/badge/WebGPU-WGSL_Compute_%2B_Indirect-059669?style=flat-square)](#why-residen3d-is-faster-the-5-bottlenecks)
+[![WebAssembly](https://img.shields.io/badge/Wasm-Clang_SIMD128_%2B_Threads-0284c7?style=flat-square)](#2-structure-of-arrays--freestanding-clang-simd128-68-faster-math)
+[![Binary Size](https://img.shields.io/badge/Wasm_Core-10.5_KB_(0_libc_%2F_0_Emscripten)-d97706?style=flat-square)](#3-rebuilding-from-c-source)
+[![Three.js](https://img.shields.io/badge/Baselines-Three.js_r170_(WebGL_%26_WebGPU)-475569?style=flat-square)](#benchmark-results--1000000-dynamic-cubes)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 
-*An empirical, apples-to-apples browser 3D architecture benchmark and reference engine comparing **18 graded versions in 5 groups** on the exact same deterministic physics scene, from 10,000 to 256,000,000 cubes.*
+*Residen3d compares **18 graded versions in 5 groups** on one deterministic scene, from 10,000 to 256,000,000 cubes. The companion project, **Residen2d**, applies the same techniques to sprites.*
 
 **People:** open the page and hover any button or option, or read the [versions table](#versions-at-a-glance-grades) and [glossary](#glossary). **Agents:** start at [`AGENTS.md`](AGENTS.md).
 
@@ -24,23 +24,23 @@ Select **Raster** to see how many cubes the GPU rejects using its depth pyramid.
 
 [Matter Lab](benchmarks/matter-lab/) now includes a fracture lab and a surface studio. Freeze timber, crush basalt, buckle an alloy column, reverse pressure on a hollow shell or cycle ceramic through heating and cooling. Scrub the timeline to the first broken bond, pin a run and change one condition. The [opposing strains experiment](benchmarks/matter-lab/#opposing-strains) shows how local expansion and contraction can hide damage in the average.
 
-Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. Choose **Surface studio** for the mineral slab, lava and [PBR map exports](benchmarks/matter-lab/#bake-maps-for-another-renderer). Both views use Resident's staging ring and GPU timestamps with a SIMD WebAssembly fallback.
+Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. Choose **Surface studio** for the mineral slab, lava and [PBR map exports](benchmarks/matter-lab/#bake-maps-for-another-renderer). Both views use Residen3d's staging ring and GPU timestamps with a SIMD WebAssembly fallback.
 
 ## Ridge flight functionality bench
 
-From this repository root, run `node benchmarks/ridge-flight/run.mjs` (Node.js 24 LTS and Git). Open the printed localhost URL in Chrome or Edge. The page switches between the original Ridge WebGPU renderer, the same renderer with Resident C/Wasm flight and frustum inputs, and a reduced Three.js reference. Pick a duration or run the matched comparison. See the [flight bench instructions and original-author credits](benchmarks/ridge-flight/README.md).
+From this repository root, run `node benchmarks/ridge-flight/run.mjs` (Node.js 24 LTS and Git). Open the printed localhost URL in Chrome or Edge. The page switches between the original Ridge WebGPU renderer, the same renderer with Residen3d C/Wasm flight and frustum inputs, and a reduced Three.js reference. Pick a duration or run the matched comparison. See the [flight bench instructions and original-author credits](benchmarks/ridge-flight/README.md).
 
 This is separate from the 1M-cube benchmark below. The Three.js reference uses simpler shading; its timings are not a matched-work shader or renderer speedup.
 
 ---
 
-![Resident 1,000,000 Cubes Benchmark Infographic](assets/resident-infographic.png)
+![Residen3d 1,000,000 Cubes Benchmark Infographic](assets/resident-infographic.png)
 
-## What Is Resident?
+## What Is Residen3d?
 
 Most browser 3D apps hit a CPU and memory-bandwidth wall between **10,000 and 100,000 dynamic objects**—not because the user's GPU runs out of TeraFLOPS, but because JavaScript object graphs, `Matrix4` math, per-draw driver validation, and megabytes of per-frame CPU→GPU buffer copies starve the pipeline first.
 
-**Resident** puts **eighteen versions of the same renderer, in five groups,** into a single self-contained page (`dist/index.html`), simulating the **exact same deterministic scene** every frame:
+**Residen3d** puts **eighteen versions of the same renderer, in five groups,** into a single self-contained page (`dist/index.html`), simulating the **exact same deterministic scene** every frame:
 - From 10,000 up to **256,000,000 individual cubes** (the CPU-simulated versions stop at 1M) orbiting a central gravitational mass (`-G / r³`),
 - Riding a radial vertical wave (`wave · sin(1.3t − 0.2r)`),
 - Spinning continuously on unique unit axes (`quat(axis, spin · t + phase)`), so **every transform changes every frame**.
@@ -50,8 +50,8 @@ Most browser 3D apps hit a CPU and memory-bandwidth wall between **10,000 and 10
 > - **Best-practice pure-JS `THREE.InstancedMesh`** spends **81.36 ms CPU/frame (12.2 FPS)** and uploads **61.0 MiB/frame**.
 > - **Keeping Three.js** and simply aliasing `instanceMatrix` onto **freestanding C/Wasm SIMD128** cuts CPU cost **4.6× to 17.81 ms (55.4 FPS)** in WebGL—and **5.2× to 15.62 ms (63.0 FPS)** in `THREE.WebGPURenderer`.
 > - **Packing 16-byte `f16 + snorm16` records across 4 Wasm `SharedArrayBuffer` threads** drops CPU time **11.3× to 7.17 ms**, hitting a locked **120.0 FPS** at 1,000,000 bodies purely from CPU RAM.
-> - **Resident Hybrid (C/Wasm Gameplay Director + GPU-Resident WGSL Compute + Workgroup Indirect Culling)** cuts CPU cost **1,151× to 0.071 ms (71 µs)** and PCIe/IPC bus copy **160,000× to 384 Bytes/frame**, locking **120.8 FPS** (`6.41 ms` GPU pass).
-> - *(Against naive `THREE.Mesh` at 100,000 objects—`190.84 ms` / `5.2 FPS` vs `0.073 ms` / `120.0 FPS`—Resident uses **2,617× less CPU**.)*
+> - **Residen3d Hybrid (C/Wasm Gameplay Director + GPU-Resident WGSL Compute + Workgroup Indirect Culling)** cuts CPU cost **1,151× to 0.071 ms (71 µs)** and PCIe/IPC bus copy **160,000× to 384 Bytes/frame**, locking **120.8 FPS** (`6.41 ms` GPU pass).
+> - *(Against naive `THREE.Mesh` at 100,000 objects—`190.84 ms` / `5.2 FPS` vs `0.073 ms` / `120.0 FPS`—Residen3d uses **2,617× less CPU**.)*
 
 ---
 
@@ -66,8 +66,8 @@ Grade = expected speed of the technique at 1M+ cubes in the default view, S fast
 - **1. Three.js Baselines**: Three WebGPU (`twgpu`, D+★). The three.js engine. The CPU moves every cube and uploads a 64-byte matrix per cube every frame.
 - **2. Raw WebGPU + CPU Sim**: C/wasm Threads (`gct`, C+★). No engine. The CPU moves the cubes (JavaScript or C/wasm) and uploads a 32 or 16-byte record per cube every frame.
 - **3. GPU-Resident & Hybrid**: Hybrid + Cull (`hybrid`, B+★). The cubes live and move in GPU memory. The CPU sends 384 bytes of commands and 80 bytes of view data per frame.
-- **4. Resident Ultra**: Ultra (`ultra`, A★). Created on the GPU and never uploaded. Hidden cubes are skipped, and cubes are drawn as 7-vertex hexagons.
-- **5. Resident Raster**: Raster (`raster`, S★). A compute shader draws small cubes. Hi-Z can skip hidden cubes. Up to 256M cubes.
+- **4. Residen3d Ultra**: Ultra (`ultra`, A★). Created on the GPU and never uploaded. Hidden cubes are skipped, and cubes are drawn as 7-vertex hexagons.
+- **5. Residen3d Raster**: Raster (`raster`, S★). A compute shader draws small cubes. Hi-Z can skip hidden cubes. Up to 256M cubes.
 
 | Grade | Group | Button | `id` | What it does | Why this grade |
 |:---:|---|---|---|---|---|
@@ -81,22 +81,22 @@ Grade = expected speed of the technique at 1M+ cubes in the default view, S fast
 | **C+★** | 2. Raw WebGPU + CPU Sim | C/wasm Threads | `gct` | C/wasm 16B spread over several CPU cores: Web Workers share one WebAssembly memory and each moves its own slice of the cubes. | Best of group 2 (120 fps at 1M on 4 threads); every cube still crosses to the GPU every frame. Needs: WebGPU and a cross-origin isolated page (run python3 serve.py); locked on hosts without COOP/COEP headers, such as the artifact page. |
 | **B** | 3. GPU-Resident & Hybrid | Compute 0-Copy | `gpu` | The cubes live in GPU memory and a compute shader moves them. The CPU sends 384 bytes of commands and 80 bytes of view data per frame. | CPU cost falls to about 0.07 ms per frame, but every cube is still drawn, even off-screen ones. |
 | **B+★** | 3. GPU-Resident & Hybrid | Hybrid + Cull | `hybrid` | Compute 0-Copy plus culling: the compute shader also drops cubes outside the camera view and draws the rest with one indirect draw. C/wasm still runs the gameplay. | Best of group 3: the same 0.07 ms of CPU, and off-screen cubes cost nothing to draw. |
-| **A★** | 4. Resident Ultra | Ultra | `ultra` | Everything on the GPU from the start: no cube data is ever uploaded. Cubes hidden behind nearer cubes are skipped (Hi-Z occlusion culling), and each cube is drawn as a 7-vertex hexagon instead of a 24-vertex box. | Best of group 4: 2.5× less GPU time than Hybrid at 1M, 93 fps at 8M. Occlusion culling pays from about 2M cubes. |
-| **A-** | 4. Resident Ultra | Ultra − HiZ | `ultra_nohz` | Ultra with occlusion culling switched off: frustum culling and hexagons only. | Ablation: the gap to Ultra is what occlusion culling buys (23% at 8M, 1.7× at 64M; below 2M it costs a little). |
-| **A-** | 4. Resident Ultra | Ultra − Hex | `ultra_box` | Ultra drawing ordinary 24-vertex boxes instead of hexagons. | Ablation: the gap to Ultra is what hexagon cubes buy (9 to 22% of GPU time). |
-| **S★** | 5. Resident Raster | Raster | `raster` | Small cubes use a compute shader. Large cubes and cubes near the camera use triangles. A depth pyramid lets the GPU skip hidden cubes. Each cube stores 24 bytes of motion data. | Dense views can save many pixel writes. Compare GPU time with Raster − HiZ to see whether the extra passes pay off on this device. WebGPU. Raster uses 32-bit pixels when atomic-vec2u-min-max is unavailable. |
-| **S-** | 5. Resident Raster | Raster 32 | `raster32` | Raster forced onto 32-bit pixels (20-bit depth, 5-bit palette, 7-bit shade) even where 64-bit atomics exist. | Ablation: the gap to Raster is what 64-bit atomics buy. Identical to Raster on GPUs without them. |
-| **A+** | 5. Resident Raster | Raster − HiZ | `raster_nohz` | Raster visits every cube in view, including the ones completely hidden by other cubes. | This comparison removes the depth pyramid and second phase. It can run faster in open views with little overlap. |
-| **A+** | 5. Resident Raster | Raster − EZ | `raster_noez` | Every covered compute pixel issues an atomic write, even where a nearer cube already covers it. | This isolates the cost of issuing atomic writes for hidden pixels. The depth test still records visibility for the next frame. |
-| **A+** | 5. Resident Raster | Raster 32 B | `raster_stored` | Raster reading Ultra's stored 32-byte cubes plus a colour, instead of 24 bytes with everything else recomputed. | The motion update reads and writes 64 B per cube, compared with 48 B for Raster. Drawing can read more data. The largest state buffer needs 32 B per cube. |
+| **A★** | 4. Residen3d Ultra | Ultra | `ultra` | Everything on the GPU from the start: no cube data is ever uploaded. Cubes hidden behind nearer cubes are skipped (Hi-Z occlusion culling), and each cube is drawn as a 7-vertex hexagon instead of a 24-vertex box. | Best of group 4: 2.5× less GPU time than Hybrid at 1M, 93 fps at 8M. Occlusion culling pays from about 2M cubes. |
+| **A-** | 4. Residen3d Ultra | Ultra − HiZ | `ultra_nohz` | Ultra with occlusion culling switched off: frustum culling and hexagons only. | Ablation: the gap to Ultra is what occlusion culling buys (23% at 8M, 1.7× at 64M; below 2M it costs a little). |
+| **A-** | 4. Residen3d Ultra | Ultra − Hex | `ultra_box` | Ultra drawing ordinary 24-vertex boxes instead of hexagons. | Ablation: the gap to Ultra is what hexagon cubes buy (9 to 22% of GPU time). |
+| **S★** | 5. Residen3d Raster | Raster | `raster` | Small cubes use a compute shader. Large cubes and cubes near the camera use triangles. A depth pyramid lets the GPU skip hidden cubes. Each cube stores 24 bytes of motion data. | Dense views can save many pixel writes. Compare GPU time with Raster − HiZ to see whether the extra passes pay off on this device. WebGPU. Raster uses 32-bit pixels when atomic-vec2u-min-max is unavailable. |
+| **S-** | 5. Residen3d Raster | Raster 32 | `raster32` | Raster forced onto 32-bit pixels (20-bit depth, 5-bit palette, 7-bit shade) even where 64-bit atomics exist. | Ablation: the gap to Raster is what 64-bit atomics buy. Identical to Raster on GPUs without them. |
+| **A+** | 5. Residen3d Raster | Raster − HiZ | `raster_nohz` | Raster visits every cube in view, including the ones completely hidden by other cubes. | This comparison removes the depth pyramid and second phase. It can run faster in open views with little overlap. |
+| **A+** | 5. Residen3d Raster | Raster − EZ | `raster_noez` | Every covered compute pixel issues an atomic write, even where a nearer cube already covers it. | This isolates the cost of issuing atomic writes for hidden pixels. The depth test still records visibility for the next frame. |
+| **A+** | 5. Residen3d Raster | Raster 32 B | `raster_stored` | Raster reading Ultra's stored 32-byte cubes plus a colour, instead of 24 bytes with everything else recomputed. | The motion update reads and writes 64 B per cube, compared with 48 B for Raster. Drawing can read more data. The largest state buffer needs 32 B per cube. |
 
 <details>
 <summary><b>What each grade letter means</b></summary>
 
 | Grade | Technique class | Versions |
 |:---:|---|---|
-| **S** | Resident Raster draws small cubes in compute and checks for occlusion. | `raster` (S★), `raster32` (S-) |
-| **A** | Everything on the GPU, plus occlusion culling and 7-vertex cubes (Resident Ultra). | `ultra` (A★), `ultra_nohz` (A-), `ultra_box` (A-), `raster_nohz` (A+), `raster_noez` (A+), `raster_stored` (A+) |
+| **S** | Residen3d Raster draws small cubes in compute and checks for occlusion. | `raster` (S★), `raster32` (S-) |
+| **A** | Everything on the GPU, plus occlusion culling and 7-vertex cubes (Residen3d Ultra). | `ultra` (A★), `ultra_nohz` (A-), `ultra_box` (A-), `raster_nohz` (A+), `raster_noez` (A+), `raster_stored` (A+) |
 | **B** | Cubes live and move in GPU memory; the CPU sends only a command packet (group 3). | `gpu` (B), `hybrid` (B+★) |
 | **C** | C/wasm moves the cubes on the CPU and uploads compact records to raw WebGPU (group 2). | `gc` (C), `gc16` (C), `gct` (C+★) |
 | **D** | C/wasm feeding Three.js, or JavaScript feeding raw WebGPU. | `instc` (D), `twgpu` (D+★), `gjs` (D-) |
@@ -182,11 +182,11 @@ Measured on Windows 10 x64, Chrome 159.0, 120 Hz display, Cross-Origin Isolated 
 
 ---
 
-## Why Resident Is Faster: The 5 Bottlenecks
+## Why Residen3d Is Faster: The 5 Bottlenecks
 
 ![Four Stages of Browser 3D Execution](assets/resident-architecture.png)
 
-Comparing `THREE.Mesh` directly to `WebGPU + C/Wasm` normally conflates **five separate optimizations**. Resident adds intermediate fair baselines so every single jump is isolated and measured independently:
+Comparing `THREE.Mesh` directly to `WebGPU + C/Wasm` normally conflates **five separate optimizations**. Residen3d adds intermediate fair baselines so every single jump is isolated and measured independently:
 
 ### 1. Draw Calls & Scene Graph Traversal (`190.8 ms` → `8.36 ms` @ 100k)
 In `three.js Mesh`, 100,000 cubes allocate 100,000 `THREE.Mesh` objects on the V8 heap. Every frame, Three.js traverses the scene graph, recomputes `matrixWorld` from `position + quaternion + scale`, frustum-tests each bounding sphere in JS, and issues **100,000 WebGL draw calls** (`170.8 ms` in `renderer.render()` alone!). Switching to `THREE.InstancedMesh` collapses submission to **1 draw call** (`0.32 ms`), immediately shifting the bottleneck from the driver to JavaScript math (`69.25 ms` @ 1M).
@@ -211,7 +211,7 @@ Even with fast C math, `Three.js + C/Wasm` still pushes **61.0 MiB per frame** (
 ### 4. Multi-Core Wasm `SharedArrayBuffer` Threads (`120.0 FPS` @ 1M from CPU)
 Compiling the exact same [`src/sim.c`](src/sim.c) with `-matomics -mbulk-memory -Wl,--import-memory,--shared-memory` produces `sim_mt.wasm` (`10.7 KB`). A persistent Web Worker pool sleeps on `Atomics.wait()` and wakes each frame via `Atomics.notify()` to execute `step16()` across disjoint cache-aligned slices in parallel—bringing 1,000,000-body CPU simulation down to **`6.45 ms` (`7.17 ms` total CPU)** and locking **120.0 FPS**.
 
-### 5. Why True Zero-Copy Means **Resident** VRAM State + C/Wasm Command Packets
+### 5. Keeping state in VRAM with C/Wasm command packets
 > [!NOTE]
 > **Browser Security Invariant:** A browser GPU can **never** DMA-read WebAssembly linear memory directly, and WebGPU `MAP_WRITE` buffers are isolated `ArrayBuffer`s outside the Wasm heap. Therefore, **any CPU-simulated state must pay at least one copy per frame**.
 
@@ -222,9 +222,9 @@ The only true zero-per-body-copy architecture is keeping hot simulation state **
 
 ---
 
-## Resident Ultra: Attacking the GPU Floor
+## Residen3d Ultra: Attacking the GPU Floor
 
-Once the CPU cost hits 0.07 ms, the frame budget is the GPU: **6.41 ms at 1M** in the sweep above, and it grows faster than linearly (0.38 ms at 100k, 4.5 ms at 500k). Resident Ultra (tier 4 in the page) goes after that cost. It keeps the C/Wasm director and its 384-byte command frame, and changes everything the GPU does:
+Once the CPU cost hits 0.07 ms, the frame budget is the GPU: **6.41 ms at 1M** in the sweep above, and it grows faster than linearly (0.38 ms at 100k, 4.5 ms at 500k). Residen3d Ultra (tier 4 in the page) goes after that cost. It keeps the C/Wasm director and its 384-byte command frame, and changes everything the GPU does:
 
 | Technique | What it removes |
 |---|---|
@@ -237,7 +237,7 @@ Two **ablation paths** make each gain measurable on your hardware: **Ultra witho
 
 ### Ultra results: GPU ms per frame (Windows · Chrome 159 · 120 Hz, Scaling Sweep)
 
-| Cubes | Hybrid (previous best) | Ultra without Hi-Z | Ultra with boxes | **Resident Ultra** | Ultra drawn (culled) | Ultra FPS |
+| Cubes | Hybrid (previous best) | Ultra without Hi-Z | Ultra with boxes | **Residen3d Ultra** | Ultra drawn (culled) | Ultra FPS |
 |---:|---:|---:|---:|---:|---:|---:|
 | 100k | 0.38 | 0.11 | 0.19 | **0.15** | 82,311 (18%) | 120 |
 | 500k | 4.48 | 1.44 | 1.65 | **1.50** | 327,965 (34%) | 120 |
@@ -254,9 +254,9 @@ What the numbers say:
 - **Hexagon cubes save 9 to 22% of GPU time** at every count (Ultra with boxes against Ultra).
 - **Hi-Z occlusion only pays off once the scene is dense.** At 100k and 500k its passes cost more than they save. It cuts GPU time by 5% at 2M, 11% at 4M and **23% at 8M**, where it skips nearly half the cubes.
 
-## Resident Raster: Skipping the Triangle Pipeline
+## Residen3d Raster: Skipping the Triangle Pipeline
 
-At 8M cubes, Ultra still feeds about 4M hexagons to the hardware rasterizer every frame: 24M triangles, most of them covering 1 to 5 pixels. Six triangles, 7 vertex invocations and a trip through the fixed-function front end, to light up 3 pixels, is a poor trade. Resident Raster (tier 5 in the page) draws small and mid-size cubes with no triangles at all, in three tiers by screen size:
+At 8M cubes, Ultra still feeds about 4M hexagons to the hardware rasterizer every frame: 24M triangles, most of them covering 1 to 5 pixels. Six triangles, 7 vertex invocations and a trip through the fixed-function front end, to light up 3 pixels, is a poor trade. Residen3d Raster (tier 5 in the page) draws small and mid-size cubes with no triangles at all, in three tiers by screen size:
 
 | Technique | What it does |
 |---|---|
@@ -293,8 +293,8 @@ Compare GPU ms for Raster and Raster − HiZ at the same size and view. The extr
 Prebuilt Wasm binaries and the self-contained [`dist/index.html`](dist/index.html) are checked into `dist/`. Just run the zero-dependency Python 3 server (which attaches the `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` headers required by browsers for `SharedArrayBuffer`):
 
 ```bash
-git clone https://github.com/palamudin/Resident.git
-cd Resident
+git clone https://github.com/palamudin/Residen3d.git
+cd Residen3d
 python3 serve.py 8080
 ```
 
@@ -472,7 +472,7 @@ The same terms the page's Guide explains.
 ## Repository Structure
 
 ```text
-Resident/
+Residen3d/
 ├── src/
 │   ├── sim.c          # Freestanding C/Wasm SIMD128 physics, f16/snorm16 packer, mat4 expander & C director
 │   └── index.html     # Single-page harness: version catalog (MODES), Three.js WebGL/WebGPU, WGSL shaders, worker pool, guide & analytics UI

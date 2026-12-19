@@ -9,7 +9,7 @@ function asBytes(input) {
 export async function createWasmFlight(routeBytes, wasmBytes) {
   if (!wasmBytes) {
     const response = await fetch(new URL("./flight.wasm", import.meta.url));
-    if (!response.ok) throw new Error("Could not load the Resident Wasm flight driver: HTTP " + response.status);
+    if (!response.ok) throw new Error("Could not load the Residen3d Wasm flight driver: HTTP " + response.status);
     wasmBytes = await response.arrayBuffer();
   }
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
