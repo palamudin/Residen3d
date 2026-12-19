@@ -8,6 +8,14 @@ export function jetpackInstrument(p){
     if(Number.isFinite(p.chargeCooldown)&&percent<99.99)return line('charging','Recharging')
     return line('ready',percent>0?'Shift · Ready':'Empty · no recharge')
   }
+  if(j.continuous){
+    const need=p.grounded?j.launchMinimum:j.minimumPulse
+    const ready=j.availablePulse>=need
+    if(j.needsRelease&&ready)return line('release','Release Shift to rearm')
+    if(p.chargeCooldown>0)return line('waiting','Recharge in '+Math.max(.1,p.chargeCooldown).toFixed(1)+' s'+(ready?' · Hold Shift':''))
+    if(!ready)return line('charging','Charging · Low charge')
+    return line(percent<99.99?'charging':'ready',p.grounded?'Hold Shift · Launch':'Hold Shift · Boost')
+  }
   if(j.needsRelease)return line('release','Release Shift to rearm')
   const fire=j.availablePulse>=j.minimumPulse
   const boost=j.availablePulse>=j.fullPulse?'full pulse ready':'short pulse ready'

@@ -21,11 +21,14 @@ export const BOOST_PROFILE='ridge-wing-flight/v10'
 export const RIDGE_BOOST_PROFILE='ridge-wing-flight/ridge-pitch-v3'
 export const FLOW_PROFILE='ridge-wing-flight/v11'
 export const RIDGE_FLOW_PROFILE='ridge-wing-flight/ridge-pitch-v4'
-const flowProfile=p=>p===FLOW_PROFILE||p===RIDGE_FLOW_PROFILE
+export const PACK_PROFILE='ridge-wing-flight/v12'
+export const RIDGE_PACK_PROFILE='ridge-wing-flight/ridge-pitch-v5'
+const packProfile=p=>p===PACK_PROFILE||p===RIDGE_PACK_PROFILE
+const flowProfile=p=>p===FLOW_PROFILE||p===RIDGE_FLOW_PROFILE||packProfile(p)
 export const directionalProfile=p=>p===BOOST_PROFILE||p===RIDGE_BOOST_PROFILE||flowProfile(p)
 export const stuntProfile=p=>p===STUNT_PROFILE||p===RIDGE_STUNT_PROFILE||directionalProfile(p)
 export const pitchProfile=p=>p===PITCH_PROFILE||p===RIDGE_PITCH_PROFILE||stuntProfile(p)
-export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE||p===STUNT_PROFILE||p===BOOST_PROFILE||p===FLOW_PROFILE
+export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE||p===STUNT_PROFILE||p===BOOST_PROFILE||p===FLOW_PROFILE||p===PACK_PROFILE
 export const thermalProfile=p=>p===SURF_PROFILE||surfaceProfile(p)
 export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||pitchProfile(p)||thermalProfile(p)
 export const packetLength=p=>stuntProfile(p)?12:pitchProfile(p)?11:surfaceProfile(p)?10:9
@@ -95,7 +98,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   const upper=(x,z)=>{const y=heightAt(x,z);return Number.isFinite(y)?Math.max(0,y):0}
   const wind=createWind(env,upper,domain.thermal,surf?domain.convective:null)
   const groundField=(x,z)=>upper(x,z)+env.groundClearance
-  const directional=directionalProfile(profile),carryMomentum=flowProfile(profile),booster=surf?domain.convective.boostThrust:24.5
+  const directional=directionalProfile(profile),carryMomentum=flowProfile(profile),heldPack=packProfile(profile),booster=surf?domain.convective.boostThrust:24.5
   const gust=walk?flightTurbulence(env.seed):null
   let airX=wind.x,airZ=wind.z
   let tick=0,x=origin.x,y=Math.max(origin.y,upper(origin.x,origin.z)+env.groundClearance),z=origin.z
@@ -104,7 +107,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   const v=grounded?{x:0,y:0,z:0}:{x:-Math.sin(yaw)*initial.horizontalSpeed+airX,z:-Math.cos(yaw)*initial.horizontalSpeed+airZ,y:-initial.sink}
   const acceleration={x:0,y:0,z:0}
   let fuelSeconds=origin.fuel*boostCapacity,pulseLeft=0,wasHeld=false
-  let groundJet=false,wasSpace=false,spaceFromGround=false,chargeCooldown=0,chargeTicks=0,landings=0,jumps=0,liftOffs=0,stride=0,groundPitch=origin.pitch
+  let groundJet=false,packBlocked=false,wasSpace=false,spaceFromGround=false,chargeCooldown=0,chargeTicks=0,landings=0,jumps=0,liftOffs=0,stride=0,groundPitch=origin.pitch
   let gustSpeed=0,eyeLift=grounded?FOOT.walkEye:0
   if(grounded)y=groundField(x,z)
   function charging(burn){
@@ -177,6 +180,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
     step(input){
       const [elevate,lean,boost,brakeBits,aimX,aimY,lookX,lookY,look,space=0,mode=0,gesture=0]=inputPacket(input,profile)
       rightLook=Boolean(look)
+      if(heldPack&&!boost){packBlocked=false;groundJet=false}
       if(directional){strideInput=mix(strideInput,lean/127,.16);pitchInput=mix(pitchInput,elevate/127,.16)}
       const fromGround=grounded,lookSign=mode===2?-1:1
       stunts?.step(gesture,fromGround,y-groundField(x,z),airSpeed,elevate,lean)
@@ -192,14 +196,19 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
           if(aimX)yaw=angle(yaw+aimX/127*3.35*DT)
           if(aimY)groundPitch=clamp(groundPitch+aimY/127*2.2*DT*lookSign,-.78,.72)
           aimYaw=yaw;aimPitch=groundPitch
-          const canLift=boost===1&&!wasHeld&&(quick?fuelSeconds>=RECHARGE.minPulseSeconds:fuelSeconds>.045)&&
-            (!directional||booster*Math.sin(groundPitch)>FIT.g+1)
+          const canLift=boost===1&&!wasHeld&&(heldPack?!packBlocked&&fuelSeconds>=.23:
+            (quick?fuelSeconds>=RECHARGE.minPulseSeconds:fuelSeconds>.045)&&
+            (!directional||booster*Math.sin(groundPitch)>FIT.g+1))
           const canJump=jumpEdge&&Math.hypot(v.x,v.z)>=FOOT.jumpStart
           if(canLift||canJump){
-            if(canLift){pulseLeft=Math.min(boostPulse,fuelSeconds);pulses++;liftOffs++;groundJet=!directional;v.y=directional?0:FOOT.jetKick}
+            if(canLift){
+              pulseLeft=Math.min(heldPack?boostCapacity:boostPulse,fuelSeconds);pulses++;liftOffs++
+              groundJet=heldPack||!directional;v.y=directional?0:FOOT.jetKick
+              if(heldPack)wasHeld=true // Don't count a second ignition on this same tick.
+            }
             else{v.y=FOOT.jumpSpeed;jumps++}
             grounded=false;spaceFromGround=Boolean(space)
-            aimPitch=clamp(groundPitch,-.58,directional?.72:.42);flightPitch=clamp(aimPitch,-.43,.30)
+            aimPitch=heldPack&&canLift?clamp(Math.max(.30,groundPitch),.30,.72):clamp(groundPitch,-.58,directional?.72:.42);flightPitch=clamp(aimPitch,-.43,.30)
             pitch=0;stride=0
           }else{
             spaceFromGround=Boolean(space)
@@ -286,11 +295,16 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
         headYaw=clamp(headYaw+(lookX/127)*1.8*DT,-neckYaw,neckYaw)
         headPitch=clamp(headPitch+(lookY/127)*1.4*DT*lookSign,directional?-1.44:-.86,.86)
       }else{headYaw*=.948;headPitch*=.948;}
-      if(boost===1&&!wasHeld&&pulseLeft<=0&&(quick?fuelSeconds>=RECHARGE.minPulseSeconds:fuelSeconds>1e-9)){pulseLeft=Math.min(boostPulse,fuelSeconds);pulses++;if(walk)groundJet=false}
+      if(heldPack&&!boost)pulseLeft=0
+      if(boost===1&&!wasHeld&&pulseLeft<=0&&(heldPack?!packBlocked&&fuelSeconds>=RECHARGE.minPulseSeconds:quick?fuelSeconds>=RECHARGE.minPulseSeconds:fuelSeconds>1e-9)){
+        pulseLeft=Math.min(heldPack?boostCapacity:boostPulse,fuelSeconds);pulses++;if(walk)groundJet=false
+      }
       wasHeld=boost===1
       const burn=walk&&pulseLeft<1e-9?0:Math.min(DT,pulseLeft,fuelSeconds)
       fuelSeconds=Math.max(0,fuelSeconds-burn);pulseLeft=Math.max(0,pulseLeft-burn)
+      if(heldPack&&fuelSeconds<1e-9)fuelSeconds=0
       if(walk&&pulseLeft<1e-9)pulseLeft=0
+      if(heldPack&&boost&&pulseLeft===0){packBlocked=true;groundJet=false}
       boosting=burn>1e-9
       if(boosting)boostTicks++
       charging(burn)
@@ -355,6 +369,15 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
         thrust=booster*(burn/DT)
         const direction=thrustNose(tilt)+(stunts?.flip??0)
         thrustForward=Math.cos(direction);thrustUp=Math.sin(direction)
+        if(heldPack&&groundJet){
+          const near=clamp(1-Math.max(0,y-groundField(x,z))/11,0,1)
+          // Arcade ground-pressure assist: strongest at contact, fading
+          // continuously by 11 m AGL. Ordinary in-air thrust is unchanged.
+          const cushion=near*near*(3-2*near)
+          thrustUp=mix(thrustUp,Math.max(thrustUp,1.55),cushion)
+          thrustForward*=1-.20*cushion
+          if(near===0)groundJet=false
+        }
       }else if(thrust&&tilt>0){
         const jetPitch=mix(Math.atan2(thrustUp,thrustForward),1.48,tilt)
         thrustForward=Math.cos(jetPitch);thrustUp=Math.sin(jetPitch)
@@ -377,6 +400,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
         if(hit.landed){
           grounded=true;landings++;groundPitch=clamp(viewPitch,-.70,.62)
           spaceFromGround=Boolean(space);pulseLeft=0;groundJet=false;stride=0
+          if(heldPack&&boost)packBlocked=true
         }
       }else{
         if(laneFloor>y+1.2){v.x*=.43;v.z*=.43;v.y=Math.max(0,v.y);contact=true}
@@ -453,7 +477,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       fuel:fuelSeconds/boostCapacity,updraft,boosting,contact,contactTicks,boostTicks,pulses,updraftTicks,positiveThermalTicks,minHeight,maxHeight,
       ...(stunts?{aerobatics:stunts.snapshot(),wingContacts}:null),
       ...(walk?{grounded,groundSpeed:grounded?Math.hypot(v.x,v.z):0,jumps,liftOffs,landings,chargeCooldown,gustSpeed,stride:grounded?stride:0}:null),
-      ...(quick?{jetpack:{needsRelease:wasHeld,remainingPulse:pulseLeft,availablePulse:Math.min(boostPulse,fuelSeconds),
+      ...(quick?{jetpack:{...(heldPack?{continuous:true,launchMinimum:.23}:null),needsRelease:heldPack?packBlocked:wasHeld,remainingPulse:pulseLeft,availablePulse:Math.min(heldPack?boostCapacity:boostPulse,fuelSeconds),
         minimumPulse:RECHARGE.minPulseSeconds,fullPulse:boostPulse,cells:fuelSeconds/boostPulse}}:null)}}
   })
 }

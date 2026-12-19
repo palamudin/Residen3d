@@ -1,6 +1,6 @@
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,projectAim,MAX_TICKS,SIM_HZ,FLOW_PROFILE,RIDGE_FLOW_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,SIM_HZ,PACK_PROFILE,RIDGE_PACK_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {pitchMenus} from './pitch-mode.mjs'
 import {cameraMenus} from './camera-mode.mjs'
@@ -338,7 +338,7 @@ async function runLive(job,record,span=null){
     const start=useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}):
       !replay&&!options.coast&&options.site==='thermal'?ridgeThermalStart(backend.heightAt,backend.domain):
       cloudLaunch?underbaseStart(backend.domain,backend.heightAt,options.coast):undefined
-    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?FLOW_PROFILE:RIDGE_FLOW_PROFILE})
+    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?PACK_PROFILE:RIDGE_PACK_PROFILE})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot,openingPose:livePose(pilot)}
   },signal,status)

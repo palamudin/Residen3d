@@ -868,3 +868,53 @@ test('coasting, simple inputs, and a released trick keep the prior trajectory; t
     assert.deepEqual(flow.pose(),old.pose())
   }
 })
+
+test('ground pressure lifts off level; holding Shift draws all cells without a dead tick',async t=>{
+  const {PACK_PROFILE,FLOW_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const calm={...domain,convective:{...domain.convective,column:()=>()=>0}}
+  const opt={domain:calm,environment,heightAt:flat,start:{...st,pitch:0},profile:PACK_PROFILE}
+  const go=STUNT_IDLE.slice();go[2]=1
+  const p=createPilot(opt),old=createPilot({...opt,profile:FLOW_PROFILE})
+  const tape=createRecorder(opt)
+  const samples={}
+  for(let i=1;i<=288;i++){
+    p.step(go);old.step(go);tape.record(go)
+    const state=p.snapshot()
+    assert.equal(state.boostTicks,i);assert.ok(state.boosting&&!p.grounded)
+    if([1,96,192,288].includes(i))samples[i]=state
+  }
+  assert.ok(old.grounded&&old.snapshot().fuel===1)
+  assert.ok(samples[1].velocity[1]>.14&&samples[1].velocity[1]<.35,'first tick adds acceleration, not a teleport')
+  assert.ok(samples[96].position[1]-st.y>6&&samples[96].velocity[1]>12)
+  assert.ok(samples[288].position[1]-st.y>20)
+  assert.equal(samples[288].pulses,1);assert.equal(samples[288].liftOffs,1)
+  assert.equal(samples[288].fuel,0)
+  repeat(p,go,380)
+  assert.equal(p.snapshot().pulses,1,'a dry held key must not auto-stutter on recharging')
+  assert.ok(p.snapshot().fuel>.1)
+  p.step(STUNT_IDLE);p.step(go)
+  assert.equal(p.snapshot().pulses,2)
+  const replay=replayer(tape.export(),flat,calm);replay.advance(288)
+  assert.deepEqual(replay.pilot.snapshot(),samples[288])
+  t.diagnostic(JSON.stringify(Object.entries(samples).map(([tick,s])=>({tick,gain:s.position[1]-st.y,vy:s.velocity[1],fuel:s.fuel}))))
+})
+
+test('letting go cuts thrust immediately; initial airborne thrust is unchanged and continuous',async()=>{
+  const {PACK_PROFILE,RIDGE_PACK_PROFILE,FLOW_PROFILE,RIDGE_FLOW_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const {ridgeWorldDomain}=await import('../showcase/ridge-region.mjs')
+  const go=STUNT_IDLE.slice();go[2]=1
+  for(const [profile,previous,area] of [[PACK_PROFILE,FLOW_PROFILE,domain],[RIDGE_PACK_PROFILE,RIDGE_FLOW_PROFILE,ridgeWorldDomain(1,false,false)]]){
+    const opt={domain:area,heightAt:()=>0,start:{...area.start,y:920,pitch:.4,speed:42}}
+    const p=createPilot({...opt,profile}),old=createPilot({...opt,profile:previous})
+    repeat(p,go,96);repeat(old,go,96)
+    assert.equal(p.snapshot().boostTicks,96)
+    assert.deepEqual(p.snapshot().position,old.snapshot().position)
+    assert.deepEqual(p.snapshot().velocity,old.snapshot().velocity)
+    const fuel=p.snapshot().fuel
+    p.step(STUNT_IDLE)
+    assert.equal(p.snapshot().boosting,false)
+    assert.equal(p.snapshot().fuel,fuel)
+    assert.equal(p.snapshot().jetpack.remainingPulse,0)
+    p.step(go);assert.ok(p.snapshot().boosting)
+  }
+})
