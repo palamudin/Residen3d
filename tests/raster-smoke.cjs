@@ -53,6 +53,24 @@ async function smoke() {
       }
       return { device, count: b.modes().length, results };
     });
+    // Only opt in on a device with sufficient free VRAM for the full workload.
+    if (process.env.RESIDENT_256M === '1') {
+      const full = await page.evaluate(async () => {
+        const b = window.__bench;
+        b.zoom(false);
+        if (!b.count(256000000)) throw Error('256M exceeds the device buffer limit');
+        if (!await b.setMode('raster')) throw Error(document.querySelector('#msg').textContent);
+        await b.snap('image/png');
+        await b.snap('image/png');
+        return { debug: await b.debug(), passes: b.passes() };
+      });
+      const d = full.debug;
+      assert.ok(d.inView > 100000000 && d.hidden > 0 && d.filled > 0.01);
+      assert.equal(d.rasterized + d.hardware + d.hidden + d.tiny, d.inView);
+      assert.equal(d.deferred, d.deferredBits);
+      assert.equal(full.passes.names.length, 7);
+      console.log('256M functional check', JSON.stringify(full));
+    }
     assert.deepEqual(errors, []);
     assert.equal(report.count, 18);
     for (const [id, { first, debug, passes }] of Object.entries(report.results)) {
