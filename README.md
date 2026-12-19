@@ -18,11 +18,11 @@
 
 ---
 
-## Matter Lab Studio
+## Matter Lab 0.3
 
-Grow a mineral slab, paint heat into basalt and inspect how the molten surface lights its surroundings. [Matter Lab](benchmarks/matter-lab/) uses Resident's staging ring and GPU timestamps with a WebGPU height-field renderer and a SIMD WebAssembly fallback.
+[Matter Lab](benchmarks/matter-lab/) now includes a fracture lab and a surface studio. Freeze timber, crush basalt, buckle an alloy column, reverse pressure on a hollow shell or cycle ceramic through heating and cooling. Scrub the timeline to the first broken bond, pin a run and change one condition. The [opposing strains experiment](benchmarks/matter-lab/#opposing-strains) shows how local expansion and contraction can hide damage in the average.
 
-Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. The [material export guide](benchmarks/matter-lab/#bake-maps-for-another-renderer) covers seeded, offline texture generation.
+Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. Choose **Surface studio** for the mineral slab, lava and [PBR map exports](benchmarks/matter-lab/#bake-maps-for-another-renderer). Both views use Resident's staging ring and GPU timestamps with a SIMD WebAssembly fallback.
 
 ## Ridge flight functionality bench
 

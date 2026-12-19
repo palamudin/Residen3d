@@ -1,4 +1,4 @@
-const panel=$('lights'),settings=document.querySelector('aside'),mobilePanel=matchMedia('(max-width:790px)');
+const panel=$('lights'),settings=document.querySelector('.layout aside'),mobilePanel=matchMedia('(max-width:790px)');
 function movePanel(){
  const floating=stage.classList.contains('wide')||mobilePanel.matches;
  (floating?stage:settings).append(panel);
@@ -47,4 +47,3 @@ $('rigReset').onclick=()=>chooseRig(rig.tint);
 $('freeze').onclick=()=>run(paused);
 aa.onchange=queue;rigSync();
 if(!studioCore){$('lampBtn').hidden=true;$('frameSize').disabled=true}
-startGPU();
