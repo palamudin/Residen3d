@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Resident2d: PixiJS vs C/Wasm vs GPU-Resident WebGPU, up to 256M Sprites</title>
+<title>Residen2d: PixiJS vs C/Wasm vs GPU-Resident WebGPU, up to 256M Sprites</title>
 <meta name="claude:search" content="A browser 2D graphics benchmark: one scene of up to 256 million spinning coloured squares orbiting in a disk, drawn by 15 graded renderers from Canvas 2D and PixiJS to a WebGPU compute rasterizer. Pick a version, run the benchmark and compare CPU, GPU and fps bars. Dark stage with a live stats panel, version buttons with grade chips and a guide below.">
-<meta name="description" content="Resident2d, the 2D twin of Resident3d: one scene of orbiting, spinning sprites drawn by 15 graded versions in 5 groups, from Canvas 2D and PixiJS through C/Wasm SIMD128, GPU-resident WebGPU compute with indirect viewport culling and front-to-back early-z, to a compute rasterizer whose 32-bit pixels store the winning sprite's index. Every version and option is explained on the page; window.__bench.describe() returns the same as JSON.">
+<meta name="description" content="Residen2d, the 2D twin of Residen3d: one scene of orbiting, spinning sprites drawn by 15 graded versions in 5 groups, from Canvas 2D and PixiJS through C/Wasm SIMD128, GPU-resident WebGPU compute with indirect viewport culling and front-to-back early-z, to a compute rasterizer whose 32-bit pixels store the winning sprite's index. Every version and option is explained on the page; window.__bench.describe() returns the same as JSON.">
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
 <link crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <script type="importmap">
@@ -16,7 +16,7 @@
 }
 </script>
 <style>
-/* Shared look with Resident3d (src/index.html) */
+/* Shared look with Residen3d (src/index.html) */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f7f9f8, #090b0e);
@@ -303,9 +303,9 @@ pre {
 <header class="wrap">
   <div class="top-row">
     <div>
-      <h1>Resident2d: PixiJS vs C/Wasm vs GPU-Resident WebGPU, up to 256M Sprites</h1>
-      <p>The 2D twin of <a href="../">Resident3d</a>: the same five steps of savings, applied to flat sprites. One deterministic scene of orbiting, spinning squares, drawn by 15 versions in 5 groups, from Canvas 2D and PixiJS to a GPU compute rasterizer. Every button carries a <b>grade</b> (S fastest to F slowest) and <b>★</b> marks the best version of each group. Hover any button or option for what it does, or read the <a href="#guide">guide</a> and the <a href="#map">3D → 2D map</a> below.</p>
-      <p class="sib">Sibling page: <a href="../">Resident3d (1M to 256M cubes)</a></p>
+      <h1>Residen2d: PixiJS vs C/Wasm vs GPU-Resident WebGPU, up to 256M Sprites</h1>
+      <p>The 2D twin of <a href="../">Residen3d</a>: the same five steps of savings, applied to flat sprites. One deterministic scene of orbiting, spinning squares, drawn by 15 versions in 5 groups, from Canvas 2D and PixiJS to a GPU compute rasterizer. Every button carries a <b>grade</b> (S fastest to F slowest) and <b>★</b> marks the best version of each group. Hover any button or option for what it does, or read the <a href="#guide">guide</a> and the <a href="#map">3D → 2D map</a> below.</p>
+      <p class="sib">Sibling page: <a href="../">Residen3d (10k to 256M cubes)</a></p>
     </div>
     <div class="env-pills">
       <span class="pill" id="p-gpu"><i></i>WebGPU</span>
@@ -412,9 +412,9 @@ pre {
 </section>
 
 <section class="notes wrap">
-  <h2 id="map">How Resident3d's Savings Carry Over to 2D</h2>
+  <h2 id="map">How Residen3d's Savings Carry Over to 2D</h2>
   <p class="small" style="margin:-4px 0 12px">Each row is one saving from the 3D page and what it becomes for flat sprites. In 2D most of them get stronger, because the draw order is known up front: a higher sprite index is always on top.</p>
-  <div class="table-wrap"><table class="map"><thead><tr><th>Saving</th><th>Resident3d (cubes)</th><th>Resident2d (sprites)</th><th>Version</th></tr></thead><tbody id="map-tbody"></tbody></table></div>
+  <div class="table-wrap"><table class="map"><thead><tr><th>Saving</th><th>Residen3d (cubes)</th><th>Residen2d (sprites)</th><th>Version</th></tr></thead><tbody id="map-tbody"></tbody></table></div>
 
   <h2>All 15 Versions: Grade, Technique &amp; Memory Traffic</h2>
   <div class="table-wrap">
@@ -511,7 +511,7 @@ const MODES = [
     desc: 'Game architecture: C/wasm runs gameplay (shockwaves) and the view, sending a 320 B packet. WGSL steps the sprites, tests each against the view rectangle, compacts survivors with workgroup-shared atomics (one global atomic per 256 sprites) and drives drawIndirect.'
   },
   {
-    id: 'ultra', tier: 'ultra', gpuMade: true, depthKeys: true, short: 'Ultra2d', tag: 'front-to-back', name: 'Resident Ultra2d (front-to-back early-z)',
+    id: 'ultra', tier: 'ultra', gpuMade: true, depthKeys: true, short: 'Ultra2d', tag: 'front-to-back', name: 'Residen2d Ultra2d (front-to-back early-z)',
     grade: 'A', best: true, plain: 'Everything on the GPU from the start: no sprite data is ever uploaded. Visible sprites are drawn front to back, so the depth test throws away the hidden pixels before they are coloured. Stores only position and velocity; size, spin and colour are recomputed.',
     why: 'Best of group 4: no upload ever, a 4-byte index per visible sprite instead of a 16-byte record, and almost no overdraw in a dense disk.',
     needs: 'WebGPU', simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 320, drawLbl: '1 dispatch + Indirect', bodyBytes: 16, bufBytes: 8,
@@ -532,11 +532,11 @@ const MODES = [
     desc: 'Ablation: Ultra2d with no depth attachment and src-alpha blending (as PixiJS and most 2D engines draw). Painter\'s order must then be exact, and a compacted visible list loses it (workgroups finish in any order), so it draws all N sprites in index order and collapses off-screen ones in the vertex shader. Every covered pixel of every sprite costs a framebuffer read-modify-write.'
   },
   {
-    id: 'raster', tier: 'raster', gpuMade: true, raster: true, short: 'Raster2d', tag: 'compute', name: 'Resident Raster2d (compute rasterizer)',
+    id: 'raster', tier: 'raster', gpuMade: true, raster: true, short: 'Raster2d', tag: 'compute', name: 'Residen2d Raster2d (compute rasterizer)',
     grade: 'S', best: true, plain: 'Small sprites skip the triangle hardware: a compute shader works out their pixels itself, and each pixel keeps the index of the top sprite with one 32-bit atomic. The colour is looked up from that index at the end. Only big sprites use triangles.',
     why: 'Expected best overall: one pass, 16 B per sprite, and a sprite of a few pixels costs a few atomics instead of two triangles. Works on every WebGPU GPU: no 64-bit atomics needed.',
     needs: 'WebGPU', simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 320, drawLbl: '1 dispatch + HW + resolve', bodyBytes: 16, bufBytes: 8,
-    desc: 'One compute pass steps every sprite and rasterizes it if its pixel box is at most 64 px²: for each covered pixel, atomicMax(pixel, index + 1). Painter\'s order is "highest index wins", so the max is exact and order-independent, and 32 bits hold it (Resident3d needs 64-bit atomics to pack depth and colour). Early-z: an atomicLoad skips pixels a higher index already owns. Bigger sprites go to the hardware as triangles whose fragment shader does the same atomicMax into the same buffer, so there is no merge step. A fullscreen pass turns indices into colours.'
+    desc: 'One compute pass steps every sprite and rasterizes it if its pixel box is at most 64 px²: for each covered pixel, atomicMax(pixel, index + 1). Painter\'s order is "highest index wins", so the max is exact and order-independent, and 32 bits hold it (Residen3d needs 64-bit atomics to pack depth and colour). Early-z: an atomicLoad skips pixels a higher index already owns. Bigger sprites go to the hardware as triangles whose fragment shader does the same atomicMax into the same buffer, so there is no merge step. A fullscreen pass turns indices into colours.'
   },
   {
     id: 'raster_noez', tier: 'raster', gpuMade: true, raster: true, short: 'Raster2d − EZ', tag: 'ablation', name: 'Raster2d without early-z',
@@ -560,21 +560,21 @@ const TIERS = [
     plain: 'No engine. The CPU moves the sprites (JavaScript or C/wasm) and uploads a 16 or 8-byte record per sprite every frame.' },
   { id: 'gpu', n: 3, name: 'GPU-Resident & Hybrid', mem: '0 B / sprite',
     plain: 'The sprites live and move in GPU memory. The CPU sends a 320-byte command packet per frame.' },
-  { id: 'ultra', n: 4, name: 'Resident Ultra2d', mem: '0 B ever · F2B',
+  { id: 'ultra', n: 4, name: 'Residen2d Ultra2d', mem: '0 B ever · F2B',
     plain: 'Created on the GPU and never uploaded. Visible sprites are drawn front to back so hidden pixels are never coloured.' },
-  { id: 'raster', n: 5, name: 'Resident Raster2d', mem: '16 B/sprite',
+  { id: 'raster', n: 5, name: 'Residen2d Raster2d', mem: '16 B/sprite',
     plain: 'Small sprites skip triangles: a compute shader writes their pixels, and each pixel keeps the top sprite\'s index. Up to 256M sprites.' }
 ];
 const GRADES = [
-  ['S', 'Small sprites skip the triangle pipeline: a compute shader writes their pixels (Resident Raster2d).'],
-  ['A', 'Everything on the GPU, plus front-to-back early-z (Resident Ultra2d).'],
+  ['S', 'Small sprites skip the triangle pipeline: a compute shader writes their pixels (Residen2d Raster2d).'],
+  ['A', 'Everything on the GPU, plus front-to-back early-z (Residen2d Ultra2d).'],
   ['B', 'Sprites live and move in GPU memory; the CPU sends only a command packet (group 3).'],
   ['C', 'C/wasm moves the sprites on the CPU and uploads compact records to raw WebGPU (group 2).'],
   ['D', 'An engine (PixiJS) fast path, or JavaScript feeding raw WebGPU.'],
   ['E', 'An engine scene graph with one object per sprite.'],
   ['F', 'One CPU drawing call per sprite.']
 ];
-const GRADE_NOTE = 'Grade = expected speed of the technique at 1M+ sprites in the default view, S fastest to F slowest; + and - order versions within a letter. ★ = the best version in its group. Versions tagged "ablation" are their group\'s best with one technique switched off, to measure what it buys, so they grade lower on purpose. Resident2d grades follow the measured Resident3d ladder and are provisional until 2D runs on real GPUs are in. Real results depend on the GPU and the view: zoomed in, culling and the Raster hardware hand-off matter more.';
+const GRADE_NOTE = 'Grade = expected speed of the technique at 1M+ sprites in the default view, S fastest to F slowest; + and - order versions within a letter. ★ = the best version in its group. Versions tagged "ablation" are their group\'s best with one technique switched off, to measure what it buys, so they grade lower on purpose. Residen2d grades follow the measured Residen3d ladder and are provisional until 2D runs on real GPUs are in. Real results depend on the GPU and the view: zoomed in, culling and the Raster hardware hand-off matter more.';
 const HUD_HELP = [
   ['fps / ms', 'Frames per second the page shows, and the average time between frames. Capped by the display refresh (120 fps on a 120 Hz screen): once two versions reach it, compare GPU ms instead.'],
   ['CPU sim', 'CPU time spent moving the sprites each frame (JavaScript or C/wasm, plus copying into PixiJS objects). Near zero when the GPU moves them.'],
@@ -597,7 +597,7 @@ const OPTIONS_HELP = [
 ];
 const GLOSSARY = [
   ['Sprite', 'One flat object on screen. Here every sprite is a spinning, pulsing coloured square; a game would texture it.'],
-  ['Painter\'s order', 'Drawing back to front so nearer things cover farther ones. In Resident2d the order is the sprite index: a higher index is always on top, in every version.'],
+  ['Painter\'s order', 'Drawing back to front so nearer things cover farther ones. In Residen2d the order is the sprite index: a higher index is always on top, in every version.'],
   ['Draw call', 'One "draw this" command to the GPU (or, for Canvas 2D, one fillRect). Each costs CPU time, so one per sprite stalls early.'],
   ['Scene graph', 'An engine\'s tree of objects (PixiJS Container and Sprite). Flexible, but every object\'s transform is rebuilt in JavaScript every frame.'],
   ['ParticleContainer', 'PixiJS\'s fast path for many sprites: light Particle objects with no children, packed straight into one buffer. Only the properties marked dynamic are repacked every frame.'],
@@ -623,7 +623,7 @@ const GLOSSARY = [
   ['Vsync cap', 'The page cannot show more frames than the display refreshes (60, 120 or 144 Hz). Versions at the cap are told apart by GPU ms.'],
   ['P50 / P95', 'Median and 95th-percentile frame time. A P95 far above the P50 means stutter.']
 ];
-// One row per Resident3d saving: what it becomes in 2D (rendered in the "3D → 2D" table)
+// One row per Residen3d saving: what it becomes in 2D (rendered in the "3D → 2D" table)
 const MAP_3D_2D = [
   ['Compiled math', 'C/wasm SIMD128 moves 4 cubes per instruction instead of JavaScript.', 'The same: C/wasm moves 4 sprites per instruction.', 'pxc, gc'],
   ['Smaller records', '64 B matrix → 32 B → 16 B (f16 + snorm16) per cube per frame.', '16 B → 8 B (snorm16 position, unorm16 angle and size). PixiJS uploads about 48 to 80 B per sprite.', 'gc8'],
@@ -646,7 +646,7 @@ const RESULT_FIELDS = {
   drawn: 'sprites drawn after culling (hybrid and GPU-created versions)', hardware: 'Raster2d: big sprites handed to the hardware triangle rasterizer',
   earlyZ: 'Raster2d early-z on or off', bodyBytes: 'bytes of state stored per sprite on the GPU', count: 'sprites in the scene'
 };
-const AGENT_NOTE = 'For agents and scripts: in this page, window.__bench.describe() returns everything in this guide as JSON (groups, versions with grades, the 3D → 2D map, options, live-panel fields, result fields, terms, test hooks), window.__bench.modes() lists the versions with what this device can run, and window.__bench.results holds the last run. Version ids are stable. In the repository, AGENTS.md is the entry point, and the MODES array in src/2d/index.html is the source of truth for Resident2d versions and grades (src/index.html for Resident3d).';
+const AGENT_NOTE = 'For agents and scripts: in this page, window.__bench.describe() returns everything in this guide as JSON (groups, versions with grades, the 3D → 2D map, options, live-panel fields, result fields, terms, test hooks), window.__bench.modes() lists the versions with what this device can run, and window.__bench.results holds the last run. Version ids are stable. In the repository, AGENTS.md is the entry point, and the MODES array in src/2d/index.html is the source of truth for Residen2d versions and grades (src/index.html for Residen3d).';
 const HOOKS = {
   'ready': 'a promise that resolves once the page has started (WebGPU device, first version)',
   'describe()': 'everything this page explains, as JSON',
@@ -1395,7 +1395,7 @@ function genScene(device, n, cmdBuf) {
 }
 
 // ======================================================================================
-// Group 4: Resident Ultra2d
+// Group 4: Residen2d Ultra2d
 // ======================================================================================
 async function ultraPath(n, variant) {
   const { device } = await getGPU();
@@ -1450,7 +1450,7 @@ async function ultraPath(n, variant) {
 }
 
 // ======================================================================================
-// Group 5: Resident Raster2d
+// Group 5: Residen2d Raster2d
 // ======================================================================================
 async function rasterPath(n, variant) {
   const { device } = await getGPU();
@@ -1828,7 +1828,7 @@ function drawSweep(all) {
 function envInfo() {
   const d = gpu?.device, i = gpu?.info || {};
   return {
-    page: 'Resident2d', userAgent: navigator.userAgent, crossOriginIsolated: self.crossOriginIsolated,
+    page: 'Residen2d', userAgent: navigator.userAgent, crossOriginIsolated: self.crossOriginIsolated,
     webgpu: gpu ? 'ok' : gpuErr ? 'unavailable: ' + gpuErr.message : 'not started',
     adapter: { vendor: i.vendor, architecture: i.architecture, device: i.device, description: i.description },
     timestampQuery: hasTS, features: d ? [...d.features].sort() : [],
@@ -1840,12 +1840,12 @@ function envInfo() {
 }
 function updateEnv() { $('env').textContent = JSON.stringify(envInfo(), null, 2); setPill('p-gpu', !!gpu, gpu ? 'WebGPU' : 'No WebGPU'); setPill('p-ts', hasTS, hasTS ? 'GPU timer' : 'No GPU timer'); }
 function makeRun(results, suite) {
-  return { about: 'Resident2d benchmark run. Every row is one version at one sprite count; fields explains each number.', when: new Date().toISOString(), suite, grade_note: GRADE_NOTE,
+  return { page: 'Residen2d', about: 'Residen2d benchmark run. Every row is one version at one sprite count; fields explains each number.', when: new Date().toISOString(), suite, grade_note: GRADE_NOTE,
     grades: Object.fromEntries(GRADES), fields: RESULT_FIELDS, device: envInfo(), results };
 }
 function reportMarkdown(run = lastRun) {
   if (!run) return 'No run yet.';
-  const L = [`# Resident2d report`, '', `${run.when} · suite ${run.suite} · ${run.device.adapter.description || run.device.adapter.vendor || 'unknown GPU'} · ${navigator.userAgent}`, '', GRADE_NOTE, '',
+  const L = [`# Residen2d report`, '', `${run.when} · suite ${run.suite} · ${run.device.adapter.description || run.device.adapter.vendor || 'unknown GPU'} · ${navigator.userAgent}`, '', GRADE_NOTE, '',
     '| Grade | Version | `id` | Count | fps | CPU ms | GPU ms | Upload / frame | Drawn | What it does |', '|:---:|---|---|---:|---:|---:|---:|---:|---:|---|'];
   for (const r of run.results) {
     const m = modeById(r.id);
@@ -1863,12 +1863,12 @@ function csv(run = lastRun) {
 const copy = async (txt, what) => { try { await navigator.clipboard.writeText(txt); $('copied').textContent = what + ' copied.'; } catch { $('copied').textContent = 'Clipboard blocked; see console.'; console.log(txt); } };
 $('copy-json').addEventListener('click', () => copy(JSON.stringify(lastRun, null, 2), 'JSON'));
 $('copy-md').addEventListener('click', () => copy(reportMarkdown(), 'Markdown report'));
-$('dl-csv').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' })); a.download = 'resident2d.csv'; a.click(); });
+$('dl-csv').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' })); a.download = 'residen2d.csv'; a.click(); });
 
 function describe() {
   return {
-    page: 'Resident2d', sibling: 'Resident3d (../ in the built site, src/index.html in the repository)',
-    about: 'A browser 2D benchmark: one deterministic scene of orbiting, spinning squares drawn by 15 versions in 5 groups, from Canvas 2D and PixiJS to a WebGPU compute rasterizer. The 2D twin of Resident3d: the same savings, applied to sprites.',
+    page: 'Residen2d', sibling: 'Residen3d (../ in the built site, src/index.html in the repository)',
+    about: 'A browser 2D benchmark: one deterministic scene of orbiting, spinning squares drawn by 15 versions in 5 groups, from Canvas 2D and PixiJS to a WebGPU compute rasterizer. The 2D twin of Residen3d: the same savings, applied to sprites.',
     grade_note: GRADE_NOTE, grades: Object.fromEntries(GRADES),
     groups: TIERS.map(T => ({ ...T, versions: MODES.filter(m => m.tier === T.id).map(m => m.id), best: MODES.find(m => m.tier === T.id && m.best)?.id })),
     versions: MODES.map(m => ({ id: m.id, group: m.tier, button: m.short, name: m.name, grade: m.grade, best: !!m.best, plain: m.plain, why: m.why, needs: m.needs || null, technical: m.desc, cap: capOf(m) })),

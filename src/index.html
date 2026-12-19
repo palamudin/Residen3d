@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Resident3d — Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</title>
-<meta name="description" content="Interactive browser 3D benchmark: one scene of moving cubes drawn by 18 graded versions in 5 groups, from Three.js (WebGL and WebGPU) through C/Wasm SIMD128 and threads, GPU-resident WebGPU compute with indirect frustum culling and Hi-Z occlusion culling, to a compute rasterizer with 64-bit atomics, up to 256M cubes. Every version and option is explained on the page; window.__bench.describe() returns the same as JSON.">
+<title>Residen3d — Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</title>
+<meta name="description" content="Residen3d compares 18 ways to render the same moving cubes in a browser, from Three.js (WebGL and WebGPU) through C/Wasm SIMD128 and threads, GPU-resident WebGPU compute with indirect frustum culling and Hi-Z occlusion culling, to a compute rasterizer with 64-bit atomics, up to 256M cubes. Every version and option is explained on the page; window.__bench.describe() returns the same as JSON.">
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
 <link crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <script type="importmap">
@@ -309,9 +309,9 @@ pre {
 <header class="wrap">
   <div class="top-row">
     <div>
-      <h1>Resident3d: Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</h1>
+      <h1>Residen3d: Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</h1>
       <p>One deterministic scene of orbiting, spinning cubes, drawn by 18 versions in 5 groups: from plain Three.js, through C/Wasm SIMD and threads, to a GPU compute rasterizer. Every button carries a <b>grade</b> (S fastest to F slowest) and <b>★</b> marks the best version of each group. Hover any button or option for what it does, or read the <a href="#guide">guide</a> below.</p>
-      <p style="margin-top:8px;font-size:13px">Sibling page: <a href="2d/" style="color:var(--accent);font-weight:600">Resident2d (the same savings for 2D sprites, vs PixiJS)</a></p>
+      <p style="margin-top:8px;font-size:13px">Sibling page: <a href="2d/" style="color:var(--accent);font-weight:600">Residen2d (the same savings for 2D sprites, vs PixiJS)</a></p>
     </div>
     <div class="env-pills">
       <span class="pill" id="p-gpu"><i></i>WebGPU</span>
@@ -581,7 +581,7 @@ const MODES = [
     desc: 'Flagship game architecture: C/Wasm runs gameplay anomalies & frustum plane math (384 B commands + 80 B view). WGSL compute steps bodies, frustum-culls via workgroup shared atomics, packs 16B survivors, and drives drawIndexedIndirect.'
   },
   {
-    id: 'ultra', tier: 'ultra', ultra: true, short: 'Ultra', tag: 'Hi-Z + Hex', name: 'Resident Ultra (Hi-Z + Hex)',
+    id: 'ultra', tier: 'ultra', ultra: true, short: 'Ultra', tag: 'Hi-Z + Hex', name: 'Residen3d Ultra (Hi-Z + Hex)',
     grade: 'A', best: true, plain: 'Everything on the GPU from the start: no cube data is ever uploaded. Cubes hidden behind nearer cubes are skipped (Hi-Z occlusion culling), and each cube is drawn as a 7-vertex hexagon instead of a 24-vertex box.',
     why: 'Best of group 4: 2.5× less GPU time than Hybrid at 1M, 93 fps at 8M. Occlusion culling pays from about 2M cubes.',
     needs: 'WebGPU',
@@ -605,7 +605,7 @@ const MODES = [
     desc: 'Ablation: Ultra with Hi-Z but ordinary 24-vertex / 36-index boxes. The gap to Ultra is what hexagon cubes buy.'
   },
   {
-    id: 'raster', tier: 'raster', ultra: true, raster: true, short: 'Raster', tag: 'compute', name: 'Resident Raster (compute rasterizer)',
+    id: 'raster', tier: 'raster', ultra: true, raster: true, short: 'Raster', tag: 'compute', name: 'Residen3d Raster (compute rasterizer)',
     grade: 'S', best: true, plain: 'Small cubes use a compute shader. Large cubes and cubes near the camera use triangles. A depth pyramid lets the GPU skip hidden cubes. Each cube stores 24 bytes of motion data.',
     why: 'Dense views can save many pixel writes. Compare GPU time with Raster − HiZ to see whether the extra passes pay off on this device.',
     needs: 'WebGPU. Raster uses 32-bit pixels when atomic-vec2u-min-max is unavailable',
@@ -657,16 +657,16 @@ const TIERS = [
     plain: 'No engine. The CPU moves the cubes (JavaScript or C/wasm) and uploads a 32 or 16-byte record per cube every frame.' },
   { id: 'gpu', n: 3, name: 'GPU-Resident & Hybrid', mem: '0 B / body',
     plain: 'The cubes live and move in GPU memory. The CPU sends 384 bytes of commands and 80 bytes of view data per frame.' },
-  { id: 'ultra', n: 4, name: 'Resident Ultra', mem: '0 B ever · Hi-Z',
+  { id: 'ultra', n: 4, name: 'Residen3d Ultra', mem: '0 B ever · Hi-Z',
     plain: 'Created on the GPU and never uploaded. Hidden cubes are skipped, and cubes are drawn as 7-vertex hexagons.' },
-  { id: 'raster', n: 5, name: 'Resident Raster', mem: '24 B/cube',
+  { id: 'raster', n: 5, name: 'Residen3d Raster', mem: '24 B/cube',
     plain: 'A compute shader draws small cubes. Hi-Z can skip hidden cubes. Up to 256M cubes.' }
 ];
 // Grade = the expected speed class of a version's technique at 1M+ cubes in the default camera
 // + and - order versions within a letter. Historical results predate two-phase Raster.
 const GRADES = [
-  ['S', 'Resident Raster draws small cubes in compute and checks for occlusion.'],
-  ['A', 'Everything on the GPU, plus occlusion culling and 7-vertex cubes (Resident Ultra).'],
+  ['S', 'Residen3d Raster draws small cubes in compute and checks for occlusion.'],
+  ['A', 'Everything on the GPU, plus occlusion culling and 7-vertex cubes (Residen3d Ultra).'],
   ['B', 'Cubes live and move in GPU memory; the CPU sends only a command packet (group 3).'],
   ['C', 'C/wasm moves the cubes on the CPU and uploads compact records to raw WebGPU (group 2).'],
   ['D', 'C/wasm feeding Three.js, or JavaScript feeding raw WebGPU.'],
@@ -1750,7 +1750,7 @@ async function gpuPath(kind, S) {
 }
 
 /* =====================================================================================
-   RESIDENT ULTRA — everything stays on the GPU, and the GPU only does work you can see.
+   Residen3d ULTRA — everything stays on the GPU, and the GPU only does work you can see.
    1. Bodies are created *on the GPU* (hash RNG init shader): zero bytes uploaded, ever,
       except the 384 B C/wasm command frame and a 208 B view block per frame.
    2. 32-byte packed bodies (f32 pos/vel + f16 scale/phase/spin + 16-bit octahedral axis):
@@ -2273,7 +2273,7 @@ async function ultraPath(kind, n) {
 }
 
 /* =====================================================================================
-   RESIDENT RASTER — the triangle front end never sees a small cube.
+   Residen3d RASTER — the triangle front end never sees a small cube.
    Ultra at 8M still pushes ~4M hexagons (~24M triangles of 1–5 px) through the fixed-function
    front end every frame. Raster replaces that with compute, in three tiers by screen size:
    1. One fused pass over every body. Each thread reads 24 B of moving state, integrates it and
@@ -3238,7 +3238,7 @@ async function setMode(id) {
     $('msg').textContent = id === 'mesh'
       ? `three.js Mesh is capped at ${MESH_MAX.toLocaleString()} objects to keep the browser responsive. Lower count or use InstancedMesh.`
       : mInfo0.ultra ? `${n.toLocaleString()} bodies need ${(n * (mInfo0.bufBytes || mInfo0.bodyBytes || 32) / 2 ** 20).toFixed(0)} MiB in one buffer; this GPU's per-buffer limit allows ${capOf(mInfo0).toLocaleString()} bodies on this path.`
-      : `${mInfo0.name} is capped at ${capOf(mInfo0).toLocaleString()} objects (CPU-side scene). Use a Resident Ultra or Raster path above 1M.`;
+      : `${mInfo0.name} is capped at ${capOf(mInfo0).toLocaleString()} objects (CPU-side scene). Use a Residen3d Ultra or Raster path above 1M.`;
     return false;
   }
   const my = ++token;
@@ -3552,7 +3552,8 @@ async function bench() {
   }
 
   results = {
-    about: 'Resident benchmark results: the same scene of moving cubes drawn by each version (id) in turn. Lower ms is better; fps is capped by the display refresh, so compare gpu ms between versions at the cap. "fields" explains every key of a result row and "grades" the grade letters. Every version and option is explained by window.__bench.describe() in the page, and in README.md and AGENTS.md at github.com/palamudin/Resident.',
+    page: 'Residen3d',
+    about: 'Residen3d benchmark results: the same scene of moving cubes drawn by each version (id) in turn. Lower ms is better; fps is capped by the display refresh, so compare gpu ms between versions at the cap. "fields" explains every key of a result row and "grades" the grade letters. Every version and option is explained by window.__bench.describe() in the page, and in README.md and AGENTS.md at github.com/palamudin/Residen3d.',
     fields: RESULT_FIELDS,
     grades: Object.fromEntries(GRADES),
     gradeNote: GRADE_NOTE,
@@ -3700,12 +3701,12 @@ function drawSweepChart() {
   sweepSVG('sweep-gpu', 'gpu', [
     { id: 'hybrid', label: 'Hybrid C + Indirect', color: '#fb7185' },
     { id: 'ultra_nohz', label: 'Ultra − HiZ', color: '#c084fc' },
-    { id: 'ultra', label: 'Resident Ultra', color: '#a855f7' },
+    { id: 'ultra', label: 'Residen3d Ultra', color: '#a855f7' },
     { id: 'raster_nohz', label: 'Raster − HiZ', color: '#a3e635' },
     { id: 'raster_noez', label: 'Raster − early-z', color: '#67e8f9' },
     { id: 'raster32', label: 'Raster 32-bit', color: '#22d3ee' },
     { id: 'raster_stored', label: 'Raster 32 B bodies', color: '#fb923c' },
-    { id: 'raster', label: 'Resident Raster', color: '#facc15' }
+    { id: 'raster', label: 'Residen3d Raster', color: '#facc15' }
   ]);
 }
 function sweepSVG(el, key, seriesDefs) {
@@ -3764,7 +3765,7 @@ $('copy-json').addEventListener('click', () => results && copyText(JSON.stringif
 function reportMarkdown(R) {
   const d = R.device, up = r => r.uploadMB < 0.01 ? `${Math.round(r.uploadMB * 1048576)} B` : `${fmt(r.uploadMB, 1)} MiB`;
   const L = [
-    `### Resident benchmark: ${R.count.toLocaleString()} cubes`, '',
+    `### Residen3d benchmark: ${R.count.toLocaleString()} cubes`, '',
     `${browserName()} · GPU: ${d?.adapter || 'unknown'} · 64-bit atomics: ${d?.atomics64 ?? 'n/a'} · timestamp queries: ${d?.timestampQuery ? 'yes' : 'no'} · cross-origin isolated: ${R.crossOriginIsolated ? 'yes' : 'no'} · upload for group 2: ${R.transport === 'ring' ? 'MAP_WRITE ring ×3' : 'queue.writeBuffer'} · suite: ${R.suite} · ${R.date.slice(0, 10)}`, '',
     `Grades: ${GRADE_NOTE}`, '',
     '| Grade | Version | id | CPU ms | GPU ms | Timed frames | FPS | Frame P50 / P95 ms | Cubes drawn | Upload / frame |',
@@ -3796,7 +3797,7 @@ $('dl-csv').addEventListener('click', () => {
     }
   }
   const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
-  const a = document.createElement('a'); a.href = url; a.download = `webgpu-bench-${results.count}.csv`; a.click();
+  const a = document.createElement('a'); a.href = url; a.download = `residen3d-${results.count}.csv`; a.click();
   URL.revokeObjectURL(url);
   $('copied').textContent = 'CSV downloaded.';
 });
@@ -3925,7 +3926,8 @@ const modesHere = () => MODES.map(m => ({
 }));
 window.__bench = { debug: () => cur?.debug?.(),
   describe: () => ({
-    about: 'Resident: one deterministic scene of orbiting, spinning cubes drawn by 18 versions in 5 groups, from Three.js to a GPU compute rasterizer, to measure what each browser 3D technique buys. Repository: github.com/palamudin/Resident3d (README.md, AGENTS.md).',
+    page: 'Residen3d',
+    about: 'Residen3d: one deterministic scene of orbiting, spinning cubes drawn by 18 versions in 5 groups, from Three.js to a GPU compute rasterizer, to measure what each browser 3D technique buys. Repository: github.com/palamudin/Residen3d (README.md, AGENTS.md).',
     gradeNote: GRADE_NOTE, grades: Object.fromEntries(GRADES), groups: TIERS, modes: modesHere(),
     options: Object.fromEntries(OPTIONS_HELP), livePanel: Object.fromEntries(HUD_HELP), glossary: Object.fromEntries(GLOSSARY),
     resultFields: RESULT_FIELDS, counts: COUNTS, device: deviceInfo(), hooks: BENCH_HOOKS, current: curId

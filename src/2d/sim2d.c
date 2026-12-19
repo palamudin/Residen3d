@@ -1,4 +1,4 @@
-// sim2d.c: freestanding C/Wasm SIMD128 core of Resident2d (no libc, no Emscripten).
+// sim2d.c: freestanding C/Wasm SIMD128 core of Residen2d (no libc, no Emscripten).
 //
 // The 2D twin of src/sim.c. One deterministic scene of N spinning squares ("sprites") orbiting a
 // central mass in a flat disk. State is structure-of-arrays in wasm linear memory:
@@ -10,7 +10,7 @@
 //   step8()   ->  8 B record per sprite: snorm16 x, y + unorm16 angle, scale (half the upload)
 //   build_cmd() -> 320 B command packet for the GPU-resident versions (view, time, gameplay events)
 // Draw order is the sprite index: a higher index is drawn on top (painter's order), so no sort is
-// ever needed. Every renderer in Resident2d, from Canvas 2D to the compute rasterizer, agrees on it.
+// ever needed. Every renderer in Residen2d, from Canvas 2D to the compute rasterizer, agrees on it.
 
 #include <wasm_simd128.h>
 

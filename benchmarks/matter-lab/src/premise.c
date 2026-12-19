@@ -1,4 +1,4 @@
-// Matter Lab, using Resident's C/Wasm SIMD128 data path. All hot data are held
+// Matter Lab, using Residen3d's C/Wasm SIMD128 data path. All hot data are held
 // in linear memory. The parallel WebGPU kernels share the same numeric source.
 #include <wasm_simd128.h>
 typedef unsigned int u32;

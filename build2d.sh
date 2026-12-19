@@ -1,6 +1,6 @@
 #!/bin/sh
-# Build Resident2d: C -> one wasm module (no Emscripten, no libc), inlined into one HTML page.
-#   src/2d/sim2d.c + src/2d/index.html  ->  dist/2d/index.html  (open at /2d/ next to Resident3d)
+# Build Residen2d: C -> one wasm module (no Emscripten, no libc), inlined into one HTML page.
+#   src/2d/sim2d.c + src/2d/index.html  ->  dist/2d/index.html  (open at /2d/ next to Residen3d)
 set -e
 cd "$(dirname "$0")"
 mkdir -p dist/2d

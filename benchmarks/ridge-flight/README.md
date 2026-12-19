@@ -1,8 +1,8 @@
-# Resident Ridge Flight Bench
+# Residen3d Ridge Flight Bench
 
 One local page. No ZIPs, Python server, or copy steps. Requires **Node.js 24 LTS**, Git, and a WebGPU-capable Chrome or Edge for the Ridge lanes.
 
-From the **Resident repository root**, run:
+From the **Residen3d repository root**, run:
 
 ```powershell
 node benchmarks/ridge-flight/run.mjs
@@ -20,10 +20,10 @@ At every duration, both lanes process the same fixed number of poses (nominal du
 
 ## Ownership and provenance
 
-- [Ridge](https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036): New Zealand coast scene, source assets, terrain/world assembly, seed placement and original native WebGPU passes, by **SamG-Coder and contributors**, MIT. The launcher uses the unmodified pinned clone; Vite adds two adapter exports, uses an optional tree-frustum override, and exposes the adapter metadata. No original binary asset is duplicated into Resident Git.
+- [Ridge](https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036): New Zealand coast scene, source assets, terrain/world assembly, seed placement and original native WebGPU passes, by **SamG-Coder and contributors**, MIT. The launcher uses the unmodified pinned clone; Vite adds two adapter exports, uses an optional tree-frustum override, and exposes the adapter metadata. No original binary asset is duplicated into Residen3d Git.
 - [ProcThreeTree v2.14.0](https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.14.0): generated tree geometry by **SamG-Coder and contributors**, MIT.
 - [Three.js](https://github.com/mrdoob/three.js/tree/r187): MIT; used for GLTF loading and math in Ridge and actual rendering in the WebGL2 adapter.
-- Resident: the route, local bench host, reduced Three.js render adapter, and C/Wasm lanes. The C/Wasm lane selects poses from Wasm memory and feeds actual `dist/sim_st.wasm` frustum planes to original Ridge visibility tests. Sphere decisions, geometry submission and all shaders are still JS/Ridge WebGPU. This is **not** a standalone Resident renderer or evidence of a full-scene zero-copy pipeline.
+- Residen3d: the route, local bench host, reduced Three.js render adapter, and C/Wasm lanes. The C/Wasm lane selects poses from Wasm memory and feeds actual `dist/sim_st.wasm` frustum planes to original Ridge visibility tests. Sphere decisions, geometry submission and all shaders are still JS/Ridge WebGPU. This is **not** a standalone Residen3d renderer or evidence of a full-scene zero-copy pipeline.
 
 Original notices: [SamG license](SamG-Ridge-LICENSE.txt) · [upstream project and dependency notices](upstream-notices.txt). Camera flight bytes and standalone CPU receipts are versioned with the bench.
 

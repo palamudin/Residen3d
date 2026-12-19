@@ -233,7 +233,7 @@ function readouts(r){
  const extra=volumePlot?['Free ΔV',signed(r[11])]:conf.form===3?['Mean radius',percent(r[19])]:conf.form===2?['Offset',r[20].toFixed(2)]:['Free ΔV',signed(r[11])];
  $('evStatus').innerHTML=[['Broken',fmtN(r[1])],['Fragments',fmtN(r[5])],['Mean temp',Math.round(r[8])+' °C'],extra].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('');
  $('evReadings').innerHTML=readings(r).map(([k,v])=>'<div class="row"><span>'+k+'</span><output>'+v+'</output></div>').join('');
- $('evNote').textContent=fmtN(geo.n)+' cells · '+fmtN(model.bonds.length)+' bonds · '+(deviceGPU?'Resident WebGPU':'Wasm SIMD')+'\n'+
+ $('evNote').textContent=fmtN(geo.n)+' cells · '+fmtN(model.bonds.length)+' bonds · '+(deviceGPU?'Residen3d WebGPU':'Wasm SIMD')+'\n'+
  (pin?'Pinned '+pin.conf.name+' · '+percent(pin.rows[tick][1]/pin.bonds)+' broken at tick '+tick+'. ':'')+
  (dead?'Drag to orbit, right-drag to pan. Adjusting a load repeats the run from tick 0.':'Solving '+all[0]+' / '+stopTick+'…');
  [...document.querySelectorAll('.evKeys span')].slice(0,3).forEach((node,i)=>{

@@ -18,5 +18,5 @@ open('dist/index.html','w').write(html)
 PY
 rm -f dist/sim.wasm
 ls -l dist
-# Resident2d (dist/2d/index.html) builds alongside: see build2d.sh
+# Residen2d (dist/2d/index.html) builds alongside: see build2d.sh
 sh ./build2d.sh
