@@ -8,6 +8,9 @@ const keyAction=Object.freeze({KeyA:left,ArrowLeft:left,KeyD:right,ArrowRight:ri
 const side=k=>k===left||k===right
 const sign=k=>k===left||k===rise?1:-1
 const TAU=Math.PI*2
+// Measure from the first key-down, and require a real release between taps.
+// A held directional key still cannot arm an aerobatic input.
+const TAP_HOLD_MAX_MS=220,DOUBLE_TAP_MAX_MS=380,DOUBLE_TAP_MIN_MS=28
 const smooth=t=>t*t*(3-2*t)
 const ease=t=>t*t*t*(10+t*(-15+6*t))
 const cap=t=>Math.max(0,Math.min(1,t))
@@ -23,7 +26,7 @@ export function stuntGestures(){
     press(code,time){
       const kind=keyAction[code]
       if(!kind||!Number.isFinite(time))return
-      if(tap?.kind===kind&&tap.released&&time-tap.start>=28&&time-tap.start<=280){
+      if(tap?.kind===kind&&tap.released&&time-tap.start>=DOUBLE_TAP_MIN_MS&&time-tap.start<=DOUBLE_TAP_MAX_MS){
         if(pending!==reset){latch={kind,code};pending=kind}
         tap=null
       }else tap={kind,code,start:time,released:false}
@@ -31,7 +34,7 @@ export function stuntGestures(){
     release(code,time){
       if(latch?.code===code)latch=null
       if(tap?.code===code){
-        if(Number.isFinite(time)&&time-tap.start<=160)tap.released=true
+        if(Number.isFinite(time)&&time-tap.start<=TAP_HOLD_MAX_MS)tap.released=true
         else tap=null
       }
     },
@@ -47,7 +50,7 @@ export function stuntGestures(){
 
 export function createManeuvers(){
   let kind=0,phase='idle',step=0,turn=0,poseSign=1,kept=false,follow=0,
-    unwindFrom=0,unwindTo=0,releaseFrom=0,previousEdge=0
+    unwindFrom=0,unwindTo=0,releaseFrom=0,previousEdge=0,denial=null
   function idle(){
     kind=step=turn=follow=0
     phase='idle'
@@ -67,6 +70,7 @@ export function createManeuvers(){
   return {
     interrupt,
     step(word,grounded,clearance,speed,commandPitch,commandStrafe){
+      denial=null
       const rawEdge=word&7,rawHold=word>>3,edge=rawEdge===previousEdge?0:rawEdge
       previousEdge=rawEdge
       // A still-held direction must not fight an opposing key. Returning to
@@ -75,7 +79,12 @@ export function createManeuvers(){
         rawHold===rise?commandPitch>0:rawHold===dive?commandPitch<0:false
       const hold=matching?rawHold:0
       if(grounded||edge===reset)interrupt()
-      const fresh=phase==='idle'&&!grounded&&edge>=left&&edge<=rise&&clearance>8&&speed>=12
+      const attempted=phase==='idle'&&!grounded&&edge>=left&&edge<=rise
+      if(attempted){
+        if(clearance<=8)denial='Climb above 8 m before a trick'
+        else if(speed<12)denial='Gain airspeed before a trick'
+      }
+      const fresh=attempted&&!denial
       if(fresh){
         kind=edge;phase='spin';step=0;kept=hold===kind
       }
@@ -98,6 +107,7 @@ export function createManeuvers(){
         if(step===30){if(unwindTo)poseSign=-poseSign;idle()}
       }
     },
+    get denial(){return denial},
     get spinning(){return phase==='spin'},
     get roll(){return side(kind)?turn:0},
     get flip(){return side(kind)?0:turn},

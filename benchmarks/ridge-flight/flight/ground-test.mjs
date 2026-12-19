@@ -679,3 +679,45 @@ test('left and right bank lower the inside wing at off-axis headings and visible
     p.step(STUNT_IDLE)
   }
 })
+
+test('actual live keyboard events trigger each trick and invert the Dynamic view; ordinary holds do not',async()=>{
+  const {liveControls}=await import('./live-input.mjs')
+  const {BOOST_PROFILE,RIDGE_BOOST_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const events=new EventTarget(),doc=new EventTarget(),canvas=new EventTarget()
+  doc.hidden=false;doc.activeElement=canvas
+  const prior={document:globalThis.document,addEventListener:globalThis.addEventListener}
+  globalThis.document=doc;globalThis.addEventListener=events.addEventListener.bind(events)
+  const fire=(code,type,timeStamp,repeat=false)=>{
+    const e=new Event(type,{cancelable:true})
+    Object.assign(e,{code,repeat});Object.defineProperty(e,'timeStamp',{value:timeStamp})
+    events.dispatchEvent(e)
+  }
+  try{
+    for(const [area,profile] of [[domain,BOOST_PROFILE],[RIDGE_DOMAIN,RIDGE_BOOST_PROFILE]]){
+      const options={domain:area,profile,heightAt:()=>0,environment:{...area.environment,windSpeed:0,thermalStrength:0},start:{...area.start,y:220,speed:45}}
+      for(const [idx,key] of ['KeyA','KeyD','KeyW','KeyS'].entries()){
+        const p=createPilot(options),input=liveControls(canvas,{profile,onGround:()=>p.grounded})
+        try{
+          fire(key,'keydown',0);p.step(input.packet())
+          fire(key,'keydown',80,true);p.step(input.packet())
+          fire(key,'keyup',180);p.step(input.packet())
+          assert.equal(p.snapshot().aerobatics.phase,'idle')
+          fire(key,'keydown',330);fire(key,'keyup',360)
+          const packet=input.packet()
+          assert.equal(packet[11],idx+1)
+          p.step(packet)
+          assert.equal(p.snapshot().aerobatics.phase,'spin')
+          repeat(p,STUNT_IDLE,idx<2?47:54)
+          const up=([,,,x,,z])=>1-2*(x*x+z*z)
+          assert.ok(up(p.pose(false,true))<-.9&&up(p.pose(true,true))>.85)
+          repeat(p,STUNT_IDLE,65)
+          assert.equal(p.snapshot().aerobatics.phase,'idle')
+          assert.ok(up(p.pose(false,true))>.75)
+        }finally{input.dispose()}
+      }
+      const low=createPilot({...options,start:{...options.start,y:5}})
+      const trick=STUNT_IDLE.slice();trick[11]=1;low.step(trick)
+      assert.match(low.stuntNotice(),/Climb/);assert.equal(low.snapshot().aerobatics.phase,'idle')
+    }
+  }finally{globalThis.document=prior.document;globalThis.addEventListener=prior.addEventListener}
+})

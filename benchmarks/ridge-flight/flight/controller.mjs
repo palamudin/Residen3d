@@ -121,7 +121,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   let airSpeed=origin.speed,flightPitch=-Math.asin(initial.s)
   let aimPitch=flightPitch+pitch*.43,strafeSpeed=0,viewYaw=yaw,viewPitch=aimPitch
   const stunts=stuntProfile(profile)?createManeuvers():null
-  let wingContacts=0,wasCarving=false,strideInput=0,pitchInput=0,wingTuck=0
+  let wingContacts=0,wasCarving=false,strideInput=0,pitchInput=0,wingTuck=0,stuntMessage=null,stuntMessageUntil=0
   // Visual envelope only. Fixed ticks keep the fold continuous through a
   // paused frame or abrupt release; neither cloth nor camera feeds the solver.
   function updateWingTuck(target){
@@ -169,6 +169,8 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       if(directional){strideInput=mix(strideInput,lean/127,.16);pitchInput=mix(pitchInput,elevate/127,.16)}
       const fromGround=grounded,lookSign=mode===2?-1:1
       stunts?.step(gesture,fromGround,y-groundField(x,z),airSpeed,elevate,lean)
+      if(stunts?.denial){stuntMessage=stunts.denial;stuntMessageUntil=tick+2*SIM_HZ}
+      else if(grounded||stunts?.active)stuntMessageUntil=0
       const spinning=Boolean(stunts?.spinning),carve=stunts?.carve??0,tilt=stunts?.tilt??0
       const maneuverPitch=Boolean(spinning&&stunts.flip||tilt)
       if(walk){
@@ -402,6 +404,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
 
     // Visual body packet deliberately excludes neck/free-look offsets.
     // A live overlay can use the same axis as thrust without feeding pose back into flight.
+    stuntNotice(){return tick<stuntMessageUntil?stuntMessage:null},
     showFlyer(){return rightLook||Math.abs(headYaw)>.08||Math.abs(headPitch)>.08},
     flyerState(){
       const nose=grounded?0:thrustNose()

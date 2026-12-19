@@ -373,7 +373,7 @@ async function runLive(job,record,span=null){
   }})
   const lockChange=()=>unlock.pointer()
   document.addEventListener('pointerlockchange',lockChange)
-  let renderer=$('system').value,frames=0,prevPaint=null,lastHud=-Infinity
+  let renderer=$('system').value,frames=0,prevPaint=null,lastHud=-Infinity,lastTrick=null,lastTrickNotice=null
   job.input=unlock
   job.visibility=()=>{
     unlock.visibility();prevPaint=null
@@ -438,9 +438,12 @@ async function runLive(job,record,span=null){
       prevPaint=frame.timestamp
       trace.record(frame.timestamp,{tick:p.tick,position:p.position,renderer,submitted,backpressure,cpuEncodeMs,gpuMs:null,
         solver:{water:pilot.environment.water,skySeconds:clock,showcase:Boolean(backend.domain),stream:render?.stream??null,flora:render?.flora??null,grass:render?.grass??null,lighting:render?.lighting??null,meadowPreparation:render?.grassPreparation??null,ocean:render?.water??null,thermalVision:render?.heat??null}})
-      if(frames++%12===0){
+      const trick=p.aerobatics?.tag||null,trickNotice=record?null:pilot.stuntNotice()
+      const flightHudDue=frames++%12===0||trick!==lastTrick||trickNotice!==lastTrickNotice
+      if(flightHudDue){
+        lastTrick=trick;lastTrickNotice=trickNotice
         $('flight-mode').textContent=span?'BOOKMARK REPLAY':record?'INPUT REPLAY':p.aerobatics?.tag?.toUpperCase()||(p.grounded?'ON FOOT':'FREE FLIGHT')
-        $('flight-meta').textContent=Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h'+(p.grounded?' ground':' air')
+        $('flight-meta').textContent=trickNotice??(trick&&steadyCamera()?'Steady camera · choose Dynamic to see the full turn':Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h'+(p.grounded?' ground':' air'))
         updateJetpack(p)
       }
       if(showTelemetry&&frame.timestamp-lastHud>500){drawer();lastHud=frame.timestamp}
