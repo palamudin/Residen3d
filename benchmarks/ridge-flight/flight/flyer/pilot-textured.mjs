@@ -1,9 +1,10 @@
 import {AnimationMixer,LoopOnce,Matrix4,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {flyerMatrix} from './first-person-gpu.mjs'
+import {PILOT_GLIDE_EYE,pilotCollar} from './pilot-collar.mjs'
 import code from './pilot-textured.wgsl?raw'
 
-const stride=60
+const stride=64
 const clamp=v=>Math.max(0,Math.min(1,Number.isFinite(v)?v:0))
 // Take authored rest -> tuck or rest -> flare independently. Never scrub
 // through the opposite pose just to reach flare. Tuck takes precedence.
@@ -41,12 +42,17 @@ export async function openTexturedPilot(gpu,signal){
     const action=mixer.clipAction(clip).setLoop(LoopOnce,0)
     action.clampWhenFinished=true
     action.play()
+    mixer.setTime(0)
     model.updateMatrixWorld(true)
     const eyeRest=eye.getWorldPosition(new Vector3()).toArray()
+    const glideEye=[eyeRest[0],eyeRest[1]+PILOT_GLIDE_EYE.forward,eyeRest[2]]
     const wing=mesh.skeleton.bones.map(n=>/DEF-wing/i.test(n.name))
-    const vertices=new ArrayBuffer(position.count*stride),pv=new DataView(vertices)
+    const collar=pilotCollar(mesh)
+    const extra=collar.caps.reduce((n,cap)=>n+cap.vertices.length,0)
+    const vertices=new ArrayBuffer((position.count+extra)*stride),pv=new DataView(vertices)
     const elements=g.index?.array??Uint32Array.from({length:position.count},(_,i)=>i)
-    const indices=Uint32Array.from(elements)
+    const indices=new Uint32Array(elements.length+3*collar.caps.reduce((n,cap)=>n+cap.triangles.length,0))
+    indices.set(elements)
     for(let i=0;i<position.count;i++){
       const at=i*stride,read=(a,k)=>k===0?a.getX(i):k===1?a.getY(i):k===2?a.getZ(i):a.getW(i)
       for(let j=0;j<3;j++){
@@ -62,6 +68,19 @@ export async function openTexturedPilot(gpu,signal){
         if(wing[index])cloth+=weight
       }
       pv.setFloat32(at+56,Math.max(0,(cloth-.48)/.52),true)
+      pv.setFloat32(at+60,collar.mark[i],true)
+    }
+    const bytes=new Uint8Array(vertices)
+    let vertex=position.count,atIndex=elements.length
+    for(const cap of collar.caps){
+      const first=vertex
+      for(const src of cap.vertices){
+        const at=vertex++*stride
+        bytes.copyWithin(at,src*stride,(src+1)*stride)
+        pv.setFloat32(at+12,0,true);pv.setFloat32(at+16,1,true);pv.setFloat32(at+20,0,true)
+        pv.setFloat32(at+56,0,true);pv.setFloat32(at+60,2,true)
+      }
+      for(const tri of cap.triangles)for(const i of tri)indices[atIndex++]=first+i
     }
     const buffer=(size,usage)=>{const b=device.createBuffer({size,usage});resources.push(b);return b}
     const texture=(map,format,plain)=>{
@@ -96,7 +115,7 @@ export async function openTexturedPilot(gpu,signal){
       vertex:{module,entryPoint:'vertex',buffers:[{arrayStride:stride,attributes:[
         {shaderLocation:0,offset:0,format:'float32x3'},{shaderLocation:1,offset:12,format:'float32x3'},
         {shaderLocation:2,offset:24,format:'float32x2'},{shaderLocation:3,offset:32,format:'uint16x4'},
-        {shaderLocation:4,offset:40,format:'float32x4'},{shaderLocation:5,offset:56,format:'float32'}]}]},
+        {shaderLocation:4,offset:40,format:'float32x4'},{shaderLocation:5,offset:56,format:'float32'},{shaderLocation:6,offset:60,format:'float32'}]}]},
       fragment:{module,entryPoint:'pixel',targets:[{format:presentationFormat}]},
       primitive:{topology:'triangle-list',cullMode:'none'},
       depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'}})
@@ -120,7 +139,7 @@ export async function openTexturedPilot(gpu,signal){
         }
         device.queue.writeBuffer(j,0,joints)
       }
-      uniforms.set(frame.subarray(0,16));uniforms.set(flyerMatrix(pose,state,eyeRest,matrix,.54).elements,16)
+      uniforms.set(frame.subarray(0,16));uniforms.set(flyerMatrix(pose,state,state.airborne?glideEye:eyeRest,matrix,PILOT_GLIDE_EYE.up).elements,16)
       uniforms.set(pose.slice(0,3),32)
       uniforms[35]=state.airborne?clamp((state.gust??0)*.14+(state.airspeed??0)*.012):0
       uniforms[36]=Number.isFinite(state.seconds)?state.seconds:0

@@ -1,7 +1,7 @@
 // Source contract only: the actual decoded textures and render are exercised in the browser.
 import {readFileSync} from 'node:fs';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {AnimationMixer,Vector3} from 'three';
+import {AnimationMixer,Triangle,Vector3} from 'three';
 import assert from 'node:assert/strict';
 globalThis.self=globalThis;
 const decoded=[];
@@ -18,6 +18,7 @@ const body=gltf.scene.getObjectByName('PilotSuitBody'),head=gltf.scene.getObject
 assert(body.isSkinnedMesh&&head.isSkinnedMesh);
 assert.equal((body.geometry.index.count+head.geometry.index.count)/3,28246);
 assert(body.material.map&&body.material.normalMap&&body.material.roughnessMap&&body.material.metalnessMap);
+import {PILOT_GLIDE_EYE,pilotCollar} from './pilot-collar.mjs';
 const mixer=new AnimationMixer(gltf.scene),clip=gltf.animations[0];
 assert.equal(clip.name,'PilotFlight');assert.equal(clip.duration,3);
 const action=mixer.clipAction(clip);action.play();
@@ -40,3 +41,27 @@ assert(spans[1]<spans[0]*.8&&spans[2]>spans[0]);
 head.visible=false; assert(body.visible);
 assert.equal(body.skeleton.bones.length,22);
 assert.equal(decoded.length,3);
+
+mixer.setTime(0);gltf.scene.updateMatrixWorld(true);
+const collar=pilotCollar(body);
+assert.equal(collar.caps.length,3);
+for(const cap of collar.caps){
+  assert.equal(cap.triangles.length,cap.vertices.length-2);
+  const count=new Map(),edge=(a,b)=>a<b?a+'/'+b:b+'/'+a;
+  for(const [a,b,c] of cap.triangles)for(const [i,j] of [[a,b],[b,c],[c,a]]){
+    const k=edge(i,j);count.set(k,(count.get(k)??0)+1);
+  }
+  for(let i=0;i<cap.vertices.length;i++)assert.equal(count.get(edge(i,(i+1)%cap.vertices.length)),1);
+  assert.equal([...count.values()].filter(n=>n===1).length,cap.vertices.length);
+}
+const eye=position('PilotEye').add(new Vector3(0,PILOT_GLIDE_EYE.forward,PILOT_GLIDE_EYE.up)),tri=new Triangle(),closest=new Vector3();
+for(let k=0;k<13;k++){
+  mixer.setTime(k/4);gltf.scene.updateMatrixWorld(true);
+  const verts=Array.from({length:body.geometry.attributes.position.count},(_,i)=>body.localToWorld(body.getVertexPosition(i,new Vector3())));
+  const index=body.geometry.index.array,check=(a,b,c)=>{
+    tri.set(verts[a],verts[b],verts[c]);tri.closestPointToPoint(eye,closest);
+    assert.ok(eye.distanceToSquared(closest)>.27**2,'First-person eye is too close to the suit');
+  };
+  for(let i=0;i<index.length;i+=3)check(index[i],index[i+1],index[i+2]);
+  for(const cap of collar.caps)for(const t of cap.triangles)check(...t.map(i=>cap.vertices[i]));
+}

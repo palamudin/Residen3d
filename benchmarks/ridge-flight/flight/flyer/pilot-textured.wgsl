@@ -20,12 +20,14 @@ struct Input {
   @location(3) joints:vec4u,
   @location(4) weights:vec4f,
   @location(5) cloth:f32,
+  @location(6) collar:f32,
 }
 struct Lit {
   @builtin(position) clip:vec4f,
   @location(0) world:vec3f,
   @location(1) normal:vec3f,
   @location(2) uv:vec2f,
+  @location(3) collar:f32,
 }
 @vertex fn vertex(i:Input)->Lit {
   let skin=bones[i.joints.x]*i.weights.x+bones[i.joints.y]*i.weights.y+
@@ -41,7 +43,7 @@ struct Lit {
   // World geometry starts at 80 cm. Use a near plane for the pilot
   // without changing screen XY or the shared world projection.
   let nearClip=vec4f(clip.xy,clip.w-.045,clip.w);
-  return Lit(nearClip,w.xyz,(view.body*vec4f(n,0.)).xyz,i.uv);
+  return Lit(nearClip,w.xyz,(view.body*vec4f(n,0.)).xyz,i.uv,i.collar);
 }
 // Same display transfer as Cloudsurf's temporal resolve. This near-body pass
 // is drawn after world history, so changing pose cannot leave a ghost trail.
@@ -63,8 +65,11 @@ fn display(linear:vec3f)->vec3f {
   let b=cross(dy,surface)*ux.y+cross(surface,dx)*uy.y;
   let denom=max(dot(t,t),dot(b,b));
   let nm=textureSample(normalMap,atlasSampler,i.uv).xyz*2.-1.;
-  let n=normalize(surface*max(.1,nm.z)+(t*nm.x+b*nm.y)*inverseSqrt(max(denom,1e-12)));
-  let color=textureSample(baseMap,atlasSampler,i.uv).rgb;
+  let n=normalize(mix(normalize(surface*max(.1,nm.z)+(t*nm.x+b*nm.y)*inverseSqrt(max(denom,1e-12))),surface,clamp(i.collar*.75,0.,1.)));
+  // Dark textile balaclava liner at the headless first-person cut.
+  let collar=clamp(i.collar,0.,1.);
+  let clothColor=vec3f(.034,.040,.047);
+  let color=mix(textureSample(baseMap,atlasSampler,i.uv).rgb,clothColor,collar);
   let rm=textureSample(materialMap,atlasSampler,i.uv).gb;
   let pixel=vec2i(i.clip.xy);
   var z=0.;
@@ -77,8 +82,8 @@ fn display(linear:vec3f)->vec3f {
   let hemi=mix(vec3f(.24,.22,.20),vec3f(.48,.56,.65),n.y*.5+.5);
   let nl=max(0.,dot(n,sun));
   let direct=vec3f(.73,.67,.59)*nl;
-  let r=clamp(rm.x,.16,1.);
-  let metallic=rm.y;
+  let r=mix(clamp(rm.x,.16,1.),.88,collar);
+  let metallic=rm.y*(1.-collar);
   let f0=mix(vec3f(.031),color,metallic);
   let nv=max(.035,dot(n,v));let nh=max(0.,dot(n,h));
   let a2=r*r*r*r;
