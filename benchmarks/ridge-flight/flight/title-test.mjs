@@ -179,3 +179,14 @@ test('Ridge startup defers coast terrain and the thermal preset shares its rende
   const bench=main.slice(main.indexOf('async function benchRidge'),main.indexOf('async function start(kind)'))
   assert.doesNotMatch(bench,/ridgeThermalStart|title.take|site:terrainSite/)
 })
+
+test('title is free of build badges and loading messages; flight launch still has its progress status',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const html=await readFile(new URL('../wingsuit.html',import.meta.url),'utf8')
+  const main=await readFile(new URL('./main.js',import.meta.url),'utf8')
+  assert.doesNotMatch(html,/title-build|title-status|WIP\s*[·•-]\s*v0/)
+  assert.doesNotMatch(main,/title-status/)
+  assert.match(html,/id="status"/)
+  assert.match(main,/Preparing launch assets/)
+  assert.match(main,/screen==='loading'.*status\(message\)/)
+})

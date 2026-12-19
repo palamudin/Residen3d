@@ -799,3 +799,72 @@ test('RMB detaches mouse aim only: held keyboard, boost, brakes and trick comman
     assert.equal(input.packet()[8],0)
   }finally{input.dispose();globalThis.document=saved.document;globalThis.addEventListener=saved.addEventListener}
 })
+
+test('all four held tricks keep steering and actual acceleration through the 360 degree crossing',async t=>{
+  const {BOOST_PROFILE,FLOW_PROFILE,RIDGE_FLOW_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const {ridgeWorldDomain}=await import('../showcase/ridge-region.mjs')
+  const ridge=ridgeWorldDomain(1,false,false)
+  for(const [profile,area] of [[FLOW_PROFILE,domain],[RIDGE_FLOW_PROFILE,ridge]]){
+    const base={...area,environment:{...area.environment,windSpeed:0,thermalStrength:0},
+      convective:{...area.convective,column:()=>()=>0}}
+    const options={domain:base,heightAt:()=>0,start:{...base.start,y:850,yaw:0,pitch:0,bank:0,speed:45}}
+    const direction=(a,b)=>2*Math.acos(Math.min(1,Math.abs(a.slice(3,7).reduce((n,v,k)=>n+v*b[k+3],0))))*180/Math.PI
+    for(let kind=1;kind<=4;kind++){
+      const cap=kind<=2?96:110,tail=STUNT_IDLE.slice(),keyIndex=kind<=2?1:0
+      const sign=kind===1||kind===4?1:-1
+      tail[keyIndex]=127*sign;tail[11]=kind*8
+      const trigger=tail.slice();trigger[11]+=kind
+      const pilot=createPilot({...options,profile}),legacy=createPilot({...options,profile:BOOST_PROFILE})
+      const tape=createRecorder({...options,profile})
+      const states=[],views=[]
+      for(let i=1;i<=cap+12;i++){
+        const input=i===1?trigger:tail
+        pilot.step(input);legacy.step(input);tape.record(input)
+        if(i>=cap-2&&i<=cap+2){states.push(pilot.snapshot());views.push(pilot.pose(false,true,true))}
+        if(i===cap)assert.equal(legacy.snapshot().aerobatics.follow,0)
+      }
+      assert.equal(states[1].aerobatics.phase,'spin')
+      const crossing=states[2]
+      assert.equal(crossing.aerobatics.phase,'hold')
+      assert.ok(crossing.aerobatics.follow>=.55&&crossing.aerobatics.follow<states[3].aerobatics.follow)
+      const next=crossing.velocity.map((v,i)=>v-states[1].velocity[i])
+      assert.ok(Math.hypot(...next)<.17,'handoff must not add a velocity impulse')
+      assert.ok(direction(views[1],views[2])>.45&&direction(views[1],views[2])<3,'camera must not stop or snap')
+      if(kind<=2){
+        assert.ok(-sign*crossing.velocity[0]>.1&&-sign*next[0]>.025)
+        assert.ok(sign*crossing.bank>.18)
+      }else{
+        const [x,y,z,w]=views[2].slice(3,7)
+        const nose=2*(x*w-y*z)
+        assert.ok(sign*nose>.50&&sign*next[1]>.015)
+      }
+      const replay=replayer(tape.export(),options.heightAt,base)
+      replay.advance(tape.ticks);assert.deepEqual(pilot.snapshot(),replay.pilot.snapshot())
+      // An already latched hold can be released during the end of the roll
+      // or flip. It must taper, not get re-armed by a late key-down.
+      const releasePilot=createPilot({...options,profile})
+      releasePilot.step(trigger);repeat(releasePilot,tail,cap-8)
+      const before=releasePilot.snapshot().aerobatics.follow
+      releasePilot.step(STUNT_IDLE)
+      assert.ok(before>0&&releasePilot.snapshot().aerobatics.follow<=before)
+      repeat(releasePilot,tail,46)
+      assert.equal(releasePilot.snapshot().aerobatics.phase,'idle')
+      if(profile===FLOW_PROFILE)t.diagnostic(JSON.stringify({kind,follow:crossing.aerobatics.follow,
+        bankDegrees:crossing.bank*180/Math.PI,cameraDegreesPerTick:direction(views[1],views[2]),velocity:crossing.velocity,delta:next}))
+    }
+  }
+})
+
+test('coasting, simple inputs, and a released trick keep the prior trajectory; the new behavior requires a hold',async()=>{
+  const {BOOST_PROFILE,FLOW_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const opt={domain,heightAt:()=>0,environment,start:{...st,y:950,speed:47}}
+  for(let kind=1;kind<=4;kind++){
+    const old=createPilot({...opt,profile:BOOST_PROFILE}),flow=createPilot({...opt,profile:FLOW_PROFILE})
+    const key=STUNT_IDLE.slice();key[11]=kind
+    old.step(key);flow.step(key)
+    const normal=STUNT_IDLE.slice();normal[kind<=2?1:0]=kind===1||kind===4?127:-127
+    repeat(old,normal,220);repeat(flow,normal,220)
+    assert.deepEqual(flow.snapshot(),old.snapshot())
+    assert.deepEqual(flow.pose(),old.pose())
+  }
+})

@@ -48,17 +48,18 @@ export function stuntGestures(){
   }
 }
 
-export function createManeuvers(){
+export function createManeuvers({carryMomentum=false}={}){
   let kind=0,phase='idle',step=0,turn=0,poseSign=1,kept=false,follow=0,
-    unwindFrom=0,unwindTo=0,releaseFrom=0,previousEdge=0,denial=null
+    unwindFrom=0,unwindTo=0,releaseFrom=0,previousEdge=0,denial=null,carryTicks=0,carryDecay=0,loopWeight=1
   function idle(){
     kind=step=turn=follow=0
     phase='idle'
-    kept=false
+    kept=false;carryTicks=carryDecay=0;loopWeight=1
   }
   function interrupt(){
     kept=false
     if(phase==='spin'&&turn){
+      if(carryMomentum){releaseFrom=follow;carryDecay=0}
       unwindFrom=turn;unwindTo=Math.round(turn/TAU)*TAU;step=0;phase='unwind'
     }else if((phase==='hold'||phase==='release')&&follow){
       releaseFrom=follow;step=0;phase='settle'
@@ -86,33 +87,48 @@ export function createManeuvers(){
       }
       const fresh=attempted&&!denial
       if(fresh){
-        kind=edge;phase='spin';step=0;kept=hold===kind
+        kind=edge;phase='spin';step=carryTicks=carryDecay=0;loopWeight=1;kept=hold===kind
       }
       if(phase==='spin'){
-        if(!fresh&&(hold!==kind||edge!==0))kept=false
-        const n=side(kind)?96:110
+        if(!fresh&&(hold!==kind||edge!==0)){
+          if(carryMomentum&&kept){releaseFrom=follow;carryDecay=0}
+          kept=false
+        }
+        const lateral=side(kind),n=lateral?96:110
         turn=sign(kind)*TAU*ease(++step/n)
+        if(carryMomentum){
+          // Blend the held exit into the last part of the rotation. Keep
+          // the same ramp clock after crossing 360°, not a second ramp.
+          const lead=lateral?43:47,duration=lateral?57:86
+          if(kept&&step>n-lead)follow=smooth(cap(++carryTicks/duration))
+          else if(!kept&&follow>0)follow=releaseFrom*(1-smooth(cap(++carryDecay/32)))
+          loopWeight=1-smooth(cap((step-(n-lead))/lead))
+        }
         if(step===n){
           poseSign=-poseSign;turn=0;step=0
-          if(kept&&hold===kind){phase='hold';follow=0}else idle()
+          if(kept&&hold===kind){phase='hold';if(!carryMomentum)follow=0}
+          else if(carryMomentum&&follow>0){phase='release';step=carryDecay}
+          else idle()
         }
       }else if(phase==='hold'){
         if(hold!==kind||edge!==0){releaseFrom=follow;phase='release';step=0}
-        else follow=smooth(cap(++step/(side(kind)?36:102)))
+        else follow=carryMomentum?smooth(cap(++carryTicks/(side(kind)?57:86))):smooth(cap(++step/(side(kind)?36:102)))
       }else if(phase==='release'||phase==='settle'){
         follow=releaseFrom*(1-smooth(++step/32))
         if(step===32)idle()
       }else if(phase==='unwind'){
         turn=unwindFrom+(unwindTo-unwindFrom)*ease(++step/30)
+        if(carryMomentum)follow=releaseFrom*(1-smooth(step/30))
         if(step===30){if(unwindTo)poseSign=-poseSign;idle()}
       }
     },
     get denial(){return denial},
     get spinning(){return phase==='spin'},
+    get loopWeight(){return loopWeight},
     get roll(){return side(kind)?turn:0},
     get flip(){return side(kind)?0:turn},
-    get tilt(){return phase==='settle'?0:this.cameraTilt},
-    get carve(){return phase==='settle'?0:this.cameraCarve},
+    get tilt(){return phase==='settle'||carryMomentum&&phase==='unwind'?0:this.cameraTilt},
+    get carve(){return phase==='settle'||carryMomentum&&phase==='unwind'?0:this.cameraCarve},
     get cameraTilt(){return kind&&!side(kind)?sign(kind)*follow:0},
     get cameraCarve(){return side(kind)?sign(kind)*follow:0},
     get poseSign(){return poseSign},

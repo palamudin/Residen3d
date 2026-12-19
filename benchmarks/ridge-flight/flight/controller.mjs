@@ -19,10 +19,13 @@ export const STUNT_PROFILE='ridge-wing-flight/v9'
 export const RIDGE_STUNT_PROFILE='ridge-wing-flight/ridge-pitch-v2'
 export const BOOST_PROFILE='ridge-wing-flight/v10'
 export const RIDGE_BOOST_PROFILE='ridge-wing-flight/ridge-pitch-v3'
-export const directionalProfile=p=>p===BOOST_PROFILE||p===RIDGE_BOOST_PROFILE
+export const FLOW_PROFILE='ridge-wing-flight/v11'
+export const RIDGE_FLOW_PROFILE='ridge-wing-flight/ridge-pitch-v4'
+const flowProfile=p=>p===FLOW_PROFILE||p===RIDGE_FLOW_PROFILE
+export const directionalProfile=p=>p===BOOST_PROFILE||p===RIDGE_BOOST_PROFILE||flowProfile(p)
 export const stuntProfile=p=>p===STUNT_PROFILE||p===RIDGE_STUNT_PROFILE||directionalProfile(p)
 export const pitchProfile=p=>p===PITCH_PROFILE||p===RIDGE_PITCH_PROFILE||stuntProfile(p)
-export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE||p===STUNT_PROFILE||p===BOOST_PROFILE
+export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE||p===STUNT_PROFILE||p===BOOST_PROFILE||p===FLOW_PROFILE
 export const thermalProfile=p=>p===SURF_PROFILE||surfaceProfile(p)
 export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||pitchProfile(p)||thermalProfile(p)
 export const packetLength=p=>stuntProfile(p)?12:pitchProfile(p)?11:surfaceProfile(p)?10:9
@@ -92,7 +95,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   const upper=(x,z)=>{const y=heightAt(x,z);return Number.isFinite(y)?Math.max(0,y):0}
   const wind=createWind(env,upper,domain.thermal,surf?domain.convective:null)
   const groundField=(x,z)=>upper(x,z)+env.groundClearance
-  const directional=directionalProfile(profile),booster=surf?domain.convective.boostThrust:24.5
+  const directional=directionalProfile(profile),carryMomentum=flowProfile(profile),booster=surf?domain.convective.boostThrust:24.5
   const gust=walk?flightTurbulence(env.seed):null
   let airX=wind.x,airZ=wind.z
   let tick=0,x=origin.x,y=Math.max(origin.y,upper(origin.x,origin.z)+env.groundClearance),z=origin.z
@@ -121,7 +124,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   let updraft=0,boosting=false,contact=false,contactTicks=0,boostTicks=0,pulses=0,updraftTicks=0,positiveThermalTicks=0,minHeight=y,maxHeight=y
   let airSpeed=origin.speed,flightPitch=-Math.asin(initial.s)
   let aimPitch=flightPitch+pitch*.43,strafeSpeed=0,viewYaw=yaw,viewPitch=aimPitch
-  const stunts=stuntProfile(profile)?createManeuvers():null
+  const stunts=stuntProfile(profile)?createManeuvers({carryMomentum}):null
   let wingContacts=0,wasCarving=false,strideInput=0,pitchInput=0,wingTuck=0,stuntMessage=null,stuntMessageUntil=0
   // Visual envelope only. Fixed ticks keep the fold continuous through a
   // paused frame or abrupt release; neither cloth nor camera feeds the solver.
@@ -249,7 +252,11 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       leftBrake=mix(leftBrake,(airbrakes&1)?1:0,DT*7.5)
       rightBrake=mix(rightBrake,(airbrakes&2)?1:0,DT*7.5)
       const brake=(leftBrake+rightBrake)*.5,differential=leftBrake-rightBrake
-      if(directional)updateWingTuck(spinning||stunts?.roll||stunts?.flip?1:0)
+      if(directional){
+        const rolling=spinning||stunts?.roll||stunts?.flip
+        const overlap=carryMomentum?Math.max(Math.abs(carve),Math.abs(tilt)):0
+        updateWingTuck(rolling?1-.65*overlap:carryMomentum?Math.max(0,-tilt)*.65:0)
+      }
       const sideXBody=Math.cos(yaw),sideZBody=-Math.sin(yaw)
       let sideForce=legacy?0:clamp((-(lean/127)*6.6-strafeSpeed)*2.5,-7.6,7.6)
       if(spinning||carve)sideForce=clamp((-(lean/127)*6.6*(spinning?0:1-Math.abs(carve))-strafeSpeed)*2.5,-7.6,7.6)
@@ -268,7 +275,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       const steer=legacy?(aimEngaged?clamp(angle(aimYaw-yaw)*.9,-.55,.55):0):
         clamp(error*3.5-Math.sin(bank)*.48,-.67,.67)
       let bankCommand=clamp((legacy?(lean/127)*.82:0)+differential*.22+steer,-.88,.88)
-      if(carve)bankCommand=mix(bankCommand,Math.sign(carve)*1.07,Math.abs(carve))
+      if(carve)bankCommand=mix(bankCommand,Math.sign(carve)*1.07,carryMomentum?Math.sqrt(Math.abs(carve)):Math.abs(carve))
       rollRate+=((bankCommand-bank)*14.4-rollRate*4.9)*DT
       const hardLimit=carve||stunts&&Math.abs(bank)>.92?1.14:.92
       bank=clamp(bank+rollRate*DT,-hardLimit,hardLimit)
@@ -301,24 +308,35 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       // Air-relative unit lift direction, then bank about the air velocity.
       const ux=-dx*dy/h,uy=h,uz=-dz*dy/h,sideX=-dz/h,sideZ=dx/h
       const forceBank=spinning?bank+stunts.roll:bank
-      const cb=Math.cos(forceBank),sb=Math.sin(forceBank)
+      // Unfurl into the driven bank near the end of a held roll. Retain
+      // the existing momentum, and blend lift away from the old inverted
+      // wing while the visual rotation finishes.
+      const rollExit=carryMomentum&&spinning&&carve?1-stunts.loopWeight:0
+      const cb=rollExit?mix(Math.cos(forceBank),Math.cos(bank),rollExit):Math.cos(forceBank)
+      const sb=rollExit?mix(Math.sin(forceBank),Math.sin(bank),rollExit):Math.sin(forceBank)
       const lX=ux*cb-sideX*sb,lY=uy*cb,lZ=uz*cb-sideZ*sb
       let cL=clamp(trim.liftArea+pitch*.34,.045,.61)
       let extraDrag=0,liftScale=1
-      if(spinning&&stunts.flip){
+      const flipping=spinning&&stunts.flip
+      if(flipping){
         // Lift follows the wing through an overturn and drops for a
         // broadside suit. Extra profile drag spends air-relative energy.
         const broadside=Math.sin(stunts.flip)
         liftScale=Math.cos(stunts.flip)*(.35+.65*Math.abs(Math.cos(stunts.flip)))
         extraDrag=.16*broadside*broadside
-      }else if(tilt){
+      }
+      if(tilt&&(!flipping||carryMomentum)){
         const weight=Math.abs(tilt)
         // High incidence stalls the wing. A flared, upright suit offers
         // more drag to the forward air than the tucked downward dive.
         const flare=tilt>0?Math.sin(weight*Math.PI):0
-        cL=mix(cL,tilt>0?.11:.048,weight)+.43*flare*flare
-        extraDrag=(tilt>0?.54:.15)*weight*weight
-      }else if(carve){
+        const poiseLift=mix(cL,tilt>0?.11:.048,weight)+.43*flare*flare
+        const poiseDrag=(tilt>0?.54:.15)*weight*weight
+        if(carryMomentum&&flipping){
+          const entry=1-stunts.loopWeight
+          cL=mix(cL,poiseLift,entry);liftScale=mix(liftScale,1,entry);extraDrag=mix(extraDrag,poiseDrag,entry)
+        }else{cL=poiseLift;extraDrag=poiseDrag}
+      }else if(carve&&!flipping){
         // A coordinated turn increases the aerodynamic load as bank
         // builds. The centripetal force is still lift, not a forced yaw.
         cL=Math.min(.78,cL*(1+.9*Math.abs(carve)))

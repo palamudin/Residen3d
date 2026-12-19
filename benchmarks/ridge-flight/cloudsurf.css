@@ -85,12 +85,6 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
 .title-touch{display:none;align-items:center;justify-content:center;gap:.55rem}
 .title-touch>span{width:1.05rem;height:1.05rem;border:2px solid currentColor;border-radius:50%;box-shadow:0 0 0 4px #f7fbfa38;
   background:radial-gradient(circle,var(--title-amber) 0 23%,transparent 26%)}
-.title-build{position:absolute;left:max(var(--title-pad),env(safe-area-inset-left));bottom:max(3.8dvh,calc(.35rem + env(safe-area-inset-bottom)));
-  display:flex;align-items:center;gap:.32rem;padding:.15rem .42rem;border:1px solid #e8f0ed83;border-radius:2rem;color:#f3f8f7;
-  font:600 clamp(.53rem,.88vw,.96rem)/1.28 ui-monospace,monospace;letter-spacing:.095em;white-space:nowrap}
-.title-build i{width:4px;height:4px;border-radius:50%;background:var(--title-amber)}
-.title-status{position:absolute;left:max(var(--title-pad),env(safe-area-inset-left));bottom:max(7.5dvh,calc(1.65rem + env(safe-area-inset-bottom)));
-  max-width:min(26rem,46%);margin:0;color:#e6f1eceb;font:.69rem/1.3 system-ui;text-shadow:0 1px 5px #071512}
 .title-noscript{position:absolute;z-index:2;left:1rem;top:1rem;background:#142827;padding:.8rem;color:white}
 /* This top-layer element provides keyboard focus containment only. It has
    no visible panel: the same live title scene, mark, rows and anchor stay. */
@@ -178,8 +172,6 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
   .flight-menu .menu-scroll{padding-left:.7rem}
   .menu-heading h2{margin-left:.7rem}
   .title-prompt{font-size:clamp(.61rem,2.72vw,1.05rem);bottom:max(4.9dvh,calc(env(safe-area-inset-bottom) + .76rem))}
-  .title-build{left:auto;right:max(2vw,env(safe-area-inset-right));bottom:max(1.8dvh,env(safe-area-inset-bottom))}
-  .title-status{left:max(3vw,env(safe-area-inset-left));bottom:max(1.9dvh,env(safe-area-inset-bottom));font-size:.61rem}
 }
 @media(hover:none) and (pointer:coarse){.title-key{display:none}.title-touch{display:inline-flex}}
 @media(max-height:490px) and (orientation:landscape){
@@ -190,7 +182,6 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
   #title-launch{gap:0}
   #title-launch .sky-choice{padding-block:.1rem}
   .title-prompt{left:max(3.4vw,env(safe-area-inset-left));bottom:max(8.7dvh,calc(env(safe-area-inset-bottom) + 1.4rem));transform:none}
-  .title-status{top:3dvh;bottom:auto;max-width:25%}
 }
 @media(prefers-reduced-motion:reduce){
   .sky-choice,.sky-choice::before{transition:none}
