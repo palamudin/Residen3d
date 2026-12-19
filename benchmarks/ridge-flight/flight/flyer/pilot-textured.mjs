@@ -1,7 +1,7 @@
 import {AnimationMixer,LoopOnce,Matrix4,Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {flyerMatrix} from './first-person-gpu.mjs'
-import {PILOT_GLIDE_EYE,pilotCollar} from './pilot-collar.mjs'
+import {pilotCollar} from './pilot-collar.mjs'
 import code from './pilot-textured.wgsl?raw'
 
 const stride=64
@@ -45,7 +45,6 @@ export async function openTexturedPilot(gpu,signal){
     mixer.setTime(0)
     model.updateMatrixWorld(true)
     const eyeRest=eye.getWorldPosition(new Vector3()).toArray()
-    const glideEye=[eyeRest[0],eyeRest[1]+PILOT_GLIDE_EYE.forward,eyeRest[2]]
     const wing=mesh.skeleton.bones.map(n=>/DEF-wing/i.test(n.name))
     const collar=pilotCollar(mesh)
     const extra=collar.caps.reduce((n,cap)=>n+cap.vertices.length,0)
@@ -139,7 +138,7 @@ export async function openTexturedPilot(gpu,signal){
         }
         device.queue.writeBuffer(j,0,joints)
       }
-      uniforms.set(frame.subarray(0,16));uniforms.set(flyerMatrix(pose,state,state.airborne?glideEye:eyeRest,matrix,PILOT_GLIDE_EYE.up).elements,16)
+      uniforms.set(frame.subarray(0,16));uniforms.set(flyerMatrix(pose,state,eyeRest,matrix,0,true).elements,16)
       uniforms.set(pose.slice(0,3),32)
       uniforms[35]=state.airborne?clamp((state.gust??0)*.14+(state.airspeed??0)*.012):0
       uniforms[36]=Number.isFinite(state.seconds)?state.seconds:0

@@ -1,5 +1,5 @@
 const KEY='cloudsurf.flight-camera.v1'
-const cameraMode=value=>value==='dynamic'||value==='steady'?value:'auto'
+const cameraMode=value=>value==='dynamic'||value==='steady'||value==='horizon'?value:'auto'
 
 export function cameraMenus(selects,use=()=>globalThis.localStorage){
   let mode='auto'
@@ -11,5 +11,10 @@ export function cameraMenus(selects,use=()=>globalThis.localStorage){
     try{use()?.setItem(KEY,mode)}catch{/* Applies for this session. */}
     sync()
   }
-  return Object.freeze({steady:reduce=>mode==='steady'||mode==='auto'&&reduce})
+  return Object.freeze({
+    steady:reduce=>mode==='steady'||mode==='horizon'||mode==='auto'&&reduce,
+    // Auto still damps incidental motion, but a deliberate trick remains
+    // visible. Only an explicit Horizon Lock selection cancels that motion.
+    get followsTricks(){return mode!=='horizon'}
+  })
 }

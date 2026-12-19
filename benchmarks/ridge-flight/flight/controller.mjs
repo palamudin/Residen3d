@@ -2,6 +2,7 @@ import {FIT,optimum,forces,trimAtSpeed} from './aero.mjs'
 import {createWind} from './wind.mjs'
 import {integrateVelocity} from './integrator.mjs'
 import {createManeuvers,validStuntWord} from './aerobatics.mjs'
+import {mountPilotEye} from './pilot-eye.mjs'
 import {FOOT,moveOnGround,meetTerrain,strideCamera,flightTurbulence} from './surface-motion.mjs'
 // Fixed-tick gameplay flight with the paper's air-relative lift/drag split.
 // Wind-driven pockets and the short thruster tune a game, not a flight trainer.
@@ -152,6 +153,13 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
     const roll=stunts.roll,flip=stunts.flip
     const q=roll||flip?rotationProduct(body,quaternion(0,flip,roll)):body
     return stunts.poseSign<0?q.map(x=>-x):q
+  }
+  function pilotMount(steady=false){
+    const airborne=!grounded,nose=airborne?thrustNose():0
+    const neutral=mountedView(yaw,nose,airborne?bank:0)
+    const bob=airborne||steady?{x:0,z:0,height:0}:strideCamera(stride,Math.hypot(v.x,v.z),yaw)
+    return {airborne,nose,neutral,airframe:stuntView(neutral,false),
+      reference:[x+bob.x,walk?y+eyeLift+bob.height:y,z+bob.z]}
   }
   function wingTouches(x,y,z,nose,roll){
     const root=rotationProduct(quaternion(yaw,0,0),quaternion(0,nose,roll))
@@ -375,13 +383,18 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       updateHeadMotion(grounded||contact)
       tick++
     },
-    pose(steady=false,liveView=false){
+    pose(steady=false,liveView=false,followTrick=!steady){
       const head=(liveView?mountedView:quaternion)(headYaw,headPitch,0)
       if(grounded){
         const bob=liveView&&steady?{x:0,z:0,height:0,roll:0}:strideCamera(stride,Math.hypot(v.x,v.z),yaw),poise=stunts?.cameraTilt??0
         const groundView=poise?mix(groundPitch,Math.sign(poise)*(steady?.73:1.49),Math.abs(poise)):groundPitch
         const body=(liveView?mountedView:quaternion)(yaw,groundView,bob.roll)
-        return [x+bob.x,y+eyeLift+bob.height,z+bob.z,...rotationProduct(stuntView(body,steady),head),53.13010419938223]
+        const orientation=liveView&&!stunts?.active?mountedView(yaw+headYaw,clamp(groundView+headPitch,-1.,1.05),bob.roll):rotationProduct(stuntView(body,!followTrick),head)
+        const reference=[x+bob.x,y+eyeLift+bob.height,z+bob.z]
+        if(!liveView)return [...reference,...orientation,53.13010419938223]
+        const mount=pilotMount(steady)
+        const {eye}=mountPilotEye(reference,mount.neutral,mount.airframe,orientation,false)
+        return [...eye,...orientation,53.13010419938223]
       }
       const poise=stunts?.cameraTilt??0,carve=stunts?.cameraCarve??0
       const dynamic=liveView&&!steady
@@ -393,23 +406,26 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       const visualBank=liveView?bank*(steady?.18:.62+.30*Math.abs(carve)):
         bank*(carve&&!steady?.23+.52*Math.abs(carve):.23)
       const body=legacy&&!liveView?quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75):(liveView?mountedView:quaternion)(cameraYaw,cameraPitch,visualBank)
-      let mounted=stuntView(body,steady)
+      const mount=liveView?pilotMount():null
+      let mounted=stuntView(body,!followTrick)
       if(dynamic&&headMotion){
         // Local buffeting rides with the suit through the inversion. Taper
         // during the fastest turns so the stunt remains easy to read.
         const h=headMotion,w=stunts?.spinning ? .28 : 1
         mounted=rotationProduct(mounted,quaternion((h.y-h.cy)*w,(h.p-h.cp)*w,(h.r-h.cr)*w))
       }
-      return [x,walk?y+eyeLift:y,z,...rotationProduct(mounted,head),53.13010419938223]},
+      const orientation=rotationProduct(mounted,head)
+      const eye=mount?mountPilotEye(mount.reference,mount.neutral,mount.airframe,orientation,true).eye:[x,walk?y+eyeLift:y,z]
+      return [...eye,...orientation,53.13010419938223]},
 
     // Visual body packet deliberately excludes neck/free-look offsets.
     // A live overlay can use the same axis as thrust without feeding pose back into flight.
     stuntNotice(){return tick<stuntMessageUntil?stuntMessage:null},
     showFlyer(){return rightLook||Math.abs(headYaw)>.08||Math.abs(headPitch)>.08},
-    flyerState(){
-      const nose=grounded?0:thrustNose()
-      const q=stuntView(mountedView(yaw,nose,grounded?0:bank),false)
-      return {orientation:q,airborne:!grounded,pitch:nose,bank,strafe:strideInput,
+    flyerState(steady=false){
+      const {airborne,nose,neutral,airframe,reference}=pilotMount(steady)
+      const mounted=mountPilotEye(reference,neutral,airframe,airframe,airborne)
+      return {orientation:airframe,airborne,pitch:nose,bank,strafe:strideInput,modelOrigin:mounted.modelOrigin,referenceEye:mounted.referenceEye,
         pitchInput,seconds:tick*DT,gust:gustSpeed,airspeed:airSpeed,boosting,
         wingTuck:grounded?0:wingTuck,wingFlare:grounded?0:(leftBrake+rightBrake)*.5,
         groundStride:stride,groundSpeed:grounded?Math.hypot(v.x,v.z):0}

@@ -29,7 +29,7 @@ struct Lit {
   let clip=view.clip*p;
   // World geometry starts at 80 cm. Use a near plane for the pilot
   // without changing screen XY or the shared world projection.
-  let nearClip=vec4f(clip.xy,clip.w-.045,clip.w);
+  let nearClip=vec4f(clip.xy,clip.w-.025,clip.w);
   return Lit(nearClip,p.xyz,(model*vec4f(input.n,0.)).xyz,input.color,input.material.xyz,input.textile,input.n);
 }
 // Same display transfer as Cloudsurf's temporal resolve. This near-body pass

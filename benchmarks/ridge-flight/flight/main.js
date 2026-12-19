@@ -66,6 +66,7 @@ const canAnimateTitle=()=>['title','welcome'].includes(screen)&&!document.hidden
 const selectedPitch=pitchMenus([$('pitch-welcome'),$('pitch-mode')])
 const selectedCamera=cameraMenus([$('camera-welcome'),$('camera-mode')])
 const steadyCamera=()=>selectedCamera.steady(reducedMotion.matches)
+const livePose=pilot=>pilot.pose(steadyCamera(),true,selectedCamera.followsTricks)
 const pickers=textPickers(dialog)
 function styleRows(rows,selected){
   for(const row of rows)row.dataset.selected=String(row===selected)
@@ -342,7 +343,7 @@ async function runLive(job,record,span=null){
       cloudLaunch?underbaseStart(backend.domain,backend.heightAt,options.coast):undefined
     const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?BOOST_PROFILE:RIDGE_BOOST_PROFILE})
     if(span)replay.advance(span.fromTick)
-    return {replay,pilot,openingPose:pilot.pose(steadyCamera(),true)}
+    return {replay,pilot,openingPose:livePose(pilot)}
   },signal,status)
   viewport.dataset.titleReady='true' // The actual gameplay opening has settled even if Escape was pressed while loading.
   const trace=frameTrace(),livePerf=createFlightPerformance(),gpuMeter=backend.liveMeter
@@ -413,9 +414,9 @@ async function runLive(job,record,span=null){
           else for(let i=0;i<step;i++){const input=controls.packet();pilot.step(input);recorder.record(input)}
         }
         timing?timing.span(replay?'Replay input + pilot fixed steps':'Live input + pilot fixed steps',stepPilot):stepPilot()
-        pose=timing?timing.span('Pose reconstruction',()=>pilot.pose(steadyCamera(),true)):pilot.pose(steadyCamera(),true)
+        pose=timing?timing.span('Pose reconstruction',()=>livePose(pilot)):livePose(pilot)
         clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
-        const flyer=pilot.showFlyer()?pilot.flyerState():null
+        const flyer=pilot.showFlyer()?pilot.flyerState(steadyCamera()):null
         heatWind=controls?.heat&&thermalProfile(pilot.profile)?pilot.wind:undefined
         render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,flyer,perf:timing,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})
       }finally{
@@ -443,7 +444,7 @@ async function runLive(job,record,span=null){
       if(flightHudDue){
         lastTrick=trick;lastTrickNotice=trickNotice
         $('flight-mode').textContent=span?'BOOKMARK REPLAY':record?'INPUT REPLAY':p.aerobatics?.tag?.toUpperCase()||(p.grounded?'ON FOOT':'FREE FLIGHT')
-        $('flight-meta').textContent=trickNotice??(trick&&steadyCamera()?'Steady camera · choose Dynamic to see the full turn':Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h'+(p.grounded?' ground':' air'))
+        $('flight-meta').textContent=trickNotice??(trick&&!selectedCamera.followsTricks?'Horizon lock is on · turn it off to see the full trick':Math.round(p.position[1]).toLocaleString()+' m  /  '+(p.airSpeed*3.6).toFixed(0)+' km/h'+(p.grounded?' ground':' air'))
         updateJetpack(p)
       }
       if(showTelemetry&&frame.timestamp-lastHud>500){drawer();lastHud=frame.timestamp}

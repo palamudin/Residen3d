@@ -18,7 +18,9 @@ const body=gltf.scene.getObjectByName('PilotSuitBody'),head=gltf.scene.getObject
 assert(body.isSkinnedMesh&&head.isSkinnedMesh);
 assert.equal((body.geometry.index.count+head.geometry.index.count)/3,28246);
 assert(body.material.map&&body.material.normalMap&&body.material.roughnessMap&&body.material.metalnessMap);
-import {PILOT_GLIDE_EYE,pilotCollar} from './pilot-collar.mjs';
+import {pilotCollar} from './pilot-collar.mjs';
+import {PILOT_EYE,PILOT_SKULL,PILOT_NECK,mountPilotEye} from '../pilot-eye.mjs';
+import {quaternion} from '../controller.mjs';
 const mixer=new AnimationMixer(gltf.scene),clip=gltf.animations[0];
 assert.equal(clip.name,'PilotFlight');assert.equal(clip.duration,3);
 const action=mixer.clipAction(clip);action.play();
@@ -54,14 +56,27 @@ for(const cap of collar.caps){
   for(let i=0;i<cap.vertices.length;i++)assert.equal(count.get(edge(i,(i+1)%cap.vertices.length)),1);
   assert.equal([...count.values()].filter(n=>n===1).length,cap.vertices.length);
 }
-const eye=position('PilotEye').add(new Vector3(0,PILOT_GLIDE_EYE.forward,PILOT_GLIDE_EYE.up)),tri=new Triangle(),closest=new Vector3();
-for(let k=0;k<13;k++){
-  mixer.setTime(k/4);gltf.scene.updateMatrixWorld(true);
+for(const [marker,fit] of [['PilotEye',PILOT_EYE],['DEF-head',PILOT_SKULL],['DEF-neck',PILOT_NECK]]){
+  assert(position(marker).distanceTo(new Vector3(...fit))<.00001);
+}
+const neutral=[0,0,0,1],tri=new Triangle(),closest=new Vector3();
+for(let k=0;k<7;k++){
+  mixer.setTime(k/2);gltf.scene.updateMatrixWorld(true);
   const verts=Array.from({length:body.geometry.attributes.position.count},(_,i)=>body.localToWorld(body.getVertexPosition(i,new Vector3())));
-  const index=body.geometry.index.array,check=(a,b,c)=>{
-    tri.set(verts[a],verts[b],verts[c]);tri.closestPointToPoint(eye,closest);
-    assert.ok(eye.distanceToSquared(closest)>.27**2,'First-person eye is too close to the suit');
-  };
-  for(let i=0;i<index.length;i+=3)check(index[i],index[i+1],index[i+2]);
-  for(const cap of collar.caps)for(const t of cap.triangles)check(...t.map(i=>cap.vertices[i]));
+  const index=body.geometry.index.array;
+  for(const [airborne,yaw,pitch] of [[true,0,0],[true,-2.74,-1],[true,2.74,-1],[true,0,-1.44],
+    [false,-1.65,-1],[false,1.65,-1]]){
+    // World-heading then local neck pitch. Return to upright model space.
+    const [,,,c]=quaternion(yaw,0,0),b=Math.sin(yaw*.5),[s,,,d]=quaternion(0,pitch,0);
+    const head=[c*s,b*d,-b*s,c*d];
+    const pose=mountPilotEye([0,0,0],neutral,neutral,head,airborne);
+    const eye=new Vector3(...pose.eye).sub(new Vector3(...pose.modelOrigin));
+    if(airborne)eye.set(eye.x,-eye.z,eye.y);
+    const check=(a,b,c)=>{
+      tri.set(verts[a],verts[b],verts[c]);tri.closestPointToPoint(eye,closest);
+      assert.ok(eye.distanceToSquared(closest)>(airborne?.066:.043)**2,'First-person eye is too close to the suit');
+    };
+    for(let i=0;i<index.length;i+=3)check(index[i],index[i+1],index[i+2]);
+    for(const cap of collar.caps)for(const t of cap.triangles)check(...t.map(i=>cap.vertices[i]));
+  }
 }

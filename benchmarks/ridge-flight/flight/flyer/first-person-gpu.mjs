@@ -49,14 +49,15 @@ export function packFlyer(root){
   return {records,meshData,indices,updateCloth(){for(const r of records)if(r.dynamic)positions(r)
     return meshData.subarray(0,cloth*STRIDE)}}
 }
-export function flyerMatrix(pose,state,eye,out=new Matrix4(),airNeckClearance=.275){
+export function flyerMatrix(pose,state,eye,out=new Matrix4(),airNeckClearance=.275,mounted=false){
   const q=new Quaternion().fromArray(state.orientation)
   // In flight the pilot holds their head clear of the shoulder seam.
   // Give the wing a natural below-eye position rather than hiding it above
   // the gaze when the player turns their head down and back.
   const headClearance=state.airborne?new Vector3(0,-airNeckClearance,0).applyQuaternion(q):new Vector3()
   if(state.airborne)q.multiply(new Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2))
-  const origin=new Vector3(...eye).applyQuaternion(q).negate().add(new Vector3(...pose.slice(0,3))).add(headClearance)
+  const origin=mounted&&state.modelOrigin?new Vector3(...state.modelOrigin):
+    new Vector3(...eye).applyQuaternion(q).negate().add(new Vector3(...(state.referenceEye??pose.slice(0,3)))).add(headClearance)
   return out.compose(origin,q,new Vector3(1,1,1))
 }
 export async function createFlyerStage(gpu,signal){

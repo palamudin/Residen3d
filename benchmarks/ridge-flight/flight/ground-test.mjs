@@ -501,13 +501,13 @@ test('live camera bank follows the turn without changing integrated flight or be
     const tilt=([,,,x,y,z,w])=>2*(x*y+z*w)
     assert.ok(Math.sign(state.position[0]-pilot.start.x)===-sign)
     assert.ok(tilt(live)*sign>.02&&tilt(fixed)*sign>.02)
-    assert.deepEqual(live.slice(0,3),fixed.slice(0,3))
+    assert.ok(metres(live.slice(0,3),fixed.slice(0,3))<.12)
     assert.deepEqual(pilot.snapshot(),state)
     assert.deepEqual(pilot.pose(),fixed)
   }
 })
 
-test('mounted live camera shows all four full inversions; Steady keeps its horizon upright',async()=>{
+test('mounted live camera shows all four full inversions; explicit horizon lock stays up',async()=>{
   const {STUNT_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
   const up=([,,,x,,z])=>1-2*(x*x+z*z)
   const distance=(a,b)=>2*Math.acos(Math.min(1,Math.abs(a.slice(3,7).reduce((sum,n,i)=>sum+n*b[3+i],0))))
@@ -519,7 +519,7 @@ test('mounted live camera shows all four full inversions; Steady keeps its horiz
     for(let i=0;i<n;i++){
       p.step(i?STUNT_IDLE:trigger)
       const state=p.snapshot(),dynamic=p.pose(false,true),steady=p.pose(true,true)
-      assert.deepEqual(dynamic.slice(0,3),steady.slice(0,3))
+      assert.ok(metres(dynamic.slice(0,3),steady.slice(0,3))<.42)
       assert.deepEqual(p.snapshot(),state)
       const jump=distance(last,dynamic)
       assert.ok(jump<.19,JSON.stringify({kind,i,jump}))
@@ -560,11 +560,17 @@ test('camera picker syncs launch and pause, persists choices and respects Reduce
   const choice=cameraMenus(ui,storage)
   assert.deepEqual(ui.map(c=>c.value),['auto','auto'])
   assert.equal(choice.steady(true),true)
+  assert.equal(choice.followsTricks,true)
   assert.equal(choice.steady(false),false)
   ui[0].value='dynamic';ui[0].onchange()
   assert.equal(ui[1].value,'dynamic');assert.equal(choice.steady(true),false)
   ui[1].value='steady';ui[1].onchange()
   assert.equal(ui[0].value,'steady');assert.equal(cameraMenus([{}],storage).steady(false),true)
+  assert.equal(choice.followsTricks,true)
+  ui[0].value='horizon';ui[0].onchange()
+  assert.equal(ui[1].value,'horizon')
+  assert.equal(choice.followsTricks,false)
+  assert.equal(cameraMenus([{}],storage).followsTricks,false)
 })
 
 test('directional boost adds speed in a dive and follows a pulled-up nose without an upward assist',async t=>{
@@ -626,6 +632,9 @@ test('directional free look exposes and moves the body without steering or chang
   assert.deepEqual(state.position,same.position)
   assert.deepEqual(state.velocity,same.velocity)
   assert.deepEqual(p.flyerState().orientation,ref.flyerState().orientation)
+  assert.deepEqual(p.flyerState().modelOrigin,ref.flyerState().modelOrigin)
+  const eyeTravel=metres(p.pose(false,true).slice(0,3),ref.pose(false,true).slice(0,3))
+  assert.ok(eyeTravel>.04&&eyeTravel<.20,'The eyes orbit the neck; the torso does not move')
   assert.notDeepEqual(p.pose(false,true),ref.pose(false,true))
   const strafe=STUNT_IDLE.slice();strafe[1]=90
   repeat(p,strafe,120)
@@ -710,6 +719,7 @@ test('actual live keyboard events trigger each trick and invert the Dynamic view
           repeat(p,STUNT_IDLE,idx<2?47:54)
           const up=([,,,x,,z])=>1-2*(x*x+z*z)
           assert.ok(up(p.pose(false,true))<-.9&&up(p.pose(true,true))>.85)
+          assert.ok(up(p.pose(true,true,true))<-.9,'Damping automatic motion must not hide intentional tricks')
           repeat(p,STUNT_IDLE,65)
           assert.equal(p.snapshot().aerobatics.phase,'idle')
           assert.ok(up(p.pose(false,true))>.75)
@@ -720,4 +730,72 @@ test('actual live keyboard events trigger each trick and invert the Dynamic view
       assert.match(low.stuntNotice(),/Climb/);assert.equal(low.snapshot().aerobatics.phase,'idle')
     }
   }finally{globalThis.document=prior.document;globalThis.addEventListener=prior.addEventListener}
+})
+
+test('the actual Resident and stock render cameras invert their world rays at the midpoint of deliberate tricks',async()=>{
+  const [{createResidentCamera},{createStockCamera},{readFile},{cameraMenus},{BOOST_PROFILE,STUNT_IDLE}]=await Promise.all([
+    import('../graph/camera-bridge.mjs'),import('../graph/camera-stock.mjs'),import('node:fs/promises'),import('./camera-mode.mjs'),import('./controller.mjs')])
+  const lens={near:.8,far:34000},cams=[
+    await createResidentCamera(await readFile(new URL('../graph/camera.wasm',import.meta.url)),1920,1080,lens),
+    createStockCamera(1920,1080,lens)]
+  for(const [mode,reduced] of [['auto',true],['steady',false],['dynamic',false],['horizon',false]]){
+    const picker=cameraMenus([],()=>({getItem:()=>mode}))
+    for(let kind=1;kind<=4;kind++){
+      const p=createPilot({domain,heightAt:()=>0,environment,start:{...st,y:950,speed:47},profile:BOOST_PROFILE})
+      const key=STUNT_IDLE.slice();key[11]=kind;p.step(key)
+      repeat(p,STUNT_IDLE,kind<=2?47:54)
+      const pose=p.pose(picker.steady(reduced),true,picker.followsTricks)
+      for(const camera of cams){
+        const {uniforms:u}=camera.prepare(pose,0)
+        // The inverse projection is in slots 16..31. Projected screen +Y
+        // points to world-down at 180 degrees. This checks the actual
+        // camera packet consumed by the shader, not just the pilot state.
+        const rayUp=u[21]/Math.hypot(u[20],u[21],u[22])
+        assert.ok(mode==='horizon'?rayUp>.8:rayUp<-.8,JSON.stringify({mode,kind,rayUp}))
+      }
+    }
+  }
+})
+
+
+test('RMB detaches mouse aim only: held keyboard, boost, brakes and trick commands still reach the pilot',async()=>{
+  const {liveControls}=await import('./live-input.mjs')
+  const {BOOST_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const doc=new EventTarget(),page=new EventTarget(),canvas=new EventTarget()
+  doc.activeElement=canvas;doc.hidden=false;canvas.focus=()=>{}
+  const saved={document:globalThis.document,addEventListener:globalThis.addEventListener}
+  globalThis.document=doc;globalThis.addEventListener=page.addEventListener.bind(page)
+  const p=createPilot({domain,heightAt:()=>0,environment,start:{...st,y:900,speed:48},profile:BOOST_PROFILE})
+  const ref=createPilot({domain,heightAt:()=>0,environment,start:{...st,y:900,speed:48},profile:BOOST_PROFILE})
+  const input=liveControls(canvas,{profile:BOOST_PROFILE,onGround:()=>p.grounded})
+  const fire=(target,type,extras,stamp)=>{
+    const event=new Event(type,{cancelable:true});Object.assign(event,extras)
+    if(stamp!==undefined)Object.defineProperty(event,'timeStamp',{value:stamp})
+    target.dispatchEvent(event)
+  }
+  try{
+    fire(canvas,'pointerdown',{button:2})
+    fire(doc,'mousemove',{movementX:-30,movementY:12})
+    fire(page,'keydown',{code:'KeyA'},10)
+    fire(page,'keyup',{code:'KeyA'},80)
+    fire(page,'keydown',{code:'KeyA'},180)
+    fire(page,'keydown',{code:'ShiftLeft'},181)
+    fire(page,'keydown',{code:'KeyQ'},182)
+    fire(page,'keydown',{code:'Space'},183)
+    for(let i=0;i<60;i++){
+      if(i%2===0)fire(doc,'mousemove',{movementX:-16,movementY:6})
+      const k=[...input.packet()]
+      assert.equal(k[4],0);assert.equal(k[5],0)
+      assert.equal(k[1],127);assert.equal(k[2],1);assert.equal(k[3],1);assert.equal(k[8],1);assert.equal(k[9],1)
+      p.step(k);k[6]=k[7]=k[8]=0;ref.step(k)
+    }
+    assert.deepEqual(p.snapshot().position,ref.snapshot().position)
+    assert.deepEqual(p.snapshot().velocity,ref.snapshot().velocity)
+    assert.equal(p.snapshot().aerobatics.kind,1);assert.equal(p.snapshot().pulses,1)
+    assert.deepEqual(p.flyerState().modelOrigin,ref.flyerState().modelOrigin)
+    assert.ok(metres(p.pose(false,true).slice(0,3),ref.pose(false,true).slice(0,3))>.01)
+    fire(doc,'mouseup',{button:2})
+    fire(doc,'mousemove',{movementX:-30,movementY:12})
+    assert.equal(input.packet()[8],0)
+  }finally{input.dispose();globalThis.document=saved.document;globalThis.addEventListener=saved.addEventListener}
 })

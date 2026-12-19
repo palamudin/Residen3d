@@ -3,9 +3,6 @@ import {ShapeUtils,Vector2,Vector3} from 'three'
 // The packable GLB keeps the external head separate. Close only its
 // neck seam for the interior view, without painting over the arm wings,
 // touching the source GLB, or adding another pass.
-// The modeled eye points forward on an upright character. In glide the
-// head is lifted above the suit for a clear look past the reserve pack.
-export const PILOT_GLIDE_EYE=Object.freeze({forward:.06,up:.6867})
 export function pilotCollar(mesh){
   const {index,attributes:{position}}=mesh.geometry
   const vertices=[],welded=[],byPosition=new Map(),mark=new Float32Array(position.count)
