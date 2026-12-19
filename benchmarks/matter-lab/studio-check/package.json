@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@onirenaud/swiftshader-vulkan": "^0.1.0",
+    "webgpu": "^0.6.2"
+  }
+}

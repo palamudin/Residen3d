@@ -18,6 +18,12 @@
 
 ---
 
+## Matter Lab Studio
+
+Grow a mineral slab, paint heat into basalt and inspect how the molten surface lights its surroundings. [Matter Lab](benchmarks/matter-lab/) uses Resident's staging ring and GPU timestamps with a WebGPU height-field renderer and a SIMD WebAssembly fallback.
+
+Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. The [material export guide](benchmarks/matter-lab/#bake-maps-for-another-renderer) covers seeded, offline texture generation.
+
 ## Ridge flight functionality bench
 
 From this repository root, run `node benchmarks/ridge-flight/run.mjs` (Node.js 24 LTS and Git). Open the printed localhost URL in Chrome or Edge. The page switches between the original Ridge WebGPU renderer, the same renderer with Resident C/Wasm flight and frustum inputs, and a reduced Three.js reference. Pick a duration or run the matched comparison. See the [flight bench instructions and original-author credits](benchmarks/ridge-flight/README.md).

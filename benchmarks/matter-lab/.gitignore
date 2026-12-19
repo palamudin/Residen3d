@@ -1,0 +1,7 @@
+/studio-check/node_modules/
+/studio-check/data[0-9]*
+/studio-check/hot[0-9]*
+/studio-check/film[0-9]*
+/studio-check/*.rgba
+/src/studio.c
+/materials/
