@@ -1,4 +1,10 @@
-# Cloudsurf Flyer 03 · Fitted and baffled
+# Cloudsurf pilot
+
+Live Free Flight loads `pilot-low.glb`: palamudin’s original low-poly pilot from [Meshy](https://www.meshy.ai/), rigged and adapted for Cloudsurf. This game export keeps the authored UVs and skin and includes compressed albedo, normal and packed roughness/metallic maps. The high-poly source and authoring files are not in GitHub. The published low model has one separately tagged head; first person loads only the suit into the draw. The two authored skeletal poses are driven by the existing tuck/flare controls. A few millimetres of shader flutter are restricted to weighted wing interiors.
+
+Hold RMB and look down and back over either shoulder in Free Flight. Double-tap the roll or flip input to tuck; use Space to flare. This is visual only; aerodynamics, benchmark frames and trajectories remain unchanged. Use `?proceduralpilot=1` for the old pilot, which also remains the fallback if the textured asset cannot load.
+
+## Flyer 03 fallback
 
 Original procedural PBR game asset based on visual direction from Jakov's reference. No reference image, donor geometry, texture, skeleton, or real propulsion design is embedded. `flyer.mjs` builds the asset with Three.js geometry utilities; the live renderer draws it in Resident with no second canvas. To rebuild and round-trip the static neutral GLB from this folder: `node validate.mjs`. The GLB does not include the game's procedural animations.
 

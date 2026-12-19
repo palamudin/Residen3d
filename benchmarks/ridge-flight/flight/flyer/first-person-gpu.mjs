@@ -49,17 +49,26 @@ export function packFlyer(root){
   return {records,meshData,indices,updateCloth(){for(const r of records)if(r.dynamic)positions(r)
     return meshData.subarray(0,cloth*STRIDE)}}
 }
-export function flyerMatrix(pose,state,eye,out=new Matrix4()){
+export function flyerMatrix(pose,state,eye,out=new Matrix4(),airNeckClearance=.275){
   const q=new Quaternion().fromArray(state.orientation)
   // In flight the pilot holds their head clear of the shoulder seam.
   // Give the wing a natural below-eye position rather than hiding it above
   // the gaze when the player turns their head down and back.
-  const headClearance=state.airborne?new Vector3(0,-.275,0).applyQuaternion(q):new Vector3()
+  const headClearance=state.airborne?new Vector3(0,-airNeckClearance,0).applyQuaternion(q):new Vector3()
   if(state.airborne)q.multiply(new Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2))
   const origin=new Vector3(...eye).applyQuaternion(q).negate().add(new Vector3(...pose.slice(0,3))).add(headClearance)
   return out.compose(origin,q,new Vector3(1,1,1))
 }
 export async function createFlyerStage(gpu,signal){
+  // Only interactive browser flight loads the asset. Node command fixtures,
+  // and timed runs (which never prepare a flyer), retain the procedural path.
+  if(typeof document!=='undefined'&&!new URLSearchParams(location.search).has('proceduralpilot')){
+    try{return await (await import('./pilot-textured.mjs')).openTexturedPilot(gpu,signal)}
+    catch(error){
+      signal?.throwIfAborted()
+      console.warn('Textured Cloudsurf pilot unavailable; using Flyer03.',error)
+    }
+  }
   const {device,presentationFormat}=gpu
   const root=createCloudsurfFlyer(),packed=packFlyer(root)
   const buffers=[]
