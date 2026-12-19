@@ -36,7 +36,7 @@ async function waitWorker(work,signal){
   })
   try{await (stopped?Promise.race([work,stopped]):work)}finally{if(stop)signal.removeEventListener('abort',stop)}
 }
-export async function expandedBackend(canvas,{residentGraph,headroom=false,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
+export async function expandedBackend(canvas,{residentGraph,headroom=false,smoothStream=false,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
   if(coastBenchmark&&(!residentGraph||!flora||!liveGI||cloudQA||heat||threeOpaque||workerCount!==4))
     throw Error('Rocky timing requires the fixed Resident scene, live GI, full vegetation, four meadow workers and no diagnostic effects')
   if(wantProof&&cloudQA)throw Error('Cloud diagnostics are separate from matched visual proof and timing')

@@ -114,3 +114,50 @@ test('stable foliage packets skip only identical GPU uploads, including atlas an
     assert.ok(initial.buffer.destroyed)
   }finally{stable.dispose();always.dispose();globalThis.GPUBufferUsage=prior}
 })
+
+test('crown micro-bounds prune work without changing any view or shadow sphere decision',async t=>{
+  const {boundCrownBlocks,visitCrownPage}=await import('./crown-blocks.mjs')
+  const {Frustum,Matrix4,Sphere,Vector3,WebGPUCoordinateSystem}=await import('three')
+  const {createStockCamera}=await import('../graph/camera-stock.mjs')
+  const {quaternion}=await import('../flight/controller.mjs')
+  const {sunFrames}=await import('./lighting/sun-frame.mjs')
+  const r=createRegion(undefined,'rocky'),camera=createStockCamera(1920,1080,{near:.8,far:34000})
+  const arrays=[]
+  for(let j=91;j<115;j+=2)for(let i=91;i<111;i+=2){
+    const trees=plantPlot(r,i,j,'tree')
+    if(!trees.length)continue
+    const packed=new Float32Array(trees.length*12)
+    trees.forEach((p,k)=>packed.set(p.transform,k*12))
+    arrays.push([packed,boundCrownBlocks(packed)])
+  }
+  const sphere=new Sphere(new Vector3()),inv=new Matrix4()
+  let plain=0,visited=0,tests=0
+  for(const heading of [-2.8,-1.2,0,.49,1.8]){
+    const x=2550,z=2670,y=r.heightAt(x,z)+155,pose=[x,y,z,...quaternion(heading,-.15,0),53.13010419938223]
+    const {uniforms}=camera.prepare(pose,0)
+    const view=uniforms.subarray(0,16),mirror=view.slice()
+    for(let k=4;k<8;k++)mirror[k]*=-1
+    const frusta=[view,mirror,...sunFrames(pose,uniforms,r.heightAt).frames.map(f=>f.light)]
+      .map(u=>new Frustum().setFromProjectionMatrix(inv.fromArray(u),WebGPUCoordinateSystem))
+    for(const [packed,blocks] of arrays)for(const enabled of [15,3,12]){
+      const reference=[],fast=[]
+      const classify=(output,isFast)=>(v,n,scope,inside)=>{
+        sphere.center.set(v[n],v[n+1]+v[n+3]*.53,v[n+2]);sphere.radius=v[n+3]*2.6
+        let mask=inside
+        for(let i=0;i<4;i++){
+          if(!((scope&~inside)&(1<<i)))continue
+          if(isFast)tests++
+          if(frusta[i].intersectsSphere(sphere))mask|=1<<i
+        }
+        if(mask)output.push([n,mask])
+      }
+      plain+=packed.length/12
+      visitCrownPage(packed,null,frusta,enabled,classify(reference,false))
+      const consume=classify(fast,true)
+      visitCrownPage(packed,blocks,frusta,enabled,(...args)=>{visited++;consume(...args)})
+      assert.deepEqual(fast,reference)
+    }
+  }
+  assert.ok(plain>10000&&visited<plain*.70&&tests<plain*2)
+  t.diagnostic(JSON.stringify({plain,visited,preciseTests:tests}))
+})

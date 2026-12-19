@@ -3,6 +3,7 @@ import {selectTreeLOD} from 'threejs-tree-gen'
 import {cooperate} from '../flight/load-tasks.mjs'
 import {authorBakeTree} from './plant-mesh-source.mjs'
 import {bakeAuthorAtlas,uploadAuthorAtlas} from './author-atlas.mjs'
+import {boundCrownBlocks,visitCrownPage} from './crown-blocks.mjs'
 import {createPlantBatch} from './plant-batch.mjs'
 import {plantPlot,plotAt,PLOT,KINDS} from './planting.mjs'
 import {WORLD} from './region.mjs'
@@ -171,6 +172,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
           halt.signal.throwIfAborted()
           const asset=assets.get(q.role),packed=packAtlasPage(q.records,asset.atlasBounds)
           q.buffer=gpu.buffer(packed)
+          if(reuseUploads)q.blocks=boundCrownBlocks(q.records)
           staticBuffers.push(q.buffer);deferredBytes+=packed.byteLength;uploads++
           // Yield during initial device uploads without advancing flight
           // time or revealing an incomplete forest to the player.
@@ -194,28 +196,42 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
     const [i,j]=plotAt(pose[0],pose[2]),[ex,ey,ez]=pose
     const frusta=clips.map(elements=>new Frustum().setFromProjectionMatrix(new Matrix4().fromArray(elements),WebGPUCoordinateSystem))
     const lit=new Map(),box=foliageBoxes,near=radiusBox,corner=new Vector3()
+    function store(role,id,transform,x,y,z,h,scope){
+      const distance=Math.hypot(x-ex,y+h*.53-ey,z-ez)
+      const fraction=.5*focal*h/Math.max(h,distance)
+      if(!lit.has(role))lit.set(role,[])
+      lit.get(role).push({id,transform,fraction,distance,scope})
+    }
     function admit(transform,id,role,maybeScope=15){
       const [x,y,z,h]=transform
       near.center.set(x,y+h*.53,z);near.radius=h*2.6
       const scope=scopeOf(frusta,near,'intersectsSphere',maybeScope)
       if(!scope)return
-      const distance=Math.hypot(x-ex,y+h*.53-ey,z-ez)
-      const fraction=.5*focal*h/Math.max(h,distance)
-      if(!lit.has(role))lit.set(role,[])
-      lit.get(role).push({id,transform,fraction,distance,scope})
+      store(role,id,transform,x,y,z,h,scope)
+    }
+    let pageRole
+    const visit=(records,n,possible,inside)=>{
+      stats.crownVisits++
+      const x=records[n],y=records[n+1],z=records[n+2],h=records[n+3]
+      let scope=inside
+      if(possible!==inside){
+        near.center.set(x,y+h*.53,z);near.radius=h*2.6
+        scope|=scopeOf(frusta,near,'intersectsSphere',possible&~inside)
+      }
+      if(!scope)return
+      const transform=records.subarray(n,n+TREE_FLOATS)
+      store(pageRole,identity(pageRole,transform),transform,x,y,z,h,scope)
     }
     for(const page of worldPages)for(const q of page.entries){
       box.min.fromArray(q.lo);box.max.fromArray(q.hi)
       const {scope,min}=entriesIn(q,scopeOf(frusta,box,'intersectsBox'),ex,ey,ez)
       if(!scope)continue
       const asset=assets.get(q.role)
+      pageRole=q.role
       // Deterministic identity stays the same over either branch. Near
       // pages retain the pinned per-tree screen-height/hysteresis rules.
       if(radiusPhase(q,focal,min,asset.threshold*CROWN_BLEND_START)){
-        for(let n=0;n<q.records.length;n+=TREE_FLOATS){
-          const t=q.records.subarray(n,n+TREE_FLOATS)
-          admit(t,identity(q.role,t),q.role,scope)
-        }
+        visitCrownPage(q.records,q.blocks,frusta,scope,visit)
       }else{
         if(scope&3){
           draws.push({kind:0,buffer:q.buffer,count:q.count,depth:asset.depth,shadow:asset.shadow})
@@ -227,10 +243,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
         // The flat sun boxes are far smaller than an immutable colour
         // page. Keep these exact per-crown caster subsets rather than
         // sending an entire intersecting kilometre of trees to each band.
-        if(scope&12)for(let n=0;n<q.records.length;n+=TREE_FLOATS){
-          const t=q.records.subarray(n,n+TREE_FLOATS)
-          admit(t,identity(q.role,t),q.role,scope&12)
-        }
+        if(scope&12)visitCrownPage(q.records,q.blocks,frusta,scope&12,visit)
       }
     }
     // Short vegetation retains its original close camera budget and field.
@@ -271,7 +284,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       frameId++
       const pending=[],draws=[]
       const stats={mesh:[0,0,0],impostors:0,totalEligible:0,readySpecies:assets.size,readyWorldSpecies:requiredRoles.reduce((n,k)=>n+Number(assets.has(k)),0),missing:0,triangles:0,
-        worldTrees:worldCount,instanceUploadBytes:0,instanceReusedBytes:0,atlasInstanceBytes:worldCount*64,staticDraws:0,farImpostors:0,farthestPage:0,pastOldRadius:0,
+        worldTrees:worldCount,crownVisits:0,instanceUploadBytes:0,instanceReusedBytes:0,atlasInstanceBytes:worldCount*64,staticDraws:0,farImpostors:0,farthestPage:0,pastOldRadius:0,
         primaryExpected:0,primaryMesh:0,primaryImpostors:0,overlap:0,primaryOverlap:0,primaryFarPages:0,plannedDraws:0}
       const scene=visible(pose,clips,focal,draws,stats)
       const nearCandidates=[],nearLevels=new Map()

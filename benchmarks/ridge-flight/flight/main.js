@@ -53,6 +53,7 @@ if(['ridge','lake','road','thermal'].includes(value.get('site')))$('terrain-site
 if(value.get('start')==='ground')$('launch-mode').value='ground'
 $('flora').value=value.get('flora')==='0'?'off':'on'
 const detailPreview=value.get('mapdetail')==='1'
+const smoothStream=value.get('smoothstream')==='1'
 const headroom=value.get('renderopt')==='1'
 $('bench-headroom').hidden=!headroom
 const cloudOpts=cloudDiagnostics(value),cloudQA=Object.values(cloudOpts).some(Boolean)?cloudOpts:null
@@ -280,7 +281,7 @@ async function buildScene(view,signal,options,{demoTelemetry=false,progress=stat
     progress('Preparing the 20 × 20 km coastal terrain…')
     const {expandedBackend}=await launchStage('Coast renderer module',()=>import('../showcase/native.mjs'))
     backend=await launchStage('Coast WebGPU initialization',()=>expandedBackend(view,{...common,
-      region:options.region,site:options.site,workerCount:options.workers,heat:true}))
+      region:options.region,site:options.site,workerCount:options.workers,heat:true,smoothStream}))
   }else{
     progress('Preparing authored Ridge with Cloudsurf lighting…')
     const {ridgeShowcase}=await launchStage('Ridge renderer module',()=>import('../showcase/ridge.mjs'))

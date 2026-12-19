@@ -279,3 +279,12 @@ test('the Ridge detail option grows deterministic groves on valid terrain and pr
     assert.ok(Math.abs(y+h*.025-heightAt(x,z))<.001)
   }
 })
+
+test('shared terrain sample leaves full terrain and stitched vertices bitwise identical',()=>{
+  const exact=createRegion(undefined,'rocky')
+  const legacy={...exact,sharedTerrainSample:false}
+  for(const [x,z,lod,mask] of [[-1800,3900,0,0],[2500,7900,0,5],[-860,5460,1,15],[2050,150,3,3]]){
+    const [i,j]=cellAt(x,z),old=cellMesh(legacy,i,j,lod,mask),now=cellMesh(exact,i,j,lod,mask)
+    assert.deepEqual(now,old)
+  }
+})

@@ -86,3 +86,34 @@ test('the shared controller and tape fly in the expanded bounds; cannot use the 
   assert.ok(p.snapshot().position[2]>RIDGE_DOMAIN.z[1])
   assert.throws(()=>validateTape(tape),/not a compatible/)
 })
+
+test('opt-in terrain budget spreads fine tiles without opening holes or half-stitching edges',()=>{
+  const options={upload:g=>[g.id,g.lod,g.mask,g.float.byteLength],release(){}}
+  const a=createTerrainPager(region,options),b=createTerrainPager(region,{...options,vertexBudget:5500})
+  try{
+    const start=[-1250,5800],end=[-400,6700]
+    const before=a.plan(...start,null,{warm:true})
+    assert.deepEqual(before.draws,b.plan(...start,null,{warm:true}).draws)
+    const heavy=a.plan(...end),paced=b.plan(...end)
+    assert.ok(paced.stats.upgradeVertices>0&&paced.stats.upgradeVertices<heavy.stats.upgradeVertices)
+    assert.ok(paced.stats.vertexBudgetDeferred>0)
+    assert.equal(new Set(paced.draws.map(m=>m[0])).size,1600)
+    let prev=paced
+    for(let i=0;i<20&&prev.missing;i++){
+      const next=b.plan(...end)
+      assert.ok(next.missing<=prev.missing)
+      assert.equal(next.draws.length,1600)
+      const tiles=new Map(next.draws.map(g=>[g[0],g]))
+      for(const [id,lod,mask] of tiles.values()){
+        if(id%40<39){
+          const [,other,otherMask]=tiles.get(id+1)
+          assert.ok(Math.abs(lod-other)<=1)
+          assert.equal(Boolean(mask&2),other>lod)
+          assert.equal(Boolean(otherMask&1),lod>other)
+        }
+      }
+      prev=next
+    }
+    assert.ok(prev.missing<paced.missing)
+  }finally{a.dispose();b.dispose()}
+})

@@ -97,8 +97,8 @@ export function createRegion(seed=WORLD.seed,profile='original',{cacheHeights=tr
     const len=Math.hypot(sx,sz,m*2)
     return [sx/len,m*2/len,sz/len]
   }
-  function ecology(x,z,y=heightAt(x,z),up=normalAt(x,z)[1]){
-    const inland=z-shoreZ(x),feature=watershed?surfaceAt(x,z):null
+  function ecology(x,z,y=heightAt(x,z),up=normalAt(x,z)[1],feature=watershed?surfaceAt(x,z):null){
+    const inland=z-shoreZ(x)
     const warm=1-smooth(360,1370,y)
     const drainage=n(x,z,.00078,771)
     const moisture=sat(.19+.39*drainage+.21*n(x,z,.00019,74)+.25*warm-.23*(1-up))
@@ -116,5 +116,5 @@ export function createRegion(seed=WORLD.seed,profile='original',{cacheHeights=tr
     const biome=y<.35||feature?.waterDepth>.035?'water':sand>.5?'dune':y>=1050?'alpine':y>=610?'upland':trees>.26?'woodland':'meadow'
     return {biome,moisture,sand,rock:sat(mineral),grass,trees,flowers,shrubs,warm,inland,noFoliage}
   }
-  return Object.freeze({...WORLD,id,profile,seed,inside,shoreZ,ground,heightAt,bedHeightAt,surfaceAt,normalAt,ecology,watershed,rock})
+  return Object.freeze({...WORLD,id,profile,seed,inside,shoreZ,ground,heightAt,bedHeightAt,surfaceAt,normalAt,ecology,sharedTerrainSample:true,watershed,rock})
 }

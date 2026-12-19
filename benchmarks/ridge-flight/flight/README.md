@@ -17,3 +17,5 @@ Air-relative velocity, gravity, parasitic drag, induced drag and a banked lift v
 ## Optional map-detail pass
 
 Open `/wingsuit.html?mapdetail=1` for Ridge or `/wingsuit.html?showcase=1&terrain=rocky&mapdetail=1` for Rocky Coast. Ridge keeps SamG’s terrain mesh and existing trees; the preview adds grove-edge plants and slope-dependent rock tones. Rocky adds guarded height detail on exposed slopes and more foliage where the existing ecology permits. The preview uses the same assets in either frame-graph lane and enables conservative culling. The fixed timed maps remain pinned to the original terrain and vegetation. A JS Frame Graph result is not a full Three.js renderer result.
+
+Rocky’s optional `&smoothstream=1` caps concurrent terrain upgrade work in live flight. It keeps an older stitched tile visible until its complete replacement is ready, so the switch may trade slower detail arrival for steadier frames. It is not part of the fixed timed comparison.

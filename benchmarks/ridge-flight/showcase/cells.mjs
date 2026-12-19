@@ -121,10 +121,11 @@ export function planCells(x,z,clips=null,lodBias=0,region=null){
   return tiles.filter(tile=>!projections||intersects(tile.x,tile.z,projections)).sort((a,b)=>a.d-b.d||a.id-b.id)
 }
 function attributes(region,x,z){
-  const y=Math.fround(region.ground(x,z)),normal=region.normalAt(x,z),e=region.ecology(x,z,y,normal[1])
+  const feature=region.watershed?region.surfaceAt(x,z):null
+  const ground=feature&&region.sharedTerrainSample?(feature.water===null?feature.height:Math.max(feature.height,feature.water)):region.ground(x,z)
+  const y=Math.fround(ground),normal=region.normalAt(x,z),e=region.ecology(x,z,y,normal[1],region.sharedTerrainSample?feature:undefined)
   const base=[x,y,z,...normal,e.grass,e.sand,e.rock,e.trees,e.moisture,e.shrubs]
   if(!region.watershed)return base
-  const feature=region.surfaceAt(x,z)
   return [...base,feature.sediment,feature.road,feature.parcel,Math.min(1,feature.waterDepth*.72)]
 }
 const indexCache=new Map()
@@ -167,12 +168,12 @@ export function cellMesh(region,i,j,lod,mask=0){
 
 // Shared slot semantics for either renderer: plan once in absolute metres,
 // generate only requested pages, never pin an out-of-view high-detail page.
-export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728}={}){
+export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728,vertexBudget=Infinity}={}){
   if(typeof upload!=='function'||typeof release!=='function'||!Number.isInteger(maxPages)||maxPages<WORLD.side**2||
-    !Number.isInteger(uploadsPerFrame)||uploadsPerFrame<5)throw Error('Bad terrain pager configuration')
+    !Number.isInteger(uploadsPerFrame)||uploadsPerFrame<5||!(vertexBudget>0))throw Error('Bad terrain pager configuration')
   const cache=new Map(),highest=LODS.length-1,levels=new Uint8Array(WORLD.side**2)
   levels.fill(highest)
-  let counter=0,created=0,dropped=0
+  let counter=0,created=0,dropped=0,bytes=0
   const addr=(id,lod,mask)=>id+':'+lod+':'+mask
   function describe(id,nextId=-1,nextLod=0){
     const i=id%WORLD.side,j=Math.floor(id/WORLD.side)
@@ -191,15 +192,15 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
     if(cache.has(tile.address))return cache.get(tile.address)
     const geometry=cellMesh(region,tile.i,tile.j,tile.lod,tile.mask)
     const entry={address:tile.address,bytes:geometry.float.byteLength,lod:tile.lod,last:counter,resource:upload(geometry)}
-    cache.set(tile.address,entry);created++
+    cache.set(tile.address,entry);created++;bytes+=entry.bytes
     return entry
   }
-  function retire(address,entry){cache.delete(address);release(entry.resource);dropped++}
+  function retire(address,entry){cache.delete(address);release(entry.resource);dropped++;bytes-=entry.bytes}
   return Object.freeze({
     plan(x,z,clips=null,{warm=false}={}){
       counter++
       const desired=planCells(x,z,null,0,region),visible=clips?visibleCellIds(x,z,clips):new Set(desired.map(t=>t.id))
-      let upgrades=0
+      let upgrades=0,upgradeVertices=0,vertexBudgetDeferred=0
       if(warm){
         for(const tile of desired)levels[tile.id]=tile.lod
       }else{
@@ -218,8 +219,13 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
           if(packets.some(p=>p===null))continue
           const work=packets.filter(p=>visible.has(p.id)&&!cache.has(p.address))
           if(upgrades+work.length>uploadsPerFrame)continue
+          const vertices=work.reduce((n,p)=>n+(LODS[p.lod]+1)**2,0)
+          // Budget the expensive vertices, not just upload calls. An
+          // indivisible seam update may be bigger: let it run alone instead
+          // of showing mismatched edges or starving that tile indefinitely.
+          if(vertices&&upgradeVertices&&upgradeVertices+vertices>vertexBudget){vertexBudgetDeferred++;continue}
           work.forEach(ensure)
-          upgrades+=work.length;levels[id]=next
+          upgradeVertices+=vertices;upgrades+=work.length;levels[id]=next
         }
       }
       const active=desired.filter(t=>visible.has(t.id)).map(t=>{
@@ -228,12 +234,14 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
         const a=ensure(p);a.last=counter
         return a
       })
-      const oldest=[...cache.values()].filter(x=>x.last!==counter).sort((a,b)=>a.last-b.last||a.address.localeCompare(b.address))
-      for(const entry of oldest){if(cache.size<=maxPages)break;retire(entry.address,entry)}
+      if(cache.size>maxPages){
+        const oldest=[...cache.values()].filter(x=>x.last!==counter).sort((a,b)=>a.last-b.last||a.address.localeCompare(b.address))
+        for(const entry of oldest){if(cache.size<=maxPages)break;retire(entry.address,entry)}
+      }
       if(cache.size>maxPages)throw Error('Configured page cache is smaller than the minimum visible tile set')
       const missing=desired.filter(t=>visible.has(t.id)&&levels[t.id]!==t.lod).length
       return {ready:missing===0,missing,upgrades,draws:active.map(e=>e.resource),stats:{
-        created,dropped,pages:cache.size,bytes:[...cache.values()].reduce((n,e)=>n+e.bytes,0),
+        created,dropped,pages:cache.size,bytes,upgradeVertices,vertexBudgetDeferred,
         lods:LODS.map((_,level)=>active.filter(e=>e.lod===level).length)}}
     },
     dispose(){for(const [address,entry] of cache)retire(address,entry)}
