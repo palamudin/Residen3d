@@ -24,7 +24,13 @@ Grow a mineral slab, paint heat into basalt and inspect how the molten surface l
 
 Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. The [material export guide](benchmarks/matter-lab/#bake-maps-for-another-renderer) covers seeded, offline texture generation.
 
+## Resident3D planet
+
+Run `node benchmarks/sdf-planet/run.mjs` and open [the local planet](http://127.0.0.1:8771/). Press Space to fly from a rock arch to orbit and back. The [planet experiment](benchmarks/sdf-planet/) traces the world in a WebGPU shader and samples a 3D mineral volume grown in Matter Lab. Its 1080p survey measures six legs of the flight.
+
 ## Ridge flight functionality bench
+
+For Cloudsurf with the optional Matter Lab rocks, run `node benchmarks/ridge-flight/run.mjs --showcase-fft` and follow the [Rocky Coast benchmark guide](benchmarks/ridge-flight/showcase/surface/MATTER.md). The existing flight and its terrain collision model remain available.
 
 From this repository root, run `node benchmarks/ridge-flight/run.mjs` (Node.js 24 LTS and Git). Open the printed localhost URL in Chrome or Edge. The page switches between the original Ridge WebGPU renderer, the same renderer with Resident C/Wasm flight and frustum inputs, and a reduced Three.js reference. Pick a duration or run the matched comparison. See the [flight bench instructions and original-author credits](benchmarks/ridge-flight/README.md).
 

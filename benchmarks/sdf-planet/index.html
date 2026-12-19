@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#131715">
+<title>Resident3D · SDF Planet</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world" aria-label="Procedural planet. Drag to look around, scroll to fly."></canvas>
+<div id="hud">
+  <header>
+    <div id="brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="14.8"/><path d="M6 23 15 14l4 5 5-7 10 12M8 28l8-8 4 5 5-6 7 9"/><path class="orbit" d="M8 15C-9 30 10 33 28 23s8-16 2-13"/></svg>
+      <strong>Resident<span>3D</span></strong><span class="product">SDF Planet</span>
+    </div>
+    <div class="tools">
+      <div id="stats"><span id="ms">—</span> <small>GPU</small></div>
+      <button id="save" title="Save clean PNG" aria-label="Save clean PNG"><svg viewBox="0 0 24 24"><path d="M3 6.5h4L9 4h6l2 2.5h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
+      <button id="tune" title="Render settings" aria-label="Render settings"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
+      <button id="bench"><svg viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0M12 14l5-6M5 18h14"/></svg> Benchmark</button>
+    </div>
+  </header>
+  <footer>
+    <div id="caption">
+      <div>
+        <div class="eyebrow"><span id="number">01 / 06</span><span class="divider"></span><span id="alt">3.8 m</span> <span>altitude</span></div>
+        <h1 id="place">Basalt valley</h1>
+      </div>
+      <button id="help"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"/></svg>Controls</button>
+    </div>
+    <div class="transport">
+      <button id="play" aria-label="Play flight" title="Play or pause (Space)"><svg viewBox="0 0 24 24"><path id="symbol" d="M7 4 20 12 7 20Z"/></svg></button>
+      <div class="track">
+        <nav id="shots" aria-label="Camera positions"></nav>
+        <div id="line"><input id="time" type="range" min="0" max="48" step="0.01" value="0" aria-label="Flight time"></div>
+      </div>
+      <div class="clock"><span id="elapsed">00:00</span> / 00:48</div>
+      <button id="full" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+    </div>
+  </footer>
+</div>
+<dialog id="settings" aria-labelledby="renderTitle">
+  <button class="close" aria-label="Close">×</button>
+  <h2 id="renderTitle">Render settings</h2>
+  <label>Resolution <select id="res"><option value="0">Fit screen</option><option value="720">1280 × 720</option><option value="1080">1920 × 1080</option><option value="1440">2560 × 1440</option></select></label>
+  <label>Precision <select id="quality"><option value="2">High</option><option value="1">Fast</option></select></label>
+  <label>View <select id="debug"><option value="0">Shaded</option><option value="1">Ray steps</option><option value="2">Normals</option><option value="3">Surfaces</option></select></label>
+  <label>Terrain octaves <output id="oct"></output><input id="detail" type="range" min="3" max="10" value="9"></label>
+  <label>Snowline <output id="height"></output><input id="snow" type="range" min="0" max="1800" step="10" value="510"></label>
+  <label>Arch and stones <input type="checkbox" id="rocks" checked></label>
+  <label>Shadows and contact <input type="checkbox" id="shadows" checked></label>
+  <label>Skip fine terrain in open space <input type="checkbox" id="fast" checked></label>
+  <p id="device"></p>
+  <button class="secondary" id="reset">Reset settings</button>
+</dialog>
+<dialog id="survey" aria-labelledby="surveyTitle">
+  <button class="close" aria-label="Close">×</button>
+  <h2 id="surveyTitle">Benchmark</h2>
+  <p>360 views along the 48-second route at 1920 × 1080. Uses your current render settings in shaded view. Keep this tab visible.</p>
+  <p id="state" role="status"></p>
+  <progress id="progress" max="360" value="0" hidden></progress>
+  <div id="report" hidden>
+    <table><thead><tr><th>GPU time</th><th>Median</th><th>95th</th></tr></thead><tbody id="results"></tbody></table>
+    <p id="coverage"></p>
+  </div>
+  <div class="actions"><button class="primary" id="run">Run benchmark</button><button class="secondary" id="download" hidden>Save JSON</button></div>
+</dialog>
+<dialog id="keys" aria-labelledby="controlsTitle">
+  <button class="close" aria-label="Close">×</button>
+  <h2 id="controlsTitle">Flight controls</h2>
+  <dl><dt>Play or pause</dt><dd>Space</dd><dt>Change shot</dt><dd>← &nbsp; →</dd><dt>Look around</dt><dd>Drag</dd><dt>Fly</dt><dd>W A S D · Scroll</dd><dt>Rise or descend</dt><dd>E / Q</dd><dt>Boost</dt><dd>Shift</dd><dt>Hide controls</dt><dd>H</dd></dl>
+  <p>Altitude is measured from the planet’s reference sphere. Free flight can pass through terrain. Select a shot to return to the route.</p>
+</dialog>
+<div id="notice" role="status">Preparing the planet…</div>
+<script type="module" src="main.mjs"></script>
+</body>
+</html>
