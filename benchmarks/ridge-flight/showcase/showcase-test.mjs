@@ -94,9 +94,14 @@ test('opt-in terrain budget spreads fine tiles without opening holes or half-sti
     const start=[-1250,5800],end=[-400,6700]
     const before=a.plan(...start,null,{warm:true})
     assert.deepEqual(before.draws,b.plan(...start,null,{warm:true}).draws)
+    assert.equal(before.stats.upgradeVertices,0)
+    assert.equal(before.stats.compulsoryBuilds,1600)
+    assert.ok(before.stats.compulsoryVertices>40000)
+    assert.equal(before.stats.vertexBudget,null)
     const heavy=a.plan(...end),paced=b.plan(...end)
     assert.ok(paced.stats.upgradeVertices>0&&paced.stats.upgradeVertices<heavy.stats.upgradeVertices)
     assert.ok(paced.stats.vertexBudgetDeferred>0)
+    assert.equal(paced.stats.vertexBudget,5500)
     assert.equal(new Set(paced.draws.map(m=>m[0])).size,1600)
     let prev=paced
     for(let i=0;i<20&&prev.missing;i++){

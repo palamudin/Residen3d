@@ -228,9 +228,11 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
           upgradeVertices+=vertices;upgrades+=work.length;levels[id]=next
         }
       }
+      let compulsoryBuilds=0,compulsoryVertices=0
       const active=desired.filter(t=>visible.has(t.id)).map(t=>{
         const p=describe(t.id)
         if(!p)throw Error('Visible terrain is not stitched')
+        if(!cache.has(p.address)){compulsoryBuilds++;compulsoryVertices+=(LODS[p.lod]+1)**2}
         const a=ensure(p);a.last=counter
         return a
       })
@@ -241,7 +243,8 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
       if(cache.size>maxPages)throw Error('Configured page cache is smaller than the minimum visible tile set')
       const missing=desired.filter(t=>visible.has(t.id)&&levels[t.id]!==t.lod).length
       return {ready:missing===0,missing,upgrades,draws:active.map(e=>e.resource),stats:{
-        created,dropped,pages:cache.size,bytes,upgradeVertices,vertexBudgetDeferred,
+        created,dropped,pages:cache.size,bytes,upgradeVertices,vertexBudgetDeferred,compulsoryBuilds,compulsoryVertices,
+        vertexBudget:Number.isFinite(vertexBudget)?vertexBudget:null,
         lods:LODS.map((_,level)=>active.filter(e=>e.lod===level).length)}}
     },
     dispose(){for(const [address,entry] of cache)retire(address,entry)}

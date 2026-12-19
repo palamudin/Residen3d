@@ -85,7 +85,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,smoot
     }
     const wet=weather.bind([scenery,reflection,clouds.sky,clouds.sea,clouds.stop,...(gpu.ocean?[clouds.shadow]:[]),contactStage.view,gpu.ambientFractions(),opaqueDepth])
     const index=new Map()
-    pager=createTerrainPager(region,{upload(geometry){
+    pager=createTerrainPager(region,{...(smoothStream?{vertexBudget:6000}:null),upload(geometry){
       let inds=index.get(geometry.lod)
       if(!inds){inds=gpu.buffer(geometry.index,GPUBufferUsage.INDEX);index.set(geometry.lod,inds)}
       return {id:geometry.id,lod:geometry.lod,mask:geometry.mask,x:WORLD.x0+geometry.i*WORLD.cell,z:WORLD.z0+geometry.j*WORLD.cell,low:geometry.low,high:geometry.high,vertices:gpu.buffer(geometry.float),inds,count:geometry.index.length}
@@ -229,7 +229,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,smoot
           const opaque=await exactOpaqueWork(landscape,gpu.opaqueInfo())
           outcome.trace=blendOpaqueTrace(outcome.trace,opaque)
         }
-        return {...outcome,water,shadow,heat:heatStatus,...(perf?{queueDepth:checkedDepth,perfWork:{foliagePending:crowns?.stats.missing??null,meadowPending:blades?.stats.waiting??null,giReady:worldLight?.ready??null,giAge:worldLight?.ageTicks??null,giOrigin:worldLight?.origin??null,waterSteps:water?.prepared??null,terrainPending:paging.missing},perfCounters:{foliage:crowns?.stats??null,grass:blades?.stats??null,geometry,terrain:{cells:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0),upgradeVertices:paging.stats.upgradeVertices,vertexBudgetDeferred:paging.stats.vertexBudgetDeferred}}}:null),...(flags.startup?{openingPass}:null),cloudReady:clouds.description.id,contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
+        return {...outcome,water,shadow,heat:heatStatus,...(perf?{queueDepth:checkedDepth,perfWork:{foliagePending:crowns?.stats.missing??null,meadowPending:blades?.stats.waiting??null,giReady:worldLight?.ready??null,giAge:worldLight?.ageTicks??null,giOrigin:worldLight?.origin??null,waterSteps:water?.prepared??null,terrainPending:paging.missing},perfCounters:{foliage:crowns?.stats??null,grass:blades?.stats??null,geometry,terrain:{cells:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0),upgradeVertices:paging.stats.upgradeVertices,vertexBudgetDeferred:paging.stats.vertexBudgetDeferred,compulsoryBuilds:paging.stats.compulsoryBuilds,compulsoryVertices:paging.stats.compulsoryVertices}}}:null),...(flags.startup?{openingPass}:null),cloudReady:clouds.description.id,contact:{id:'native-depth-ambient/1',extent:[Math.ceil(canvas.width/2),Math.ceil(canvas.height/2)]},lighting:worldLight,flora:crowns?.stats??null,grass:blades?.stats??null,grassPreparation:blades?.preparation??null,stream:{...paging.stats,ready:paging.ready,pending:paging.missing,upgrades:paging.upgrades,
           active:drawn.length,triangles:drawn.reduce((n,p)=>n+p.count/3,0)}}
       },
       dispose(){flyerStage?.dispose();gpu.liveMeter?.close();threeStage?.dispose();gpu.ocean?.release();lighting?.dispose();grass?.dispose();plants?.dispose();pager.dispose();clouds.dispose();contactStage?.dispose();gpu.heat?.dispose();gpu.device.destroy()}

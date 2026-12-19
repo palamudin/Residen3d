@@ -443,11 +443,18 @@ test('coast heat vision follows the resolved depth, does no GPU scene work with 
 })
 
 test('hidden live launch stages native terrain and GPU resources before its first RAF, and an invalidated frame is not presented',async()=>{
+  globalThis.GPUTextureUsage={TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4,STORAGE_BINDING:8,COPY_SRC:16}
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,VERTEX:4,INDEX:8,UNIFORM:16}
+  globalThis.GPUShaderStage={VERTEX:1}
   const {canvas,device,commands}=fake(),prior=globalThis.document,raf=globalThis.requestAnimationFrame
+  const fetchBefore=globalThis.fetch,bitmapBefore=globalThis.createImageBitmap
+  globalThis.fetch=async input=>new Response(await readFile(typeof input==='string'?
+    new URL(input.startsWith('./coast')?'../vendor/ridge/public/'+input.slice(2):input,import.meta.url):input))
+  globalThis.createImageBitmap=async blob=>({width:64,height:64,bytes:bytes(await blob.arrayBuffer()),close(){}})
   globalThis.document={hidden:true};globalThis.requestAnimationFrame=()=>assert.fail('Startup must not consume a presentation frame')
   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
     features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
-  const backend=await expandedBackend(canvas,{region:createRegion(),liveGI:false,oceanFactory:null})
+  const backend=await expandedBackend(canvas,{region:createRegion(),liveGI:false,oceanFactory:null,smoothStream:true})
   try{
     const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt}),position=pilot.pose()
     commands.length=0
@@ -459,9 +466,9 @@ test('hidden live launch stages native terrain and GPU resources before its firs
     assert.equal(hold.paused,true);assert.equal(hadFramebufferWork(),false)
     assert.equal(pilot.tick,0)
     const first=await backend.frame(position,0,{worldTick:0,presentPermit:()=>true})
-    assert.ok(first.stream.active>100);assert.equal(first.stream.upgrades,0)
+    assert.ok(first.stream.active>100);assert.equal(first.stream.upgrades,0);assert.equal(first.stream.vertexBudget,6000)
     assert.equal(hadFramebufferWork(),true)
-  }finally{backend.dispose();globalThis.document=prior;globalThis.requestAnimationFrame=raf}
+  }finally{backend.dispose();globalThis.document=prior;globalThis.requestAnimationFrame=raf;globalThis.fetch=fetchBefore;globalThis.createImageBitmap=bitmapBefore}
 })
 
 test('the hidden opening frame consumes ready seeded near trees, far impostors and meadow before reveal',async t=>{

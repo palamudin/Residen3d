@@ -27,7 +27,7 @@ const micro=value=>Number.isFinite(value)?Math.round(value*1000):null
 const coastWorkColumns=Object.freeze(['terrain-pending','foliage-pending','meadow-pending'])
 const submittedWorkColumns=Object.freeze(['view-terrain-triangles','reflection-terrain-triangles',
   'near-sun-terrain-triangles','far-sun-terrain-triangles','crown-candidate-visits','instance-upload-bytes',
-  'instance-reused-bytes','terrain-upgrade-vertices','terrain-vertex-budget-deferrals'])
+  'instance-reused-bytes','terrain-upgrade-vertices','terrain-vertex-budget-deferrals','compulsory-terrain-builds','compulsory-terrain-vertices'])
 const compactWork=(r,streamed=false)=>[
   r.counters?.terrain?.batches??(streamed?r.counters?.terrain?.cells??null:null),r.counters?.terrain?.triangles??null,
   r.counters?.foliage?.primaryMesh??null,r.counters?.foliage?.primaryImpostors??null,
@@ -37,7 +37,8 @@ const compactWork=(r,streamed=false)=>[
   r.counters?.geometry?.viewTriangles??null,r.counters?.geometry?.reflectionTriangles??null,
   r.counters?.geometry?.sunTriangles?.[0]??null,r.counters?.geometry?.sunTriangles?.[1]??null,
   r.counters?.foliage?.crownVisits??null,r.counters?.foliage?.instanceUploadBytes??null,r.counters?.foliage?.instanceReusedBytes??null,
-  r.counters?.terrain?.upgradeVertices??null,r.counters?.terrain?.vertexBudgetDeferred??null
+  r.counters?.terrain?.upgradeVertices??null,r.counters?.terrain?.vertexBudgetDeferred??null,
+  r.counters?.terrain?.compulsoryBuilds??null,r.counters?.terrain?.compulsoryVertices??null
 ]
 export function ridgeBenchmarkSchedule(seconds,record,settings=RIDGE_BENCH){
   if(!settings.duration.includes(seconds)||record.hz!==SIM_HZ||record.ticks<seconds*SIM_HZ||SIM_HZ%settings.hz)
@@ -90,7 +91,8 @@ export function encodeBenchmarkJournal(data,streamed=false){
       'crown-candidate-visits':'Individual instances visited by woodland traversal, not rendered tree count.',
       'instance-upload-bytes':'Dynamic foliage instance bytes written this callback.',
       'instance-reused-bytes':'Identical dynamic foliage instance bytes retained without a new upload.',
-      'terrain-upgrade-vertices':'Work in scheduled stitched LOD upgrades; excludes compulsory initial or newly visible page builds.'
+      'terrain-upgrade-vertices':'Work in scheduled stitched LOD upgrades; excludes compulsory initial or newly visible page builds.',
+      'compulsory-terrain-vertices':'Vertices built synchronously for visible pages absent from the cache, outside the upgrade budget.'
     },columns:{
       frames:['frame-id','world-tick','raf','cpu-start','cpu-end','main-queue-slots','main-submit','outcome',
         streamed?'visible-terrain-cells':'terrain-batches','terrain-triangles','primary-mesh-crowns','primary-impostors','grass-blades','seed-heads','meadow-draws',

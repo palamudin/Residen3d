@@ -190,3 +190,11 @@ test('title is free of build badges and loading messages; flight launch still ha
   assert.match(main,/Preparing launch assets/)
   assert.match(main,/screen==='loading'.*status\(message\)/)
 })
+
+
+test('the live Rocky URL forwards the smooth streaming opt-in to the native backend',async()=>{
+  const {readFile}=await import('node:fs/promises')
+  const main=await readFile(new URL('./main.js',import.meta.url),'utf8')
+  assert.match(main,/smoothStream=value\.get\('smoothstream'\)==='1'/)
+  assert.match(main,/expandedBackend\(view,\{\.\.\.common,[\s\S]*?heat:true,smoothStream/)
+})
