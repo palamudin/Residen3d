@@ -67,7 +67,7 @@ test('review page binds real controls without initialization errors in both worl
   globalThis.document={getElementById:id=>elements.get(id),addEventListener(){}}
   try {
     for(const enabled of [false,true]){
-      const source=raw.replace(/^import .*\n/gm,'')+"\nexport const fixture='ok';"
+      const source=raw.replace(/^import .*\r?\n/gm,'')+"\nexport const fixture='ok';"
       const scoped=(enabled?'const createGround=()=>{};':'const createGround=null;')+source
       const review=await import('data:text/javascript;base64,'+Buffer.from(scoped).toString('base64'))
       assert.equal(review.fixture,'ok')

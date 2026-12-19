@@ -231,7 +231,9 @@ export async function runFlightBenchmark({
     const routeEvidence=course.routeEvidence?.({start,backend,final,ticks:submittedTicks,posed,samples:stats.frames})
     return {kind:course.kind,protocol:settings.id,build:manifest,sourceSha256,
       viewport,adapter,browser,graphics:{renderer:settings.mode,scene:backend.domain.id,terrain:backend.surfaceProfile,
-        clouds:backend.clouds,ocean:backend.ocean,optimization:backend.headroom?'headroom/1':'reference',
+        clouds:backend.clouds,ocean:backend.ocean,matter:backend.matter??null,sunTaps:backend.pairedSun?4:9,
+        optimization:[backend.headroom&&'headroom/1',backend.matter&&('matter-'+backend.matter+'/1'),
+          backend.pairedSun&&'paired-sun/1'].filter(Boolean).join('+')||'reference',
         contactComposition:backend.headroom?'branch-and-range/1':'original',flora:true,contact:true,reflections:true,temporalAA:true,audio:false},
       route:{seconds,hz:settings.hz,controller:flight.record.profile,realControls:flight.record,controlSource:course.source,
         scheduleSha256,controlsSha256,poseSha256,observedWorkSha256,expected:goal.length,submitted:accepted,nextTick:null,

@@ -5,7 +5,7 @@ import {createResidentCamera} from '../graph/camera-bridge.mjs'
 import {createRegion,WORLD} from './region.mjs'
 import {createTerrainPager,cellCaster,visibleCellIds} from './cells.mjs'
 import {createWorldIrradiance,worldIrradianceOptions} from './lighting/solver-gpu.mjs'
-import {createSceneSun,worldSunOptions} from './lighting/sun-gpu.mjs'
+import {createSceneSun,worldSunOptionsFor} from './lighting/sun-gpu.mjs'
 import {createContact,contactWeather} from './lighting/contact-gpu.mjs'
 import contactOut from './lighting/contact-out.wgsl?raw'
 import {presentLinear} from './grade.mjs'
@@ -15,7 +15,8 @@ import {createWorldPlants} from './plants-gpu.mjs'
 import {createCloudLayer} from './cloud-gpu.mjs'
 import {noSkyHistory} from './cloud-march.mjs'
 import {makeSurfaceAtlas} from './surface/material-atlas.mjs'
-import {watershedTerrain} from './surface/material-shader.mjs'
+import matterShader from './surface/matter.wgsl?raw'
+import {watershedTerrain,matterTerrain} from './surface/material-shader.mjs'
 import {flightDomain} from './world-flight.mjs'
 import {cooperate} from '../flight/load-tasks.mjs'
 import {openingWorld} from './launch-check.mjs'
@@ -36,27 +37,33 @@ async function waitWorker(work,signal){
   })
   try{await (stopped?Promise.race([work,stopped]):work)}finally{if(stop)signal.removeEventListener('abort',stop)}
 }
-export async function expandedBackend(canvas,{residentGraph,headroom=false,smoothStream=false,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
+export async function expandedBackend(canvas,{residentGraph,headroom=false,pairedSun=false,matter=null,smoothStream=false,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
   if(coastBenchmark&&(!residentGraph||!flora||!liveGI||cloudQA||heat||threeOpaque||workerCount!==4))
     throw Error('Rocky timing requires the fixed Resident scene, live GI, full vegetation, four meadow workers and no diagnostic effects')
   if(wantProof&&cloudQA)throw Error('Cloud diagnostics are separate from matched visual proof and timing')
   if(heat&&wantProof)throw Error('Live thermal vision is separate from exact visual proof and timing')
+  if(matter!==null&&(!region.rock||!['adaptive','full'].includes(matter)))
+    throw Error('Matter requires Rocky Coast and an adaptive or full material profile')
   let clouds=null,contactStage=null,threeStage=null
   if(threeOpaque&&residentGraph)throw Error('Three opaque is a separate experimental ownership mode')
-  const gpu=await openGPU(canvas,{residentGraph,wantProof,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,...(heat?{heatFactory:createHeatPresenter,heatCode:heatPresent}:null),requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
+  const gpu=await openGPU(canvas,{residentGraph,wantProof,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,...(heat?{heatFactory:createHeatPresenter,heatCode:heatPresent}:null),requireCore:threeOpaque||coreMatch,worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptionsFor(pairedSun),worldContact:contactOut,worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,afterOpaque:enc=>{contactStage.encode(enc);clouds.encode(enc)}})
   if(!gpu)throw Error('Terrain stage requires WebGPU')
   let fatal=null,pager=null,plants=null,grass=null,lighting=null,flyerStage=null
   gpu.device.addEventListener('uncapturederror',e=>{fatal=e.error})
   gpu.device.lost.then(info=>{if(info.reason!=='destroyed')fatal=Error('WebGPU device lost: '+info.message)})
   try{
-    const mats=['sward','strata','silt','scrub','sward-relief','strata-relief'],newSurface=Boolean(region.watershed)
-    const terrainCode=newSurface?watershedTerrain(landShader):landShader
-    const [terrain,weather,maps,bin,volume]=await Promise.all([
+    const mats=matter?['sward','silt','scrub','sward-relief']:['sward','strata','silt','scrub','sward-relief','strata-relief']
+    const newSurface=Boolean(region.watershed)
+    const terrainCode=matter?matterTerrain(landShader,matterShader,matter==='adaptive'):
+      newSurface?watershedTerrain(landShader):landShader
+    const [terrain,weather,maps,bin,volume,rocks]=await Promise.all([
       gpu.pipeline('world terrain',terrainCode,[['vertex',3,3,3,3,...(newSurface?[4]:[])]],mats.length+1+(newSurface?2:0)),
       gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherShader):weatherShader,gpu.ocean?6:5,headroom),[],gpu.ocean?8:7),
       Promise.all(mats.map(name=>gpu.texture(name+'.webp'))),
       fetchAsset(new URL('../graph/camera.wasm',import.meta.url),{signal}).then(res=>res.arrayBuffer()),
-      createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,headroom,signal})
+      createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,headroom,signal}),
+      matter?fetchAsset(new URL('./surface/matter-rocks.bin',import.meta.url),{signal})
+        .then(res=>res.arrayBuffer()).then(buffer=>new Uint8Array(buffer)):null
     ])
     const csr=createStockCamera(canvas.width,canvas.height,lens)
     const c=await createResidentCamera(bin,canvas.width,canvas.height,lens)
@@ -64,7 +71,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,smoot
     const fieldHeight=(x,z)=>Math.max(0,region.heightAt(x,z)),sun=await createSceneSun(gpu,fieldHeight,newSurface)
     let geology=[]
     if(newSurface){
-      const atlas=makeSurfaceAtlas(region.seed)
+      const atlas=makeSurfaceAtlas(region.seed,rocks)
       geology=[gpu.textureData('Watershed sRGB rock, bank and asphalt atlas',atlas.size,atlas.size,atlas.colour).view,
         gpu.textureData('Watershed linear normals, roughness and AO atlas',atlas.size,atlas.size,atlas.material).view]
     }
@@ -105,7 +112,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,smoot
         if(!flyerStage)flyerStage=await (await import('../flight/flyer/first-person-gpu.mjs')).createFlyerStage(gpu,signal)
       },
       domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean),site),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
-      headroom,surfaceProfile:region.id,
+      headroom,pairedSun,matter,surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
       interactiveSupported:gpu.interactiveSupported,liveMeter:gpu.liveMeter,
       lightReceipt:()=>lighting?.workerReceipt()??[],

@@ -29,21 +29,21 @@ async function graphFromBundle(){
 }
 const fixtureReady=(result,grow)=>result.stream.ready&&result.lighting.ready&&(!grow||result.flora.missing===0&&!result.grass.waiting)
 
-export async function reviewExpanded({canvas,region,site='ridge',cloudPreset,flora,workerCount=4,fft,engineProof=false,signal,progress,capture=png,backend=expandedBackend,makeGraph=graphFromBundle}){
+export async function reviewExpanded({canvas,region,site='ridge',cloudPreset,flora,workerCount=4,fft,engineProof=false,signal,progress,capture=png,backend=expandedBackend,makeGraph=graphFromBundle,pairedSun=false,matter=null}){
   const domain=flightDomain(region,cloudPreset,flora,fft,site),height=(x,z)=>Math.max(0,region.heightAt(x,z))
   const cases=reviewCases(domain)
   const paths=cases.map(route=>reviewSequence(route.id,domain,height))
   const results={},images={},adapters={},controllers=paths.map(p=>p.tape)
   const left=engineProof?'three':'stock'
   const receipt={kind:'resident-expanded-visual-review/1',scope:engineProof?'Matched hardware review of Three’s opaque renderer vs Resident, with reflection/compute/post shared; no timings':'Matched local visual checkpoint comparison of two native frame graphs; no timings',
-    region:{size:[region.size,region.size],seed:region.seed,domain:domain.id,surface:region.id,watershed:region.watershed?.report??null},profile:{cloudPreset,flora,workerCount,fft,engineProof,viewport:[1920,1080]},
+    region:{size:[region.size,region.size],seed:region.seed,domain:domain.id,surface:region.id,watershed:region.watershed?.report??null},profile:{cloudPreset,flora,workerCount,fft,engineProof,matter,sunTaps:pairedSun?4:9,viewport:[1920,1080]},
     revision:manifest.revision,assetTreeSha256:manifest.gitTreeManifestSha256,programSha256:await shaJSON(manifest.benchFiles),
     suite:[...cases],controllers,controllerSha256:await shaJSON(controllers),results,adapters,browser:navigator.userAgent}
   for(const lane of [left,'resident']){
     check(signal)
     progress?.(lane+' · Retaining exact authored materials and warm-up')
     const c=canvas(),graph=lane==='resident'?await makeGraph():null
-    const renderer=await backend(c,{region,site,cloudPreset,flora,workerCount,signal,wantProof:true,residentGraph:graph,onProgress:progress,threeOpaque:lane==='three',coreMatch:engineProof})
+    const renderer=await backend(c,{region,site,cloudPreset,flora,workerCount,signal,matter,pairedSun,wantProof:true,residentGraph:graph,onProgress:progress,threeOpaque:lane==='three',coreMatch:engineProof})
     try{
       if(renderer.domain.id!==domain.id)throw Error('Opened the wrong quality profile')
       if(c.width!==1920||c.height!==1080)throw Error('Pick the same native 1080p buffer for both passes')

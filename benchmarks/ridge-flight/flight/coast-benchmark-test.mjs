@@ -1,7 +1,7 @@
 import {CLOUD} from '../showcase/cloud-field.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {COAST_BENCH,COAST_LEGS,COAST_SECONDS,coastBenchmarkTape,coastLeg,describeCoastRoute,runCoastBenchmark} from './coast-benchmark.mjs'
+import {COAST_BENCH,COAST_LEGS,COAST_SECONDS,coastBenchmarkTape,coastLeg,describeCoastRoute,runCoastBenchmark,checkCoastFunctionality} from './coast-benchmark.mjs'
 import {ridgeBenchmarkSchedule} from './ridge-benchmark.mjs'
 import {PITCH_PROFILE} from './controller.mjs'
 import {replayer} from './tape.mjs'
@@ -62,7 +62,8 @@ function fixture(){
       return {submitted:true,submitAt:clock+.2,queueDepth:1,cloudReady:CLOUD.id,water:{tick:tick/2},
         shadow:{submitted:[{},{}]},grass:{workers:4},flora:{missing:0},stream:{ready:n!==2,active:34},
         perfWork:{giReady:true,waterSteps:1,terrainPending:n===2?5:0,foliagePending:0,meadowPending:n===2},
-        perfCounters:{terrain:{cells:34,triangles:93000},grass:{draws:n===2?2:0}}}
+        perfCounters:{terrain:{cells:34,triangles:93000},grass:{draws:n===2?2:0,primaryBlades:n===2?4800:0},
+          foliage:{primaryImpostors:100},geometry:{viewTriangles:93000,reflectionTriangles:93000,sunTriangles:[2000,16000]}}}
     }
   }
   return {page,backend,events,abort,options:{makeBackend:async()=>backend,viewport:[1920,1080],manifest:{version:'host test'},
@@ -70,7 +71,26 @@ function fixture(){
 }
 
 test('streamed receipt keeps ordered poses, partial page upgrades, worker waits, and backpressure separate',async()=>{
-  const f=fixture(),r=await runCoastBenchmark(f.options)
+  const f=fixture()
+  Object.assign(f.backend,{matter:'adaptive',pairedSun:true})
+  const expectedGraphics={matter:'adaptive',sunTaps:4}
+  const r=await runCoastBenchmark({...f.options,expectedGraphics})
+  assert.equal(r.functionality.passed,true)
+  assert.equal(r.functionality.checks.length,10)
+  assert.equal(checkCoastFunctionality(r,{matter:null,sunTaps:9}).passed,false)
+  const {columns,frames,names}=r.journal
+  const submitted=frames.find(row=>names[row[columns.frames.indexOf('outcome')]]==='submitted')
+  for(const [column,label] of [['near-sun-terrain-triangles','Near shadows'],['reflection-terrain-triangles','Reflections'],
+    ['FFT-steps','FFT ocean'],['gi-ready','Irradiance'],['world-tick','Route']]){
+    const i=columns.frames.indexOf(column),before=submitted[i]
+    submitted[i]=0
+    const verdict=checkCoastFunctionality(r,expectedGraphics)
+    assert.deepEqual(verdict.checks.filter(c=>!c.passed).map(c=>c.name),[label])
+    submitted[i]=before
+  }
+  assert.equal(r.graphics.matter,'adaptive')
+  assert.equal(r.graphics.sunTaps,4)
+  assert.equal(r.graphics.optimization,'matter-adaptive/1+paired-sun/1')
   assert.deepEqual(f.events,['resident','prepared','opening','drain','disposed'])
   assert.equal(r.protocol,COAST_BENCH.id)
   assert.equal(r.route.expected,5400);assert.equal(r.route.submitted,5400)

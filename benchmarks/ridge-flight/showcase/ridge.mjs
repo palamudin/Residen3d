@@ -11,7 +11,7 @@ import {createStockCamera} from '../graph/camera-stock.mjs'
 import {createResidentCamera} from '../graph/camera-bridge.mjs'
 import {createCloudLayer} from './cloud-gpu.mjs'
 import {noSkyHistory} from './cloud-march.mjs'
-import {createSceneSun,worldSunOptions} from './lighting/sun-gpu.mjs'
+import {createSceneSun,worldSunOptionsFor} from './lighting/sun-gpu.mjs'
 import {createWorldIrradiance,worldIrradianceOptions} from './lighting/solver-gpu.mjs'
 import {createContact,contactWeather} from './lighting/contact-gpu.mjs'
 import {createHeatPresenter,heatPresent} from './heat-gpu.mjs'
@@ -39,7 +39,7 @@ async function wasm(name,signal){
   return r.arrayBuffer()
 }
 export async function ridgeShowcase(canvas,{
-  residentGraph,headroom=false,detail=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
+  residentGraph,headroom=false,pairedSun=false,detail=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
   oceanFactory=defaultOceanFactory,createLiveMeter=null,
   makeLand=buildLand,makeMaterials=ridgeMaterialArrays,makeRegion=createRidgeRegion,
   forestFactory,plantAssetFactory,meadowFactory=meadow,giPage=null
@@ -48,7 +48,7 @@ export async function ridgeShowcase(canvas,{
   const modeName=()=>gpu.residentActive()?'resident':'stock'
   const gpu=await openGPU(canvas,{residentGraph,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,
     worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,heatFactory:createHeatPresenter,heatCode:heatPresent,
-    worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptions,worldContact:lightContact,
+    worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptionsFor(pairedSun),worldContact:lightContact,
     worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,
     afterOpaque:encoder=>{contactStage.encode(encoder);clouds.encode(encoder)}})
   if(!gpu)throw Error('Cloudsurf Ridge needs WebGPU')
@@ -101,7 +101,7 @@ export async function ridgeShowcase(canvas,{
         if(!flyerStage)flyerStage=await (await import('../flight/flyer/first-person-gpu.mjs')).createFlyerStage(gpu,signal)
       },
       name:'Ridge — Cloudsurf',domain,clouds:clouds.description,adapter:gpu.adapterInfo,
-      headroom,groveFill:region.growth??0,surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
+      headroom,pairedSun,groveFill:region.growth??0,surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
       lightReceipt:lighting.workerReceipt,liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
       setRenderLane:gpu.setRenderLane,reset:gpu.resetHistory,dispose:stop,
       async prepareFlight(start){

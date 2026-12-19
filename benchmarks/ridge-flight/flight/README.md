@@ -14,6 +14,10 @@ Air-relative velocity, gravity, parasitic drag, induced drag and a banked lift v
 
 `flight/build-tape.mjs` regenerates the control fixture using actual pinned Ridge ground. `flight/flight-test.mjs` proves the model and the replay without a browser. GPU and presentation evidence must come from the actual hardware run, not these source and CPU checks.
 
+## Rocky Coast materials
+
+Use `/wingsuit.html?showcase=1&terrain=rocky&matter=1` to fly Rocky Coast with Matter Lab basalt and porphyry. [Material options, bake instructions and GPU measurements](../showcase/surface/MATTER.md) cover the full reference shader, the adaptive shader and the independent sunlight experiment.
+
 ## Optional map-detail pass
 
 Open `/wingsuit.html?mapdetail=1` for Ridge or `/wingsuit.html?showcase=1&terrain=rocky&mapdetail=1` for Rocky Coast. Ridge keeps SamG’s terrain mesh and existing trees; the preview adds grove-edge plants and slope-dependent rock tones. Rocky adds guarded height detail on exposed slopes and more foliage where the existing ecology permits. The preview uses the same assets in either frame-graph lane and enables conservative culling. The fixed timed maps remain pinned to the original terrain and vegetation. A JS Frame Graph result is not a full Three.js renderer result.

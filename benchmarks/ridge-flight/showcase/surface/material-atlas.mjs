@@ -30,9 +30,17 @@ const colours=[
   [[.30,.245,.18],[.61,.53,.405],.72],
   [[.195,.20,.205],[.41,.405,.385],.91]
 ]
-export function makeSurfaceAtlas(seed){
+export function makeSurfaceAtlas(seed,rocks=null){
   const colour=new Uint8Array(size*size*4),material=new Uint8Array(colour.length),step=1/SURFACE_TILE
-  for(let role=0;role<4;role++)for(let y=0;y<SURFACE_TILE;y++)for(let x=0;x<SURFACE_TILE;x++){
+  // Matter packs two contiguous half-atlases. Leave the bank and road
+  // generation and their UVs unchanged, including the world seed.
+  if(rocks!==null){
+    const half=colour.length/2
+    if(!(rocks instanceof Uint8Array)||rocks.length!==2*half)throw Error('Invalid Matter rock atlas')
+    colour.set(rocks.subarray(0,half))
+    material.set(rocks.subarray(half))
+  }
+  for(let role=rocks?2:0;role<4;role++)for(let y=0;y<SURFACE_TILE;y++)for(let x=0;x<SURFACE_TILE;x++){
     const u=(x+.5)*step,v=(y+.5)*step,rng=seed^(role+1),base=height(role,u,v,rng)
     const h=height(role,u+step,v,rng)-height(role,u-step,v,rng)
     const k=height(role,u,v+step,rng)-height(role,u,v-step,rng)

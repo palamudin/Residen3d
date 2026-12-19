@@ -315,7 +315,8 @@ test('coast review runs one lane at a time, checks complete staged work and dete
   }
 })
 
-for(const profile of ['watershed','rocky'])test(profile+' profile supplies identical mesh and PBR inputs to JS, Resident, and actual Three opaque setup',async t=>{
+for(const [profile,matter=null] of [['watershed'],['rocky'],['rocky','adaptive']])test(
+  profile+(matter?' Matter':'')+' profile supplies identical mesh and PBR inputs to JS, Resident, and actual Three opaque setup',async t=>{
   globalThis.GPUColorWrite={ALL:15,RED:1,GREEN:2,BLUE:4,ALPHA:8}
   globalThis.GPURenderBundleEncoder=class {}
   globalThis.self={requestAnimationFrame(){return 1},cancelAnimationFrame(){}}
@@ -326,10 +327,14 @@ for(const profile of ['watershed','rocky'])test(profile+' profile supplies ident
     globalThis.document={createElement:()=>canvas}
     Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
       features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
-    const backend=await expandedBackend(canvas,{region,site:profile==='rocky'?'rock':'ridge',giPage:data,wantProof:true,coreMatch:true,threeOpaque:isThree,
+    const backend=await expandedBackend(canvas,{region,matter,pairedSun:!!matter,site:profile==='rocky'?'rock':'ridge',giPage:data,wantProof:true,coreMatch:true,threeOpaque:isThree,
       residentGraph:mode==='resident'?await createResidentGraph(wasm):null})
     try{
       assert.equal(backend.domain.surfaceProfile,profile)
+      assert.equal(backend.matter,matter)
+      assert.equal(backend.pairedSun,!!matter)
+      const strata=commands.filter(c=>c[0]==='bitmap'&&c[2]?.startsWith('strata'))
+      assert.equal(strata.length,matter?0:2)
       const atlases=commands.filter(c=>c[0]==='texture'&&c[1]?.startsWith('Watershed'))
       assert.equal(atlases.length,2)
       assert.ok(atlases[0][3]!==atlases[1][3])
@@ -606,6 +611,11 @@ test('native and expanded through-entry frames report real submit acceptance and
 })
 
 test('integrated Ridge first visible view submits real authored geometry, populations and Cloudsurf lighting and water',async t=>{
+  // Earlier Three fixtures install a mock DOM without a browser location.
+  // This host-only check must exercise the procedural pilot as in isolation.
+  const dom=globalThis.document
+  delete globalThis.document
+  t.after(()=>{if(dom)globalThis.document=dom})
   globalThis.GPUTextureUsage={TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4,STORAGE_BINDING:8,COPY_SRC:16}
   globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,VERTEX:4,INDEX:8,UNIFORM:16}
   globalThis.GPUShaderStage={VERTEX:1}

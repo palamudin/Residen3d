@@ -89,7 +89,51 @@ const course=Object.freeze({
   }
 })
 export const coastBenchmarkTape=pinned
-export function runCoastBenchmark(options){
+// Inspect completed submissions only, after the GPU meter has drained.
+// Backpressure can retry a pose. Optional streaming can finish on different ticks.
+export function checkCoastFunctionality(report,expected){
+  const {route,summary,graphics,opening,journal}=report
+  const columns=journal.columns.frames
+  const index=name=>{
+    const i=columns.indexOf(name)
+    if(i<0)throw Error('Missing Rocky benchmark column '+name)
+    return i
+  }
+  const outcome=index('outcome'),tick=index('world-tick')
+  const frames=journal.frames.filter(row=>journal.names[row[outcome]]==='submitted')
+  const count=name=>{
+    const i=index(name)
+    return frames.filter(row=>row[i]>0).length
+  }
+  const total=COAST_SECONDS*COAST_BENCH.hz,step=SIM_HZ/COAST_BENCH.hz
+  const checks=[]
+  const check=(name,passed,observed)=>checks.push({name,passed:Boolean(passed),observed})
+  check('Renderer',report.adapter.isFallbackAdapter===false&&graphics.renderer==='resident'&&
+    graphics.terrain===COAST_BENCH.surface&&graphics.matter===expected.matter&&graphics.sunTaps===expected.sunTaps&&
+    report.viewport[0]===COAST_BENCH.width&&report.viewport[1]===COAST_BENCH.height,
+    {renderer:graphics.renderer,matter:graphics.matter,sunTaps:graphics.sunTaps,viewport:report.viewport,expected})
+  check('Route',frames.length===total&&route.submitted===total&&summary.accepted===total&&
+    frames.every((row,i)=>row[tick]===(i+1)*step)&&route.cameraCuts===0&&
+    route.legs.length===4&&route.legs.every(leg=>leg.submitted===total/4),
+    {poses:frames.length,legs:route.legs.map(leg=>leg.submitted),cameraCuts:route.cameraCuts})
+  const {pulses,contactTicks,positiveThermalTicks}=route.final
+  check('Flight controls',route.final.tick===COAST_SECONDS*SIM_HZ&&pulses===3&&contactTicks===0&&positiveThermalTicks>0,
+    {pulses,contactTicks,positiveThermalTicks})
+  for(const [name,column] of [['Terrain','view-terrain-triangles'],['Reflections','reflection-terrain-triangles'],
+    ['Near shadows','near-sun-terrain-triangles'],['Far shadows','far-sun-terrain-triangles'],['Irradiance','gi-ready']]){
+    const active=count(column)
+    check(name,active===total,{activeFrames:active})
+  }
+  const crowns=count('primary-impostors'),grass=count('meadow-draws')
+  check('Vegetation',opening.woodland.placed>0&&opening.meadowWorkers===COAST_BENCH.workers&&
+    crowns>0&&grass>0&&count('grass-blades')>0,{woodlandFrames:crowns,meadowFrames:grass})
+  const ocean=count('FFT-steps')
+  check('FFT ocean',graphics.ocean.name==='clearwater-fft/1'&&ocean===total,{activeFrames:ocean})
+  return {kind:'cloudsurf-rocky-functionality/1',passed:checks.every(c=>c.passed),checks}
+}
+export async function runCoastBenchmark({expectedGraphics={matter:null,sunTaps:9},...options}){
   if(pinned.profile!==PITCH_PROFILE||pinned.ticks!==COAST_SECONDS*SIM_HZ)throw Error('Invalid pinned coast flight')
-  return runFlightBenchmark({...options,record:pinned,seconds:COAST_SECONDS,settings:COAST_BENCH,course})
+  const report=await runFlightBenchmark({...options,record:pinned,seconds:COAST_SECONDS,settings:COAST_BENCH,course})
+  report.functionality=checkCoastFunctionality(report,expectedGraphics)
+  return report
 }

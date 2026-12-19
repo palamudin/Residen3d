@@ -64,3 +64,20 @@ struct RegionVertex {`],
   }
   return source
 }
+
+// Keep the vertex contract and the entire wet/dry lighting path in one
+// place. Only the texture bindings and material evaluation differ here.
+export function matterTerrain(source,material,adaptive){
+  const original=watershedTerrain(source)
+  const section=key=>{
+    const i=original.indexOf(key)
+    if(i<0||original.lastIndexOf(key)!==i)throw Error('Matter terrain seam moved: '+key)
+    return i
+  }
+  const vertex=original.slice(section('struct RegionVertex {'),section('fn surfaceTex('))
+  const linear=original.slice(section('fn surfaceLinear('),section('@fragment fn pixel('))
+  const lighting=original.slice(section('  let ripple='))
+    .replace('  let light=sky+', '  let visibility=sampledSun(p,surface,local.direct);\n  let light=sky+')
+    .replaceAll('*sampledSun(p,surface,local.direct)','*visibility')
+  return 'const adaptiveLayers='+(adaptive?'true':'false')+';\n'+vertex+linear+material+'\n'+lighting
+}
