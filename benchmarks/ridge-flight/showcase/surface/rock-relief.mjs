@@ -72,7 +72,7 @@ function fans(base,seed){
   }
   return {paths,segments}
 }
-export function buildRockRelief({base,watershed,seed}){
+export function buildRockRelief({base,watershed,seed,detail=false}){
   const {first,last,step}=BOX,side=(last-first)/step+1,heights=new Float32Array(side*side)
   for(let j=0;j<side;j++)for(let i=0;i<side;i++)heights[j*side+i]=base(first+i*step,first+j*step)
   const sample=(i,j)=>heights[Math.max(0,Math.min(side-1,j))*side+Math.max(0,Math.min(side-1,i))]
@@ -119,7 +119,17 @@ export function buildRockRelief({base,watershed,seed}){
     const chipped=value(along*.0073,cross*.0151,seed^103)
     const joint=(ease(.41,.71,litho)-.5)*(.45+.55*chipped)
     const bedrock=joint*15.0*ease(.26,.67,broad)*ease(230,620,y)
-    return guard*(bedrock+shoulder-Math.max(cut,wetFlank))
+    // Add meso-scale ribs only on exposed terrain. Preserve the main
+    // drainage cuts and all authoritatively level roads, pads and water.
+    let ribs=0
+    if(detail&&Math.max(cut,wetFlank)<9&&broad>.18&&y>240){
+      const reach=ease(.18,.58,broad)*ease(240,680,y)*(1-ease(0,9,Math.max(cut,wetFlank)))
+      const fault=value(along*.0027,cross*.0041,seed^149)
+      const terrace=value(along*.0071+fault*.5,cross*.026+fault*1.6,seed^498)
+      const flaw=value(along*.018,cross*.013,seed^560)
+      ribs=reach*((ease(.34,.67,terrace)-.5)*14+(flaw-.5)*4)
+    }
+    return guard*(bedrock+shoulder-Math.max(cut,wetFlank)+ribs)
   }
   return {modify,paths,segments,report:{incisions:paths.length,mainSegments:segments.filter(s=>s.mode==='main').length,
     attachedSpurs:segments.filter(s=>s.mode==='spur').length,worldAreaKm2:400}}

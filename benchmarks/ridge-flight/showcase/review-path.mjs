@@ -16,7 +16,7 @@ const WATERSHED_CASES=[
 const ROCKY_CASES=[WATERSHED_CASES[0],
   {id:'rock',name:'Incised upland rock and dry tributaries',seconds:4,checkpoints:[90,240,420]},
   ...WATERSHED_CASES.slice(1)]
-export const reviewCases=domain=>domain?.surfaceProfile==='rocky'?ROCKY_CASES:domain?.surfaceProfile==='watershed'?WATERSHED_CASES:REVIEW_CASES
+export const reviewCases=domain=>['rich','rocky'].includes(domain?.surfaceProfile)?ROCKY_CASES:domain?.surfaceProfile==='watershed'?WATERSHED_CASES:REVIEW_CASES
 
 // These are input tapes compiled by the live controller, not a sequence of
 // teleported camera poses. Starts differ between the three independent cuts.

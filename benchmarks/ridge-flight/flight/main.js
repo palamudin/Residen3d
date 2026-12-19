@@ -30,11 +30,11 @@ let currentRelease=null,currentRetire=Promise.resolve(),selectedTitle='free'
 const status=message=>{$('status').textContent=message}
 const timedActions=['benchmark','coast-benchmark','suite-benchmark']
 const buttons=['free','replay',...timedActions,'bench-duration','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
-let originalRegion=null,watershedRegion=null,rockyRegion=null
+let originalRegion=null,watershedRegion=null,rockyRegion=null,richRegion=null
 const rock=()=>$('world').value==='rocky'
 const watershed=()=>rock()||$('world').value==='watershed'
 const expanded=()=>$('world').value!=='ridge'
-const region=()=>rock()?(rockyRegion??=createRegion(undefined,'rocky')):watershed()?(watershedRegion??=createRegion(undefined,'watershed')):(originalRegion??=createRegion())
+const region=()=>rock()?(detailPreview?(richRegion??=createRegion(undefined,'rich')):(rockyRegion??=createRegion(undefined,'rocky'))):watershed()?(watershedRegion??=createRegion(undefined,'watershed')):(originalRegion??=createRegion())
 const terrainSite=()=>{
   const site=$('terrain-site').value
   if(site==='thermal')return site
@@ -44,7 +44,7 @@ const cloudPreset=()=>Number($('cloud').value)
 const flora=()=>$('flora').value==='on'
 const meadowWorkers=()=>Number($('meadow-workers').value)
 const rangeDomain=()=>flightDomain(region(),cloudPreset(),flora(),__RESIDENT_FFT__,terrainSite())
-const selectedDomain=()=>expanded()?rangeDomain():ridgeWorldDomain(cloudPreset(),flora(),__RESIDENT_FFT__)
+const selectedDomain=()=>expanded()?rangeDomain():ridgeWorldDomain(cloudPreset(),flora(),__RESIDENT_FFT__,detailPreview)
 const tapeDomain=(record,domain)=>record?.worldRevision===RIDGE_DOMAIN.id?RIDGE_DOMAIN:domain
 const value=new URLSearchParams(location.search),rangeFlag=value.get('showcase')==='1',threeFlag=value.get('three')==='1'
 $('world').value=rangeFlag?(value.get('terrain')==='original'?'range':value.get('terrain')==='rocky'?'rocky':'watershed'):'ridge'
@@ -52,6 +52,7 @@ if(rock())$('terrain-site').value='rock'
 if(['ridge','lake','road','thermal'].includes(value.get('site')))$('terrain-site').value=value.get('site')
 if(value.get('start')==='ground')$('launch-mode').value='ground'
 $('flora').value=value.get('flora')==='0'?'off':'on'
+const detailPreview=value.get('mapdetail')==='1'
 const headroom=value.get('renderopt')==='1'
 $('bench-headroom').hidden=!headroom
 const cloudOpts=cloudDiagnostics(value),cloudQA=Object.values(cloudOpts).some(Boolean)?cloudOpts:null
@@ -157,8 +158,8 @@ function reflectMode({keepStatus=false}={}){
   $('launch-mode').options[0].textContent=cloudStation?'Air launch · 1,220 m cloud-base review':'Air launch · selected station'
   pickers.refresh()
   if(!keepStatus)status(cloudStation?'Cloud-base review · same opening pose · use Free Flight and Air launch':coast?
-    (rock()?'Rock relief':watershed()?'Coastal watershed':'Original 20 km coast')+' · '+(__RESIDENT_FFT__?'Native FFT water':'Reference water'):
-    'Authored Ridge · Cloudsurf lighting and vegetation · '+(__RESIDENT_FFT__?'FFT sea':'reference sea'))
+    (rock()?(detailPreview?'Rocky Coast · enhanced relief and vegetation':'Rock relief'):watershed()?'Coastal watershed':'Original 20 km coast')+' · '+(__RESIDENT_FFT__?'Native FFT water':'Reference water'):
+    (detailPreview?'Authored Ridge · enhanced groves and strata · ':'Authored Ridge · Cloudsurf lighting and vegetation · ')+(__RESIDENT_FFT__?'FFT sea':'reference sea'))
 }
 function syncTelemetry(){
   $('telemetry').hidden=!(showTelemetry&&screen==='flight'&&telemetryRows)
@@ -255,7 +256,8 @@ function canvas(){
 function sceneOptions(){
   const world=$('world').value,coast=expanded()
   const site=terrainSite(),weather=cloudPreset(),trees=flora(),workers=meadowWorkers(),renderer=$('system').value
-  return {key:JSON.stringify([world,coast?site:'ridge-assets',weather,trees,workers,renderer]),
+  return {key:JSON.stringify([world,coast?site:'ridge-assets',weather,trees,workers,renderer,detailPreview]),
+    detail:detailPreview,
     coast,region:coast?region():null,site,weather,trees,workers,renderer}
 }
 function releaseCurrent(){
@@ -272,7 +274,7 @@ function adoptCurrent(backend,release=()=>backend.dispose()){
 async function buildScene(view,signal,options,{demoTelemetry=false,progress=status}={}){
   const graph=await createResidentGraph(await wasm(signal))
   const telemetry=demoTelemetry?{createLiveMeter:createLiveGpuMeter}:null
-  const common={residentGraph:graph,headroom,...telemetry,cloudPreset:options.weather,cloudQA,flora:options.trees,signal,onProgress:progress}
+  const common={residentGraph:graph,headroom:headroom||options.detail,...telemetry,cloudPreset:options.weather,cloudQA,flora:options.trees,signal,onProgress:progress}
   let backend
   if(options.coast){
     progress('Preparing the 20 × 20 km coastal terrain…')
@@ -282,7 +284,7 @@ async function buildScene(view,signal,options,{demoTelemetry=false,progress=stat
   }else{
     progress('Preparing authored Ridge with Cloudsurf lighting…')
     const {ridgeShowcase}=await launchStage('Ridge renderer module',()=>import('../showcase/ridge.mjs'))
-    backend=await launchStage('Ridge Cloudsurf initialization',()=>ridgeShowcase(view,common))
+    backend=await launchStage('Ridge Cloudsurf initialization',()=>ridgeShowcase(view,{...common,detail:options.detail}))
   }
   try{signal?.throwIfAborted();backend.setRenderLane(options.renderer);return backend}
   catch(error){backend.dispose();throw error}

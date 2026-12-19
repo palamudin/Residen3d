@@ -209,3 +209,73 @@ test('rock station keeps a safe sightline, records a new revision, and preserves
   }
   t.diagnostic(JSON.stringify({clearanceMetres:clearance,rockStart:domain.start}))
 })
+
+test('height and bed caching is exact and bounded across old and enhanced coast variants',async()=>{
+  const {createLatticeCache}=await import('./lattice-cache.mjs')
+  let calls=0
+  const c=createLatticeCache((x,z)=>{calls++;return Math.sqrt(x*x+z*z)},{
+    originX:-100,originZ:-100,step:7.8125,maxTiles:2
+  })
+  const a=c(0,0);assert.equal(c(0,0),a);assert.equal(calls,1)
+  c(32,0);c(64,0)
+  assert.equal(c(0,0),a);assert.equal(calls,4)
+  for(const profile of ['original','rocky','rich']){
+    const cached=createRegion(undefined,profile),exact=createRegion(undefined,profile,{cacheHeights:false})
+    for(let k=0;k<900;k++){
+      const x=(k*977.31)%20000-10000,z=(k*218.91)%20000-10000
+      assert.equal(cached.heightAt(x,z),exact.heightAt(x,z))
+      assert.equal(cached.bedHeightAt(x,z),exact.bedHeightAt(x,z))
+      assert.equal(cached.heightAt(x,z),exact.heightAt(x,z))
+    }
+    for(const x of [-10000,10000])for(const z of [-10000,10000])assert.equal(cached.heightAt(x,z),exact.heightAt(x,z))
+  }
+})
+
+test('rich Rocky adds contour detail and vegetation without disturbing roads, pads or lakes',async t=>{
+  const {plantPlot}=await import('../planting.mjs')
+  const stock=createRegion(undefined,'rocky'),rich=createRegion(undefined,'rich')
+  assert.notEqual(stock.id,rich.id);assert.deepEqual(stock.watershed.report,rich.watershed.report)
+  let changed=0,peak=0,protectedCount=0
+  for(let i=0;i<8000;i++){
+    const x=(i*264.721)%20000-10000,z=(i*561.419)%20000-10000
+    const a=stock.surfaceAt(x,z),b=rich.surfaceAt(x,z)
+    if(a.water!==null||a.roadId!==null||a.padId!==null){assert.deepEqual(a,b);protectedCount++}
+    const d=Math.abs(a.height-b.height);if(d>0){changed++;peak=Math.max(peak,d)}
+  }
+  assert.ok(changed>100&&peak>1&&peak<10,JSON.stringify({changed,peak,protectedCount}))
+  assert.ok(protectedCount>30)
+  const count=[0,0,0,0]
+  for(let j=78;j<140;j+=4)for(let i=10;i<155;i+=7){
+    for(const [k,kind] of ['tree','shrub'].entries()){
+      const before=plantPlot(stock,i,j,kind),after=plantPlot(rich,i,j,kind)
+      count[k]+=before.length;count[k+2]+=after.length
+      for(const {ground,transform:a} of after)assert.equal(rich.ecology(a[0],a[2],ground).noFoliage,false)
+    }
+  }
+  assert.ok(count[2]>count[0]*1.10&&count[3]>count[1]*1.10,count.join('/'))
+  t.diagnostic(JSON.stringify({changed,peak,protectedCount,tree:[count[0],count[2]],shrub:[count[1],count[3]]}))
+})
+
+test('the Ridge detail option grows deterministic groves on valid terrain and preserves author stands',async()=>{
+  const {extendRidgeCanopy}=await import('../ridge-canopy.mjs')
+  const width=64,depth=64,metres=8,x=400,z=400,canopy=new Float32Array(width*depth)
+  for(let j=0;j<depth;j++)for(let i=0;i<width;i++)if(i%6===2)canopy[i+j*width]=.8
+  const grid={width,depth,metres,x,z,canopy}
+  const heightAt=(x,z)=>58+.2*(x-400)
+  const native=Array.from({length:20},(_,i)=>{
+    const x=460+i%4*62,z=460+Math.floor(i/4)*68
+    return {transform:new Float32Array([x,heightAt(x,z),z,6,1,0,1,1,0,1,0,0])}
+  })
+  const first=native[0],stands={manuka:native}
+  const after=extendRidgeCanopy(stands,grid,heightAt)
+  assert.ok(after.growth>10)
+  assert.deepEqual(after,extendRidgeCanopy(stands,grid,heightAt))
+  assert.equal(after.stands.manuka[0],first);assert.equal(stands.manuka.length,20)
+  assert.equal(extendRidgeCanopy(stands,grid,()=>1).growth,0)
+  assert.equal(extendRidgeCanopy(stands,grid,(x)=>x).growth,0)
+  for(const name of ['manuka','pohutukawa','ti'])for(const node of after.stands[name]){
+    if(native.includes(node))continue
+    const [x,y,z,h]=node.transform;
+    assert.ok(Math.abs(y+h*.025-heightAt(x,z))<.001)
+  }
+})

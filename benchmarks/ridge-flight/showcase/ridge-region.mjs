@@ -1,3 +1,4 @@
+import {extendRidgeCanopy} from './ridge-canopy.mjs'
 import {terrainHeight} from '../flight/terrain.mjs'
 import {RIDGE_DOMAIN} from '../flight/controller.mjs'
 import {WORLD,smooth,sat} from './region.mjs'
@@ -15,8 +16,8 @@ const sampleBilinear=(a,width,depth,gx,gz)=>{
 }
 
 const ridgeConvective=Object.freeze({...SURF,column:surfColumn})
-export function ridgeWorldDomain(preset,flora,ocean){
-  return Object.freeze({...RIDGE_DOMAIN,id:RIDGE_DOMAIN.id+'/'+RIDGE_SURFACE+'/cloud-'+preset+'/flora-'+Number(flora)+'/fft-'+Number(ocean),
+export function ridgeWorldDomain(preset,flora,ocean,detail=false){
+  return Object.freeze({...RIDGE_DOMAIN,id:RIDGE_DOMAIN.id+'/'+RIDGE_SURFACE+'/cloud-'+preset+'/flora-'+Number(flora)+'/fft-'+Number(ocean)+(detail?'/grove-detail-1':''),
     x:Object.freeze([-1810,1820]),y:Object.freeze([1,1800]),z:Object.freeze([-3600,380]),convective:ridgeConvective,
     environment:Object.freeze({...RIDGE_DOMAIN.environment,
       water:ocean?'Clearwater native three-cascade open-ocean FFT':'Cloudsurf optical reference sea',
@@ -116,14 +117,14 @@ export function ridgeGIRegion(grid){
   })
 }
 
-export async function createRidgeRegion(land,{signal,progress=()=>{},yieldTask=cooperate}={}){
+export async function createRidgeRegion(land,{signal,progress=()=>{},yieldTask=cooperate,detail=false}={}){
   const heightAt=terrainHeight(land),grid={...GRID,height:new Float32Array(GRID.width*GRID.depth),canopy:new Float32Array(GRID.width*GRID.depth)}
   const {x,z,width,depth,metres,height,canopy}=grid
   for(let row=0;row<depth;row++){
     for(let col=0;col<width;col++)height[row*width+col]=heightAt(x+col*metres,z+row*metres)
     if(row%24===23){progress('Sampling author terrain for live diffuse light · '+(row+1)+'/'+depth);await yieldTask(signal)}
   }
-  for(const plants of Object.values(land.stands))for(const {transform} of plants){
+  function stamp(stands){for(const plants of Object.values(stands))for(const {transform} of plants){
     const [wx,,wz,h]=transform,r=h*.73+6,s=(wx-x)/metres,t=(wz-z)/metres,k=Math.ceil(r/metres)
     for(let j=Math.max(0,Math.floor(t)-k);j<Math.min(depth,Math.floor(t)+k+2);j++)
       for(let i=Math.max(0,Math.floor(s)-k);i<Math.min(width,Math.floor(s)+k+2);i++){
@@ -131,8 +132,15 @@ export async function createRidgeRegion(land,{signal,progress=()=>{},yieldTask=c
         canopy[j*width+i]=Math.min(1,canopy[j*width+i]+a*.67)
       }
   }
-  grid.crowns=new Float32Array(Object.entries(land.stands).flatMap(([name,records])=>
+  }
+  stamp(land.stands)
+  const refined=detail?extendRidgeCanopy(land.stands,grid,heightAt):{stands:land.stands,growth:0}
+  if(refined.growth){
+    canopy.fill(0)
+    stamp(refined.stands)
+  }
+  grid.crowns=new Float32Array(Object.entries(refined.stands).flatMap(([name,records])=>
     records.flatMap(({transform})=>[...transform.slice(0,4),Number(name==='ti')])))
   return Object.freeze({...ridgeGIRegion(grid),heightAt,worldAuthored:true,size:WORLD.size,x0:WORLD.x0,z0:WORLD.z0,
-    pages:ridgeForestPages(land.stands),ridgeGrid:grid})
+    pages:ridgeForestPages(refined.stands),ridgeGrid:grid,growth:refined.growth})
 }

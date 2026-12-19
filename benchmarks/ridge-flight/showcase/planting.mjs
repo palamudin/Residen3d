@@ -46,10 +46,15 @@ export function plantPlot(region,east,north,kind='tree'){
       const up=region.normalAt(x,z)[1],e=region.ecology(x,z,y,up),choice=next(i,j,675,seed)
       if(e.noFoliage)continue
       const cohort=value(x*.0062,z*.0062,seed^3127)
-      const fit=kind==='tree'?
+      let fit=kind==='tree'?
         Math.max(e.trees*.94, e.sand*.13*smooth(2.2,16,y)*smooth(.65,.82,cohort)) :
         kind==='shrub'?e.shrubs*.72*(.42+.58*smooth(.25,.66,cohort)) :
           e.flowers*.88*smooth(.38,.74,cohort)
+      if(region.profile==='rich'){
+        const patches=smooth(.28,.66,cohort),held=smooth(.68,.94,up)*(1-smooth(720,1030,y))
+        const mult=kind==='tree'?1+.75*patches*held:kind==='shrub'?1+.60*patches*held:1+.32*patches
+        fit=Math.min(.96,fit*mult)
+      }
       if(choice>=fit)continue
       const role=species(kind,y,e.moisture,e, next(i,j,255,seed))
       const r=next(i,j,391,seed),angle=next(i,j,854,seed)*Math.PI*2

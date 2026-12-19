@@ -1,3 +1,4 @@
+import {createLatticeCache} from './surface/lattice-cache.mjs'
 import {buildWatershed} from './surface/watershed.mjs'
 import {buildRockRelief} from './surface/rock-relief.mjs'
 // Original Resident showcase terrain. No private game or external assets.
@@ -24,8 +25,8 @@ export function value(x,z,seed=WORLD.seed){
   const i=Math.floor(x),j=Math.floor(z),u=q5(x-i),v=q5(z-j)
   return mix(mix(hash2(i,j,seed),hash2(i+1,j,seed),u),mix(hash2(i,j+1,seed),hash2(i+1,j+1,seed),u),v)
 }
-export const SURFACE_PROFILES=Object.freeze({original:'coastal-range/1',watershed:'coastal-watershed/1',rocky:'coastal-rocky/1'})
-export function createRegion(seed=WORLD.seed,profile='original'){
+export const SURFACE_PROFILES=Object.freeze({original:'coastal-range/1',watershed:'coastal-watershed/1',rocky:'coastal-rocky/1',rich:'coastal-rocky-rich/1'})
+export function createRegion(seed=WORLD.seed,profile='original',{cacheHeights=true}={}){
   if(!Object.hasOwn(SURFACE_PROFILES,profile))throw Error('Unsupported terrain surface profile')
   if(!validSeed(seed))throw Error('World seed must be a nonnegative 31-bit integer')
   const n=(x,z,k,offset=0)=>value(x*k,z*k,seed^offset)
@@ -57,7 +58,8 @@ export function createRegion(seed=WORLD.seed,profile='original'){
       valley*range*hinterland+range*(29*(n(x,z,.0027,53)-.5)+7*(n(x,z,.012,83)-.5))
   }
   const watershed=profile!=='original'?buildWatershed({base:originalGround,shoreZ,seed}):null
-  const rock=profile==='rocky'?buildRockRelief({base:originalGround,watershed,seed}):null
+  const rich=profile==='rich'
+  const rock=profile==='rocky'||rich?buildRockRelief({base:originalGround,watershed,seed,detail:rich}):null
   const id=watershed?'resident-'+SURFACE_PROFILES[profile]:WORLD.id
   // The bed, water level and transport masks stay separate. The top
   // contact/render surface is flattened only at genuine standing/flowing
@@ -77,15 +79,18 @@ export function createRegion(seed=WORLD.seed,profile='original'){
   // The same diagonal in cell indices and this lookup makes close terrain
   // collision sample the actual rendered triangle, not a different surface.
   const step=WORLD.cell/LODS[0]
+  const lattice=sample=>cacheHeights?createLatticeCache(sample,{originX:WORLD.x0,originZ:WORLD.z0,step}):
+    (x,z)=>Math.fround(sample(WORLD.x0+x*step,WORLD.z0+z*step))
+  const latticeHeight=lattice(ground),latticeBed=watershed?lattice(bedGround):latticeHeight
   function surfaceTriangle(sample,x,z){
     if(!inside(x,z))return WORLD.floor
     const ix=Math.floor((x-WORLD.x0)/step),iz=Math.floor((z-WORLD.z0)/step)
     const a=WORLD.x0+ix*step,b=WORLD.z0+iz*step,u=(x-a)/step,v=(z-b)/step
-    const h00=Math.fround(sample(a,b)),h11=Math.fround(sample(a+step,b+step))
-    if(u>=v){const h10=Math.fround(sample(a+step,b));return h00*(1-u)+h10*(u-v)+h11*v}
-    const h01=Math.fround(sample(a,b+step));return h00*(1-v)+h01*(v-u)+h11*u
+    const h00=sample(ix,iz),h11=sample(ix+1,iz+1)
+    if(u>=v){const h10=sample(ix+1,iz);return h00*(1-u)+h10*(u-v)+h11*v}
+    const h01=sample(ix,iz+1);return h00*(1-v)+h01*(v-u)+h11*u
   }
-  const heightAt=(x,z)=>surfaceTriangle(ground,x,z),bedHeightAt=(x,z)=>surfaceTriangle(bedGround,x,z)
+  const heightAt=(x,z)=>surfaceTriangle(latticeHeight,x,z),bedHeightAt=(x,z)=>surfaceTriangle(latticeBed,x,z)
   function normalAt(x,z){
     const m=4
     const sx=ground(x-m,z)-ground(x+m,z),sz=ground(x,z-m)-ground(x,z+m)

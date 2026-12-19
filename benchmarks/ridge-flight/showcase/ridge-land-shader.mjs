@@ -33,7 +33,7 @@ function arraySamples(code,name,group,layer){
   }
   return code
 }
-export function relightRidgeLand(original){
+export function relightRidgeLand(original,{detail=false}={}){
   let source=original.replace(/\r\n/g,'\n')
   let count=0
   source=source.replace(/@group\(1\) @binding\(\d+\) var [A-Za-z]+: texture_2d<f32>;/g,()=>{count++;return ''})
@@ -63,8 +63,13 @@ export function relightRidgeLand(original){
   let uv=clamp((p.xz+10000.)/20000.,vec2f(.00196),vec2f(.99804));
   let direct=textureSampleLevel(ridgeSun,linearRepeat,uv,0.).r*sampledSun(p,perturbed,live.direct);
   let sky=vec3f(.43,.51,.63)*live.sky*(.60+.40*max(n.y,0.));
-  let lit=base*(sky+live.bounce+vec3f(1.18,1.073,.895)*direct*facing);
-  return contactColor(lit,base*sky);`)
+  ${detail?`let rockFace=select(0.,(1.-smoothstep(.57,.82,n.y))*smoothstep(10.,85.,p.y),kind<=2);
+  let bedding=sin((p.y+.173*p.x-.082*p.z)*.64+1.2*sin(p.z*.037));
+  let exposure=mix(vec3f(1.),mix(vec3f(.82,.89,.97),vec3f(1.13,1.08,1.01),smoothstep(-.65,.75,bedding)),rockFace*.55);
+  let surfacePigment=base*exposure;`:'let surfacePigment=base;'}
+  let lit=surfacePigment*(sky+live.bounce+vec3f(1.18,1.073,.895)*direct*facing);
+  return contactColor(lit,surfacePigment*sky);`)
+  if(!detail)source=source.replace('  let surfacePigment=base;\n','').replaceAll('surfacePigment','base')
   return source
 }
 export function ridgeDepthSource(shader){

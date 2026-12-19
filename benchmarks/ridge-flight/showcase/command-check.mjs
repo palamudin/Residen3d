@@ -612,8 +612,9 @@ test('integrated Ridge first visible view submits real authored geometry, popula
   const graph=await createResidentGraph(await readFile(new URL('../graph/graph.wasm',import.meta.url)))
   const stages=[],outcomes=[]
   let realRegion
+  const detail=process.env.RESIDENT_RIDGE_DETAIL_PROOF==='1'
   const backend=await ridgeShowcase(canvas,{
-    cloudPreset:2,flora:true,residentGraph:graph,headroom:true,
+    cloudPreset:2,flora:true,residentGraph:graph,headroom:true,detail,
     onProgress:stage=>stages.push(stage),giPage:region=>{
       realRegion=region
       return buildTerrainTransport(region,lightOrigin(0,-75),{flora:true})
@@ -639,7 +640,8 @@ test('integrated Ridge first visible view submits real authored geometry, popula
     assert.equal(backend.surfaceProfile,RIDGE_SURFACE)
     const all=realRegion.pages.flatMap(x=>x.entries)
     assert.deepEqual([...new Set(all.map(x=>x.role))].sort(),[...RIDGE_ROSTER].sort())
-    assert.equal(all.reduce((s,x)=>s+x.count,0),360)
+    assert.equal(all.reduce((s,x)=>s+x.count,0),360+backend.groveFill)
+    assert.ok(detail?backend.groveFill>=20:backend.groveFill===0)
     const {replayer}=await import('../flight/tape.mjs')
     const route=replayer(JSON.parse(await readFile(new URL('../flight/ridge-flight-controls.json',import.meta.url),'utf8')),backend.heightAt)
     const landmarks=Array.from({length:94},(_,i)=>route.advance(i*120).slice(0,3))
@@ -680,7 +682,7 @@ test('integrated Ridge first visible view submits real authored geometry, popula
     commands.length=0
     const open=await backend.prepareOpeningView(start)
     assert.equal(open.stage,'ridge-cloudsurf-opening/1')
-    assert.ok(open.terrainBatches>12&&open.flora.worldTrees===360)
+    assert.ok(open.terrainBatches>12&&open.flora.worldTrees===360+backend.groveFill)
     assert.ok(open.flora.primaryExpected>0&&open.flora.primaryImpostors>0&&open.grass.primaryBlades>1000)
     assert.equal(open.water,'fixture FFT')
     assert.equal(outcomes.length,2)

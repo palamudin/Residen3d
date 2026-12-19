@@ -39,7 +39,7 @@ async function wasm(name,signal){
   return r.arrayBuffer()
 }
 export async function ridgeShowcase(canvas,{
-  residentGraph,headroom=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
+  residentGraph,headroom=false,detail=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
   oceanFactory=defaultOceanFactory,createLiveMeter=null,
   makeLand=buildLand,makeMaterials=ridgeMaterialArrays,makeRegion=createRidgeRegion,
   forestFactory,plantAssetFactory,meadowFactory=meadow,giPage=null
@@ -58,7 +58,7 @@ export async function ridgeShowcase(canvas,{
     flyerStage?.dispose();gpu.heat?.dispose();gpu.ocean?.release();gpu.device.destroy()}
   try{
     onProgress?.('Loading authored Ridge terrain and exact material layers…')
-    const shader=relightRidgeLand(stockLand)
+    const shader=relightRidgeLand(stockLand,{detail})
     const maps=makeMaterials(gpu.device,{signal}).then(m=>{materials=m;return m.views})
     const caster=gpu.depthPipeline('Ridge exact terrain and prop sun caster',ridgeDepthSource(shader),landLayout,0)
     const [terrain,terrainCaster,cameraBytes,weather]=await Promise.all([
@@ -68,7 +68,7 @@ export async function ridgeShowcase(canvas,{
       gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherSource):weatherSource,gpu.ocean?6:5,headroom),[],gpu.ocean?8:7)
     ])
     land=terrain
-    region=await makeRegion(land,{signal,progress:onProgress})
+    region=await makeRegion(land,{signal,progress:onProgress,detail:detail&&flora})
     const c=await createResidentCamera(cameraBytes,canvas.width,canvas.height,lens)
     const js=createStockCamera(canvas.width,canvas.height,lens)
     const [scene,reflection]=gpu.resize(),opaqueDepth=gpu.terrainDepth().createView()
@@ -94,14 +94,14 @@ export async function ridgeShowcase(canvas,{
     }
     const weatherMat=weather.bind([scene,reflection,clouds.sky,clouds.sea,clouds.stop,
       ...(gpu.ocean?[clouds.shadow]:[]),contactStage.view,gpu.ambientFractions(),opaqueDepth])
-    const domain=ridgeWorldDomain(cloudPreset,flora,Boolean(gpu.ocean))
+    const domain=ridgeWorldDomain(cloudPreset,flora,Boolean(gpu.ocean),detail)
     let openingWarmed=false
     const backend={
       async prepareFlyer(signal){
         if(!flyerStage)flyerStage=await (await import('../flight/flyer/first-person-gpu.mjs')).createFlyerStage(gpu,signal)
       },
       name:'Ridge — Cloudsurf',domain,clouds:clouds.description,adapter:gpu.adapterInfo,
-      headroom,surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
+      headroom,groveFill:region.growth??0,surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
       lightReceipt:lighting.workerReceipt,liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
       setRenderLane:gpu.setRenderLane,reset:gpu.resetHistory,dispose:stop,
       async prepareFlight(start){
