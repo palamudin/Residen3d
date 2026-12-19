@@ -25,12 +25,19 @@ const hash=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA
 const jsonHash=value=>hash(enc.encode(JSON.stringify(value)))
 const micro=value=>Number.isFinite(value)?Math.round(value*1000):null
 const coastWorkColumns=Object.freeze(['terrain-pending','foliage-pending','meadow-pending'])
+const submittedWorkColumns=Object.freeze(['view-terrain-triangles','reflection-terrain-triangles',
+  'near-sun-terrain-triangles','far-sun-terrain-triangles','crown-candidate-visits','instance-upload-bytes',
+  'instance-reused-bytes','terrain-upgrade-vertices','terrain-vertex-budget-deferrals'])
 const compactWork=(r,streamed=false)=>[
   r.counters?.terrain?.batches??(streamed?r.counters?.terrain?.cells??null:null),r.counters?.terrain?.triangles??null,
   r.counters?.foliage?.primaryMesh??null,r.counters?.foliage?.primaryImpostors??null,
   r.counters?.grass?.primaryBlades??null,r.counters?.grass?.heads??null,r.counters?.grass?.draws??null,
   r.work?.giReady??null,r.work?.waterSteps??null,r.work?.giAge??null,r.work?.giOrigin?.[0]??null,r.work?.giOrigin?.[1]??null,
-  ...(streamed?[r.work?.terrainPending??null,r.work?.foliagePending??null,r.work?.meadowPending??null]:[])
+  ...(streamed?[r.work?.terrainPending??null,r.work?.foliagePending??null,r.work?.meadowPending??null]:[]),
+  r.counters?.geometry?.viewTriangles??null,r.counters?.geometry?.reflectionTriangles??null,
+  r.counters?.geometry?.sunTriangles?.[0]??null,r.counters?.geometry?.sunTriangles?.[1]??null,
+  r.counters?.foliage?.crownVisits??null,r.counters?.foliage?.instanceUploadBytes??null,r.counters?.foliage?.instanceReusedBytes??null,
+  r.counters?.terrain?.upgradeVertices??null,r.counters?.terrain?.vertexBudgetDeferred??null
 ]
 export function ridgeBenchmarkSchedule(seconds,record,settings=RIDGE_BENCH){
   if(!settings.duration.includes(seconds)||record.hz!==SIM_HZ||record.ticks<seconds*SIM_HZ||SIM_HZ%settings.hz)
@@ -77,10 +84,17 @@ export function encodeBenchmarkJournal(data,streamed=false){
     }
   }
   return {schema:'cloudsurf-render-journal/1',time:'microseconds from performance time origin; gpu-duration in nanoseconds',
-    names,columns:{
+    names,counterDefinitions:{
+      'terrain-triangles':'Input terrain/prop workload before individual render-pass clipping, not the sum of post-cull submissions.',
+      'view-terrain-triangles':'Submitted terrain/prop triangles after the view pass cull; excludes foliage and grass. Reflection and sun use their own counts.',
+      'crown-candidate-visits':'Individual instances visited by woodland traversal, not rendered tree count.',
+      'instance-upload-bytes':'Dynamic foliage instance bytes written this callback.',
+      'instance-reused-bytes':'Identical dynamic foliage instance bytes retained without a new upload.',
+      'terrain-upgrade-vertices':'Work in scheduled stitched LOD upgrades; excludes compulsory initial or newly visible page builds.'
+    },columns:{
       frames:['frame-id','world-tick','raf','cpu-start','cpu-end','main-queue-slots','main-submit','outcome',
         streamed?'visible-terrain-cells':'terrain-batches','terrain-triangles','primary-mesh-crowns','primary-impostors','grass-blades','seed-heads','meadow-draws',
-        'gi-ready','FFT-steps','GI-page-age-ticks','GI-page-west','GI-page-south',...(streamed?coastWorkColumns:[])],
+        'gi-ready','FFT-steps','GI-page-age-ticks','GI-page-west','GI-page-south',...(streamed?coastWorkColumns:[]),...submittedWorkColumns],
       cpu:['frame-id','name','scope','duration'],submissions:['frame-id','submission-id','submit-clock','phase','command-buffers','unattributed'],
       gpuPasses:['frame-id','pass-index','submission-id','name','phase','kind','status','duration-ns','bank','bank-epoch','start-query']
     },frames:rows,cpu,submissions,gpuPasses:passes}

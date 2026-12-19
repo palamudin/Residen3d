@@ -36,7 +36,9 @@ function fixture(){
         kind:'raster',status:'valid',nanos:33000,query:[1,Math.floor(id/12),id%12*2]})
       return {submitted:true,submitAt:clock+.3,queueDepth:1,water:{tick:flags.worldTick/2},cloudReady:true,
         shadow:{submitted:[{},{}]},flora:{missing:0},grass:{draws:2},
-        perfWork:{giReady:true,giAge:9,waterSteps:1},perfCounters:{terrain:{batches:17,triangles:777}}}
+        perfWork:{giReady:true,giAge:9,waterSteps:1},perfCounters:{terrain:{batches:17,triangles:777,upgradeVertices:77,vertexBudgetDeferred:2},
+          geometry:{viewTriangles:333,reflectionTriangles:99,sunTriangles:[44,55]},
+          foliage:{crownVisits:12,instanceUploadBytes:0,instanceReusedBytes:66}}}
     },
     lightReceipt:()=>[{id:1,workerComputeMs:5,requestToResultMs:8}]
   }
@@ -64,6 +66,17 @@ test('full Ridge benchmark records 5,580 real pilot poses with no skips, owned s
   assert.ok(r.pacer.skippedAnimationCallbacksForPacing>5000)
   assert.deepEqual(r.journal.frames.slice(0,4).map(x=>x.slice(0,2)),[[1,2],[2,4],[3,4],[4,6]])
   assert.deepEqual(r.journal.submissions.slice(0,4).map(x=>x.slice(0,2)),[[1,1],[3,2],[4,3],[5,4]])
+  const col=name=>r.journal.columns.frames.indexOf(name)
+  assert.equal(r.journal.frames[0][col('terrain-triangles')],777)
+  assert.equal(r.journal.frames[0][col('view-terrain-triangles')],333)
+  assert.equal(r.journal.frames[0][col('reflection-terrain-triangles')],99)
+  assert.equal(r.journal.frames[0][col('near-sun-terrain-triangles')],44)
+  assert.equal(r.journal.frames[0][col('far-sun-terrain-triangles')],55)
+  assert.equal(r.journal.frames[0][col('instance-upload-bytes')],0)
+  assert.equal(r.journal.frames[0][col('instance-reused-bytes')],66)
+  assert.equal(r.journal.frames[0][col('terrain-upgrade-vertices')],77)
+  assert.equal(r.journal.frames[1][col('view-terrain-triangles')],null)
+  assert.ok(r.journal.frames.every(x=>x.length===r.journal.columns.frames.length))
   assert.equal(r.journal.frames.length,5581)
   assert.equal(r.journal.gpuPasses.length,5580)
   assert.ok(f.phases.includes('Recorded input + pilot fixed-step pose'))
