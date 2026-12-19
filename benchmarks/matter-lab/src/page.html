@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#131516">
+<title>Matter Lab · Material studio</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--ink:#f2f3f3;--muted:#abb0b2;--line:#303336;--acid:#c1f474;--panel:#191b1d;--btn:#25282a;--mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace}
+body{margin:0;background:#121415;color:var(--ink);font:14px "Inter","Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button,select,input[type=number]{border:1px solid transparent;border-radius:7px;background:transparent;min-width:0}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background-color .14s,color .14s;border-radius:7px;height:36px;padding:0 12px;font-weight:500;white-space:nowrap}
+button:hover,button:focus-visible{background-color:#333638;color:white}
+button:active{transform:translateY(1px)}
+:focus-visible{outline:2px solid var(--acid);outline-offset:3px}
+button:disabled{opacity:.45;cursor:wait}
+svg{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+[hidden]{display:none!important}
+header{height:68px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;background:#141617;border-bottom:1px solid var(--line)}
+.brand,.actions,.row,.seg,.pair,.side-actions{display:flex;align-items:center}
+.brand{gap:12px;letter-spacing:-.9px;font-size:23px;font-weight:670}
+.brand svg{height:33px;width:33px;stroke-width:0;color:var(--acid);fill:currentColor}
+.actions{gap:16px}
+.primary{background:var(--acid);color:#132102;font-weight:600;padding:0 17px;height:38px}
+.primary:hover,.primary:focus-visible{background:#d0ff91;color:#101600}
+.soft{color:#c5c9ca}
+.layout{height:calc(100dvh - 68px);display:grid;grid-template-columns:minmax(0,1fr) 344px;min-height:560px}
+.workspace{min-width:0;display:flex;flex-direction:column}
+#stage{position:relative;flex:1;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 47% 44%,#292c2e 0,#1c1f21 55%,#121416 100%)}
+#stage.wide{position:fixed;inset:0;z-index:7}
+#screen{width:100%;height:100%;position:absolute;inset:0;display:block;touch-action:none;cursor:grab}
+#screen:active{cursor:grabbing}
+#screen.brush{cursor:crosshair}
+.topbar,.tools,.floorbar,.feedback{position:absolute;display:flex;align-items:center}
+.topbar{inset:21px 23px auto;justify-content:space-between;pointer-events:none}
+.topbar>*{pointer-events:auto}
+.seg,.cluster,.solo{background:#1b1d1f;border:1px solid #383b3d;padding:4px;gap:3px;border-radius:9px;display:flex;align-items:center;color:#b8bcbe;box-shadow:0 2px 6px #00000014}
+.seg button,.cluster button{height:32px;font-size:14px;padding:0 12px;border-radius:5px}
+.seg button.on,.cluster button.on{background:#393d3f;color:white;box-shadow:0 1px 2px #0002}
+.seg button.on svg{color:var(--acid)}
+.icon{padding:0;width:32px;height:32px;flex-shrink:0;color:#b2b8b9}
+.cluster .icon,.seg .icon{padding:0}
+.side-actions{gap:10px}
+.solo{height:42px;gap:8px;padding:0 12px;color:#dde1e1}
+.solo svg:last-child{width:14px}
+#inspectMenu{position:absolute;right:90px;top:48px;width:196px;background:#202325;border:1px solid #45484a;padding:6px;border-radius:10px;box-shadow:0 8px 30px #0007;z-index:3}
+#inspectMenu button{width:100%;justify-content:flex-start}
+#inspectMenu button.on{background:#353931;color:var(--acid)}
+.tools{bottom:44px;left:50%;transform:translateX(-50%);background:#17191bea;box-shadow:0 4px 16px #0003;padding:5px}
+.tools button{height:36px;padding:0 14px}
+.tools button.on{background:#35412c;color:var(--acid)}
+.tools svg{height:17px;width:17px}
+.floorbar{bottom:15px;justify-content:center;inset-inline:12px;color:#a9afb1;font-size:13px;pointer-events:none}
+#zoom{position:absolute;bottom:25px;right:23px}
+#zoom button:nth-child(2){padding:0 3px;font:13px var(--mono);min-width:46px}
+#axes{position:absolute;bottom:18px;left:24px;width:78px;height:76px;pointer-events:none}
+#legend{position:absolute;top:78px;left:23px;background:#17191be8;border:1px solid var(--line);border-radius:8px;padding:11px;display:grid;gap:8px;color:#e1e3e4;font-size:13px;pointer-events:none}
+#legend b{width:11px;height:11px;display:inline-block;margin-right:9px;border-radius:3px}
+#loading{pointer-events:none;position:absolute;left:50%;transform:translate(-50%,-50%);top:47%;border-radius:12px;text-align:center;padding:20px;background:#121415de;min-width:248px;box-shadow:0 3px 20px #0002}
+#loading div{background:#34393b;height:3px;border-radius:3px;margin-top:12px;overflow:hidden}
+#progress{display:block;background:var(--acid);width:10%;height:100%;transition:width .15s}
+#maps{border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:18px 22px 20px;background:#151719}
+#maps button{padding:0;height:auto;display:block;color:#a9afb2;font-size:13px;border:0}
+#maps span{display:block;padding-top:8px;line-height:18px}
+#maps canvas{display:block;width:100%;height:clamp(52px,7.5vh,87px);background:#0e0f11;border-radius:7px;object-fit:cover;border:1px solid #ffffff12}
+#maps button.on canvas,.recipe.on img{outline:2px solid var(--acid);outline-offset:2px}
+#maps button.on span,.recipe.on{color:var(--acid)}
+#maps button:hover,.recipe:hover{color:white;background:none}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;scrollbar-width:thin;scrollbar-color:#46494b transparent}
+section{padding:21px 23px;border-bottom:1px solid var(--line)}
+section:last-child{border-bottom:0}
+h2,h3,p{margin:0}
+h2{font-weight:600;font-size:16px;letter-spacing:-.3px}
+h3{font-size:15px;font-weight:600}
+.row{justify-content:space-between;gap:10px}
+.row .icon{margin:-4px}
+#recipes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+.recipe{height:auto;flex-direction:column;padding:0;font-size:13px;position:relative;gap:10px;color:#c1c6c7;border:0}
+.recipe img{width:100%;aspect-ratio:1/1;display:block;border-radius:7px;object-fit:cover}
+.recipe.on:after{content:"";width:16px;height:16px;border-radius:50%;background:var(--acid);position:absolute;right:5px;top:5px}
+.recipe.on:before{content:"";width:7px;height:3px;border-left:1.8px solid #1f3112;border-bottom:1.8px solid #1f3112;transform:rotate(-45deg);position:absolute;right:9px;top:10px;z-index:1}
+.seed{font:13px var(--mono);color:#c8cbcc;gap:3px;display:flex;align-items:center}
+.seed input{width:66px;padding:4px;text-align:center;font:13px var(--mono);background:#242729;appearance:textfield}
+input::-webkit-inner-spin-button{appearance:none}
+.seed label{color:#a1a7aa;font:13px "Segoe UI",Arial,sans-serif;margin-right:4px}
+.seed .icon{width:30px;margin-left:1px}
+#paths{background:#111315;box-shadow:none;border:1px solid #2c2f32;padding:3px;margin-top:11px}
+#paths button{flex:1;padding:0 4px;font-size:13px;height:29px}
+#paths button.on{background:#393c3f}
+.control{margin-top:17px}
+.control label,.control output{line-height:20px;font-weight:400}
+.control label{color:#ced1d2}
+.control output{font:13px var(--mono);color:#eef0f0}
+input[type=range]{appearance:none;display:block;width:100%;height:16px;margin:6px 0 0;background:transparent;cursor:pointer;--pos:30%;--bar:linear-gradient(90deg,var(--acid) var(--pos),#414548 var(--pos))}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:var(--bar);border-radius:4px}
+input[type=range]::-moz-range-track{height:4px;background:var(--bar);border-radius:4px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:13px;height:13px;margin-top:-4.5px;border:2px solid #eaf4e0;background:#fafdf6;box-shadow:0 0 0 2px #0002;border-radius:50%}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;background:white;border:0;border-radius:50%}
+input#heat{--bar:linear-gradient(90deg,#637aaa,#adbecc 19%,#ffd781 42%,#ff8639 72%,#f04025)}
+.pair{gap:7px}
+#play,#step{height:30px;border:1px solid #3a3d40;background:#25282b;font-size:13px}
+#play:hover,#step:hover{background:#34383b}
+#play svg{width:14px;height:14px;color:var(--acid)}
+#step{width:32px;padding:0}
+#step svg{width:15px}
+#status{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:19px}
+#status div{padding-left:12px;border-left:1px solid #383a3b}
+#status div:first-child{border:none;padding-left:0}
+#status label{font-size:12px;color:var(--muted);display:block;margin-bottom:5px}
+#status span{font:14px var(--mono)}
+#statsLink{width:100%;border-color:#3b3f41;margin-top:19px;color:#dbdedf}
+dialog{color:#e8ebeb;background:#1c1f21;width:min(690px,94vw);font-size:15px;padding:0;border:1px solid #404346;border-radius:14px;box-shadow:0 20px 80px #0008;max-height:88dvh}
+dialog::backdrop{background:#08090abc;backdrop-filter:blur(4px)}
+.dialogHead{padding:19px 23px;background:#1c1f21;border-bottom:1px solid #3a3c3d;position:sticky;top:0;z-index:2}
+.dialogHead h2{font-size:20px}
+.dialogBody{padding:23px;line-height:1.55}
+.dialogBody p{color:#c0c5c7;margin-bottom:14px}
+.dialogBody h3{margin:20px 0 6px;color:var(--acid);font-size:16px}
+.dialogBody a{color:var(--acid)}
+.dialogBody table{font:13px var(--mono);border-spacing:0;width:100%;text-align:right}
+td,th{padding:7px 4px;border-bottom:1px solid #353a3c;white-space:nowrap}
+th{color:#aeb4b6;font-weight:normal}
+td:first-child,th:first-child{text-align:left}
+.data{overflow:auto}
+#chart{width:100%;height:auto;display:block;margin:8px 0}
+#exportDialog{width:min(430px,94vw)}
+#exportDialog select{background:#292d2f;border-color:#484c4f;padding:9px}
+#exportDialog .row{margin-bottom:18px}
+#save{width:100%;height:43px;margin-top:9px}
+#message{position:fixed;bottom:18px;left:50%;padding:13px 20px;transform:translateX(-50%);border:1px solid #45484b;background:#25282a;border-radius:10px;box-shadow:0 3px 18px #0006;z-index:10}
+@media(max-height:880px){section{padding:17px 21px}.control{margin-top:13px}#recipes{margin-top:13px}.recipe img{height:55px}#status,#statsLink{margin-top:14px}#maps{padding:13px 19px}}
+@media(max-height:775px){.control{margin-top:10px}section{padding:13px 19px}header{height:58px}.layout{height:calc(100dvh - 58px)}.tools{bottom:34px}.floorbar{bottom:10px}#maps{padding:11px 18px}#maps canvas{height:48px}.recipe img{height:48px}#paths{margin-top:6px}#recipes{margin-top:11px}input[type=range]{margin-top:3px}}
+@media(max-width:1120px){.layout{grid-template-columns:minmax(0,1fr) 306px}section{padding-inline:18px}.tools button{padding:0 10px}#maps{gap:8px;padding-inline:14px}#zoom{right:14px}#axes{left:12px}.topbar{inset-inline:15px}}
+@media(max-width:920px){#zoom{display:none}#axes{width:58px;bottom:26px}#maps span{font-size:12px}.tools button{font-size:13px;padding-inline:8px}.solo{font-size:13px}.seg button{padding-inline:8px}}
+@media(max-width:790px){
+ header{height:59px;padding:0 14px}.brand{font-size:20px;gap:8px}.brand svg{width:27px;height:27px}.actions{gap:8px}.primary{padding:0 12px;font-size:13px;height:35px}.actions .soft{width:34px;padding:0}.actions .soft span{display:none}
+ .layout{display:block;height:auto;min-height:0}.workspace{height:clamp(490px,70dvh,750px)}aside{border:0;border-top:1px solid var(--line)}.topbar{top:12px;inset-inline:12px}
+ .topbar .seg button{font-size:13px;height:28px;padding:0 8px;gap:5px}.topbar .icon{height:28px;width:27px}.solo{height:38px;padding-inline:8px;gap:4px}
+ .tools{bottom:36px}.floorbar{font-size:12px;bottom:12px}#maps{padding:12px 10px 11px;gap:7px}#maps canvas{height:42px}#maps span{font-size:11px;line-height:14px;white-space:normal}#axes{display:none}
+ .recipe img{height:64px}#recipes{max-width:560px}section{padding:17px 20px}.control{margin-top:14px}#legend{top:60px;font-size:12px}.side-actions{gap:5px}.tools button{padding-inline:9px}#inspectMenu{top:42px;right:0}
+}
+@media(max-width:480px){.solo svg:first-child{display:none}#tileText{display:none}.tools button{gap:5px;padding-inline:8px}#maps button:last-child{display:none}#maps{grid-template-columns:repeat(5,minmax(0,1fr))}#maps span{font-size:12px}.topbar svg{width:16px}}
+@media(max-width:390px){#maps span{font-size:11px}.tools button{padding-inline:6px}#inspectLabel{max-width:60px;overflow:hidden;text-overflow:ellipsis}.topbar .seg button{padding-inline:5px}}
+#setGrid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.compareCard{display:flex;flex-direction:column;height:auto;white-space:normal;gap:4px;padding:0 0 9px;background:#242729;border:1px solid #43474b;overflow:hidden}
+.compareCard:hover{border-color:var(--acid)}
+.compareCard small{font-size:13px;color:#b6babc}
+.plate{width:100%;aspect-ratio:1.75;display:grid;place-items:center;overflow:hidden;margin-bottom:5px;background:#0f1112}
+.plate canvas{width:100%;height:auto;aspect-ratio:1;align-self:center;grid-area:1/1;min-height:0;object-fit:cover}
+@media(max-width:520px){#setGrid{gap:8px}.compareCard small{font-size:12px;line-height:16px}.actions{gap:4px}.brand{font-size:18px;gap:6px}.brand svg{width:23px}.actions .soft{width:28px}header{padding:0 10px}.primary{padding:0 9px}}
+#gpuSurface{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#lampBtn.on,.aim.on{background:#323d29;color:var(--acid);border-color:#52633d}
+#lampBtn svg{width:18px;color:var(--acid)}
+#lights{background:#191b1d;color:#e7e9e9;scrollbar-width:thin;scrollbar-color:#46494b transparent}
+#stage>#lights{width:min(325px,calc(100% - 24px));position:absolute;top:70px;right:14px;bottom:10px;overflow:auto;z-index:5;box-shadow:0 14px 40px #0007;border:1px solid #3a3e41;border-radius:12px}
+#lights .lightHead{padding:14px 20px;position:sticky;top:0;background:#191b1df7;border-bottom:1px solid var(--line);z-index:1}
+#lights section{padding:16px 20px}
+#lights .control{margin-top:11px}
+#lights input{margin-top:3px}
+#lights h3{font-size:15px}
+#lights .aim{font-size:12px;gap:6px;height:26px;background-color:#26292a;border:1px solid #404344;padding:0 9px}
+.aim:hover{color:var(--acid)}
+.aim svg{width:15px}
+#rigs{margin:12px 0 16px;display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+#rigs button{display:flex;flex-direction:column;height:auto;font-size:12px;color:#c7caca;gap:7px;padding:0;border:0}
+#rigs button.on{color:var(--acid)}
+#rigs button.on b{outline:2px solid var(--acid);outline-offset:2px}
+#rigs button:hover{background:transparent;color:white}
+#rigs b{position:relative;display:grid;place-items:center;background:linear-gradient(160deg,#333a44,#0c0d11 85%);width:100%;height:55px;border-radius:7px;box-shadow:inset 0 0 0 1px #ffffff13}
+#rigs b:after{content:'';height:35px;width:35px;border-radius:50%;background:radial-gradient(circle at 30% 26%,#fff8e9,#a29c93 38%,#343741 68%,#94afc9);box-shadow:1px 5px 5px #0008}
+#rigs button:nth-child(2) b{background:linear-gradient(135deg,#49352c,#101116 76%)}
+#rigs button:nth-child(2) b:after{background:radial-gradient(circle at 10% 36%,#fff3d6,#c19269 27%,#272229 55%,#455368 81%,#b3cadb)}
+#rigs button:nth-child(3) b{background:linear-gradient(145deg,#536574,#162332)}
+#rigs button:nth-child(3) b:after{background:radial-gradient(circle at 32% 22%,#e6fcff,#99bacc 40%,#344559 69%,#efd4b5)}
+#rigs button:nth-child(4) b{background:linear-gradient(145deg,#472721,#110e16)}
+#rigs button:nth-child(4) b:after{background:radial-gradient(circle at 23% 72%,#ffb567,#a13d21 31%,#251d24 62%,#eeb57e)}
+#backend{color:var(--acid);font:12px var(--mono)}
+#renderStats,.system p{font-size:12px;line-height:1.5;color:#b3b9bc;margin:10px 0}
+#renderStats{font:12px/1.7 var(--mono);min-height:38px;white-space:pre-line}
+.system select{background:#2a2d30;border:1px solid #414549;padding:4px 10px}
+.system{padding-bottom:25px!important}
+#exportDialog select{max-width:70%}
+#inspectMenu{max-height:min(340px,calc(100dvh - 180px));overflow:auto}
+@media(max-height:800px){#lights .control{margin-top:6px}#lights section{padding-block:11px}}
+@media(max-width:1070px){#lampBtn span{display:none}#lampBtn{padding:0 10px;flex-shrink:0}.side-actions{gap:6px}#inspectLabel{max-width:80px;overflow:hidden;text-overflow:ellipsis}}
+@media(max-width:790px){#stage>#lights{top:56px;bottom:8px}#lampBtn svg:first-child{display:block}#lampBtn{padding:0 8px}#inspectMenu{max-height:calc(100% + 203px)}}
+@media(max-width:570px){#inspectLabel,#inspect svg:last-child{display:none}#inspect svg:first-child{display:block;width:17px}#stage>#lights{left:12px;width:auto;top:49%;bottom:5px}#lights .lightHead{padding:8px 14px}#stage.withLights .tools,#stage.withLights .floorbar{visibility:hidden}#stage.withLights #screen,#stage.withLights #gpuSurface{height:60%}#stage.withLights #loading{top:32%}.side-actions{gap:4px}#tileText{display:none}}
+@media(max-width:365px){.topbar .seg button svg{display:none}.topbar #repeat svg{display:block}.topbar{inset-inline:7px}.topbar .seg button{padding-inline:5px}.topbar .cluster button{width:23px}}
+
+#lights #freeze{margin-left:auto;color:var(--acid)}
+
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="m18 1 17 9-17 9L1 10Z"/><path d="m1 15 4-2.1 13 7 13-7 4 2.1v3l-17 9-17-9Z"/><path d="m1 23 4-2 13 7 13-7 4 2v3l-17 9-17-9Z"/></svg>Matter Lab</div>
+ <div class="actions"><button class="soft" id="compare" aria-label="Compare cooling" title="Compare cooling histories"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M7 9v6M16 11v2"/></svg><span>Compare cooling</span></button><button class="soft" id="model" aria-label="Model notes"><i data-i="book"></i><span>Model notes</span></button><button id="export" class="primary"><i data-i="download"></i>Export maps</button></div>
+</header>
+<div class="layout">
+ <main class="workspace">
+  <div id="stage">
+   <canvas id="gpuSurface" aria-hidden="true" hidden></canvas>
+   <canvas id="screen" aria-label="Generated rock sample. Drag to rotate or use a thermal brush on the top face." tabindex="0"></canvas>
+   <div class="topbar">
+    <div class="seg"><button class="on" id="slab"><i data-i="cube"></i>3D slab</button><button id="tile"><i data-i="plane"></i>2D<span id="tileText">tile</span></button><button class="icon" id="repeat" title="Repeat 3 × 3" aria-label="Repeat tile" hidden><i data-i="tiles"></i></button></div>
+    <div class="side-actions">
+     <button class="solo" id="lampBtn" aria-label="Lighting" aria-expanded="false" aria-controls="lights"><i data-i="light"></i><span>Lighting</span></button>
+     <button class="solo" aria-label="Inspect" id="inspect" aria-expanded="false"><i data-i="scan"></i><span id="inspectLabel">Inspect</span><i data-i="down"></i></button>
+     <div class="cluster"><button class="icon" id="home" aria-label="Reset view" title="Reset view"><i data-i="home"></i></button><button class="icon" id="full" aria-label="Expand viewport" title="Expand viewport"><i data-i="wide"></i></button></div>
+    </div>
+    <div id="inspectMenu" hidden></div>
+   </div>
+   <div id="legend" hidden></div>
+   <div class="seg tools" id="tools"></div>
+   <div class="floorbar" id="hint">Drag to rotate · Scroll to zoom</div>
+   <div class="cluster" id="zoom"><button id="less" class="icon" aria-label="Zoom out"><i data-i="minus"></i></button><button id="percent" title="Reset zoom">100%</button><button class="icon" id="more" aria-label="Zoom in"><i data-i="plus"></i></button></div>
+   <canvas id="axes" width="156" height="152"></canvas>
+   <div id="loading" role="status"><span id="loadText">Growing grains</span><div><b id="progress"></b></div></div>
+  </div>
+  <nav id="maps" aria-label="Texture maps"></nav>
+ </main>
+ <aside>
+  <section>
+   <div class="row"><h2>Material</h2><div class="seed"><label for="seed">Seed</label><input type="number" id="seed" min="0" max="999999" value="218"><button class="icon" id="dice" title="New seed" aria-label="New seed"><i data-i="dice"></i></button></div></div>
+   <div id="recipes"></div>
+  </section>
+  <section>
+   <div class="row"><h2>Formation</h2><button class="icon" id="reset" title="Restore this recipe" aria-label="Restore this recipe"><i data-i="reset"></i></button></div>
+   <div class="control"><label>Cooling history</label><div class="seg" id="paths"></div></div>
+   <div id="structure"></div>
+  </section>
+  <section>
+   <div class="row"><h2>Heat &amp; flow</h2><div class="pair"><button id="step" aria-label="Advance one simulation step" title="Advance one step"><i data-i="step"></i></button><button id="play"></button></div></div>
+   <div id="thermal"></div>
+   <div id="status"><div><label>Step</label><span id="ticks">0</span></div><div><label>Core melt</label><span id="melt">0%</span></div><div><label>Skin heat</label><span id="hot">0%</span></div></div>
+   <button id="statsLink"><i data-i="chart"></i>Response tables</button>
+  </section>
+ <div id="lights" hidden>
+ <div class="row lightHead"><h2>Studio lighting</h2><button class="aim" id="freeze" hidden>Pause</button><button id="backMaterial" aria-label="Close lighting" class="icon"><i data-i="close"></i></button></div>
+ <section>
+  <div class="row"><h3>Light rigs</h3><button id="rigReset" class="icon" title="Reset this rig" aria-label="Reset this rig"><i data-i="reset"></i></button></div>
+  <div id="rigs"></div>
+  <div id="cameraLight"></div>
+ </section>
+ <section>
+  <div class="row"><h3>Key light</h3><button id="aim" class="aim"><i data-i="light"></i>Drag to aim</button></div>
+  <div id="keyLight"></div>
+ </section>
+ <section>
+  <div class="row"><h3>Light transport</h3><button class="aim" id="isolate">GI only</button></div>
+  <div id="bounceLight"></div>
+ </section>
+ <section class="system">
+  <div class="row"><h3>Renderer</h3><span id="backend">Initializing</span></div>
+  <div id="renderStats"></div>
+  <div class="row"><label for="quality">Still samples</label><select id="quality"><option value="1">1×</option><option value="4">4×</option><option value="8" selected>8×</option><option value="16">16×</option></select></div>
+  <p id="runtimeNote"></p>
+ </section>
+</div>
+
+ </aside>
+</div>
+<dialog id="notes"><div class="dialogHead row"><h2 id="notesTitle">Model notes</h2><button class="icon close" aria-label="Close"><i data-i="close"></i></button></div><div class="dialogBody" id="notesBody"></div></dialog>
+<dialog id="exportDialog">
+ <div class="dialogHead row"><h2>Export maps</h2><button class="icon close" aria-label="Close"><i data-i="close"></i></button></div>
+ <div class="dialogBody">
+  <div class="row"><label for="set">Output</label><select id="set"><option value="all">Material pack · ZIP</option><option value="current">Selected view · PNG</option><option value="frame">Viewport · PNG</option></select></div>
+  <div class="row" id="resolution"><label for="size">Map resolution</label><select id="size"><option value="512">512 × 512</option><option selected value="1024">1,024 × 1,024</option><option value="2048">2,048 × 2,048</option></select></div>
+  <div class="row" id="photo" hidden><label for="frameSize">Long edge</label><select id="frameSize"><option value="0">Viewport size</option><option value="2048">2,048 px</option><option value="4096">4,096 px</option></select></div>
+  <p id="exportNote"></p>
+  <button class="primary" id="save">Save ZIP</button>
+ </div>
+</dialog>
+<div id="message" role="status" hidden></div>
+
