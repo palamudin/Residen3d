@@ -2,7 +2,9 @@
 
 # Resident
 
-**1,000,000 Dynamic 3D Objects in the Browser — From 12 FPS in Three.js to 120 FPS & 0.07 ms CPU**
+**Up to 256 million moving cubes · 18 rendering modes · Three.js, C/Wasm and WebGPU**
+
+Select **Raster** to see how many cubes the GPU rejects using its depth pyramid. Switch to **Raster − HiZ** to measure the cost of that test. The live panel shows GPU time by pass, and the exported report counts valid timing samples. The 256M setting requires a storage buffer limit of at least 2,048,000,000 bytes and enough available GPU memory for all buffers.
 
 [![WebGPU](https://img.shields.io/badge/WebGPU-WGSL_Compute_%2B_Indirect-059669?style=flat-square)](#why-resident-is-faster-the-5-bottlenecks)
 [![WebAssembly](https://img.shields.io/badge/Wasm-Clang_SIMD128_%2B_Threads-0284c7?style=flat-square)](#2-structure-of-arrays--freestanding-clang-simd128-68x-faster-math)
@@ -67,11 +69,11 @@ Grades for Resident2d follow the measured Resident3d ladder and are provisional 
 
 ---
 
-## Matter Lab Studio
+## Matter Lab 0.3
 
-Grow a mineral slab, paint heat into basalt and inspect how the molten surface lights its surroundings. [Matter Lab](benchmarks/matter-lab/) uses Resident's staging ring and GPU timestamps with a WebGPU height-field renderer and a SIMD WebAssembly fallback.
+[Matter Lab](benchmarks/matter-lab/) now includes a fracture lab and a surface studio. Freeze timber, crush basalt, buckle an alloy column, reverse pressure on a hollow shell or cycle ceramic through heating and cooling. Scrub the timeline to the first broken bond, pin a run and change one condition. The [opposing strains experiment](benchmarks/matter-lab/#opposing-strains) shows how local expansion and contraction can hide damage in the average.
 
-Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. The [material export guide](benchmarks/matter-lab/#bake-maps-for-another-renderer) covers seeded, offline texture generation.
+Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. Choose **Surface studio** for the mineral slab, lava and [PBR map exports](benchmarks/matter-lab/#bake-maps-for-another-renderer). Both views use Resident's staging ring and GPU timestamps with a SIMD WebAssembly fallback.
 
 ---
 
@@ -114,7 +116,7 @@ Grade = expected speed of the technique at 1M+ cubes in the default view, S fast
 
 - **1. Three.js Baselines**: Three WebGPU (`twgpu`, D+★). The three.js engine. The CPU moves every cube and uploads a 64-byte matrix per cube every frame.
 - **2. Raw WebGPU + CPU Sim**: C/wasm Threads (`gct`, C+★). No engine. The CPU moves the cubes (JavaScript or C/wasm) and uploads a 32 or 16-byte record per cube every frame.
-- **3. GPU-Resident & Hybrid**: Hybrid + Cull (`hybrid`, B+★). The cubes live and move in GPU memory. The CPU sends a 384-byte command packet per frame.
+- **3. GPU-Resident & Hybrid**: Hybrid + Cull (`hybrid`, B+★). The cubes live and move in GPU memory. The CPU sends 384 bytes of commands and 80 bytes of view data per frame.
 - **4. Resident Ultra**: Ultra (`ultra`, A★). Created on the GPU and never uploaded. Hidden cubes are skipped, and cubes are drawn as 7-vertex hexagons.
 - **5. Resident Raster**: Raster (`raster`, S★). A compute shader draws small cubes. Hi-Z can skip hidden cubes. Up to 256M cubes.
 
@@ -128,7 +130,7 @@ Grade = expected speed of the technique at 1M+ cubes in the default view, S fast
 | **C** | 2. Raw WebGPU + CPU Sim | C/wasm 32B | `gc` | Raw WebGPU fed by the C/wasm SIMD simulation: 32 bytes per cube uploaded every frame. | Fast CPU math and half the upload of Three.js; one CPU core still moves every cube (88 fps at 1M). |
 | **C** | 2. Raw WebGPU + CPU Sim | C/wasm 16B | `gc16` | Like C/wasm 32B, but each cube is packed into 16 bytes (half-precision numbers), halving the upload. | Half the upload of C/wasm 32B; the packing costs CPU time, so it wins only where the upload is the bottleneck. |
 | **C+★** | 2. Raw WebGPU + CPU Sim | C/wasm Threads | `gct` | C/wasm 16B spread over several CPU cores: Web Workers share one WebAssembly memory and each moves its own slice of the cubes. | Best of group 2 (120 fps at 1M on 4 threads); every cube still crosses to the GPU every frame. Needs: WebGPU and a cross-origin isolated page (run python3 serve.py); locked on hosts without COOP/COEP headers, such as the artifact page. |
-| **B** | 3. GPU-Resident & Hybrid | Compute 0-Copy | `gpu` | The cubes live in GPU memory and a compute shader moves them. The CPU sends only a 384-byte command packet per frame. | CPU cost falls to about 0.07 ms per frame, but every cube is still drawn, even off-screen ones. |
+| **B** | 3. GPU-Resident & Hybrid | Compute 0-Copy | `gpu` | The cubes live in GPU memory and a compute shader moves them. The CPU sends 384 bytes of commands and 80 bytes of view data per frame. | CPU cost falls to about 0.07 ms per frame, but every cube is still drawn, even off-screen ones. |
 | **B+★** | 3. GPU-Resident & Hybrid | Hybrid + Cull | `hybrid` | Compute 0-Copy plus culling: the compute shader also drops cubes outside the camera view and draws the rest with one indirect draw. C/wasm still runs the gameplay. | Best of group 3: the same 0.07 ms of CPU, and off-screen cubes cost nothing to draw. |
 | **A★** | 4. Resident Ultra | Ultra | `ultra` | Everything on the GPU from the start: no cube data is ever uploaded. Cubes hidden behind nearer cubes are skipped (Hi-Z occlusion culling), and each cube is drawn as a 7-vertex hexagon instead of a 24-vertex box. | Best of group 4: 2.5× less GPU time than Hybrid at 1M, 93 fps at 8M. Occlusion culling pays from about 2M cubes. |
 | **A-** | 4. Resident Ultra | Ultra − HiZ | `ultra_nohz` | Ultra with occlusion culling switched off: frustum culling and hexagons only. | Ablation: the gap to Ultra is what occlusion culling buys (23% at 8M, 1.7× at 64M; below 2M it costs a little). |
@@ -156,7 +158,11 @@ Grade = expected speed of the technique at 1M+ cubes in the default view, S fast
 
 ---
 
+To verify the full capacity with Chrome and Playwright installed, run `node tests/raster-smoke.cjs` with `RESIDENT_256M=1` on a device with ample free VRAM. The default test uses 100,000 cubes. The larger check renders two frames and verifies the visibility counts. Use the timed suite for FPS measurements.
+
 ## Live Hardware Benchmark Capture
+
+The historical 1M runs below counted only the 384-byte command packet for Compute and Hybrid. The current benchmark includes the 80-byte view uniform as well. The per-frame totals are 464 bytes for those two modes, 592 for Ultra and 640 for Raster.
 
 ![Live 1,000,000-Cube Benchmark Run](assets/benchmark-1m-screenshot.png)
 
@@ -379,11 +385,11 @@ Then open **`http://localhost:8080`** in Chrome, Edge, or any WebGPU-capable bro
 |---|---|
 | **fps / ms** | Frames per second the page shows, and the average time between frames. Capped by the display refresh (120 fps on a 120 Hz screen): once two versions reach it, compare GPU ms instead. |
 | **CPU sim** | CPU time spent moving the cubes each frame (JavaScript or C/wasm). Near zero when the GPU moves them. |
-| **CPU sync / upload** | CPU time spent handing data to the GPU: the per-cube records, or only the 384-byte command packet. |
+| **CPU sync / upload** | CPU time spent handing data to the GPU: per-cube records or a command packet, plus the view data. |
 | **CPU render submit** | CPU time spent recording and submitting the GPU commands (for Three.js, also walking its scene). |
 | **GPU pass time** | Time the GPU spends on the version's work, measured by the GPU's own clock (timestamp queries). The real cost once CPU time is near zero. "n/a" where the browser does not expose timestamp-query. |
 | **GPU by pass** | Raster times the step, cooperative draw, hardware draw, Hi-Z construction, occlusion test, second cooperative draw and resolve. Raster − HiZ combines hardware draw and resolve. Ultra times the step and draw, plus Hi-Z and a second draw where enabled. Gaps between passes count toward total GPU time. |
-| **CPU→GPU copy** | Bytes sent to the GPU per frame, and the bandwidth that takes at the current fps. "0-copy" means only the small command packet. |
+| **CPU→GPU copy** | Bytes sent to the GPU per frame, and the bandwidth that takes at the current fps. "0-copy" means no per-cube upload. Commands and view data still count. |
 | **Visible / draws** | Raster shows how many cubes Hi-Z rejected (hidden), how many projected boxes missed every pixel centre (subpixel), and how many used the cooperative (coop) and hardware (HW) paths. It also shows the pixel format and whether early-z or Hi-Z is off. |
 | **Active path** | The selected version, with its grade. |
 

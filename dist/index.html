@@ -51,10 +51,11 @@ h1, h2, h3, .big { font-family: "Space Grotesk", Inter, sans-serif; }
 .wrap { max-width: 1320px; margin: 0 auto; padding: 0 clamp(16px, 2.6vw, 32px); }
 
 /* Header */
-header { padding: 22px 0 16px; border-bottom: 1px solid var(--line); }
+header.wrap { padding-block: 18px 16px; border-bottom: 1px solid var(--line); }
 .top-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; }
-h1 { font-size: clamp(24px, 3.4vw, 40px); line-height: 1.08; margin: 0 0 8px; font-weight: 700; letter-spacing: -0.02em; }
-header p { margin: 0; color: var(--mute); max-width: 78ch; font-size: 14.5px; }
+.top-row > div:first-child { flex: 1 1 630px; }
+h1 { font-size: clamp(23px, 2.4vw, 32px); line-height: 1.08; margin: 0 0 8px; font-weight: 700; letter-spacing: -0.02em; }
+header p { margin: 0; color: var(--mute); max-width: 108ch; font-size: 14.5px; }
 .env-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pill {
   display: inline-flex; align-items: center; gap: 6px;
@@ -98,6 +99,8 @@ header p { margin: 0; color: var(--mute); max-width: 78ch; font-size: 14.5px; }
 #h-frame { font: 600 13px/1 "JetBrains Mono", monospace; color: #94a3b8; }
 #hud .r { display: flex; justify-content: space-between; gap: 10px; padding: 1.5px 0; }
 #hud .r span:last-child { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: #f8fafc; }
+#hud .r:has(#h-calls) { display: block; }
+#h-calls { display: block; overflow-wrap: anywhere; }
 #hud .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 #h-pass { font: 11px/1.45 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: #cbd5e1; padding: 0 0 2px 14px; }
 #hud .sep { height: 1px; background: rgba(255, 255, 255, 0.1); margin: 6px 0; }
@@ -133,8 +136,18 @@ header p { margin: 0; color: var(--mute); max-width: 78ch; font-size: 14.5px; }
 }
 @media (max-width: 700px) {
   #hud { width: 220px; padding: 9px 10px; font-size: 11.5px; }
-  #stage-tools { max-width: calc(100% - 244px); }
+  #stage-tools { max-width: calc(100% - 256px); }
+  #stage-tools .sbtn { max-width: 100%; padding: 5px 7px; font-size: 12px; overflow-wrap: anywhere; }
+  .spark-cap { flex-wrap: wrap; }
   #stage-hint { display: none; }
+}
+
+@media (max-width: 360px) {
+  #hud { width: 196px; left: 8px; top: 8px; }
+  #stage-tools { right: 8px; top: 8px; max-width: calc(100% - 220px); }
+}
+@media (max-height: 730px), (max-width: 440px) {
+  #hud #spark, #hud .spark-cap { display: none; }
 }
 
 /* Control Deck */
@@ -553,10 +566,10 @@ const MODES = [
   },
   {
     id: 'gpu', tier: 'gpu', short: 'Compute 0-Copy', tag: '0B', name: 'WebGPU Compute (Zero-Copy)',
-    grade: 'B', plain: 'The cubes live in GPU memory and a compute shader moves them. The CPU sends only a 384-byte command packet per frame.',
+    grade: 'B', plain: 'The cubes live in GPU memory and a compute shader moves them. The CPU sends 384 bytes of commands and 80 bytes of view data per frame.',
     why: 'CPU cost falls to about 0.07 ms per frame, but every cube is still drawn, even off-screen ones.',
     needs: 'WebGPU',
-    simLbl: 'WGSL Compute', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 384, drawLbl: '1 dispatch + 1 draw',
+    simLbl: 'WGSL Compute', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 464, drawLbl: '1 dispatch + 1 draw',
     desc: 'Body state uploaded once to VRAM. Every frame a WGSL compute shader integrates orbits and writes 32B instance records in GPU memory; CPU sends only a tiny uniform header.'
   },
   {
@@ -564,8 +577,8 @@ const MODES = [
     grade: 'B+', best: true, plain: 'Compute 0-Copy plus culling: the compute shader also drops cubes outside the camera view and draws the rest with one indirect draw. C/wasm still runs the gameplay.',
     why: 'Best of group 3: the same 0.07 ms of CPU, and off-screen cubes cost nothing to draw.',
     needs: 'WebGPU',
-    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 384, drawLbl: '1 dispatch + Indirect',
-    desc: 'Flagship game architecture: C/Wasm runs gameplay anomalies & frustum plane math (384 B upload). WGSL compute steps bodies, frustum-culls via workgroup shared atomics, packs 16B survivors, and drives drawIndexedIndirect.'
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 464, drawLbl: '1 dispatch + Indirect',
+    desc: 'Flagship game architecture: C/Wasm runs gameplay anomalies & frustum plane math (384 B commands + 80 B view). WGSL compute steps bodies, frustum-culls via workgroup shared atomics, packs 16B survivors, and drives drawIndexedIndirect.'
   },
   {
     id: 'ultra', tier: 'ultra', ultra: true, short: 'Ultra', tag: 'Hi-Z + Hex', name: 'Resident Ultra (Hi-Z + Hex)',
@@ -643,7 +656,7 @@ const TIERS = [
   { id: 'cpu', n: 2, name: 'Raw WebGPU + CPU Sim', mem: '32 B → 16 B',
     plain: 'No engine. The CPU moves the cubes (JavaScript or C/wasm) and uploads a 32 or 16-byte record per cube every frame.' },
   { id: 'gpu', n: 3, name: 'GPU-Resident & Hybrid', mem: '0 B / body',
-    plain: 'The cubes live and move in GPU memory. The CPU sends a 384-byte command packet per frame.' },
+    plain: 'The cubes live and move in GPU memory. The CPU sends 384 bytes of commands and 80 bytes of view data per frame.' },
   { id: 'ultra', n: 4, name: 'Resident Ultra', mem: '0 B ever · Hi-Z',
     plain: 'Created on the GPU and never uploaded. Hidden cubes are skipped, and cubes are drawn as 7-vertex hexagons.' },
   { id: 'raster', n: 5, name: 'Resident Raster', mem: '24 B/cube',
@@ -665,11 +678,11 @@ const GRADE_NOTE = 'Grade = expected speed of the technique at 1M+ cubes in the 
 const HUD_HELP = [
   ['fps / ms', 'Frames per second the page shows, and the average time between frames. Capped by the display refresh (120 fps on a 120 Hz screen): once two versions reach it, compare GPU ms instead.'],
   ['CPU sim', 'CPU time spent moving the cubes each frame (JavaScript or C/wasm). Near zero when the GPU moves them.'],
-  ['CPU sync / upload', 'CPU time spent handing data to the GPU: the per-cube records, or only the 384-byte command packet.'],
+  ['CPU sync / upload', 'CPU time spent handing data to the GPU: per-cube records or a command packet, plus the view data.'],
   ['CPU render submit', 'CPU time spent recording and submitting the GPU commands (for Three.js, also walking its scene).'],
   ['GPU pass time', 'Time the GPU spends on the version\'s work, measured by the GPU\'s own clock (timestamp queries). The real cost once CPU time is near zero. "n/a" where the browser does not expose timestamp-query.'],
   ['GPU by pass', 'Raster times the step, cooperative draw, hardware draw, Hi-Z construction, occlusion test, second cooperative draw and resolve. Raster − HiZ combines hardware draw and resolve. Ultra times the step and draw, plus Hi-Z and a second draw where enabled. Gaps between passes count toward total GPU time.'],
-  ['CPU→GPU copy', 'Bytes sent to the GPU per frame, and the bandwidth that takes at the current fps. "0-copy" means only the small command packet.'],
+  ['CPU→GPU copy', 'Bytes sent to the GPU per frame, and the bandwidth that takes at the current fps. "0-copy" means no per-cube upload. Commands and view data still count.'],
   ['Visible / draws', 'Raster shows how many cubes Hi-Z rejected (hidden), how many projected boxes missed every pixel centre (subpixel), and how many used the cooperative (coop) and hardware (HW) paths. It also shows the pixel format and whether early-z or Hi-Z is off.'],
   ['Active path', 'The selected version, with its grade.']
 ];
@@ -1672,7 +1685,7 @@ async function gpuPath(kind, S) {
   return {
     canvas: cv,
     get threads() { return threads; },
-    uploadBytes,
+    uploadBytes: uploadBytes + U.byteLength,
     frame(t) {
       const VP = makeViewProj(eyePos(t), cv.width / cv.height);
       const a = performance.now(); sim(t, VP);
@@ -1739,7 +1752,7 @@ async function gpuPath(kind, S) {
 /* =====================================================================================
    RESIDENT ULTRA — everything stays on the GPU, and the GPU only does work you can see.
    1. Bodies are created *on the GPU* (hash RNG init shader): zero bytes uploaded, ever,
-      except the 384 B C/wasm command frame and a 128 B view block per frame.
+      except the 384 B C/wasm command frame and a 208 B view block per frame.
    2. 32-byte packed bodies (f32 pos/vel + f16 scale/phase/spin + 16-bit octahedral axis):
       8M bodies fit in exactly 256 MiB, and every pass moves 1/3 less memory than 48 B bodies.
    3. Two-phase Hi-Z occlusion culling (no popping): phase 1 draws what was visible last
@@ -2156,7 +2169,7 @@ async function ultraPath(kind, n) {
   const draw = (pass, bg, args) => { pass.setPipeline(rPipe); pass.setBindGroup(0, bg); pass.setIndexBuffer(idx, 'uint16'); pass.drawIndexedIndirect(args, 0); };
 
   return {
-    canvas: cv, threads: 1, uploadBytes: 384 + 128, passNames,
+    canvas: cv, threads: 1, uploadBytes: 384 + V.byteLength, passNames,
     frame(t) {
       const E = eyePos(t), VP = makeViewProj(E, cv.width / cv.height);
       const a = performance.now();
@@ -3156,7 +3169,7 @@ function drawSpark() {
 }
 
 function fmtBytes(b, fps) {
-  if (b <= 512) return `${b} B/f (0-copy)`;
+  if (b < 1024) return `${b} B/f`;
   const mb = b / (1024 * 1024);
   const gbs = (b * fps) / 1e9;
   return `${mb >= 1 ? mb.toFixed(1) + ' MB' : (b / 1024).toFixed(0) + ' KB'}/f · ${gbs.toFixed(2)} GB/s`;
@@ -3643,7 +3656,7 @@ function drawResults(out, n, done) {
     }
     if (hyb) {
       $('k-zero').textContent = `${fmt(hyb.cpu)} ms`;
-      $('k-zero-s').textContent = hyb.gpu != null ? `GPU pass ${fmt(hyb.gpu)} ms` : '384 B/frame upload';
+      $('k-zero-s').textContent = hyb.gpu != null ? `GPU pass ${fmt(hyb.gpu)} ms` : '464 B/frame upload';
     }
 
     const ref = ok.find(r => r.id === 'mesh') || inst;
@@ -3840,7 +3853,7 @@ $('g-agents').textContent = AGENT_NOTE;
 
 $('arch-tbody').innerHTML = MODES.map(m => {
   const up1M = m.bytesPerObj > 0 ? `${(m.bytesPerObj * 1000000 / (1024 * 1024)).toFixed(1)} MiB` : `${m.fixedBytes} B`;
-  const rec = m.bytesPerObj === 64 ? '64 B (f32×16 mat4)' : m.bytesPerObj === 32 ? '32 B (f32×8 pos+quat)' : m.bytesPerObj === 16 ? '16 B (f16×4 + snorm16×4)' : m.raster ? (m.bodyBytes === 24 ? 'GPU-created 24 B state (3 × 8 B arrays) + 8 B/pixel' : 'GPU-created 32 B body + 8 B/pixel') : m.ultra ? 'GPU-created, 32 B packed body' : 'GPU-resident (48 B SoA/AoS)';
+  const rec = m.bytesPerObj === 64 ? '64 B (f32×16 mat4)' : m.bytesPerObj === 32 ? '32 B (f32×8 pos+quat)' : m.bytesPerObj === 16 ? '16 B (f16×4 + snorm16×4)' : m.raster ? (m.bodyBytes === 24 ? 'GPU-created 24 B state (3 × 8 B arrays)' : 'GPU-created 32 B body + 4 B colour') + (m.id === 'raster32' ? ' + 4 B/pixel' : ' + 4 or 8 B/pixel') : m.ultra ? 'GPU-created, 32 B packed body' : 'GPU-resident (48 B SoA/AoS)';
   return `<tr data-id="${m.id}">
     <td>${badge(m)}</td>
     <td><b>${m.name}</b><br><span class="mono small">${m.id}</span></td>

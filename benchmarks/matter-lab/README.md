@@ -1,18 +1,55 @@
-# Matter Lab Studio
+# Matter Lab 0.3
+
+Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node serve.cjs` from this folder. The server binds to the loopback interface and opens your browser. Both work offline. The standalone HTML also works in current browsers with WebAssembly SIMD. Use the local server for WebGPU.
+
+## Fracture lab
+
+Pick an experiment to run it. Each one sets a material, a shape, a seed and boundary conditions. There is no stored fracture animation. Adjusting the controls repeats the experiment from its initial state and seeks back to the selected tick. The six presets share a single solver.
+
+| Experiment | What to try |
+| --- | --- |
+| Deep freeze | Pin the trace, then select the 20 °C shortcut. Check both the first broken bond and the final fragment count. |
+| Rock crush | Watch material detach under the press. Try zero aeration to remove internal voids. |
+| Buckling | Track lateral offset in the middle of a thin alloy column with guided ends. |
+| Implosion | Pin a run at tick 100, then swap the pressure inputs on the same shell. Compare mean radius. |
+| Burst | Examine a ceramic shell under internal pressure. Zoom out to follow the fragments. |
+| Thermal cycle | Compare the volume and damage curves as the ceramic returns to room temperature. |
+
+Drag to orbit, right-drag or Shift-drag to pan, and scroll to zoom. **L** changes drag to light rotation. **0** resets the camera. Use **Section** for a cut through the initial geometry. Space controls playback when the viewport has focus. The arrow keys step one tick, or ten with Shift. The chart and **First break** jump to recorded states. The dashed line shows the pinned run.
+
+**Export run** saves a ZIP with the current view and the numerical data. The archive contains the settings, camera and material table in `run.json`, snapshots of the selected tick in `cells.csv`, a failure tick for every interface in `bonds.csv`, and all 301 states in `history.csv`. The optional `reference.csv` follows the pinned experiment. A failure tick of zero means the bond survived the full run. The PNG uses the software renderer. The solver runs independently of playback speed.
+
+## Opposing strains
+
+Open **Event matrix** and choose **Load 68% saturation test** at the bottom. This sets the seed to 218, ambient temperature to −155 °C, aeration to 26%, water saturation to 68% and press travel to zero. A stationary press can still constrain expansion. Use **Volume** to see cells that prefer to expand in orange and cells that prefer to contract in blue. Compare **Damage** on the same frame.
+
+At tick 300 the mean free volume change is −0.037%, with 617 cells contracting and 588 expanding beyond a 0.01% volume threshold. Two more cells fall within that tolerance. The specimen lost 3,959 of 7,132 bonds and has 47 connected pieces. The average hides the opposing changes across neighbouring cells. Free volume measures what the cells would do without constraints. The shape and the volume of the space occupied by debris are separate quantities.
+
+The [moisture sweep](moisture.csv) uses the same 1,207 cells under 21 different water saturations. To repeat it with Node.js, run the following from this folder.
+
+```sh
+node sweep.cjs 0 10 20 30 40 50 60 61 62 63 64 65 66 67 68 69 70 80 90 92 100 > repeat.csv
+```
+
+## What the model computes
+
+- A seeded three-dimensional Voronoi construction defines the cells, their shared area and the load-bearing bonds. Timber beams use elongated cells and fibre-dependent strength. Aeration changes local porosity and omits some interior cells. Comparing different aeration settings can change the number of cells and bonds.
+- Each material has 1,025 interpolated temperature rows for free strain, stiffness, failure strain and equilibrium ice fraction. Heat diffuses across intact faces. Surface exposure, pore air, moisture and permanent pore collapse affect each cell’s free size. Linear strain components are reported separately. The free volume metric averages the cubed linear scales minus one.
+- Eight substeps per tick update translation and rotation. Displacements at the bond midpoint produce opening, compression and shear. Overload accumulates damage until a bond breaks. Area-weighted damage appears in the **Damage** view. The **Stress** view shows the highest local combined failure index for the tick. Connected components include single-cell fragments.
+- The shell assumes sealed ends. The pressure difference acts on the exposed wall and decays when a path of failed bonds connects the cavity to the outside. The contact model uses sphere proxies, so visible facets can overlap. The calculation omits fluid dynamics, shock waves, combustion and molecular dynamics.
+- The coefficients exaggerate some responses for inspection. Temperatures label the illustrative table. Loads, times and lengths use model units. The default gravity scale is lower in the beam fixture. Treat these results as experiments in a game model. They cannot predict real failure loads, material dimensions or safety thresholds.
+- A worker solves the initial value problem and sends pose snapshots. WebGPU keeps the triangles and grain field resident and streams changed poses. The CPU renderer shades only the visible sample at each pixel. The timer in **Event matrix** covers the GPU draw pass when hardware timestamps are available. Simulation, shadow preparation, uploads and presentation take additional time.
+
+Run `node checks.cjs` for the 20 mechanics runs. Run `node studio-check/events.mjs` after installing the optional Linux test dependencies described below for the 30 comparisons of the five display modes against the SIMD renderer. The mechanics inputs live in [src/events.js](src/events.js) and [src/cells.js](src/cells.js). The integrator is in [src/mechanics.c](src/mechanics.c) and both rendering paths share [src/optics.k](src/optics.k).
+
+## Surface studio
+
+Select **Surface studio** to open the separate mineral and lava simulation. Return with **Fracture lab**. The two views retain their state in the current tab.
+
 
 Grow a mineral slab, cut through the grains, then heat a patch of basalt and watch its surface change as it cools. The 160 × 160 × 84 lattice drives the material. A 160 × 160 film handles heat, flow and crust formation. Lighting uses a separate cache of surface interactions.
 
 ![Granite under studio lighting and molten basalt under the Ember rig](preview.jpg)
-
-## Run the lab
-
-Double-click **Start-Matter-Lab.cmd** on Windows. On any platform with Node.js 18 or newer, run this from the repository root.
-
-```sh
-node benchmarks/matter-lab/serve.cjs
-```
-
-Both launchers serve the self-contained [index.html](index.html) on the loopback interface and open your default browser. They prefer port 8765 and choose a free port when it is busy. Press Ctrl+C to stop. The lab runs offline and needs no npm install.
 
 1. Pick **Basalt**, select **Heat** and drag across the top. Select **Cool** to quench a section. Use **Run** to let the film evolve or step it once.
 2. Press **L** for the studio controls. Select **Light** and drag to change the key light. Press **G** to see indirect diffuse light at 3× gain.
@@ -20,12 +57,12 @@ Both launchers serve the self-contained [index.html](index.html) on the loopback
 
 ## Bake maps for another renderer
 
-Use Node.js 24 to generate the same six raw material maps offline. Run these examples from the repository root. The arguments select the recipe, seed, output width and optional number of lava steps.
+Use Node.js 24 to generate the same six raw material maps offline. Run these examples from this folder. The arguments select the recipe, seed, output width and optional number of lava steps.
 
 ```sh
-node benchmarks/matter-lab/bake.cjs basalt 218 1024
-node benchmarks/matter-lab/bake.cjs lava 218 2048 20
-node benchmarks/matter-lab/bake.cjs all 218 1024 20
+node bake.cjs basalt 218 1024
+node bake.cjs lava 218 2048 20
+node bake.cjs all 218 1024 20
 ```
 
 Recipes are `granite`, `basalt`, `porphyry`, `lava` and `all`. Choose a seed from 0 through 999999 and a size of 512, 1024 or 2048. Each recipe writes its maps and a small `Material.json` manifest to `materials/<Recipe>-<seed>-<size>-s<steps>/` in this directory. Repeating a command replaces that recipe's outputs. The step count affects only lava. Use the browser ZIP for hand-painted variants and custom cooling histories.
@@ -51,7 +88,7 @@ The height-field renderer uses GGX highlights, soft shadows, two local diffuse b
 
 ## Build and check
 
-Run the following from `benchmarks/matter-lab` with Node.js 24.
+Run the following from this folder with Node.js 24.
 
 - `node build.cjs` bundles the UI, simulation, WebGPU shader and precompiled WebAssembly into the standalone page.
 - `node build.cjs --check` verifies that the page matches the source files.
@@ -59,4 +96,4 @@ Run the following from `benchmarks/matter-lab` with Node.js 24.
 - `node bench.cjs` verifies cached vs full relighting and strip vs full-frame captures, measures SIMD kernel medians and writes local test fixtures.
 - On Linux x64, after generating fixtures, run `npm ci --prefix studio-check` then `node studio-check/validate.mjs`. Fifteen cases compare Dawn with SwiftShader against a full SIMD recomputation. The checks cover GPU uploads, cache states and RGB mean absolute error with a 0.05 threshold on an 8-bit scale. Software Vulkan timings are only useful for validation.
 
-The [Resident renderer](../../src/index.html) supplies the staging ring and timer in [src/resident.js](src/resident.js). The [MIT notice](LICENSE-Resident.txt) is also included in the standalone page.
+The [Resident renderer](https://github.com/palamudin/Resident) supplies the staging ring and timer in [src/resident.js](src/resident.js). The [MIT notice](LICENSE-Resident.txt) is also included in the standalone page.
