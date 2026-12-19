@@ -213,7 +213,8 @@ static __attribute__((noinline)) void apply_cmds_simd(v128_t x, v128_t y, v128_t
   }
 }
 
-/* The shared step for 4 sprites: gravity -G p / |p|^3, events, then angle and pulsing scale. */
+/* The shared step for 4 sprites: gravity -G p / |p|^3, events, then angle and pulsing scale.
+   The pulse uses |p| after the move (unsoftened), the same radius every renderer uses. */
 #define STEP4(i, t, dt, ncmd)                                                                             \
   v128_t x = wasm_v128_load(px + (i)), y = wasm_v128_load(py + (i));                                      \
   v128_t ux = wasm_v128_load(vx + (i)), uy = wasm_v128_load(vy + (i));                                    \
@@ -229,7 +230,8 @@ static __attribute__((noinline)) void apply_cmds_simd(v128_t x, v128_t y, v128_t
   wasm_v128_store(vx + (i), ux); wasm_v128_store(vy + (i), uy);                                           \
   v128_t turns = wasm_f32x4_mul(wasm_f32x4_add(wasm_f32x4_mul(wasm_v128_load(sp + (i)), S(t)),            \
                                                wasm_v128_load(ph + (i))), S(INV2PI));                     \
-  v128_t pulse = sin_turns(wasm_f32x4_mul(wasm_f32x4_sub(S(1.3f * (t)), wasm_f32x4_mul(r, S(6.0f))), S(INV2PI))); \
+  v128_t rp = wasm_f32x4_sqrt(wasm_f32x4_add(wasm_f32x4_mul(x, x), wasm_f32x4_mul(y, y))); /* |p| after the move */ \
+  v128_t pulse = sin_turns(wasm_f32x4_mul(wasm_f32x4_sub(S(1.3f * (t)), wasm_f32x4_mul(rp, S(6.0f))), S(INV2PI))); \
   v128_t k = wasm_f32x4_mul(wasm_v128_load(sz + (i)), wasm_f32x4_add(S(1.0f), wasm_f32x4_mul(pulse, S(WAVE))))
 
 /* 16 B records: x, y, angle (radians), scale (half-extent). */

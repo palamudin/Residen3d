@@ -154,13 +154,13 @@ With `pause(true)` every version renders the same frame, so frames can be diffed
 
 The 2D twin: one deterministic scene of N spinning, pulsing squares orbiting a central mass in a disk of radius 1, drawn by **15 versions in 5 groups**. Open `dist/2d/index.html` (served at `/2d/` by `serve.py`). Same conventions as Resident3d: `const MODES` in `src/2d/index.html` is the source of truth, followed by `TIERS`, `GRADES`, `GRADE_NOTE`, `HUD_HELP`, `OPTIONS_HELP`, `GLOSSARY`, `MAP_3D_2D` (the "3D → 2D" table), `RESULT_FIELDS`, `AGENT_NOTE`, `HOOKS`; the page and `__bench.describe()` render from them, and the tables below are copies of `describe()`.
 
-The rule that makes it work: **draw order = sprite index** (a higher index is on top) in every version. Hardware versions write depth `(i + 1) / (n + 1)` with compare `greater`; Raster2d keeps `atomicMax(pixel, i + 1)`; Canvas 2D and PixiJS draw in index order.
+The rule that makes it work: **draw order = sprite index** (a higher index is on top) in every version. Hardware versions write depth `(i + 1) / 2^24` with compare `greater` (exact up to 16M); Raster2d keeps `atomicMax(pixel, i + 1)`; Canvas 2D and PixiJS draw in index order.
 
 ### Map of `src/2d/index.html`
 
 - Scene: `SCENE` constants, `hash2d` / `colorOf` (JS), `init()` / `step16()` / `step8()` in `src/2d/sim2d.c`, `stepJS` (JS twin), and in WGSL `COMMON_WGSL` (`hash2d`, `sizeOf`, `angleOf`, `scaleOf`, `colorOf`, `depthOf`, `advance()`, `onScreen`, `place`), `GEN_WGSL` (GPU-made scene).
 - Versions: `canvasPath`, `pixiPath` (group 1; PixiJS 8.24.0 from cdn.jsdelivr.net via the import map), `cpuGpuPath` (group 2; `REC16_WGSL`, `REC8_WGSL`), `residentPath` (group 3; `groupThreeWGSL`, `INST_WGSL`), `ultraPath` (group 4; `ultraCullWGSL`, `ULTRA_DRAW_WGSL`, `ULTRA_BLEND_WGSL`), `rasterPath` (group 5; `rasterWGSL`, `RASTER_CLEAR_WGSL`, `rasterHwWGSL`, `RASTER_RESOLVE_WGSL`).
-- Caps: `capOf` (Canvas 2D 100k, Pixi Sprites 250k, CPU versions 1M, GPU-made `GPU_BIND / 8`), `COUNTS`, `SWEEP_COUNTS`, `INLINE_MAX` (64 px²: the Raster2d hardware hand-off).
+- Caps: `capOf` (Canvas 2D 100k, Pixi Sprites 250k, CPU versions 1M, GPU-made `GPU_BIND / 8`, and `DEPTH_MAX` = 2^24 − 1 for Ultra2d and Ultra2d − F2B, whose depth keys are exact f32 integers only that far), `COUNTS`, `SWEEP_COUNTS`, `INLINE_MAX` (64 px²: the Raster2d hardware hand-off).
 - Runner and UI: `setMode`, `frame`, `measureMode`, `runSuite`, `drawResults`, `reportMarkdown`, `describe`, `window.__bench`.
 
 ### 3D → 2D
@@ -171,7 +171,7 @@ The rule that makes it work: **draw order = sprite index** (a higher index is on
 | **Smaller records** | 64 B matrix → 32 B → 16 B (f16 + snorm16) per cube per frame. | 16 B → 8 B (snorm16 position, unorm16 angle and size). PixiJS uploads about 48 to 80 B per sprite. | `gc8` |
 | **GPU-resident state** | Cubes live in GPU memory; the CPU sends a 384 B packet. | The same, with a 320 B packet (no frustum planes, just a view rectangle). | `gpu` |
 | **Culling + indirect draw** | Frustum culling with workgroup compaction and drawIndexedIndirect. | Viewport culling with the same compaction and drawIndirect. | `hybrid` |
-| **Occlusion culling** | Two-phase Hi-Z: draw last frame's visible cubes, build a depth pyramid, test the rest. | Gets simpler: the draw order is the depth (the index), so walking the index list backwards draws front to back and plain early-z rejects hidden pixels. No pyramid, no second phase, no sort. | `ultra vs ultra_b2f` |
+| **Occlusion culling** | Two-phase Hi-Z: draw last frame's visible cubes, build a depth pyramid, test the rest. | Gets simpler: the draw order is the depth (the index), so walking the sprites from the top index down, with an order-preserving compaction, draws exactly front to back and plain early-z rejects hidden pixels. No pyramid, no second phase, no sort. | `ultra vs ultra_b2f` |
 | **Fewer vertices** | A cube drawn as a 7-vertex hexagon instead of a 24-vertex box. | Already minimal: a square is a 4-vertex strip with no index buffer. The 2D saving here is dropping blending for a depth test. | `ultra vs ultra_blend` |
 | **Procedural attributes** | 24 B of moving state; size, spin, axis and colour from a hash. | 16 B of moving state (position, velocity); size, spin, phase and colour from a hash. | `ultra, raster` |
 | **Compute rasterizer** | 64-bit atomicMax packs exact depth and colour; 32-bit fallback quantizes both. | Gets stronger: 32 bits hold the top sprite's index, which is exact painter's order. Colour is recomputed from the index at the end. No optional feature, identical on every GPU. | `raster` |
@@ -260,7 +260,8 @@ Playwright: as for Resident3d, but open `/2d/` and `await __bench.ready` first. 
 ### Rules (Resident2d)
 
 - Scene constants and formulas live in four places that must agree: `SCENE` + `stepJS` (JS), `src/2d/sim2d.c`, `COMMON_WGSL` + `GEN_WGSL`. Change all four, then diff `snap()` frames.
-- Draw order is the index everywhere. A version that changes the order (a compaction that reorders, blending without order) breaks painter's order; Ultra2d Blend draws all N in order for that reason.
+- Draw order is the index everywhere. Ultra2d's compaction preserves it (`ultraCullWGSL`: `count` → one-workgroup `scan` → `scatter` by rank), so its front-to-back claim is exact; Hybrid's atomic compaction does not, which is fine because it relies on the depth test only. Ultra2d Blend draws all N in order because blending needs exact order.
+- The size pulse uses `|p|` after the move, unsoftened, in every version (`step16`/`step8`, `stepJS`, `scaleOf(i, p)` in WGSL).
 - `src/2d/sim2d.c` is separate from `src/sim.c`: the Ridge flight bench pins `dist/sim_st.wasm`, which Resident2d does not touch.
 - Grades are provisional (taken from the Resident3d ladder) until real-GPU 2D runs are recorded; then update `grade` / `why` and these tables together.
 
