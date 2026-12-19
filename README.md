@@ -10,11 +10,60 @@
 [![Three.js](https://img.shields.io/badge/Baselines-Three.js_r170_(WebGL_%26_WebGPU)-475569?style=flat-square)](#benchmark-results-1000000-dynamic-cubes)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 
-*An empirical, apples-to-apples browser 3D architecture benchmark and reference engine comparing **17 graded versions in 5 groups** on the exact same deterministic physics scene, from 10,000 to 256,000,000 cubes.*
+*Two sibling benchmarks with one method. **Resident3d**: an empirical, apples-to-apples browser 3D architecture benchmark comparing **17 graded versions in 5 groups** on one deterministic scene, from 10,000 to 256,000,000 cubes. **Resident2d**: the same savings applied to 2D sprites, **15 graded versions in 5 groups** against Canvas 2D and PixiJS, up to 256,000,000 sprites.*
 
 **People:** open the page and hover any button or option, or read the [versions table](#versions-at-a-glance-grades) and [glossary](#glossary). **Agents:** start at [`AGENTS.md`](AGENTS.md).
 
 </div>
+
+---
+
+## Resident3d and Resident2d
+
+Resident is two pages built the same way:
+
+| Page | Open | Scene | Baseline engine | Source |
+|---|---|---|---|---|
+| **Resident3d** | `dist/index.html` (served at `/`) | 3D cubes orbiting, spinning, riding a wave | Three.js | `src/index.html`, `src/sim.c` |
+| **Resident2d** | `dist/2d/index.html` (served at `/2d/`) | 2D squares orbiting, spinning, pulsing | Canvas 2D and PixiJS v8 | `src/2d/index.html`, `src/2d/sim2d.c` |
+
+`sh build.sh` builds both; `python3 serve.py 8091` serves both (`http://localhost:8091/` and `http://localhost:8091/2d/`). Each page links to the other.
+
+### Resident2d: the 3D savings, applied in 2D
+
+Resident2d takes each saving from Resident3d and asks what it becomes for flat sprites. The key difference: **in 2D the draw order is known up front.** A sprite with a higher index is always on top, in every version from Canvas 2D to the compute rasterizer, so the depth of a sprite *is* its index. That makes several 3D techniques simpler and some stronger:
+
+- **Occlusion culling needs no Hi-Z pyramid.** Ultra2d walks the sprites from the top index down and compacts the visible ones without reordering them (count, scan, scatter), so its indirect draw runs exactly front to back, and plain hardware early-z rejects every hidden pixel. No second phase, no sort. The depth buffer holds the index as an f32, exact up to 2^24, so Ultra2d stops at 16M sprites; Raster2d's integer keys go to 256M.
+- **The compute rasterizer needs no 64-bit atomics.** Resident3d packs depth and colour into 64 bits (or quantizes both into 32). Raster2d stores only `index + 1` per pixel: `atomicMax` keeps the highest index, which is exactly painter's order, and the colour is recomputed from the index at the end. 32 bits are exact, so it is identical on every WebGPU GPU.
+- **Early-z needs no extra buffer.** The pixel itself is the depth: an `atomicLoad` skips sprites already covered.
+- **Big sprites need no merge pass.** Sprites over 64 px² go to the triangle hardware, and its fragment shader does the same `atomicMax` into the same pixel buffer.
+
+| Saving | Resident3d (cubes) | Resident2d (sprites) | Versions |
+|---|---|---|---|
+| **Compiled math** | C/wasm SIMD128 moves 4 cubes per instruction instead of JavaScript. | The same: C/wasm moves 4 sprites per instruction. | `pxc, gc` |
+| **Smaller records** | 64 B matrix → 32 B → 16 B (f16 + snorm16) per cube per frame. | 16 B → 8 B (snorm16 position, unorm16 angle and size). PixiJS uploads about 48 to 80 B per sprite. | `gc8` |
+| **GPU-resident state** | Cubes live in GPU memory; the CPU sends a 384 B packet. | The same, with a 320 B packet (no frustum planes, just a view rectangle). | `gpu` |
+| **Culling + indirect draw** | Frustum culling with workgroup compaction and drawIndexedIndirect. | Viewport culling with the same compaction and drawIndirect. | `hybrid` |
+| **Occlusion culling** | Two-phase Hi-Z: draw last frame's visible cubes, build a depth pyramid, test the rest. | Gets simpler: the draw order is the depth (the index), so walking the sprites from the top index down, with an order-preserving compaction, draws exactly front to back and plain early-z rejects hidden pixels. No pyramid, no second phase, no sort. | `ultra vs ultra_b2f` |
+| **Fewer vertices** | A cube drawn as a 7-vertex hexagon instead of a 24-vertex box. | Already minimal: a square is a 4-vertex strip with no index buffer. The 2D saving here is dropping blending for a depth test. | `ultra vs ultra_blend` |
+| **Procedural attributes** | 24 B of moving state; size, spin, axis and colour from a hash. | 16 B of moving state (position, velocity); size, spin, phase and colour from a hash. | `ultra, raster` |
+| **Compute rasterizer** | 64-bit atomicMax packs exact depth and colour; 32-bit fallback quantizes both. | Gets stronger: 32 bits hold the top sprite's index, which is exact painter's order. Colour is recomputed from the index at the end. No optional feature, identical on every GPU. | `raster` |
+| **Early-z in the rasterizer** | A separate per-pixel depth hint buffer. | No extra buffer: read the pixel itself; the key is the order. | `raster vs raster_noez` |
+| **Big shapes to hardware** | Cooperative pass for mid-size cubes; big ones drawn as hexagons and merged by a resolve pass. | Big sprites go to triangles whose fragment shader does the same atomicMax into the same buffer: no merge. | `raster vs raster_allsw` |
+
+Best version of each Resident2d group:
+
+- **1. Canvas 2D & PixiJS Baselines**: Pixi + C (`pxc`, D+★). The browser's 2D canvas and the PixiJS engine. The CPU moves every sprite and the engine packs and uploads every sprite every frame.
+- **2. Raw WebGPU + CPU Sim**: C/wasm 8B (`gc8`, C+★). No engine. The CPU moves the sprites (JavaScript or C/wasm) and uploads a 16 or 8-byte record per sprite every frame.
+- **3. GPU-Resident & Hybrid**: Hybrid + Cull (`hybrid`, B+★). The sprites live and move in GPU memory. The CPU sends a 320-byte command packet per frame.
+- **4. Resident Ultra2d**: Ultra2d (`ultra`, A★). Created on the GPU and never uploaded. Visible sprites are drawn front to back so hidden pixels are never coloured.
+- **5. Resident Raster2d**: Raster2d (`raster`, S★). Small sprites skip triangles: a compute shader writes their pixels, and each pixel keeps the top sprite's index. Up to 256M sprites.
+
+Grades for Resident2d follow the measured Resident3d ladder and are provisional until 2D runs on real GPUs are in; the full versions table, hooks and result fields are in [`AGENTS.md`](AGENTS.md#resident2d). Headless (SwiftShader, CPU-emulated GPU, so correctness only): all 15 versions render the same scene; the hardware-triangle versions agree with Raster2d on 97 to 99% of covered pixels at 100k sprites in the default view (the rest are sprite edges, where the hardware's edge rule and the compute test disagree, and the 16-bit angle of the record versions), and Ultra2d agrees with Raster2d on 99.96% when zoomed in. Canvas 2D anti-aliases its edges, so it matches only in shape. Raster2d renders 16M sprites in one frame there.
+
+![Resident2d Raster2d, 1M sprites, Zoom In camera](assets/resident2d-zoom.png)
+
+*Raster2d, 1,000,000 sprites, Zoom In camera (headless render). Below: Matter Lab Studio, the Ridge flight bench, then Resident3d in detail.*
 
 ---
 
@@ -23,6 +72,8 @@
 Grow a mineral slab, paint heat into basalt and inspect how the molten surface lights its surroundings. [Matter Lab](benchmarks/matter-lab/) uses Resident's staging ring and GPU timestamps with a WebGPU height-field renderer and a SIMD WebAssembly fallback.
 
 Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. The [material export guide](benchmarks/matter-lab/#bake-maps-for-another-renderer) covers seeded, offline texture generation.
+
+---
 
 ## Ridge flight functionality bench
 

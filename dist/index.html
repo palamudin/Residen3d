@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Resident — Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</title>
+<title>Resident3d — Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</title>
 <meta name="description" content="Interactive browser 3D benchmark: one scene of moving cubes drawn by 17 graded versions in 5 groups, from Three.js (WebGL and WebGPU) through C/Wasm SIMD128 and threads, GPU-resident WebGPU compute with indirect frustum culling and Hi-Z occlusion culling, to a compute rasterizer with 64-bit atomics, up to 256M cubes. Every version and option is explained on the page; window.__bench.describe() returns the same as JSON.">
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
 <link crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -295,8 +295,9 @@ pre {
 <header class="wrap">
   <div class="top-row">
     <div>
-      <h1>Resident: Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</h1>
+      <h1>Resident3d: Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</h1>
       <p>One deterministic scene of orbiting, spinning cubes, drawn by 17 versions in 5 groups: from plain Three.js, through C/Wasm SIMD and threads, to a GPU compute rasterizer. Every button carries a <b>grade</b> (S fastest to F slowest) and <b>★</b> marks the best version of each group. Hover any button or option for what it does, or read the <a href="#guide">guide</a> below.</p>
+      <p style="margin-top:8px;font-size:13px">Sibling page: <a href="2d/" style="color:var(--accent);font-weight:600">Resident2d (the same savings for 2D sprites, vs PixiJS)</a></p>
     </div>
     <div class="env-pills">
       <span class="pill" id="p-gpu"><i></i>WebGPU</span>
