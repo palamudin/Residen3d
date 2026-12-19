@@ -89,7 +89,7 @@ This is separate from the 1M-cube benchmark below. The Three.js reference uses s
 
 Most browser 3D apps hit a CPU and memory-bandwidth wall between **10,000 and 100,000 dynamic objects**—not because the user's GPU runs out of TeraFLOPS, but because JavaScript object graphs, `Matrix4` math, per-draw driver validation, and megabytes of per-frame CPU→GPU buffer copies starve the pipeline first.
 
-**Resident** puts **seventeen versions of the same renderer, in five groups,** into a single self-contained page (`dist/index.html`), simulating the **exact same deterministic scene** every frame:
+**Resident** puts **eighteen versions of the same renderer, in five groups,** into a single self-contained page (`dist/index.html`), simulating the **exact same deterministic scene** every frame:
 - From 10,000 up to **256,000,000 individual cubes** (the CPU-simulated versions stop at 1M) orbiting a central gravitational mass (`-G / r³`),
 - Riding a radial vertical wave (`wave · sin(1.3t − 0.2r)`),
 - Spinning continuously on unique unit axes (`quat(axis, spin · t + phase)`), so **every transform changes every frame**.
