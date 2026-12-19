@@ -10,7 +10,7 @@
 [![Three.js](https://img.shields.io/badge/Baselines-Three.js_r170_(WebGL_%26_WebGPU)-475569?style=flat-square)](#benchmark-results-1000000-dynamic-cubes)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 
-*Two sibling benchmarks with one method. **Resident3d**: an empirical, apples-to-apples browser 3D architecture benchmark comparing **17 graded versions in 5 groups** on one deterministic scene, from 10,000 to 256,000,000 cubes. **Resident2d**: the same savings applied to 2D sprites, **15 graded versions in 5 groups** against Canvas 2D and PixiJS, up to 256,000,000 sprites.*
+*Two sibling benchmarks with one method. **Resident3d**: an empirical, apples-to-apples browser 3D architecture benchmark comparing **18 graded versions in 5 groups** on one deterministic scene, from 10,000 to 256,000,000 cubes. **Resident2d**: the same savings applied to 2D sprites, **15 graded versions in 5 groups** against Canvas 2D and PixiJS, up to 256,000,000 sprites.*
 
 **People:** open the page and hover any button or option, or read the [versions table](#versions-at-a-glance-grades) and [glossary](#glossary). **Agents:** start at [`AGENTS.md`](AGENTS.md).
 
@@ -108,7 +108,7 @@ Most browser 3D apps hit a CPU and memory-bandwidth wall between **10,000 and 10
 
 Every version button in the page carries a grade chip, and the panel under the buttons explains the selected version in plain words. The same text is below, generated from the page itself (`window.__bench.describe()`).
 
-Grade = expected speed of the technique at 1M+ cubes in the default view, S fastest to F slowest; + and - order versions within a letter. ★ = the best version in its group. Versions tagged "ablation" are their group's best with one technique switched off, to measure what it buys, so they grade lower on purpose. Real results depend on the GPU and the view: zoomed inside the cloud, occlusion culling (Ultra) matters more.
+Grade = expected speed of the technique at 1M+ cubes in the default view, S fastest to F slowest; + and - order versions within a letter. ★ = the best version in its group. Versions tagged "ablation" are their group's best with one technique switched off, to measure what it buys, so they grade lower on purpose. Real results depend on the GPU and the view: zoomed inside the cloud, occlusion culling (Ultra and Raster) matters more.
 
 **The best version of each group:**
 
@@ -116,7 +116,7 @@ Grade = expected speed of the technique at 1M+ cubes in the default view, S fast
 - **2. Raw WebGPU + CPU Sim**: C/wasm Threads (`gct`, C+★). No engine. The CPU moves the cubes (JavaScript or C/wasm) and uploads a 32 or 16-byte record per cube every frame.
 - **3. GPU-Resident & Hybrid**: Hybrid + Cull (`hybrid`, B+★). The cubes live and move in GPU memory. The CPU sends a 384-byte command packet per frame.
 - **4. Resident Ultra**: Ultra (`ultra`, A★). Created on the GPU and never uploaded. Hidden cubes are skipped, and cubes are drawn as 7-vertex hexagons.
-- **5. Resident Raster**: Raster (`raster`, S★). Small cubes skip triangles: a compute shader writes their pixels. Up to 256M cubes.
+- **5. Resident Raster**: Raster (`raster`, S★). A compute shader draws small cubes. Hi-Z can skip hidden cubes. Up to 256M cubes.
 
 | Grade | Group | Button | `id` | What it does | Why this grade |
 |:---:|---|---|---|---|---|
@@ -133,18 +133,19 @@ Grade = expected speed of the technique at 1M+ cubes in the default view, S fast
 | **A★** | 4. Resident Ultra | Ultra | `ultra` | Everything on the GPU from the start: no cube data is ever uploaded. Cubes hidden behind nearer cubes are skipped (Hi-Z occlusion culling), and each cube is drawn as a 7-vertex hexagon instead of a 24-vertex box. | Best of group 4: 2.5× less GPU time than Hybrid at 1M, 93 fps at 8M. Occlusion culling pays from about 2M cubes. |
 | **A-** | 4. Resident Ultra | Ultra − HiZ | `ultra_nohz` | Ultra with occlusion culling switched off: frustum culling and hexagons only. | Ablation: the gap to Ultra is what occlusion culling buys (23% at 8M, 1.7× at 64M; below 2M it costs a little). |
 | **A-** | 4. Resident Ultra | Ultra − Hex | `ultra_box` | Ultra drawing ordinary 24-vertex boxes instead of hexagons. | Ablation: the gap to Ultra is what hexagon cubes buy (9 to 22% of GPU time). |
-| **S★** | 5. Resident Raster | Raster | `raster` | Small cubes skip the triangle hardware: a compute shader works out their pixels itself and writes colour and depth with one atomic operation per pixel. Only big cubes use triangles. Stores 24 bytes per cube; size, spin and colour are recomputed every frame. | Best overall: 110 fps at 64M cubes on an RTX 4090 (median frame 8.3 ms, the 120 Hz refresh) where Ultra ran at 26 fps. Needs: WebGPU. 64-bit pixels need atomic-vec2u-min-max (Chrome 157+ on GPUs that support it); otherwise it runs 32-bit and the Environment box says why. |
+| **S★** | 5. Resident Raster | Raster | `raster` | Small cubes use a compute shader. Large cubes and cubes near the camera use triangles. A depth pyramid lets the GPU skip hidden cubes. Each cube stores 24 bytes of motion data. | Dense views can save many pixel writes. Compare GPU time with Raster − HiZ to see whether the extra passes pay off on this device. WebGPU. Raster uses 32-bit pixels when atomic-vec2u-min-max is unavailable. |
 | **S-** | 5. Resident Raster | Raster 32 | `raster32` | Raster forced onto 32-bit pixels (20-bit depth, 5-bit palette, 7-bit shade) even where 64-bit atomics exist. | Ablation: the gap to Raster is what 64-bit atomics buy. Identical to Raster on GPUs without them. |
-| **A+** | 5. Resident Raster | Raster − EZ | `raster_noez` | Raster without the early-z check: every covered pixel of every cube does an atomic write, even where a nearer cube already covers it. | Ablation: the gap to Raster is what early-z buys. It grows when many cubes overlap, as when zoomed inside the cloud. |
-| **A+** | 5. Resident Raster | Raster 32 B | `raster_stored` | Raster reading Ultra's stored 32-byte cubes plus a colour, instead of 24 bytes with everything else recomputed. | Ablation: the gap to Raster is what recomputing attributes buys (68 B against 48 B of memory traffic per cube per frame). Capped like Ultra, at 32 B per cube in one buffer. |
+| **A+** | 5. Resident Raster | Raster − HiZ | `raster_nohz` | Raster visits every cube in view, including the ones completely hidden by other cubes. | This comparison removes the depth pyramid and second phase. It can run faster in open views with little overlap. |
+| **A+** | 5. Resident Raster | Raster − EZ | `raster_noez` | Every covered compute pixel issues an atomic write, even where a nearer cube already covers it. | This isolates the cost of issuing atomic writes for hidden pixels. The depth test still records visibility for the next frame. |
+| **A+** | 5. Resident Raster | Raster 32 B | `raster_stored` | Raster reading Ultra's stored 32-byte cubes plus a colour, instead of 24 bytes with everything else recomputed. | The motion update reads and writes 64 B per cube, compared with 48 B for Raster. Drawing can read more data. The largest state buffer needs 32 B per cube. |
 
 <details>
 <summary><b>What each grade letter means</b></summary>
 
 | Grade | Technique class | Versions |
 |:---:|---|---|
-| **S** | Small cubes skip the triangle pipeline: a compute shader writes their pixels (Resident Raster). | `raster` (S★), `raster32` (S-) |
-| **A** | Everything on the GPU, plus occlusion culling and 7-vertex cubes (Resident Ultra). | `ultra` (A★), `ultra_nohz` (A-), `ultra_box` (A-), `raster_noez` (A+), `raster_stored` (A+) |
+| **S** | Resident Raster draws small cubes in compute and checks for occlusion. | `raster` (S★), `raster32` (S-) |
+| **A** | Everything on the GPU, plus occlusion culling and 7-vertex cubes (Resident Ultra). | `ultra` (A★), `ultra_nohz` (A-), `ultra_box` (A-), `raster_nohz` (A+), `raster_noez` (A+), `raster_stored` (A+) |
 | **B** | Cubes live and move in GPU memory; the CPU sends only a command packet (group 3). | `gpu` (B), `hybrid` (B+★) |
 | **C** | C/wasm moves the cubes on the CPU and uploads compact records to raw WebGPU (group 2). | `gc` (C), `gc16` (C), `gct` (C+★) |
 | **D** | C/wasm feeding Three.js, or JavaScript feeding raw WebGPU. | `instc` (D), `twgpu` (D+★), `gjs` (D-) |
@@ -304,19 +305,22 @@ At 8M cubes, Ultra still feeds about 4M hexagons to the hardware rasterizer ever
 
 | Technique | What it does |
 |---|---|
-| **One fused compute pass** | Each thread integrates its body (the same `advance()` step Ultra uses), frustum-tests it and, if the cube's screen box is at most 16 px², rasterizes the cube's 3 visible faces itself. There is no vertex, index or instance traffic. |
-| **24 B of memory per cube, in three 8 B arrays** | Only position and velocity are stored (6 × f32). Size, phase, spin, axis and colour are rebuilt from the cube's index with a counter-based hash, the same generator that creates the scene. A frame reads and writes **48 B per cube instead of 68 B**: at 64M cubes that is 1.3 GB less memory traffic per frame. The 24 B live in three arrays of 8 B (position x y · position z, velocity x · velocity y z), because WebGPU caps the size of one buffer, not total memory: at 8 B per cube per buffer, **256M cubes fit under a 2 GiB buffer limit**, four times what 32 B bodies allow. |
+| **Two-phase Hi-Z** | The first phase moves all cubes and draws the previously visible ones and all large or near-plane cubes. A single dispatch combines compute and hardware depth into seven levels of tiles from 1 to 64 pixels across. The second phase checks deferred cubes by bounding sphere, then by exact projected box and nearest corner. Survivors draw in the same frame. Three bitsets cost 0.375 B per cube. |
+| **Small cubes** | One thread rasterizes the three visible faces when the projected box covers at most 16 px². |
+| **24 B of memory per cube, in three 8 B arrays** | Only position and velocity are stored (6 × f32). Size, phase, spin, axis and colour are rebuilt from the cube's index with a counter-based hash, the same generator that creates the scene. The update reads and writes **48 B per cube**. Deferred and cooperative draws can read additional state. The 24 B live in three arrays of 8 B (position x y · position z, velocity x · velocity y z), because WebGPU caps the size of one buffer, not total memory: at 8 B per cube per buffer, **256M cubes fit under a 2 GiB buffer limit**, four times what 32 B bodies allow. |
 | **Cooperative pass for mid-size cubes** | GPUs run threads in SIMD groups of 32 that wait for their slowest member, so one 30×30 px cube drawn by a single thread stalls 31 others. Cubes between 16 px² and 64×64 px are queued instead. A workgroup sets up 32 of them at once in shared memory, and its 64 threads split their pixels in runs of up to 8, whatever the sizes. Zoomed in, this is most of the frame. |
 | **Exact perspective edge functions** | The 7 visible corners are projected exactly (clip space is linear, so they are sums of 4 projected vectors). Each face is a convex quad tested with 4 edge functions, and depth is `1/w`, which is exactly affine across a planar face. Face choice and lighting are the hexagon vertex shader's. |
 | **64-bit atomic pixels** | `atomic-vec2u-min-max` (new in Chrome 157–160): one `atomicStoreMax` per pixel writes `1/w` in the high word and 8-bit RGB in the low word. Where the browser doesn't offer it, Raster falls back to a 32-bit `atomicMax` of 20-bit linear depth, 5-bit palette index and 7-bit shade, and the Environment box says why. |
-| **Per-pixel early-z hint** | A plain `u32` per pixel holds a lower bound of the depth already stored. A covered pixel that is behind it skips the atomic. Writes to it race on purpose, and stay safe: every value ever written is at most what the atomic holds. |
+| **Per-pixel early-z** | The 32-bit path reads the packed pixel atomically and compares the same quantized depth used for the write. Ties still reach `atomicMax` so colour breaks them consistently. The 64-bit path keeps a separate atomic depth hint. |
 | **Hardware only for big cubes** | Cubes bigger than 64×64 px, or crossing the near plane, go to an indirect list and are drawn as Ultra's hexagons. A fullscreen pass resolves the pixel buffer with `frag_depth`, depth-tested against them. |
 
-Three **ablation paths** isolate the pieces: **Raster 32** forces the 32-bit atomics, **Raster − EZ** drops the early-z hint so every covered pixel does an atomic, and **Raster 32 B** runs on Ultra's stored 32 B bodies plus colour (68 B per cube per frame).
+Four **ablation paths** isolate individual costs. **Raster 32** forces 32-bit pixels. **Raster − HiZ** skips the depth pyramid and the second phase but keeps per-pixel early-z. **Raster − EZ** keeps visibility tracking while issuing every atomic pixel write. **Raster 32 B** stores the attributes in a 32 B body plus colour.
 
-**First real-GPU run** (RTX 4090 · Chrome 159 · 120 Hz · claude.ai artifact host · 64M cubes, before the cooperative pass and the 24 B bodies): Raster held the 120 Hz refresh (110 fps, frame P50 8.3 ms) where Ultra ran at 25.9 fps. Every Raster mode used the 32-bit fallback on that machine. Zoomed inside the cloud, the mid-size cubes, each drawn by one thread, were the bottleneck. That is what the cooperative pass fixes.
+Compare GPU ms for Raster and Raster − HiZ at the same size and view. The extra passes can cost more than they save, particularly in open views. The JSON includes the number of valid timestamp reads (`gpuSamples`) and the mean for each pass (`gpuPasses`). Frames with a busy readback pool or failed mapping still count toward FPS. Only valid reads from the measurement window contribute to GPU means.
 
-**Checked headless** (Chrome 158 with SwiftShader, so correctness and work counts only, not speed):
+**Historical result before two-phase Raster** (RTX 4090 · Chrome 159 · 120 Hz · claude.ai artifact host · 64M cubes, before the cooperative pass and the 24 B bodies): Raster held the 120 Hz refresh (110 fps, frame P50 8.3 ms) where Ultra ran at 25.9 fps. Every Raster mode used the 32-bit fallback on that machine. Zoomed inside the cloud, the mid-size cubes, each drawn by one thread, were the bottleneck. That is what the cooperative pass fixes.
+
+**Earlier single-phase build checked headless** (Chrome 158 with SwiftShader, so correctness and work counts only, not speed):
 - At 1M cubes the Raster frame matches Ultra's hardware frame on **99.2% of pixels** (within 6 of 765 RGB levels) with identical coverage. In the zoomed camera it is **99.6%**: 477,349 of the 593,402 in-view cubes take the cooperative pass and none is left to the hardware. The remaining differences are single pixels on cube edges, plus the 32-bit fallback's 7-bit shade, which SwiftShader forces.
 - Procedural and stored bodies render the same frame (Raster and Raster 32 B differ by a handful of pixels in a million), so the 20 B per cube saved changes nothing on screen.
 - The early-z hint keeps **82% of cubes at 1M, and 97.6% at 17M,** from ever reaching an atomic.
@@ -324,7 +328,7 @@ Three **ablation paths** isolate the pieces: **Raster 32** forces the 32-bit ato
 ### Maxing out the device
 
 - The device is requested with **every feature the adapter offers and every limit at its best value**, falling back to the old minimal request if the browser refuses. The environment box lists what you got: feature count, buffer limits, cube ceilings, subgroups, and whether 64-bit atomics are in use (and if not, why).
-- The cube ceiling follows the device's per-buffer limit (`min(maxStorageBufferBindingSize, maxBufferSize)`), not its memory: Raster keeps 8 B per cube in each of its three state arrays, so it holds `limit / 8 B` cubes (**268M with a 2 GiB limit**), while Ultra and Raster 32 B hold `limit / 32 B` (67M). The Objects selector goes to **64M, 96M, 128M, 192M and 256M** and greys out what your GPU can't hold, and every Ultra and Raster pass dispatches a 2D grid, so more than 16M bodies stay under the 65,535-workgroup limit. 256M Raster cubes use about 7.2 GB of GPU memory (3 × 2.05 GB of state plus a 1 GB index list).
+- The cube ceiling follows the device's per-buffer limit (`min(maxStorageBufferBindingSize, maxBufferSize)`), not its memory: Raster keeps 8 B per cube in each of its three state arrays, so it holds `limit / 8 B` cubes (**268M with a 2 GiB limit**), while Ultra and Raster 32 B hold `limit / 32 B` (67M). The Objects selector goes to **64M, 96M, 128M, 192M and 256M** and greys out what your GPU can't hold, and every Ultra and Raster pass dispatches a 2D grid, so more than 16M bodies stay under the 65,535-workgroup limit. 256M Raster cubes use about 7.3 GB of GPU memory before screen targets (3 × 2.048 GB of state, a 1.024 GB index list and 96 MB of bitsets).
 - The **Scaling Sweep runs 25k → 256M** (up to your ceiling) and draws a **GPU-time scaling curve** next to the CPU one.
 
 ## Quick Start & Usage
@@ -342,7 +346,7 @@ python3 serve.py 8080
 Then open **`http://localhost:8080`** in Chrome, Edge, or any WebGPU-capable browser.
 
 > [!TIP]
-> Because [`dist/index.html`](dist/index.html) inlines both `sim_st.wasm` and `sim_mt.wasm` as Base64, you can also host `dist/index.html` as a single standalone static file anywhere (16 of 17 versions work without COOP/COEP headers; `C/Wasm Threads` unlocks automatically whenever cross-origin isolated).
+> Because [`dist/index.html`](dist/index.html) inlines both `sim_st.wasm` and `sim_mt.wasm` as Base64, you can also host `dist/index.html` as a single standalone static file anywhere (17 of 18 versions work without COOP/COEP headers; `C/Wasm Threads` unlocks automatically whenever cross-origin isolated).
 
 ### 2. Reading the Page
 
@@ -378,8 +382,9 @@ Then open **`http://localhost:8080`** in Chrome, Edge, or any WebGPU-capable bro
 | **CPU sync / upload** | CPU time spent handing data to the GPU: the per-cube records, or only the 384-byte command packet. |
 | **CPU render submit** | CPU time spent recording and submitting the GPU commands (for Three.js, also walking its scene). |
 | **GPU pass time** | Time the GPU spends on the version's work, measured by the GPU's own clock (timestamp queries). The real cost once CPU time is near zero. "n/a" where the browser does not expose timestamp-query. |
+| **GPU by pass** | Raster times the step, cooperative draw, hardware draw, Hi-Z construction, occlusion test, second cooperative draw and resolve. Raster − HiZ combines hardware draw and resolve. Ultra times the step and draw, plus Hi-Z and a second draw where enabled. Gaps between passes count toward total GPU time. |
 | **CPU→GPU copy** | Bytes sent to the GPU per frame, and the bandwidth that takes at the current fps. "0-copy" means only the small command packet. |
-| **Visible / draws** | Cubes drawn and the share culled. Raster adds: coop = mid-size cubes drawn by the cooperative pass, HW = big cubes sent to the hardware triangle rasterizer, 64-bit or 32-bit = the pixel format in use ("no 64" = this browser and GPU do not offer 64-bit atomics; the Environment box says why), no EZ = early-z off. |
+| **Visible / draws** | Raster shows how many cubes Hi-Z rejected (hidden), how many projected boxes missed every pixel centre (subpixel), and how many used the cooperative (coop) and hardware (HW) paths. It also shows the pixel format and whether early-z or Hi-Z is off. |
 | **Active path** | The selected version, with its grade. |
 
 ### 3. Rebuilding from C Source
@@ -399,14 +404,15 @@ sh build.sh
 ```js
 console.log(window.__bench.describe());  // Everything the page explains, as JSON: groups, versions + grades, options, live panel, result fields, terms, device
 window.__bench.count(128000000);         // Choose an Objects count (returns false if it is not an option)
-await window.__bench.setMode('raster');  // 'mesh'|'inst'|'instc'|'twgpu'|'gjs'|'gc'|'gc16'|'gct'|'gpu'|'hybrid'|'ultra'|'ultra_nohz'|'ultra_box'|'raster'|'raster32'|'raster_noez'|'raster_stored'
+await window.__bench.setMode('raster');  // 'mesh'|'inst'|'instc'|'twgpu'|'gjs'|'gc'|'gc16'|'gct'|'gpu'|'hybrid'|'ultra'|'ultra_nohz'|'ultra_box'|'raster'|'raster32'|'raster_nohz'|'raster_noez'|'raster_stored'
 window.__bench.pulse();                  // Spawn a C-authored gravitational shockwave
 window.__bench.freezeFrustum();          // Toggle 3D wireframe frozen-frustum culling view
 await window.__bench.bench();            // Run the active benchmark suite
 console.log(window.__bench.results);     // Full structured JSON telemetry, with every field explained
 console.log(window.__bench.report());    // The same run as the Markdown report
 const jpegDataUrl = await window.__bench.snap(); // Read back current WebGL/WebGPU frame
-console.log(await window.__bench.debug()); // Ultra: Hi-Z coverage + visibility stats · Raster: filled pixels, cooperative and HW cubes, early-z survivors
+console.log(await window.__bench.debug()); // Visibility and work counters
+console.log(window.__bench.passes());      // Latest completed GPU timings
 console.log(window.__bench.info());        // Device features + limits as granted, cube ceilings, 64-bit atomics
 ```
 
@@ -415,13 +421,14 @@ console.log(window.__bench.info());        // Device features + limits as grante
 | `describe()` | everything this page explains, as JSON: groups, versions with grades, options, live-panel fields, result fields, terms, device |
 | `modes()` | every version: id, group, grade, best in group, plain and technical description, needs, and whether it runs on this device |
 | `explain(idOrTerm)` | one version (by id) or one term, option or live-panel field (by name), in plain words |
-| `count(n)` | choose the object count (one of the Objects options); true if accepted |
-| `setMode(id)` | switch to a version; resolves true once it renders |
+| `count(n)` | choose the object count (one of the Objects options this GPU can hold); true if accepted, false and no change otherwise |
+| `setMode(id)` | switch to a version, returning true when ready or false for an invalid or unavailable version |
 | `bench()` | run the suite chosen in the page; results then in results |
 | `results` | the last finished run, with fields explained (same as Copy JSON) |
 | `report()` | the last run as the Markdown report (same as Copy Markdown Report) |
 | `info()` | device features and limits as granted, cube ceilings, 64-bit atomics |
-| `debug()` | Ultra: Hi-Z and visibility stats · Raster: filled pixels, cooperative and hardware cubes, early-z survivors |
+| `passes()` | Ultra and Raster pass names with the latest completed GPU timings in ms, or null timings if unavailable |
+| `debug()` | Ultra and Raster visibility stats, including Raster pixel coverage, queue lengths, deferred bits, hidden and subpixel counts |
 | `snap(type)` | read back the current frame as a data URL |
 | `pause(on)` | freeze the animation (render the identical frame in two versions) |
 | `zoom(on)` | the Zoom Inside camera |
@@ -449,17 +456,18 @@ The same terms the page's Guide explains.
 | **Command packet (384 B)** | What the CPU still sends each frame to the GPU-resident versions: the time step, the camera's frustum planes and C/wasm gameplay events. |
 | **Indirect draw** | A draw whose cube count the GPU writes itself, so the CPU never waits to learn how many cubes survived culling. |
 | **Frustum culling** | Skipping cubes outside the camera's view volume. |
-| **Hi-Z occlusion culling** | Skipping cubes hidden behind nearer ones. Last frame's visible cubes are drawn first, their depth is reduced into a pyramid of farthest-depth tiles (Hi-Z), and every other cube is tested against it. |
+| **Hi-Z occlusion culling** | The GPU checks the nearest possible depth of a cube against the farthest surface in each tile it touches. Raster combines compute pixels and hardware depth. Ultra uses hardware depth. |
+| **Two-phase culling** | Draw previously visible cubes, then test the rest against the current depth pyramid. Newly visible cubes can still appear in this frame. |
 | **Hexagon cube** | A cube never shows more than 3 faces, and their outline is a hexagon: 7 vertices and 6 triangles instead of 24 and 12. |
 | **Compute rasterizer** | Working out which pixels a shape covers in a compute shader instead of the GPU's triangle hardware. It wins for shapes of a few pixels, where the hardware's cost per triangle dominates. |
 | **Atomic (32-bit / 64-bit)** | A memory update no other thread can tear. Raster keeps the nearest cube per pixel with an atomic max: 64-bit packs exact depth and full colour, 32-bit packs 20-bit depth, a 5-bit palette index and a 7-bit shade. |
-| **atomic-vec2u-min-max** | The WebGPU feature that adds the 64-bit atomic max (Chrome 157+ on GPUs that support it). The Environment box says whether this browser and GPU offer it, and if not, why. |
-| **Early-z** | Skipping a pixel that a nearer cube already covers. Raster keeps a cheap per-pixel depth hint and skips the atomic when a cube is behind it. |
+| **atomic-vec2u-min-max** | The optional WebGPU feature for 64-bit atomic max. The Environment box reports support on this device. |
+| **Early-z** | Skip an atomic pixel write if a nearer cube already covers the pixel. Raster checks the packed 32-bit pixel directly or reads a separate 64-bit path depth hint. |
 | **Cooperative pass** | Mid-size cubes (16 px² to 64×64 px) are drawn by 64 threads together instead of one each, so one large cube does not keep 31 other threads waiting. |
 | **Procedural attributes** | Size, spin, axis and colour are recomputed from the cube's index with a hash every frame instead of being stored, so Raster stores only 24 B per cube (position and velocity). |
 | **Per-buffer limit** | WebGPU caps the size of one buffer (often 2 GiB on desktop GPUs), not total GPU memory. Raster splits its 24 B per cube into three 8 B arrays, so one buffer holds 8 B per cube: 256M cubes fit in 2 GiB. |
 | **Ablation** | A version with one technique switched off, so its gap to the group's best shows what that technique buys. |
-| **GPU ms (timestamp queries)** | GPU time per frame from the GPU's own clock, between the start and end of the version's passes. |
+| **GPU ms (timestamp queries)** | Mean time from the start of the first pass to the end of the last pass, over frames with valid GPU timestamps. Browser precision varies. |
 | **Vsync cap** | The page cannot show more frames than the display refreshes (60, 120 or 144 Hz). Versions at the cap are told apart by GPU ms. |
 | **P50 / P95** | Median and 95th-percentile frame time. A P95 far above the P50 means stutter. |
 
@@ -485,6 +493,7 @@ The same terms the page's Guide explains.
 | `sim` | CPU ms moving the cubes |
 | `sync` | CPU ms handing data to the GPU |
 | `render` | CPU ms recording and submitting GPU commands |
+| `gpuSamples` | frames with a valid timestamp readback, zero when timing is unavailable |
 | `gpu` | GPU ms per frame from timestamp queries (null where unavailable) |
 | `uploadMB` | MiB sent CPU to GPU per frame |
 | `uploadGBs` | GB/s that upload needs at the measured fps |
@@ -498,6 +507,10 @@ The same terms the page's Guide explains.
 | `hardware` | Raster: big cubes drawn as hardware triangles |
 | `coop` | Raster: mid-size cubes drawn by the cooperative pass |
 | `fallback` | why 64-bit atomics were not used |
+| `occlusion` | Raster occlusion culling on or off |
+| `hidden` | Raster cubes rejected by Hi-Z |
+| `tiny` | Raster cubes whose projected bounds cover no pixel centre |
+| `gpuPasses` | Mean GPU ms per pass for Ultra and Raster, keyed by pass name |
 
 </details>
 
