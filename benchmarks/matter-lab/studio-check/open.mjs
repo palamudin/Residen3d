@@ -1,0 +1,14 @@
+import { create, globals } from 'webgpu';
+import {readFileSync,writeFileSync} from 'node:fs';
+Object.assign(globalThis,globals);
+process.env.VK_DRIVER_FILES=process.cwd()+'/studio-check/node_modules/@onirenaud/swiftshader-vulkan/linux-x64/vk_swiftshader_icd.json';
+const api=create(['backend=vulkan']),adapter=await api.requestAdapter({powerPreference:'high-performance'});
+const device=await adapter.requestDevice({requiredFeatures: adapter.features.has('timestamp-query')?['timestamp-query']:[]});
+device.addEventListener('uncapturederror',e=>console.error('uncaptured',e.error.message));
+const src=readFileSync('src/studio.wgsl','utf8');
+const mod=device.createShaderModule({code:src});
+const err=await mod.getCompilationInfo();
+for(let e of err.messages)console.log(e.type,e.lineNum,e.linePos,e.message,src.split('\n')[e.lineNum-1]);
+if(err.messages.some(e=>e.type==='error'))process.exit(1);
+console.log('compiled on '+adapter.info.description);
+export {device,api,adapter,mod};

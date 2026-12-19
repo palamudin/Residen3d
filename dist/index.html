@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Resident — 1,000,000 Cubes: Three.js vs C/Wasm SIMD128 vs GPU-Resident WebGPU</title>
-<meta name="description" content="Interactive systems & graphics benchmark comparing 10 render architectures up to 1,000,000 dynamic bodies: Three.js WebGL & WebGPURenderer, C/Wasm SIMD128 (32B & 16B half-float packed), SharedArrayBuffer Wasm threads, MAP_WRITE staging rings, and zero-copy WebGPU compute with workgroup frustum culling and indirect draw.">
+<title>Resident — Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</title>
+<meta name="description" content="Interactive browser 3D benchmark: one scene of moving cubes drawn by 18 graded versions in 5 groups, from Three.js (WebGL and WebGPU) through C/Wasm SIMD128 and threads, GPU-resident WebGPU compute with indirect frustum culling and Hi-Z occlusion culling, to a compute rasterizer with 64-bit atomics, up to 256M cubes. Every version and option is explained on the page; window.__bench.describe() returns the same as JSON.">
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
 <link crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <script type="importmap">
@@ -99,6 +99,7 @@ header p { margin: 0; color: var(--mute); max-width: 78ch; font-size: 14.5px; }
 #hud .r { display: flex; justify-content: space-between; gap: 10px; padding: 1.5px 0; }
 #hud .r span:last-child { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: #f8fafc; }
 #hud .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+#h-pass { font: 11px/1.45 "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; color: #cbd5e1; padding: 0 0 2px 14px; }
 #hud .sep { height: 1px; background: rgba(255, 255, 255, 0.1); margin: 6px 0; }
 #spark { width: 100%; height: 42px; display: block; margin-top: 7px; border-radius: 4px; background: rgba(0, 0, 0, 0.35); }
 .spark-cap { display: flex; justify-content: space-between; font-size: 10.5px; color: #94a3b8; margin-top: 3px; }
@@ -145,7 +146,7 @@ header p { margin: 0; color: var(--mute); max-width: 78ch; font-size: 14.5px; }
 }
 .tier-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(232px, 1fr));
   gap: 10px;
   margin-bottom: 12px;
 }
@@ -157,8 +158,9 @@ header p { margin: 0; color: var(--mute); max-width: 78ch; font-size: 14.5px; }
 }
 .tier-lbl {
   font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
-  color: var(--mute); margin-bottom: 6px; display: flex; justify-content: space-between;
+  color: var(--mute); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px;
 }
+.tier-lbl span:last-child { white-space: nowrap; }
 .seg { display: flex; flex-wrap: wrap; gap: 5px; }
 button, select {
   font: 600 13.5px/1 Inter, sans-serif;
@@ -179,6 +181,34 @@ button:disabled, select:disabled { opacity: 0.42; cursor: not-allowed; }
   font-family: "JetBrains Mono", monospace; font-size: 10.5px; font-weight: 500;
   opacity: 0.72; margin-left: 4px;
 }
+
+/* Grades: S fastest to F slowest, light chips with dark ink so they read on both themes */
+.gr {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 18px; padding: 0 4px;
+  margin-right: 6px; border-radius: 4px; font: 700 11px/1 "JetBrains Mono", monospace; color: #0b0f14; background: var(--gc);
+  vertical-align: 1px; letter-spacing: 0;
+}
+.gr-S { --gc: #facc15; } .gr-A { --gc: #4ade80; } .gr-B { --gc: #2dd4bf; } .gr-C { --gc: #7dd3fc; }
+.gr-D { --gc: #c4b5fd; } .gr-E { --gc: #fdba74; } .gr-F { --gc: #fca5a5; }
+.tier-plain { font-size: 12px; color: var(--mute); margin: -2px 0 7px; line-height: 1.4; }
+.grade-legend { font-size: 12.5px; color: var(--mute); margin: 0 0 10px; line-height: 1.5; }
+.mode-info {
+  background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--gc, var(--accent));
+  border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 13.5px; line-height: 1.5;
+}
+.mode-info .mi-meta { font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--mute); margin-left: 6px; }
+.mode-info .mi-why { font-size: 12.5px; color: var(--mute); margin-top: 2px; }
+.ctrl-help { font-size: 12.5px; color: var(--mute); margin: 9px 0 0; line-height: 1.5; }
+.ctrl-help b { color: var(--ink); }
+.guide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-bottom: 32px; }
+@media (max-width: 760px) { .guide { grid-template-columns: minmax(0, 1fr); } }
+.guide .wide { grid-column: 1 / -1; }
+.guide dl { margin: 6px 0 0; display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 6px 14px; font-size: 13.5px; }
+.guide .wide dl { grid-template-columns: repeat(auto-fit, minmax(150px, max-content) minmax(220px, 1fr)); }
+.guide dt { font-weight: 600; }
+.guide #g-grades { grid-template-columns: max-content 1fr; }
+.guide dd { margin: 0; color: var(--mute); }
+@media (max-width: 700px) { .guide dl, .guide .wide dl { grid-template-columns: 1fr; } .guide dd { margin-bottom: 6px; } }
 
 .controls-bar {
   display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
@@ -242,7 +272,9 @@ h2 { font-size: clamp(19px, 2.3vw, 25px); line-height: 1.15; margin: 0 0 10px; l
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surf); margin-bottom: 32px; }
 table { width: 100%; border-collapse: collapse; font-size: 13.5px; text-align: left; }
 th, td { padding: 10px 13px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-td.desc-cell { white-space: normal; min-width: 240px; color: var(--mute); }
+td.desc-cell { white-space: normal; min-width: 420px; color: var(--mute); }
+td.desc-cell details { margin-top: 4px; font-size: 12.5px; }
+td.desc-cell summary { cursor: pointer; }
 th { background: var(--panel); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--mute); font-weight: 700; }
 tr:last-child td { border-bottom: none; }
 tr.active-row { background: var(--accent-bg); }
@@ -264,8 +296,8 @@ pre {
 <header class="wrap">
   <div class="top-row">
     <div>
-      <h1>1,000,000 Cubes: Three.js vs C/Wasm SIMD128 vs GPU-Resident WebGPU</h1>
-      <p>Ten render paths executing the exact same deterministic orbital simulation—isolating draw-call overhead, JS vs Wasm SIMD128 math, 64B vs 32B vs 16B half-float instance records, mapped staging rings, multi-core Wasm threads, and GPU-resident indirect frustum culling.</p>
+      <h1>Resident: Three.js vs C/Wasm vs GPU-Resident WebGPU, up to 256M Cubes</h1>
+      <p>One deterministic scene of orbiting, spinning cubes, drawn by 18 versions in 5 groups: from plain Three.js, through C/Wasm SIMD and threads, to a GPU compute rasterizer. Every button carries a <b>grade</b> (S fastest to F slowest) and <b>★</b> marks the best version of each group. Hover any button or option for what it does, or read the <a href="#guide">guide</a> below.</p>
     </div>
     <div class="env-pills">
       <span class="pill" id="p-gpu"><i></i>WebGPU</span>
@@ -285,6 +317,7 @@ pre {
     <div class="r"><span><i class="dot" style="background:var(--c-sync)"></i>CPU sync / upload</span><span id="h-sync">–</span></div>
     <div class="r"><span><i class="dot" style="background:var(--c-rend)"></i>CPU render submit</span><span id="h-render">–</span></div>
     <div class="r"><span><i class="dot" style="background:var(--c-gpu)"></i>GPU pass time</span><span id="h-gpu">–</span></div>
+    <div id="h-pass-row" hidden><div class="r"><span>GPU by pass, ms</span></div><div id="h-pass"></div></div>
     <div class="sep"></div>
     <div class="r"><span>CPU→GPU copy</span><span id="h-bw">–</span></div>
     <div class="r"><span>Visible / draws</span><span id="h-calls">–</span></div>
@@ -307,54 +340,41 @@ pre {
 
 <div class="deck">
   <div class="wrap">
-    <div class="tier-grid">
-      <div class="tier">
-        <div class="tier-lbl"><span>1. Three.js Baselines</span><span>64 B mat4</span></div>
-        <div class="seg" id="modes-three"></div>
-      </div>
-      <div class="tier">
-        <div class="tier-lbl"><span>2. Raw WebGPU + CPU Sim</span><span>32 B → 16 B</span></div>
-        <div class="seg" id="modes-cpu"></div>
-      </div>
-      <div class="tier">
-        <div class="tier-lbl"><span>3. GPU-Resident &amp; Hybrid</span><span>0 B / body</span></div>
-        <div class="seg" id="modes-gpu"></div>
-      </div>
-      <div class="tier">
-        <div class="tier-lbl"><span>4. Resident Ultra</span><span>0 B ever · Hi-Z</span></div>
-        <div class="seg" id="modes-ultra"></div>
-      </div>
-    </div>
+    <!-- Version buttons, one group per tier: generated from TIERS and MODES in the script below -->
+    <div class="tier-grid" id="tier-grid"></div>
+    <p class="grade-legend" id="grade-legend"></p>
+    <div class="mode-info" id="mode-info" aria-live="polite"></div>
 
     <div class="controls-bar">
-      <div class="ctrl-group">
+      <div class="ctrl-group" title="How many cubes. Counts this GPU cannot hold in one buffer are greyed out.">
         <label for="count">Objects</label>
         <select id="count"></select>
       </div>
-      <div class="ctrl-group" id="grp-threads">
+      <div class="ctrl-group" id="grp-threads" title="CPU cores used by C/wasm Threads (needs python3 serve.py)">
         <label for="threads">Wasm Threads</label>
         <select id="threads"></select>
       </div>
-      <div class="ctrl-group" id="grp-upload">
+      <div class="ctrl-group" id="grp-upload" title="How group 2 sends its per-cube records to the GPU every frame">
         <label for="transport">Upload</label>
         <select id="transport">
-          <option value="write">queue.writeBuffer</option>
-          <option value="ring">MAP_WRITE Ring (×3)</option>
+          <option value="write" title="The browser copies the records to the GPU for us">queue.writeBuffer</option>
+          <option value="ring" title="We write into one of three mapped GPU staging buffers; the GPU copies it into place">MAP_WRITE Ring (×3)</option>
         </select>
       </div>
       <span class="sp"></span>
-      <div class="ctrl-group">
+      <div class="ctrl-group" title="How long each version is warmed up and measured; Scaling Sweep runs every count up to this GPU's ceiling">
         <label for="suite">Suite</label>
         <select id="suite">
           <option value="quick">Quick (0.6s + 1.4s)</option>
           <option value="std" selected>Standard (1.0s + 2.5s)</option>
           <option value="pub">Publication (1.5s + 4.0s)</option>
-          <option value="sweep">Scaling Sweep (25k → 1M)</option>
+          <option value="sweep">Scaling Sweep (25k → 256M)</option>
         </select>
       </div>
-      <button id="run">Run Benchmark</button>
+      <button id="run" title="Run every version that fits at this count, one after another">Run Benchmark</button>
       <button id="stop">Stop</button>
     </div>
+    <p class="ctrl-help" id="ctrl-help"></p>
   </div>
 </div>
 
@@ -372,8 +392,8 @@ pre {
       </div>
 
       <div class="export-row">
-        <button id="copy-json" disabled>Copy JSON</button>
-        <button id="copy-md" disabled>Copy Markdown Table</button>
+        <button id="copy-json" disabled title="Full results with every field explained (about, fields, grades)">Copy JSON</button>
+        <button id="copy-md" disabled title="A self-describing report: environment, grades, every version's numbers and what it does">Copy Markdown Report</button>
         <button id="dl-csv" disabled>Download CSV</button>
       </div>
       <p id="copied" class="small" style="margin:8px 0 0"></p>
@@ -401,28 +421,41 @@ pre {
         <h2 style="margin-bottom:4px">Multi-Scale CPU Scaling Curve (ms / frame vs Object Count)</h2>
         <p class="small" style="margin:0 0 12px">Log-log scaling across object counts showing linear memory-bandwidth and SIMD slopes.</p>
         <div id="sweep-chart"></div>
+        <h2 style="margin:22px 0 4px">GPU Scaling Curve (GPU ms / frame vs Object Count)</h2>
+        <p class="small" style="margin:0 0 12px">Timestamp-query GPU time of the GPU-resident paths. Once CPU cost is ~0.08 ms, this is the frame.</p>
+        <div id="sweep-gpu"></div>
       </div>
     </div>
   </div>
 </section>
 
 <section class="notes wrap">
-  <h2>Architecture &amp; Memory Transfer Matrix</h2>
+  <h2>All 18 Versions: Grade, Technique &amp; Memory Traffic</h2>
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
-          <th>Path</th>
+          <th>Grade</th>
+          <th>Version · id</th>
+          <th>What it does</th>
           <th>Sim Kernel</th>
           <th>Renderer</th>
-          <th>Instance Record</th>
+          <th>Per-cube record</th>
           <th>Upload @ 1M / frame</th>
           <th>Draw Submission</th>
-          <th>What It Isolates</th>
         </tr>
       </thead>
       <tbody id="arch-tbody"></tbody>
     </table>
+  </div>
+
+  <h2 id="guide">Guide: What Everything on This Page Means</h2>
+  <div class="guide">
+    <div class="card"><h3>Grades</h3><p id="g-note" class="small" style="margin:0"></p><dl id="g-grades"></dl></div>
+    <div class="card"><h3>The live panel (top left of the scene)</h3><dl id="g-hud"></dl></div>
+    <div class="card wide"><h3>Options and buttons</h3><dl id="g-opts"></dl></div>
+    <div class="card wide"><h3>Terms</h3><dl id="g-terms"></dl></div>
+    <div class="card wide"><h3>For agents and scripts</h3><p id="g-agents"></p></div>
   </div>
 
   <h2>Methodology &amp; Engineering Notes</h2>
@@ -437,7 +470,7 @@ pre {
     </div>
     <div class="card">
       <h3>Staging Ring vs <code>queue.writeBuffer</code></h3>
-      <p>Toggle between <code>queue.writeBuffer</code> and a triple-buffered <code>MAP_WRITE | COPY_SRC</code> staging ring. Because browsers already back <code>writeBuffer</code> with an IPC shared-memory ring, comparing both reveals real browser upload costs empirically.</p>
+      <p>Two ways for group 2 to send its per-cube records each frame. <code>queue.writeBuffer</code>: the browser copies the bytes for us. <b>MAP_WRITE ring ×3</b>: we write into one of three <code>MAP_WRITE | COPY_SRC</code> buffers the CPU can see, and the GPU copies it into place while the CPU moves on to the next one. Browsers already back <code>writeBuffer</code> with a shared-memory ring of their own, so comparing both measures the real upload cost of your browser and driver.</p>
     </div>
     <div class="card">
       <h3>Hybrid C Director + GPU Indirect Culling</h3>
@@ -445,6 +478,8 @@ pre {
     </div>
   </div>
 
+  <h2 style="margin-top:28px">Environment</h2>
+  <p class="small" style="margin:0 0 -8px">What this browser and GPU offer. Paste it along with results: it explains which versions could run and why (for example, whether 64-bit atomics are in use).</p>
   <pre id="env"></pre>
 </section>
 
@@ -456,75 +491,265 @@ const WASM_MT_B64 = "AGFzbQEAAAABPwhgAABgAAF/YAF/AX9gB319fX19fX0AYAN9fX8Bf2AIfX1
 const MODES = [
   {
     id: 'mesh', tier: 'three', short: 'Mesh', tag: 'N draws', name: 'three.js Mesh (WebGL)',
+    grade: 'F', plain: 'Three.js the usual way: one scene object and one draw call per cube. JavaScript moves every cube and Three.js walks the whole scene graph each frame.',
+    why: 'Slowest: one draw call per cube. Capped at 100k cubes to keep the browser responsive (5 fps at 100k on the RTX 4090 machine).',
     simLbl: 'JS scalar', apiLbl: 'Three WebGL', bytesPerObj: 64, drawLbl: 'N draw calls',
     desc: 'Naive scene-graph baseline: one THREE.Mesh per cube. JS updates position & quaternion; Three.js traverses N nodes, recomputes world matrices, frustum-tests on CPU, and issues N WebGL draw calls.'
   },
   {
     id: 'inst', tier: 'three', short: 'Instanced JS', tag: '64B', name: 'three.js Instanced (JS)',
+    grade: 'E', plain: 'Three.js InstancedMesh: every cube in one draw call. JavaScript still moves every cube and sends a 64-byte matrix per cube to the GPU every frame.',
+    why: 'One draw call removes the driver cost; the JavaScript math and 64 B per cube per frame remain (12 fps at 1M).',
     simLbl: 'JS scalar', apiLbl: 'Three WebGL', bytesPerObj: 64, drawLbl: '1 instanced',
     desc: 'Best-practice pure-JS Three.js baseline: 1 draw call. JS steps physics and expands pos+scale+quat into 16-float column-major matrices (64 B/cube) uploaded via gl.bufferSubData.'
   },
   {
     id: 'instc', tier: 'three', short: 'Instanced + C', tag: '64B', name: 'three.js Instanced + C/wasm',
+    grade: 'D', plain: 'The same InstancedMesh, but C compiled to WebAssembly moves the cubes (SIMD: 4 cubes per instruction) and writes the matrices straight into the memory Three.js uploads.',
+    why: 'C/wasm math is about 5× faster than JavaScript; still 64 B per cube per frame (55 fps at 1M).',
     simLbl: 'C SIMD128', apiLbl: 'Three WebGL', bytesPerObj: 64, drawLbl: '1 instanced',
     desc: 'Fair Three.js WebGL baseline fed by C/Wasm: SIMD128 steps 4 bodies/op and writes 64-byte mat4x4 directly into Wasm memory aliased by InstancedBufferAttribute—zero per-object JS work.'
   },
   {
     id: 'twgpu', tier: 'three', short: 'Three WebGPU', tag: '64B', name: 'three.js WebGPURenderer + C',
+    grade: 'D+', best: true, plain: 'Instanced + C/wasm, drawn by the Three.js WebGPU renderer instead of WebGL.',
+    why: 'Best of group 1 from 500k cubes up (63 fps at 1M against 55 for WebGL); still 64 B per cube per frame.',
+    needs: 'WebGPU',
     simLbl: 'C SIMD128', apiLbl: 'Three WebGPU', bytesPerObj: 64, drawLbl: '1 instanced',
     desc: 'Fair Three.js WebGPU baseline: Three.js r170 WebGPURenderer sharing the same GPUDevice and fed directly from C/Wasm SIMD128 mat4 memory (64 B/cube).'
   },
   {
     id: 'gjs', tier: 'cpu', short: 'JS Sim', tag: '32B', name: 'WebGPU + JS sim (32B)',
+    grade: 'D-', plain: 'No engine: raw WebGPU draws each cube from a compact 32-byte record, but JavaScript still moves every cube.',
+    why: 'Half the upload of Three.js, but the JavaScript math dominates (15 fps at 1M).',
+    needs: 'WebGPU',
     simLbl: 'JS scalar', apiLbl: 'Raw WebGPU', bytesPerObj: 32, drawLbl: '1 instanced',
     desc: 'Isolates raw WebGPU + compact 32-byte transform records (pos.xyz, scale, quat.xyzw) expanded in WGSL vertex shader, driven by the JS simulation loop.'
   },
   {
     id: 'gc', tier: 'cpu', short: 'C/wasm 32B', tag: '32B', name: 'WebGPU + C/wasm SIMD (32B)',
+    grade: 'C', plain: 'Raw WebGPU fed by the C/wasm SIMD simulation: 32 bytes per cube uploaded every frame.',
+    why: 'Fast CPU math and half the upload of Three.js; one CPU core still moves every cube (88 fps at 1M).',
+    needs: 'WebGPU',
     simLbl: 'C SIMD128', apiLbl: 'Raw WebGPU', bytesPerObj: 32, drawLbl: '1 instanced',
     desc: 'SoA state in Wasm linear memory; freestanding C SIMD128 steps 4 bodies/op with fused sincos and uploads 32 B/cube straight from Wasm memory.'
   },
   {
     id: 'gc16', tier: 'cpu', short: 'C/wasm 16B', tag: '16B', name: 'WebGPU + C/wasm Packed (16B)',
+    grade: 'C', plain: 'Like C/wasm 32B, but each cube is packed into 16 bytes (half-precision numbers), halving the upload.',
+    why: 'Half the upload of C/wasm 32B; the packing costs CPU time, so it wins only where the upload is the bottleneck.',
+    needs: 'WebGPU',
     simLbl: 'C SIMD128', apiLbl: 'Raw WebGPU', bytesPerObj: 16, drawLbl: '1 instanced',
     desc: 'Halves CPU→GPU upload bandwidth (16 MB/frame @ 1M) and halves RAM write traffic: SIMD128 packs pos+scale to f16x4 and unit quaternion to snorm16x4 (16 B/cube, 1 cache line per 4 bodies).'
   },
   {
     id: 'gct', tier: 'cpu', short: 'C/wasm Threads', tag: '16B×T', name: 'WebGPU + C/wasm Threads (16B)',
+    grade: 'C+', best: true, plain: 'C/wasm 16B spread over several CPU cores: Web Workers share one WebAssembly memory and each moves its own slice of the cubes.',
+    why: 'Best of group 2 (120 fps at 1M on 4 threads); every cube still crosses to the GPU every frame.',
+    needs: 'WebGPU and a cross-origin isolated page (run python3 serve.py); locked on hosts without COOP/COEP headers, such as the artifact page',
     simLbl: 'C SIMD×Threads', apiLbl: 'Raw WebGPU', bytesPerObj: 16, drawLbl: '1 instanced',
     desc: 'Shared Wasm linear memory across a persistent Web Worker pool synchronized with Atomics. Every thread runs step16() on its own cache-aligned slice in parallel.'
   },
   {
     id: 'gpu', tier: 'gpu', short: 'Compute 0-Copy', tag: '0B', name: 'WebGPU Compute (Zero-Copy)',
+    grade: 'B', plain: 'The cubes live in GPU memory and a compute shader moves them. The CPU sends only a 384-byte command packet per frame.',
+    why: 'CPU cost falls to about 0.07 ms per frame, but every cube is still drawn, even off-screen ones.',
+    needs: 'WebGPU',
     simLbl: 'WGSL Compute', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 384, drawLbl: '1 dispatch + 1 draw',
     desc: 'Body state uploaded once to VRAM. Every frame a WGSL compute shader integrates orbits and writes 32B instance records in GPU memory; CPU sends only a tiny uniform header.'
   },
   {
     id: 'hybrid', tier: 'gpu', short: 'Hybrid + Cull', tag: 'Indirect', name: 'Hybrid C + Indirect Frustum Cull',
+    grade: 'B+', best: true, plain: 'Compute 0-Copy plus culling: the compute shader also drops cubes outside the camera view and draws the rest with one indirect draw. C/wasm still runs the gameplay.',
+    why: 'Best of group 3: the same 0.07 ms of CPU, and off-screen cubes cost nothing to draw.',
+    needs: 'WebGPU',
     simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 384, drawLbl: '1 dispatch + Indirect',
     desc: 'Flagship game architecture: C/Wasm runs gameplay anomalies & frustum plane math (384 B upload). WGSL compute steps bodies, frustum-culls via workgroup shared atomics, packs 16B survivors, and drives drawIndexedIndirect.'
   },
   {
     id: 'ultra', tier: 'ultra', ultra: true, short: 'Ultra', tag: 'Hi-Z + Hex', name: 'Resident Ultra (Hi-Z + Hex)',
+    grade: 'A', best: true, plain: 'Everything on the GPU from the start: no cube data is ever uploaded. Cubes hidden behind nearer cubes are skipped (Hi-Z occlusion culling), and each cube is drawn as a 7-vertex hexagon instead of a 24-vertex box.',
+    why: 'Best of group 4: 2.5× less GPU time than Hybrid at 1M, 93 fps at 8M. Occlusion culling pays from about 2M cubes.',
+    needs: 'WebGPU',
     simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '2-phase Indirect',
     desc: 'Scene created on the GPU (0 bytes ever uploaded). 32 B packed bodies. Two-phase Hi-Z occlusion culling: draw last frame\'s visible set, build a max-depth pyramid, test the rest against it with the current camera, draw the newly visible. Cubes drawn as 7-vertex hexagons (a cube never shows more than 3 faces). C/wasm still owns gameplay + frustum planes.'
   },
   {
     id: 'ultra_nohz', tier: 'ultra', ultra: true, short: 'Ultra − HiZ', tag: 'ablation', name: 'Ultra without Hi-Z',
+    grade: 'A-', plain: 'Ultra with occlusion culling switched off: frustum culling and hexagons only.',
+    why: 'Ablation: the gap to Ultra is what occlusion culling buys (23% at 8M, 1.7× at 64M; below 2M it costs a little).',
+    needs: 'WebGPU',
     simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '1 Indirect',
     desc: 'Ablation: Ultra with frustum culling only (one compute + one indirect draw of hexagon cubes). The gap to Ultra is what occlusion culling buys.'
   },
   {
     id: 'ultra_box', tier: 'ultra', ultra: true, short: 'Ultra − Hex', tag: 'ablation', name: 'Ultra with 24-vertex boxes',
+    grade: 'A-', plain: 'Ultra drawing ordinary 24-vertex boxes instead of hexagons.',
+    why: 'Ablation: the gap to Ultra is what hexagon cubes buy (9 to 22% of GPU time).',
+    needs: 'WebGPU',
     simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 592, drawLbl: '2-phase Indirect',
     desc: 'Ablation: Ultra with Hi-Z but ordinary 24-vertex / 36-index boxes. The gap to Ultra is what hexagon cubes buy.'
+  },
+  {
+    id: 'raster', tier: 'raster', ultra: true, raster: true, short: 'Raster', tag: 'compute', name: 'Resident Raster (compute rasterizer)',
+    grade: 'S', best: true, plain: 'Small cubes use a compute shader. Large cubes and cubes near the camera use triangles. A depth pyramid lets the GPU skip hidden cubes. Each cube stores 24 bytes of motion data.',
+    why: 'Dense views can save many pixel writes. Compare GPU time with Raster − HiZ to see whether the extra passes pay off on this device.',
+    needs: 'WebGPU. Raster uses 32-bit pixels when atomic-vec2u-min-max is unavailable',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 640, drawLbl: '6 dispatches + HW + resolve',
+    bodyBytes: 24, bufBytes: 8,
+    desc: 'Each frame starts by moving all cubes. The first phase draws previously visible cubes and all large or near-plane cubes. It builds a depth pyramid from the compute pixels and hardware depth. The second phase tests deferred cubes against tiles ranging from 1 to 64 pixels across, first by bounding sphere, then by projected box and nearest corner. Surviving cubes with boxes up to 16 px² use one thread. Up to 4096 px², a group of 64 threads shares the pixels. A fullscreen pass resolves the nearest pixels.'
+  },
+  {
+    id: 'raster32', tier: 'raster', ultra: true, raster: true, short: 'Raster 32', tag: 'ablation', name: 'Raster with 32-bit atomics',
+    grade: 'S-', plain: 'Raster forced onto 32-bit pixels (20-bit depth, 5-bit palette, 7-bit shade) even where 64-bit atomics exist.',
+    why: 'Ablation: the gap to Raster is what 64-bit atomics buy. Identical to Raster on GPUs without them.',
+    needs: 'WebGPU',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 640, drawLbl: '6 dispatches + HW + resolve',
+    bodyBytes: 24, bufBytes: 8,
+    desc: 'Ablation: Raster forced onto portable 32-bit atomics (20-bit depth, 5-bit palette, 7-bit shade per pixel). The gap to Raster is what 64-bit atomics buy (identical on GPUs without them).'
+  },
+  {
+    id: 'raster_nohz', tier: 'raster', ultra: true, raster: true, short: 'Raster − HiZ', tag: 'ablation', name: 'Raster without occlusion culling',
+    grade: 'A+', plain: 'Raster visits every cube in view, including the ones completely hidden by other cubes.',
+    why: 'This comparison removes the depth pyramid and second phase. It can run faster in open views with little overlap.',
+    needs: 'WebGPU',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 640, drawLbl: '3 dispatches + HW + resolve',
+    bodyBytes: 24, bufBytes: 8,
+    desc: 'This path still checks each pixel against the depth already drawn. It omits whole-cube occlusion tests and the visibility history.'
+  },
+  {
+    id: 'raster_noez', tier: 'raster', ultra: true, raster: true, short: 'Raster − EZ', tag: 'ablation', name: 'Raster without early-z',
+    grade: 'A+', plain: 'Every covered compute pixel issues an atomic write, even where a nearer cube already covers it.',
+    why: 'This isolates the cost of issuing atomic writes for hidden pixels. The depth test still records visibility for the next frame.',
+    needs: 'WebGPU',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 640, drawLbl: '6 dispatches + HW + resolve',
+    bodyBytes: 24, bufBytes: 8,
+    desc: 'Ablation: Raster where the per-pixel depth hint no longer skips atomics, so every covered pixel of every drawn cube does an atomic (the hint is still kept, to mark which cubes are visible). The gap to Raster is what early-z rejection buys.'
+  },
+  {
+    id: 'raster_stored', tier: 'raster', ultra: true, raster: true, short: 'Raster 32 B', tag: 'ablation', name: 'Raster with stored 32 B bodies',
+    grade: 'A+', plain: 'Raster reading Ultra\'s stored 32-byte cubes plus a colour, instead of 24 bytes with everything else recomputed.',
+    why: 'The motion update reads and writes 64 B per cube, compared with 48 B for Raster. Drawing can read more data. The largest state buffer needs 32 B per cube.',
+    needs: 'WebGPU',
+    simLbl: 'C Cmds + WGSL', apiLbl: 'Raw WebGPU', bytesPerObj: 0, fixedBytes: 640, drawLbl: '6 dispatches + HW + resolve',
+    desc: 'This variant stores position, velocity, scale, phase and spin in a 32 B record and colour in a separate 4 B slot. Compare with Raster to measure the cost of storing these attributes.'
   }
 ];
-const CPU_MAX = 1 << 20;
-const capOf = m => m.id === 'mesh' ? MESH_MAX : m.ultra ? 8 * 1024 * 1024 : CPU_MAX;
+// The five groups of versions, in order of technique
+const TIERS = [
+  { id: 'three', n: 1, name: 'Three.js Baselines', mem: '64 B mat4',
+    plain: 'The three.js engine. The CPU moves every cube and uploads a 64-byte matrix per cube every frame.' },
+  { id: 'cpu', n: 2, name: 'Raw WebGPU + CPU Sim', mem: '32 B → 16 B',
+    plain: 'No engine. The CPU moves the cubes (JavaScript or C/wasm) and uploads a 32 or 16-byte record per cube every frame.' },
+  { id: 'gpu', n: 3, name: 'GPU-Resident & Hybrid', mem: '0 B / body',
+    plain: 'The cubes live and move in GPU memory. The CPU sends a 384-byte command packet per frame.' },
+  { id: 'ultra', n: 4, name: 'Resident Ultra', mem: '0 B ever · Hi-Z',
+    plain: 'Created on the GPU and never uploaded. Hidden cubes are skipped, and cubes are drawn as 7-vertex hexagons.' },
+  { id: 'raster', n: 5, name: 'Resident Raster', mem: '24 B/cube',
+    plain: 'A compute shader draws small cubes. Hi-Z can skip hidden cubes. Up to 256M cubes.' }
+];
+// Grade = the expected speed class of a version's technique at 1M+ cubes in the default camera
+// + and - order versions within a letter. Historical results predate two-phase Raster.
+const GRADES = [
+  ['S', 'Resident Raster draws small cubes in compute and checks for occlusion.'],
+  ['A', 'Everything on the GPU, plus occlusion culling and 7-vertex cubes (Resident Ultra).'],
+  ['B', 'Cubes live and move in GPU memory; the CPU sends only a command packet (group 3).'],
+  ['C', 'C/wasm moves the cubes on the CPU and uploads compact records to raw WebGPU (group 2).'],
+  ['D', 'C/wasm feeding Three.js, or JavaScript feeding raw WebGPU.'],
+  ['E', 'Pure JavaScript feeding Three.js instancing.'],
+  ['F', 'One draw call per cube.']
+];
+const GRADE_NOTE = 'Grade = expected speed of the technique at 1M+ cubes in the default view, S fastest to F slowest; + and - order versions within a letter. ★ = the best version in its group. Versions tagged "ablation" are their group\'s best with one technique switched off, to measure what it buys, so they grade lower on purpose. Real results depend on the GPU and the view: zoomed inside the cloud, occlusion culling (Ultra and Raster) matters more.';
+// What each number in the live panel means
+const HUD_HELP = [
+  ['fps / ms', 'Frames per second the page shows, and the average time between frames. Capped by the display refresh (120 fps on a 120 Hz screen): once two versions reach it, compare GPU ms instead.'],
+  ['CPU sim', 'CPU time spent moving the cubes each frame (JavaScript or C/wasm). Near zero when the GPU moves them.'],
+  ['CPU sync / upload', 'CPU time spent handing data to the GPU: the per-cube records, or only the 384-byte command packet.'],
+  ['CPU render submit', 'CPU time spent recording and submitting the GPU commands (for Three.js, also walking its scene).'],
+  ['GPU pass time', 'Time the GPU spends on the version\'s work, measured by the GPU\'s own clock (timestamp queries). The real cost once CPU time is near zero. "n/a" where the browser does not expose timestamp-query.'],
+  ['GPU by pass', 'Raster times the step, cooperative draw, hardware draw, Hi-Z construction, occlusion test, second cooperative draw and resolve. Raster − HiZ combines hardware draw and resolve. Ultra times the step and draw, plus Hi-Z and a second draw where enabled. Gaps between passes count toward total GPU time.'],
+  ['CPU→GPU copy', 'Bytes sent to the GPU per frame, and the bandwidth that takes at the current fps. "0-copy" means only the small command packet.'],
+  ['Visible / draws', 'Raster shows how many cubes Hi-Z rejected (hidden), how many projected boxes missed every pixel centre (subpixel), and how many used the cooperative (coop) and hardware (HW) paths. It also shows the pixel format and whether early-z or Hi-Z is off.'],
+  ['Active path', 'The selected version, with its grade.']
+];
+// Every control on the page
+const OPTIONS_HELP = [
+  ['Objects', 'How many cubes. Counts this GPU cannot hold in one buffer are greyed out. Above 1M only the GPU-created versions (groups 4 and 5) run, and above the 32 B per cube limit only Raster runs.'],
+  ['Upload: queue.writeBuffer', 'The page hands each frame\'s cube records to the browser, which copies them into its own staging memory and on to the GPU. One call, managed by the browser.'],
+  ['Upload: MAP_WRITE ring ×3', 'Three staging buffers the CPU can write into directly (mapped GPU buffers). Each frame the CPU fills a free one and the GPU copies it into place; the buffer comes back once the GPU is done with it, so the CPU never waits on one in use. If all three are busy, that frame falls back to writeBuffer.'],
+  ['Upload: who uses it', 'Only group 2 (JS Sim, C/wasm 32B, C/wasm 16B, C/wasm Threads) uploads per-cube records every frame through this setting. Three.js uploads through its own renderer, and groups 3 to 5 upload no per-cube data.'],
+  ['Wasm Threads', 'CPU cores used by C/wasm Threads. Needs a cross-origin isolated page (python3 serve.py); locked otherwise.'],
+  ['Suite', 'How long each version is warmed up and measured. Scaling Sweep runs every count from 25k up to this GPU\'s ceiling and plots CPU and GPU time against the count.'],
+  ['Run Benchmark', 'Runs every version that fits at the chosen count, one after another, with the default camera, then shows CPU, GPU and fps results with each version\'s grade.'],
+  ['Auto-Orbit', 'On: the fixed benchmark camera. Off: drag to orbit and scroll to zoom yourself.'],
+  ['Zoom Inside (Cull Test)', 'A closer camera inside the disk: most cubes fall outside the view (tests culling) and near cubes get big (tests the cooperative and hardware passes).'],
+  ['Freeze Frustum', 'Hybrid only: freezes the camera\'s view volume as a wireframe and flies the camera outside it, so you can watch culling happen.'],
+  ['⚡ Shockwave / Shift+Click', 'A C/wasm gameplay event that pushes the cubes outward with a vortex. It works in every version.'],
+  ['C-Director', 'Lets C/wasm spawn orbiting gravity anomalies on its own, like a game\'s gameplay logic.'],
+  ['Copy JSON / Copy Markdown Report / Download CSV', 'Export the last run. Every row carries the version id, grade and plain description, so a person or an agent can read it without this page.']
+];
+// The words used on this page
+const GLOSSARY = [
+  ['Draw call', 'One "draw this" command from the CPU to the GPU. Each costs CPU time, so one per cube (Mesh) stalls early.'],
+  ['Instancing', 'Drawing many copies of one shape with a single draw call; each copy reads its own position and rotation from a buffer.'],
+  ['64 B / 32 B / 16 B record', 'Bytes sent to the GPU per cube per frame: a full 4×4 matrix (64 B), position + scale + rotation (32 B), or the same packed into half-precision numbers (16 B).'],
+  ['SIMD128', 'WebAssembly instructions that process 4 numbers at once, so the C simulation moves 4 cubes per instruction.'],
+  ['Wasm threads, COOP/COEP', 'Several Web Workers sharing one WebAssembly memory. Browsers allow shared memory only on pages served with the COOP and COEP headers ("cross-origin isolated"): python3 serve.py sends them, the artifact host does not.'],
+  ['queue.writeBuffer', 'WebGPU\'s simple upload call: the browser copies the bytes into its own staging memory and on to the GPU.'],
+  ['MAP_WRITE staging ring', 'Upload through GPU buffers the CPU can write into directly (mapped), rotated so the CPU never waits on one the GPU is still reading; the GPU then copies the data into place.'],
+  ['GPU-resident', 'The cube data stays in GPU memory between frames; nothing per cube crosses from the CPU to the GPU.'],
+  ['Compute shader', 'A GPU program that is not drawing. Here it moves the cubes, culls them and, in Raster, draws small ones itself.'],
+  ['Command packet (384 B)', 'What the CPU still sends each frame to the GPU-resident versions: the time step, the camera\'s frustum planes and C/wasm gameplay events.'],
+  ['Indirect draw', 'A draw whose cube count the GPU writes itself, so the CPU never waits to learn how many cubes survived culling.'],
+  ['Frustum culling', 'Skipping cubes outside the camera\'s view volume.'],
+  ['Hi-Z occlusion culling', 'The GPU checks the nearest possible depth of a cube against the farthest surface in each tile it touches. Raster combines compute pixels and hardware depth. Ultra uses hardware depth.'],
+  ['Two-phase culling', 'Draw previously visible cubes, then test the rest against the current depth pyramid. Newly visible cubes can still appear in this frame.'],
+  ['Hexagon cube', 'A cube never shows more than 3 faces, and their outline is a hexagon: 7 vertices and 6 triangles instead of 24 and 12.'],
+  ['Compute rasterizer', 'Working out which pixels a shape covers in a compute shader instead of the GPU\'s triangle hardware. It wins for shapes of a few pixels, where the hardware\'s cost per triangle dominates.'],
+  ['Atomic (32-bit / 64-bit)', 'A memory update no other thread can tear. Raster keeps the nearest cube per pixel with an atomic max: 64-bit packs exact depth and full colour, 32-bit packs 20-bit depth, a 5-bit palette index and a 7-bit shade.'],
+  ['atomic-vec2u-min-max', 'The optional WebGPU feature for 64-bit atomic max. The Environment box reports support on this device.'],
+  ['Early-z', 'Skip an atomic pixel write if a nearer cube already covers the pixel. Raster checks the packed 32-bit pixel directly or reads a separate 64-bit path depth hint.'],
+  ['Cooperative pass', 'Mid-size cubes (16 px² to 64×64 px) are drawn by 64 threads together instead of one each, so one large cube does not keep 31 other threads waiting.'],
+  ['Procedural attributes', 'Size, spin, axis and colour are recomputed from the cube\'s index with a hash every frame instead of being stored, so Raster stores only 24 B per cube (position and velocity).'],
+  ['Per-buffer limit', 'WebGPU caps the size of one buffer (often 2 GiB on desktop GPUs), not total GPU memory. Raster splits its 24 B per cube into three 8 B arrays, so one buffer holds 8 B per cube: 256M cubes fit in 2 GiB.'],
+  ['Ablation', 'A version with one technique switched off, so its gap to the group\'s best shows what that technique buys.'],
+  ['GPU ms (timestamp queries)', 'Mean time from the start of the first pass to the end of the last pass, over frames with valid GPU timestamps. Browser precision varies.'],
+  ['Vsync cap', 'The page cannot show more frames than the display refreshes (60, 120 or 144 Hz). Versions at the cap are told apart by GPU ms.'],
+  ['P50 / P95', 'Median and 95th-percentile frame time. A P95 far above the P50 means stutter.']
+];
+// Every field of an exported result row
+const RESULT_FIELDS = {
+  id: 'stable version id', name: 'version name', grade: 'expected speed class of the technique, S fastest to F slowest', best: 'true for the best version of its group',
+  group: 'group id (three, cpu, gpu, ultra, raster)', plain: 'what the version does, in plain words', skipped: 'why the version did not run at this count',
+  frames: 'frames measured', fps: 'frames shown per second (capped by the display refresh)', frameP50: 'median time between frames, ms', frameP95: '95th-percentile time between frames, ms',
+  cpu: 'CPU ms per frame (sim + sync + render)', cpuP50: 'median CPU ms per frame', cpuP95: '95th-percentile CPU ms per frame',
+  sim: 'CPU ms moving the cubes', sync: 'CPU ms handing data to the GPU', render: 'CPU ms recording and submitting GPU commands',
+  gpuSamples: 'frames with a valid timestamp readback, zero when timing is unavailable',
+  gpu: 'GPU ms per frame from timestamp queries (null where unavailable)', uploadMB: 'MiB sent CPU to GPU per frame', uploadGBs: 'GB/s that upload needs at the measured fps',
+  threads: 'CPU threads (C/wasm Threads)', transport: 'upload method for group 2: write = queue.writeBuffer, ring = MAP_WRITE ring ×3',
+  drawn: 'cubes drawn after culling (GPU-created versions)', atomics: 'Raster pixel format in use: 64 or 32 bit', earlyZ: 'Raster early-z on or off',
+  bodyBytes: 'bytes of state stored per cube', stateLayout: 'how that state is laid out in GPU buffers', hardware: 'Raster: big cubes drawn as hardware triangles',
+  coop: 'Raster: mid-size cubes drawn by the cooperative pass', fallback: 'why 64-bit atomics were not used',
+  occlusion: 'Raster: occlusion culling on or off', hidden: 'Raster cubes rejected by Hi-Z', tiny: 'Raster cubes whose projected bounds cover no pixel centre',
+  gpuPasses: 'Ultra and Raster: GPU ms of each pass ({ name: ms }), see "GPU by pass"'
+};
+const AGENT_NOTE = 'For agents and scripts: in this page, window.__bench.describe() returns everything in this guide as JSON (groups, versions with grades, options, live-panel fields, result fields, terms, test hooks), window.__bench.modes() lists the versions with what this device can run, and window.__bench.results holds the last run. Version ids are stable. In the repository, AGENTS.md is the entry point, and the MODES array in src/index.html is the source of truth for versions and grades.';
+const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const gradeOf = m => m ? m.grade + (m.best ? '★' : '') : '';
+const badge = m => m ? `<span class="gr gr-${m.grade[0]}" title="Grade ${m.grade}${m.best ? ', best in its group' : ''}">${gradeOf(m)}</span>` : '';
+const modeById = id => MODES.find(m => m.id === id);
+const tierOf = m => TIERS.find(T => T.id === m.tier);
+const modeTip = m => `${m.name} · grade ${m.grade}${m.best ? ' ★ best in group ' + tierOf(m).n : ''}\n${m.plain}\n${m.why}${m.needs ? '\nNeeds: ' + m.needs : ''}`;
 
-const COUNTS = [10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 4000000, 8000000];
-const SWEEP_COUNTS = [25000, 100000, 500000, 1000000, 2000000, 4000000, 8000000];
+const CPU_MAX = 1 << 20;
+let GPU_BIND = 256 * 1024 * 1024;   // largest storage buffer the device allows (raised to the real limit once it exists)
+// GPU-created scenes hold as many bodies as the largest single buffer allows: 32 B per body in one
+// buffer (Ultra, Raster 32 B), 8 B per body per buffer for Raster (24 B of state in three 8 B arrays)
+const capOf = m => m.id === 'mesh' ? MESH_MAX : m.ultra ? Math.floor(GPU_BIND / (m.bufBytes || m.bodyBytes || 32)) : CPU_MAX;
+const gpuCeiling = () => Math.floor(GPU_BIND / 8);
+
+const COUNTS = [10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 4000000, 8000000, 16000000, 32000000, 64000000, 96000000, 128000000, 192000000, 256000000];
+const SWEEP_COUNTS = [25000, 100000, 500000, 1000000, 2000000, 4000000, 8000000, 16000000, 32000000, 64000000, 128000000, 256000000];
 const MESH_MAX = 100000;
 const P = { G: 2500, soft: 4, wave: 3, vdamp: 0.995, dt: 1 / 60 };
 const BG = [11 / 255, 11 / 255, 16 / 255];
@@ -1093,13 +1318,24 @@ async function initGPU() {
   if (!navigator.gpu) throw new Error('WebGPU is not available in this browser.');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('No WebGPU adapter available.');
-  const device = await adapter.requestDevice({
-    requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
-    requiredLimits: {
-      maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, 1 << 30),
-      maxBufferSize: Math.min(adapter.limits.maxBufferSize, 1 << 30)
-    }
-  });
+  // Max out: every feature the adapter offers (64-bit atomics, subgroups, timestamps, ...) and
+  // every limit at the adapter's best value (buffer sizes decide how many cubes fit).
+  const allLimits = {};
+  for (const k in adapter.limits) if (typeof adapter.limits[k] === 'number') allLimits[k] = adapter.limits[k];
+  let device;
+  try { device = await adapter.requestDevice({ requiredFeatures: [...adapter.features], requiredLimits: allLimits }); }
+  catch (e) {
+    console.warn('Max-out device request refused, falling back to the minimal set:', e);
+    device = await adapter.requestDevice({
+      requiredFeatures: adapter.features.has('timestamp-query') ? ['timestamp-query'] : [],
+      requiredLimits: {
+        maxStorageBufferBindingSize: Math.min(adapter.limits.maxStorageBufferBindingSize, 1 << 30),
+        maxBufferSize: Math.min(adapter.limits.maxBufferSize, 1 << 30)
+      }
+    });
+  }
+  GPU_BIND = Math.min(device.limits.maxStorageBufferBindingSize, device.limits.maxBufferSize);
+  refreshCountOptions();
   device.lost.then(i => {
     console.error('WebGPU device lost:', i.message);
     gpu = gpuP = null;
@@ -1156,30 +1392,48 @@ async function initGPU() {
 }
 
 /* ---------- Hardware Timestamp Query Helper ---------- */
-function gpuTimer(device) {
+// GPU time from timestamp queries: a begin/end pair around each of 'passes' passes. ms = first begin to
+// last end (the frame's GPU time); passMs = each pass on its own. Precision varies by browser.
+function gpuTimer(device, passes = 1) {
   if (!device.features.has('timestamp-query')) return null;
-  const qs = device.createQuerySet({ type: 'timestamp', count: 2 });
-  const res = device.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+  const count = 2 * passes, bytes = 8 * count;
+  const qs = device.createQuerySet({ type: 'timestamp', count });
+  const res = device.createBuffer({ size: bytes, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
   const pool = [];
-  let live = 0, ms = NaN, dead = false;
+  let live = 0, sample = null, latest = null, dead = false;
+  async function read(rb) {
+    try {
+      await rb.mapAsync(GPUMapMode.READ);
+      if (dead) return null;
+      const a = new BigUint64Array(rb.getMappedRange());
+      if (a[count - 1] < a[0]) return null;
+      const passMs = passes > 1 ? [] : null;
+      for (let k = 0; k < count; k += 2) {
+        if (a[k + 1] < a[k]) return null;
+        if (passMs) passMs.push(Number(a[k + 1] - a[k]) / 1e6);
+      }
+      return latest = { ms: Number(a[count - 1] - a[0]) / 1e6, passMs };
+    } catch {
+      return null;   // map failed, so this frame has no sample
+    } finally {
+      live--;
+      if (dead || rb.mapState !== 'mapped') rb.destroy();
+      else { rb.unmap(); pool.push(rb); }
+    }
+  }
   return {
-    qs, get ms() { return ms; },
+    qs, passes, get sample() { return sample; }, get latest() { return latest; },
+    tw: k => ({ querySet: qs, beginningOfPassWriteIndex: 2 * k, endOfPassWriteIndex: 2 * k + 1 }),   // timestampWrites of pass k
     resolve(enc) {
       if (dead || (!pool.length && live >= 4)) return null;
-      const rb = pool.pop() || device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const rb = pool.pop() || device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
       live++;
-      enc.resolveQuerySet(qs, 0, 2, res, 0);
-      enc.copyBufferToBuffer(res, 0, rb, 0, 16);
+      enc.resolveQuerySet(qs, 0, count, res, 0);
+      enc.copyBufferToBuffer(res, 0, rb, 0, bytes);
       return rb;
     },
-    collect(rb) {
-      rb?.mapAsync(GPUMapMode.READ).then(() => {
-        if (dead) { rb.destroy(); return; }
-        const a = new BigUint64Array(rb.getMappedRange());
-        if (a[1] >= a[0]) ms = Number(a[1] - a[0]) / 1e6;
-        rb.unmap(); pool.push(rb); live--;
-      }).catch(() => {});
-    },
+    // Bind this frame to its own readback. A full pool must not repeat an older frame.
+    collect(rb) { sample = rb ? read(rb) : null; },
     dispose() { dead = true; qs.destroy(); res.destroy(); pool.forEach(b => b.destroy()); pool.length = 0; }
   };
 }
@@ -1445,7 +1699,7 @@ async function gpuPath(kind, S) {
       const d = performance.now();
       return [b - a, c - b, d - c];
     },
-    gpuMs: () => timer ? timer.ms : NaN,
+    timer,
     calls: () => {
       if (kind === 'hybrid') {
         const pct = S.n > 0 ? ((1 - visCount / S.n) * 100).toFixed(0) : 0;
@@ -1454,7 +1708,7 @@ async function gpuPath(kind, S) {
       return compute ? `${S.n.toLocaleString()} vis · 1 disp + 1 draw` : `${S.n.toLocaleString()} vis · 1 draw`;
     },
     resize: mkDepth,
-    async readback(t) {
+    async readback(t, type = 'image/jpeg') {
       this.frame(t);
       const tex = ctx.getCurrentTexture(), w0 = tex.width, h0 = tex.height, bpr = Math.ceil(w0 * 4 / 256) * 256;
       const buf = device.createBuffer({ size: bpr * h0, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -1470,7 +1724,7 @@ async function gpuPath(kind, S) {
       buf.destroy();
       const c2 = document.createElement('canvas'); c2.width = w0; c2.height = h0;
       c2.getContext('2d').putImageData(img, 0, 0);
-      return c2.toDataURL('image/jpeg', 0.78);
+      return c2.toDataURL(type, 0.78);
     },
     dispose() {
       extra.forEach(x => x.dispose?.());
@@ -1494,7 +1748,53 @@ async function gpuPath(kind, S) {
       7 vertices / 6 triangles per cube instead of 24 / 12, flat-shaded via provoking vertex.
    ===================================================================================== */
 const ULTRA_MAX = 8 * 1024 * 1024;
-const ULTRA_COMMON_WGSL = `
+// Counter-based scene generator, shared by every GPU-created path. Each constant attribute of
+// body i (size, phase, spin, axis, colour) is one hash of (i, k) away, so a pass can rebuild it
+// from the index instead of storing it and streaming it through memory every frame.
+// Needs TAU from the including module.
+const GEN_WGSL = `
+fn pcg(v: u32) -> u32 {
+  let x = v * 747796405u + 2891336453u;
+  let w = ((x >> ((x >> 28u) + 4u)) ^ x) * 277803737u;
+  return (w >> 22u) ^ w;
+}
+fn seed(i: u32) -> u32 { return pcg(i ^ 0x9E3779B9u); }
+fn rk(h: u32, k: u32) -> f32 { return f32(pcg(h + k * 0x632BE5ABu) >> 8u) * (1.0 / 16777216.0); }
+fn genRad(h: u32) -> f32 { return 4.0 + 56.0 * sqrt(rk(h, 0u)); }                   // initial orbit radius
+fn genPk(h: u32) -> u32 { return min(31u, u32((genRad(h) - 4.0) / 56.0 * 32.0)); }  // palette index (by radius)
+fn genScale(h: u32) -> f32 { return unpack2x16float(pack2x16float(vec2f(0.25 + 0.35 * rk(h, 10u), 0.0))).x; }  // = genSP().x
+fn genSP(h: u32) -> u32 { return pack2x16float(vec2f(0.25 + 0.35 * rk(h, 10u), rk(h, 8u) * TAU)); }   // f16 scale | f16 phase
+fn oct(n: vec3f) -> vec2f {
+  var p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+  if (n.z < 0.0) { p = (1.0 - abs(p.yx)) * select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0)); }
+  return p;
+}
+fn octdec(e: vec2f) -> vec3f {
+  var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y));
+  let t = max(-n.z, 0.0);
+  n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0);
+  return normalize(n);
+}
+fn genAX(h: u32) -> u32 {   // f16 spin | octahedral axis unorm8x2
+  var a = vec3f(rk(h, 5u), rk(h, 6u), rk(h, 7u)) * 2.0 - 1.0;
+  a = select(vec3f(0.0, 1.0, 0.0), normalize(a), dot(a, a) > 1e-6);
+  return (pack2x16float(vec2f(0.5 + 2.5 * rk(h, 9u), 0.0)) & 0xffffu) | (pack4x8unorm(vec4f(oct(a) * 0.5 + 0.5, 0.0, 0.0)) << 16u);
+}
+// Orientation at time t from the packed constants: the cube's three half-extent axes in world space
+fn axes(SP: u32, AX: u32, t: f32) -> mat3x3f {
+  let sp = unpack2x16float(SP); let spin = unpack2x16float(AX).x;
+  let a = octdec(unpack4x8unorm(AX >> 16u).xy * 2.0 - 1.0);
+  let h = TAU * fract((spin * t + sp.y) / (2.0 * TAU));
+  let q = vec4f(a * sin(h), cos(h)); let hs = 0.5 * sp.x;
+  let x2 = q.x + q.x; let y2 = q.y + q.y; let z2 = q.z + q.z;
+  let xx = q.x * x2; let xy = q.x * y2; let xz = q.x * z2; let yy = q.y * y2; let yz = q.y * z2; let zz = q.z * z2;
+  let wx = q.w * x2; let wy = q.w * y2; let wz = q.w * z2;
+  return mat3x3f(vec3f(1.0 - (yy + zz), xy + wz, xz - wy) * hs,
+                 vec3f(xy - wz, 1.0 - (xx + zz), yz + wx) * hs,
+                 vec3f(xz + wy, yz - wx, 1.0 - (xx + yy)) * hs);
+}`;
+
+const ULTRA_COMMON_WGSL = GEN_WGSL + `
 struct Cmd { pos_rad: vec4f, par: vec4f }
 struct SimCmds {
   planes: array<vec4f, 6>,
@@ -1510,41 +1810,45 @@ fn inFrustum(p: vec3f, rad: f32) -> bool {   // uses the module's uniform 's'
   if ((s.flags & 1u) == 0u) { return true; }
   for (var k = 0u; k < 6u; k++) { let pl = s.planes[k]; if (dot(pl.xyz, p) + pl.w < -rad) { return false; } }
   return true;
+}
+// One integration step, shared by Ultra and Raster so every path flies the identical scene
+fn advance(B: Body) -> Body {
+  var p = B.p; var v = B.v;
+  let r2 = dot(p, p) + s.soft; let r = sqrt(r2); let k = -s.G / (r2 * r);
+  let rip = s.wave * sin(TAU * fract((1.3 * s.t - 0.2 * r) / TAU));
+  v = vec3f(v.x + p.x * k * s.dt, (v.y + (p.y * k + rip) * s.dt) * s.vdamp, v.z + p.z * k * s.dt);
+  let ncmd = (s.flags >> 8u) & 0xffu;
+  for (var c = 0u; c < ncmd; c++) {
+    let cp = s.cmds[c].pos_rad; let pr = s.cmds[c].par;
+    let d = p - cp.xyz; let dr2 = dot(d, d) + 2.0;
+    let inv = 1.0 / (1.0 + dr2 / (cp.w * cp.w + 1e-4));
+    let fall = (inv * inv) * inverseSqrt(dr2);
+    let fr = fall * pr.x * s.dt; let fs = fall * pr.y * s.dt;
+    v.x += d.x * fr - d.z * fs; v.y += (d.y + 0.35 * cp.w) * fr * 0.45; v.z += d.z * fr + d.x * fs;
+  }
+  p += v * s.dt;
+  return Body(p, B.sp, v, B.ax);
+}
+// Initial orbit of a body: same distribution as makeScene() (disk, thickness, circular orbit velocity)
+fn genPV(h: u32) -> array<vec3f, 2> {
+  let rad = genRad(h); let th = rk(h, 1u) * TAU;
+  let gy = (rk(h, 2u) + rk(h, 3u) + rk(h, 4u) - 1.5) * 1.4 * (1.0 - rad / 72.0);
+  let r2 = rad * rad + gy * gy + s.soft; let a = s.G * rad / (r2 * sqrt(r2)); let v = sqrt(a * rad);
+  return array<vec3f, 2>(vec3f(rad * cos(th), gy, rad * sin(th)), vec3f(-sin(th) * v, 0.0, cos(th) * v));
 }`;
 
 const ULTRA_INIT_WGSL = ULTRA_COMMON_WGSL + `
 @group(0) @binding(0) var<uniform> s: SimCmds;
 @group(0) @binding(1) var<storage, read_write> b: array<Body>;
 @group(0) @binding(2) var<storage, read_write> col: array<u32>;
-@group(0) @binding(3) var<storage, read_write> vis: array<u32>;
-@group(0) @binding(4) var<storage, read> pal: array<u32, 32>;
-var<private> rs: u32;
-fn rnd() -> f32 {
-  rs = rs * 747796405u + 2891336453u;
-  var w = ((rs >> ((rs >> 28u) + 4u)) ^ rs) * 277803737u; w = (w >> 22u) ^ w;
-  return f32(w >> 8u) * (1.0 / 16777216.0);
-}
-fn oct(n: vec3f) -> vec2f {
-  var p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
-  if (n.z < 0.0) { p = (1.0 - abs(p.yx)) * select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0)); }
-  return p;
-}
-@compute @workgroup_size(256) fn init(@builtin(global_invocation_id) g: vec3u) {
-  let i = g.x; if (i >= s.n) { return; }
-  rs = (i * 2654435761u) ^ 0x9E3779B9u; _ = rnd(); _ = rnd();
-  // same distribution as makeScene(): disk, thickness, circular orbit velocity, random spin
-  let rad = 4.0 + 56.0 * sqrt(rnd()); let th = rnd() * TAU;
-  let gy = (rnd() + rnd() + rnd() - 1.5) * 1.4 * (1.0 - rad / 72.0);
-  let r2 = rad * rad + gy * gy + s.soft; let a = s.G * rad / (r2 * sqrt(r2)); let v = sqrt(a * rad);
-  var ax = vec3f(rnd() * 2.0 - 1.0, rnd() * 2.0 - 1.0, rnd() * 2.0 - 1.0);
-  ax = select(vec3f(0.0, 1.0, 0.0), normalize(ax), dot(ax, ax) > 1e-6);
-  let phase = rnd() * TAU; let spin = 0.5 + 2.5 * rnd(); let sc = 0.25 + 0.35 * rnd();
-  let o = oct(ax) * 0.5 + 0.5;
-  b[i] = Body(vec3f(rad * cos(th), gy, rad * sin(th)), pack2x16float(vec2f(sc, phase)),
-              vec3f(-sin(th) * v, 0.0, cos(th) * v),
-              (pack2x16float(vec2f(spin, 0.0)) & 0xffffu) | (pack4x8unorm(vec4f(o, 0.0, 0.0)) << 16u));
-  col[i] = pal[min(31u, u32((rad - 4.0) / 56.0 * 32.0))];
-  vis[i] = 0u;
+@group(0) @binding(3) var<storage, read> pal: array<u32, 32>;
+@compute @workgroup_size(256)
+fn init(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid; if (i >= s.n) { return; }   // 2D grid: >16M bodies
+  let h = seed(i); let pv = genPV(h);
+  b[i] = Body(pv[0], genSP(h), pv[1], genAX(h));
+  let pk = genPk(h);
+  col[i] = (pal[pk] & 0x00ffffffu) | (pk << 24u);   // alpha byte carries the palette index (32-bit Raster resolve)
 }`;
 
 // Phase 1: integrate, frustum test, emit bodies that were visible last frame (or all, without Hi-Z)
@@ -1558,29 +1862,16 @@ override USE_HIZ: bool = true;
 var<workgroup> wg_cnt: atomic<u32>;
 var<workgroup> wg_base: u32;
 @compute @workgroup_size(256)
-fn step(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lid: u32) {
+fn step(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
   if (lid == 0u) { atomicStore(&wg_cnt, 0u); }
   workgroupBarrier();
-  let i = g.x;
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid;
   var emit = false;
   if (i < s.n) {
-    let B = b[i]; var p = B.p; var v = B.v;
-    let r2 = dot(p, p) + s.soft; let r = sqrt(r2); let k = -s.G / (r2 * r);
-    let rip = s.wave * sin(TAU * fract((1.3 * s.t - 0.2 * r) / TAU));
-    v = vec3f(v.x + p.x * k * s.dt, (v.y + (p.y * k + rip) * s.dt) * s.vdamp, v.z + p.z * k * s.dt);
-    let ncmd = (s.flags >> 8u) & 0xffu;
-    for (var c = 0u; c < ncmd; c++) {
-      let cp = s.cmds[c].pos_rad; let pr = s.cmds[c].par;
-      let d = p - cp.xyz; let dr2 = dot(d, d) + 2.0;
-      let inv = 1.0 / (1.0 + dr2 / (cp.w * cp.w + 1e-4));
-      let fall = (inv * inv) * inverseSqrt(dr2);
-      let fr = fall * pr.x * s.dt; let fs = fall * pr.y * s.dt;
-      v.x += d.x * fr - d.z * fs; v.y += (d.y + 0.35 * cp.w) * fr * 0.45; v.z += d.z * fr + d.x * fs;
-    }
-    p += v * s.dt;
-    b[i].p = p; b[i].v = v;
+    let B = advance(b[i]);
+    b[i] = B;
     let rad = unpack2x16float(B.sp).x * 0.8660254;
-    emit = inFrustum(p, rad) && (!USE_HIZ || vis[i] != 0u);
+    emit = inFrustum(B.p, rad) && (!USE_HIZ || vis[i] != 0u);
   }
   var slot = 0u;
   if (emit) { slot = atomicAdd(&wg_cnt, 1u); }
@@ -1650,10 +1941,10 @@ fn occluded(p: vec3f, rad: f32) -> bool {
   return zN > m;
 }
 @compute @workgroup_size(256)
-fn occ(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index) lid: u32) {
+fn occ(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
   if (lid == 0u) { atomicStore(&wg_cnt, 0u); }
   workgroupBarrier();
-  let i = g.x;
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid;
   var emit = false;
   if (i < s.n) {
     let B = b[i];
@@ -1670,38 +1961,31 @@ fn occ(@builtin(global_invocation_id) g: vec3u, @builtin(local_invocation_index)
   if (emit) { list[wg_base + slot] = i; }
 }`;
 
-// Rendering straight from the packed bodies through the visible list (no instance records at all)
-const ULTRA_RENDER_WGSL = `
+// Rendering straight from the bodies through the visible list (no instance records at all).
+// proc: Raster's moving state (three 8 B arrays) with size, spin, axis and colour rebuilt from the index.
+const ultraRenderWGSL = proc => GEN_WGSL + `
 struct Body { p: vec3f, sp: u32, v: vec3f, ax: u32 }
 struct View { vp: mat4x4f, view: mat4x4f, eye: vec4f, light: vec4f, proj: vec4f, hz: vec4u, nf: vec4f }
 @group(0) @binding(0) var<uniform> u: View;
-@group(0) @binding(1) var<storage, read> b: array<Body>;
-@group(0) @binding(2) var<storage, read> col: array<u32>;
+${proc ? `@group(0) @binding(1) var<storage, read> pxy: array<vec2f>;    // position x, y
+@group(0) @binding(2) var<storage, read> pal: array<u32, 32>;
+@group(0) @binding(4) var<storage, read> pzvx: array<vec2f>;   // position z, velocity x`
+       : `@group(0) @binding(1) var<storage, read> b: array<Body>;
+@group(0) @binding(2) var<storage, read> col: array<u32>;`}
 @group(0) @binding(3) var<storage, read> list: array<u32>;
 const TAU = 6.283185307;
 struct VO { @builtin(position) p: vec4f, @location(0) @interpolate(flat) c: vec3f }
 struct Inst { c: vec3f, X: vec3f, Y: vec3f, Z: vec3f, k: vec3f }
-fn octdec(e: vec2f) -> vec3f {
-  var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y));
-  let t = max(-n.z, 0.0);
-  n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0);
-  return normalize(n);
-}
 fn getInst(ii: u32) -> Inst {
-  let i = list[ii]; let B = b[i];
-  let sp = unpack2x16float(B.sp); let spin = unpack2x16float(B.ax).x;
-  let a = octdec(unpack4x8unorm(B.ax >> 16u).xy * 2.0 - 1.0);
-  let h = TAU * fract((spin * u.eye.w + sp.y) / (2.0 * TAU));
-  let q = vec4f(a * sin(h), cos(h)); let hs = 0.5 * sp.x;
-  let x2 = q.x + q.x; let y2 = q.y + q.y; let z2 = q.z + q.z;
-  let xx = q.x * x2; let xy = q.x * y2; let xz = q.x * z2; let yy = q.y * y2; let yz = q.y * z2; let zz = q.z * z2;
-  let wx = q.w * x2; let wy = q.w * y2; let wz = q.w * z2;
+  let i = list[ii];
   var o: Inst;
+${proc ? `  let h = seed(i); let A = axes(genSP(h), genAX(h), u.eye.w);
+  o.c = vec3f(pxy[i], pzvx[i].x);
+  o.k = unpack4x8unorm(pal[genPk(h)]).rgb;`
+       : `  let B = b[i]; let A = axes(B.sp, B.ax, u.eye.w);
   o.c = B.p;
-  o.X = vec3f(1.0 - (yy + zz), xy + wz, xz - wy) * hs;      // half-extent axes in world space
-  o.Y = vec3f(xy - wz, 1.0 - (xx + zz), yz + wx) * hs;
-  o.Z = vec3f(xz + wy, yz - wx, 1.0 - (xx + yy)) * hs;
-  o.k = unpack4x8unorm(col[i]).rgb;
+  o.k = unpack4x8unorm(col[i]).rgb;`}
+  o.X = A[0]; o.Y = A[1]; o.Z = A[2];   // half-extent axes in world space
   return o;
 }
 fn shade(k: vec3f, n: vec3f) -> vec3f { return k * (0.32 + 0.78 * max(dot(normalize(n), u.light.xyz), 0.0)); }
@@ -1746,6 +2030,12 @@ function viewMatrix(E) {
   const d = a => -(a[0] * E[0] + a[1] * E[1] + a[2] * E[2]);
   return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, d(x), d(y), d(z), 1];
 }
+// 2D dispatch, so more than 16M items stay under maxComputeWorkgroupsPerDimension (65535)
+function grid2(device, items, wg = 256) {
+  const g = Math.max(1, Math.ceil(items / wg)), lim = device.limits.maxComputeWorkgroupsPerDimension || 65535;
+  const y = Math.ceil(g / lim);
+  return [Math.ceil(g / y), y];
+}
 let ultraGPU = null;
 // Pipelines are compiled asynchronously and awaited before the path starts, so the first
 // measured frames never stall on shader compilation (FXC/DXC on Windows can take seconds).
@@ -1761,7 +2051,7 @@ async function getUltraPipes(device, format) {
     { binding: 2, visibility: C, buffer: { type: 'read-only-storage' } }, { binding: 3, visibility: C, buffer: { type: 'storage' } },
     { binding: 4, visibility: C, texture: { sampleType: 'unfilterable-float' } },
     { binding: 5, visibility: C, buffer: { type: 'storage' } }, { binding: 6, visibility: C, buffer: { type: 'storage' } }]);
-  const stepMod = mod(ULTRA_STEP_WGSL), renderMod = mod(ULTRA_RENDER_WGSL);
+  const stepMod = mod(ULTRA_STEP_WGSL), renderMod = mod(ultraRenderWGSL(false));
   const renderPipe = (entryPoint, cullMode) => device.createRenderPipelineAsync({
     layout: 'auto',
     vertex: { module: renderMod, entryPoint },
@@ -1800,8 +2090,11 @@ async function ultraPath(kind, n) {
   ctx.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
   const S = GPUBufferUsage.STORAGE, D = GPUBufferUsage.COPY_DST;
   const buf = (size, usage) => device.createBuffer({ size: Math.max(16, size), usage });
-  const bodies = buf(n * 32, S), col = buf(n * 4, S), vis = buf(n * 4, S | GPUBufferUsage.COPY_SRC);
+  device.pushErrorScope('out-of-memory');
+  const bodies = buf(n * 32, S), col = buf(n * 4, S), vis = buf(n * 4, S | GPUBufferUsage.COPY_SRC);   // vis starts zeroed
   const listA = buf(n * 4, S), listB = buf(n * 4, S);
+  const oom = await device.popErrorScope();
+  if (oom) { [bodies, col, vis, listA, listB].forEach(b => b.destroy()); ctx.unconfigure(); throw new Error(`Not enough GPU memory for ${n.toLocaleString()} bodies: ${oom.message}`); }
   const mkArgs = () => { const a = buf(20, S | GPUBufferUsage.INDIRECT | D | GPUBufferUsage.COPY_SRC); device.queue.writeBuffer(a, 0, new Uint32Array([useHex ? 18 : 36, 0, 0, 0, 0])); return a; };
   const argsA = mkArgs(), argsB = mkArgs();
   const sbuf = buf(384, GPUBufferUsage.UNIFORM | D), vbufU = buf(208, GPUBufferUsage.UNIFORM | D);
@@ -1812,12 +2105,12 @@ async function ultraPath(kind, n) {
   const init = new ArrayBuffer(384), iF = new Float32Array(init), iU = new Uint32Array(init);
   iF[26] = P.G; iF[27] = P.soft; iU[30] = n;
   device.queue.writeBuffer(sbuf, 0, init);
-  const groups = Math.ceil(n / 256);
+  const grid = grid2(device, n);
   {
     const enc = device.createCommandEncoder(), p = enc.beginComputePass();
     p.setPipeline(U.init);
-    p.setBindGroup(0, device.createBindGroup({ layout: U.init.getBindGroupLayout(0), entries: [sbuf, bodies, col, vis, pal].map((b, i) => ({ binding: i, resource: { buffer: b } })) }));
-    p.dispatchWorkgroups(groups); p.end(); device.queue.submit([enc.finish()]);
+    p.setBindGroup(0, device.createBindGroup({ layout: U.init.getBindGroupLayout(0), entries: [sbuf, bodies, col, pal].map((b, i) => ({ binding: i, resource: { buffer: b } })) }));
+    p.dispatchWorkgroups(...grid); p.end(); device.queue.submit([enc.finish()]);
   }
   const stepPipe = useHiz ? U.stepHiz : U.stepAll;
   const stepBG = device.createBindGroup({ layout: stepPipe.getBindGroupLayout(0), entries: [sbuf, bodies, vis, listA, argsA].map((b, i) => ({ binding: i, resource: { buffer: b } })) });
@@ -1850,7 +2143,8 @@ async function ultraPath(kind, n) {
   };
   mkTargets();
 
-  const timer = gpuTimer(device);
+  const passNames = useHiz ? ['step', 'draw', 'Hi-Z + test', 'draw 2'] : ['step', 'draw'];
+  const timer = gpuTimer(device, passNames.length);
   const V = new ArrayBuffer(208), VF = new Float32Array(V), VU = new Uint32Array(V);
   VF.set(LIGHT, 36); VF[48] = NEAR; VF[49] = FAR;
   const vpWasm = new Float32Array(w.memory.buffer, w.vp_ptr(), 16), cmdPtr = w.cmd_ptr();
@@ -1861,7 +2155,7 @@ async function ultraPath(kind, n) {
   const draw = (pass, bg, args) => { pass.setPipeline(rPipe); pass.setBindGroup(0, bg); pass.setIndexBuffer(idx, 'uint16'); pass.drawIndexedIndirect(args, 0); };
 
   return {
-    canvas: cv, threads: 1, uploadBytes: 384 + 128,
+    canvas: cv, threads: 1, uploadBytes: 384 + 128, passNames,
     frame(t) {
       const E = eyePos(t), VP = makeViewProj(E, cv.width / cv.height);
       const a = performance.now();
@@ -1878,27 +2172,27 @@ async function ultraPath(kind, n) {
 
       const enc = device.createCommandEncoder();
       enc.clearBuffer(argsA, 4, 4); enc.clearBuffer(argsB, 4, 4);
-      let cp = enc.beginComputePass(timer ? { timestampWrites: { querySet: timer.qs, beginningOfPassWriteIndex: 0 } } : undefined);
-      cp.setPipeline(stepPipe); cp.setBindGroup(0, stepBG); cp.dispatchWorkgroups(groups); cp.end();
+      let cp = enc.beginComputePass(timer ? { timestampWrites: timer.tw(0) } : undefined);
+      cp.setPipeline(stepPipe); cp.setBindGroup(0, stepBG); cp.dispatchWorkgroups(...grid); cp.end();
 
       const colorView = ctx.getCurrentTexture().createView(), depthView = depth.createView();
       const last = !useHiz;
       let pass = enc.beginRenderPass({
         colorAttachments: [{ view: colorView, clearValue: { r: BG[0], g: BG[1], b: BG[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }],
         depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: last ? 'discard' : 'store' },
-        timestampWrites: timer && last ? { querySet: timer.qs, endOfPassWriteIndex: 1 } : undefined
+        timestampWrites: timer ? timer.tw(1) : undefined
       });
       draw(pass, drawA, argsA); pass.end();
 
       if (useHiz) {
-        cp = enc.beginComputePass();
+        cp = enc.beginComputePass(timer ? { timestampWrites: timer.tw(2) } : undefined);
         for (const h of hzPasses) { cp.setPipeline(h.pipe); cp.setBindGroup(0, h.bg); cp.dispatchWorkgroups(h.x, h.y); }
-        cp.setPipeline(U.occ); cp.setBindGroup(0, occBG); cp.dispatchWorkgroups(groups);
+        cp.setPipeline(U.occ); cp.setBindGroup(0, occBG); cp.dispatchWorkgroups(...grid);
         cp.end();
         pass = enc.beginRenderPass({
           colorAttachments: [{ view: colorView, loadOp: 'load', storeOp: 'store' }],
           depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: 'discard' },
-          timestampWrites: timer ? { querySet: timer.qs, endOfPassWriteIndex: 1 } : undefined
+          timestampWrites: timer ? timer.tw(3) : undefined
         });
         draw(pass, drawB, argsB); pass.end();
       }
@@ -1915,7 +2209,7 @@ async function ultraPath(kind, n) {
       const d0 = performance.now();
       return [b0 - a, c0 - b0, d0 - c0];
     },
-    gpuMs: () => timer ? timer.ms : NaN,
+    timer,
     stats: () => ({ drawn: visA + visB, phase1: visA, phase2: visB }),
     calls() {
       const drawn = visA + visB, pct = n ? (100 * (1 - drawn / n)).toFixed(0) : 0;
@@ -1937,7 +2231,7 @@ async function ultraPath(kind, n) {
       const r = { W, H, covered: lt1 / (W * H), minDepth: mn, meanDepth: sum / (W * H), visible: vs / n, visA, visB };
       hb.unmap(); vb.unmap(); hb.destroy(); vb.destroy(); return r;
     },
-    async readback(t) {
+    async readback(t, type = 'image/jpeg') {
       this.frame(t);
       const tex = ctx.getCurrentTexture(), w0 = tex.width, h0 = tex.height, bpr = Math.ceil(w0 * 4 / 256) * 256;
       const rbuf = device.createBuffer({ size: bpr * h0, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
@@ -1953,13 +2247,875 @@ async function ultraPath(kind, n) {
       rbuf.destroy();
       const c2 = document.createElement('canvas'); c2.width = w0; c2.height = h0;
       c2.getContext('2d').putImageData(img, 0, 0);
-      return c2.toDataURL('image/jpeg', 0.78);
+      return c2.toDataURL(type, 0.78);
     },
     dispose() {
       dead = true; timer?.dispose();
       [bodies, col, vis, listA, listB, argsA, argsB, sbuf, vbufU, pal].forEach(b => b.destroy());
       if (countRb.mapState === 'unmapped') countRb.destroy();
       depth?.destroy(); hz?.destroy(); ctx.unconfigure();
+    }
+  };
+}
+
+/* =====================================================================================
+   RESIDENT RASTER — the triangle front end never sees a small cube.
+   Ultra at 8M still pushes ~4M hexagons (~24M triangles of 1–5 px) through the fixed-function
+   front end every frame. Raster replaces that with compute, in three tiers by screen size:
+   1. One fused pass over every body. Each thread reads 24 B of moving state, integrates it and
+      writes it back; size, spin, axis and colour are rebuilt from the body's index (counter-based
+      hash), so they are never stored or streamed. The 24 B live in three 8 B arrays, because the
+      cube count is capped by the largest single buffer (8 B per cube per buffer: 256M cubes in 2 GiB). If the cube is in view and its screen box is at
+      most 16 px², the thread rasterizes its 3 visible faces itself (exact perspective edge
+      functions), writing (1/w | colour) per pixel with one 64-bit atomicMax (atomic-vec2u-min-max,
+      new in Chrome 157-160) or a 32-bit (20-bit depth | 12-bit colour) atomicMax where the adapter
+      lacks it. An atomic depth read lets hidden pixels skip the colour and depth write.
+   2. Mid-size cubes (up to 64×64 px) are queued for a cooperative pass: a workgroup sets up 32 of
+      them at once and its 64 threads share their pixels in runs of up to 8, so one big cube never
+      stalls a SIMD group of small ones (zoomed in, this is most of the frame).
+   3. Cubes bigger than that, or crossing the near plane, go to an indirect list drawn as hardware
+      hexagons. A fullscreen pass resolves the pixel buffer, depth-tested against them.
+   ===================================================================================== */
+const RASTER_TINY = 16;          // px² of screen box rasterized inline by the cube's own thread
+const RASTER_MAX_AREA = 4096;    // px² (64×64) above which, or at the near plane, a cube goes to the hardware rasterizer
+const RASTER_COOP_GROUPS = 2048; // persistent workgroups of the cooperative mid-size pass
+const RASTER_VIEW_WGSL = `
+struct View { vp: mat4x4f, view: mat4x4f, eye: vec4f, light: vec4f, proj: vec4f, hz: vec4u, nf: vec4f, oc: vec4u, ho: array<vec4u, 2> }`;
+// hz = (inline box area, width, height, max box area) · nf = (near, far, unused, 1048574 / far)
+// oc = (words per visibility bitset, frame parity, unused, unused) · ho = where Hi-Z levels 0-6 start, then the total
+
+// The scene creation for procedural bodies: only the 24 B of moving state is ever stored, split
+// into three 8 B arrays. The cube count is capped by the largest single buffer the GPU allows, not
+// by its memory, so 8 B per cube per buffer holds three times as many cubes as one 24 B array.
+const RASTER_INIT_WGSL = ULTRA_COMMON_WGSL + `
+@group(0) @binding(0) var<uniform> s: SimCmds;
+@group(0) @binding(1) var<storage, read_write> pxy: array<vec2f>;    // position x, y
+@group(0) @binding(2) var<storage, read_write> pzvx: array<vec2f>;   // position z, velocity x
+@group(0) @binding(3) var<storage, read_write> vyz: array<vec2f>;    // velocity y, z
+@compute @workgroup_size(256)
+fn init(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid; if (i >= s.n) { return; }
+  let pv = genPV(seed(i));   // the same scene as Ultra's init
+  pxy[i] = pv[0].xy; pzvx[i] = vec2f(pv[0].z, pv[1].x); vyz[i] = pv[1].yz;
+}`;
+
+const unroll = (n, f) => Array.from({ length: n }, (_, k) => f(k)).join(' ');
+// proc: 24 B procedural bodies in three 8 B arrays (Raster) or Ultra's stored 32 B bodies + 4 B colour (ablation)
+const rasterWGSL = (r64, proc) => {
+  const PROJ = proc ? 'project(P, genSP(h), genAX(h))' : 'project(P, B.sp, B.ax)';   // a body's exact projection
+  return (r64 ? 'enable atomic_vec2u_min_max;\n' : '') + ULTRA_COMMON_WGSL + RASTER_VIEW_WGSL + `
+struct RArgs { indexCount: u32, instanceCount: atomic<u32>, firstIndex: u32, baseVertex: u32, firstInstance: u32,
+               splat: atomic<u32>, touched: atomic<u32>, coop: atomic<u32>,
+               coop2: atomic<u32>, deferred: atomic<u32>, hidden: atomic<u32>, tiny: atomic<u32> }
+override EARLY_Z: bool = true;   // skip a pixel's atomic where the depth hint shows a nearer cube
+override OCC: bool = true;       // two-phase occlusion culling of whole cubes
+override COOP_C: bool = false;   // this cooperative pass draws the occlusion pass's queue
+@group(0) @binding(0) var<uniform> s: SimCmds;
+@group(0) @binding(1) var<uniform> u: View;
+${proc ? `@group(0) @binding(2) var<storage, read_write> pxy: array<vec2f>;    // 24 B of moving state per body, in three
+@group(0) @binding(8) var<storage, read_write> pzvx: array<vec2f>;   // 8 B arrays: position x, y | position z,
+@group(0) @binding(9) var<storage, read_write> vyz: array<vec2f>;    // velocity x | velocity y, z`
+       : `@group(0) @binding(2) var<storage, read_write> b: array<Body>;
+@group(0) @binding(3) var<storage, read> col: array<u32>;`}
+@group(0) @binding(4) var<storage, read_write> fb: array<atomic<${r64 ? 'vec2u' : 'u32'}>>;
+@group(0) @binding(5) var<storage, read_write> hint: array<atomic<u32>>;
+@group(0) @binding(6) var<storage, read_write> list: array<u32>;   // hardware cubes from the front, cooperative cubes from the back
+@group(0) @binding(7) var<storage, read_write> args: RArgs;
+// One bit per cube in three bitsets of oc.x words each: visible last frame and visible this frame
+// (the two swap roles every frame, oc.y says which is which), then deferred to the occlusion pass.
+@group(0) @binding(10) var<storage, read_write> bits: array<atomic<u32>>;
+@group(0) @binding(11) var<uniform> palU: array<vec4u, 8>;           // the 32-colour palette (a uniform: saves a storage binding)
+@group(0) @binding(12) var<storage, read> hzb: array<u32>;           // Hi-Z tiles (occlusion pass only)
+var<workgroup> wg_big: atomic<u32>;
+var<workgroup> wg_med: atomic<u32>;
+var<workgroup> wg_spl: atomic<u32>;
+var<workgroup> wg_tch: atomic<u32>;
+var<workgroup> wg_dfr: atomic<u32>;
+var<workgroup> wg_hid: atomic<u32>;
+var<workgroup> wg_tny: atomic<u32>;
+var<workgroup> wg_base: u32;
+var<workgroup> wg_mbase: u32;
+var<workgroup> wg_anyw: u32;
+var<workgroup> wg_vis: array<atomic<u32>, 8>;   // this workgroup's 256 cubes: visible this frame
+var<workgroup> wg_def: array<atomic<u32>, 8>;   // ... and deferred to the occlusion pass
+fn cross2(a: vec2f, c: vec2f) -> f32 { return a.x * c.y - a.y * c.x; }
+fn screen(c: vec4f) -> vec2f { let q = c.xy / c.w; return vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5) * u.proj.zw; }
+fn palette(k: u32) -> u32 { return palU[k >> 2u][k & 3u]; }
+fn prevOff() -> u32 { return select(0u, u.oc.x, u.oc.y == 1u); }   // bitset: visible last frame
+fn nextOff() -> u32 { return select(u.oc.x, 0u, u.oc.y == 1u); }   // bitset: visible this frame
+fn bitAt(off: u32, i: u32) -> bool { return ((atomicLoad(&bits[off + (i >> 5u)]) >> (i & 31u)) & 1u) == 1u; }
+// rgb | palette index << 24: rebuilt from the index, or read back from memory (ablation)
+fn colour(i: u32, h: u32) -> u32 {
+  ${proc ? 'let pk = genPk(h); return (palette(pk) & 0x00ffffffu) | (pk << 24u);' : 'return col[i];'}
+}
+// Face colour: exactly the hardware path's lighting (its provoking vertex), packed for the resolve
+fn payload(k: u32, n: vec3f) -> u32 {
+  let sh = max(dot(normalize(n), u.light.xyz), 0.0);
+  ${r64 ? 'return pack4x8unorm(vec4f(unpack4x8unorm(k).rgb * (0.32 + 0.78 * sh), 0.0));'
+        : 'return ((k >> 24u) << 7u) | u32(round(sh * 127.0));'}
+}
+// The 32-bit path reads its actual packed pixel. Comparing the same quantized depth as atomicMax
+// lets colour break equal-depth ties consistently. In the 64-bit path only atomicStoreMax is
+// available, so keep a separate atomic depth hint. Even a stale hint is a safe lower bound.
+fn shadePx(idx: u32, iw: f32, pay: u32) -> bool {
+  ${r64 ? 'let key = bitcast<u32>(max(iw, 1e-30));'
+        : 'let key = 0xFFFFFu - min(u32(u.nf.w / iw), 0xFFFFEu);'}
+  var front = true;
+  if (EARLY_Z || OCC) { front = key >= ${r64 ? 'atomicLoad(&hint[idx])' : '(atomicLoad(&fb[idx]) >> 12u)'}; }
+  if (EARLY_Z && !front) { return false; }
+  ${r64 ? `atomicStoreMax(&fb[idx], vec2u(pay, key));
+  if (front && (EARLY_Z || OCC)) { atomicStore(&hint[idx], key); }`
+        : 'atomicMax(&fb[idx], (key << 12u) | pay);'}
+  return front;   // visible next frame if any pixel passed
+}
+// Screen-space edge function E(p) = dot(E, vec3(p, 1)): >= 0 left of a->b
+fn edgeFn(a: vec2f, b: vec2f) -> vec3f { return vec3f(a.y - b.y, b.x - a.x, a.x * b.y - a.y * b.x); }
+// 1/w is exactly affine in screen space over a planar face: fit it through 3 of the face's corners
+fn plane(p0: vec2f, p1: vec2f, p2: vec2f, z0: f32, z1: f32, z2: f32) -> vec3f {
+  let d1 = p1 - p0; let d2 = p2 - p0; let ar = cross2(d1, d2);
+  let ia = select(0.0, 1.0 / ar, abs(ar) > 1e-12);
+  let gx = ((z1 - z0) * d2.y - (z2 - z0) * d1.y) * ia;
+  let gy = ((z2 - z0) * d1.x - (z1 - z0) * d2.x) * ia;
+  return vec3f(gx, gy, z0 - gx * p0.x - gy * p0.y);
+}
+// A cube on screen: its 7 visible corners (0 = nearest, 4/5/6 = silhouette, 1/2/3 = far corner of
+// face X/Y/Z), 1/w at corners 0/4/5/6, the camera-facing half-axes (face normals) and its pixel box.
+// cls: 0 covers no pixel centre · 1 small: rasterize inline · 3 hardware · 4 cooperative pass
+struct Cube { P0: vec2f, P1: vec2f, P2: vec2f, P3: vec2f, P4: vec2f, P5: vec2f, P6: vec2f,
+              iw: vec4f, SX: vec3f, SY: vec3f, SZ: vec3f, lo: vec2i, hi: vec2i, wmin: f32, cls: u32 }
+fn project(c: vec3f, SP: u32, AX: u32) -> Cube {
+  var q: Cube;
+  let A = axes(SP, AX, s.t);
+  let d = u.eye.xyz - c;   // the 3 camera-facing faces, exactly as the hexagon vertex shader picks them
+  let SX = select(-A[0], A[0], dot(A[0], d) > 0.0); let SY = select(-A[1], A[1], dot(A[1], d) > 0.0); let SZ = select(-A[2], A[2], dot(A[2], d) > 0.0);
+  q.SX = SX; q.SY = SY; q.SZ = SZ;
+  // The 7 visible corners in clip space, exact (projection is linear before the divide)
+  let C0 = u.vp * vec4f(c + SX + SY + SZ, 1.0);
+  let cX = u.vp * vec4f(-2.0 * SX, 0.0); let cY = u.vp * vec4f(-2.0 * SY, 0.0); let cZ = u.vp * vec4f(-2.0 * SZ, 0.0);
+  q.wmin = C0.w + min(cX.w, 0.0) + min(cY.w, 0.0) + min(cZ.w, 0.0);   // w (view depth) of the nearest corner
+  if (q.wmin < 2.0 * u.nf.x) { q.cls = 3u; return q; }   // near plane: hardware clips
+  let C4 = C0 + cZ; let C5 = C0 + cY; let C6 = C0 + cX;
+  let P0 = screen(C0); let P4 = screen(C4); let P5 = screen(C5); let P6 = screen(C6);
+  let P1 = screen(C5 + cZ); let P2 = screen(C6 + cZ); let P3 = screen(C6 + cY);
+  q.P0 = P0; q.P1 = P1; q.P2 = P2; q.P3 = P3; q.P4 = P4; q.P5 = P5; q.P6 = P6;
+  q.iw = vec4f(1.0 / C0.w, 1.0 / C4.w, 1.0 / C5.w, 1.0 / C6.w);
+  let mn = min(min(min(P0, P1), min(P2, P3)), min(min(P4, P5), P6));
+  let mx = max(max(max(P0, P1), max(P2, P3)), max(max(P4, P5), P6));
+  q.lo = max(vec2i(ceil(mn - 0.5)), vec2i(0));
+  q.hi = min(vec2i(floor(mx - 0.5)), vec2i(u.hz.yz) - 1);
+  if (any(q.hi < q.lo)) { q.cls = 0u; return q; }
+  let ext = q.hi - q.lo + 1; let area = ext.x * ext.y;
+  q.cls = select(select(1u, 4u, area > i32(u.hz.x)), 3u, area > i32(u.hz.w));
+  return q;
+}
+// The 3 visible faces (X = 0-4-1-5, Y = 0-4-2-6, Z = 0-5-3-6) as 4 signed edge equations each
+// (inside = all 4 >= 0) plus a 1/w plane. An edge-on face gets an edge that rejects everything.
+struct Faces { E: array<vec3f, 12>, Z: array<vec3f, 3> }
+fn faces(q: Cube) -> Faces {
+  let aX = cross2(q.P4 - q.P0, q.P1 - q.P0) + cross2(q.P1 - q.P0, q.P5 - q.P0);
+  let aY = cross2(q.P4 - q.P0, q.P2 - q.P0) + cross2(q.P2 - q.P0, q.P6 - q.P0);
+  let aZ = cross2(q.P5 - q.P0, q.P3 - q.P0) + cross2(q.P3 - q.P0, q.P6 - q.P0);
+  let sX = sign(aX); let sY = sign(aY); let sZ = sign(aZ);
+  let no = vec3f(0.0, 0.0, -1.0);
+  let E04 = edgeFn(q.P0, q.P4); let E05 = edgeFn(q.P0, q.P5); let E06 = edgeFn(q.P0, q.P6);
+  var f: Faces;
+  f.E[0] = E04 * sX; f.E[1] = E05 * -sX; f.E[2] = edgeFn(q.P4, q.P1) * sX; f.E[3] = select(no, edgeFn(q.P1, q.P5) * sX, abs(aX) > 1e-3);
+  f.E[4] = E04 * sY; f.E[5] = E06 * -sY; f.E[6] = edgeFn(q.P4, q.P2) * sY; f.E[7] = select(no, edgeFn(q.P2, q.P6) * sY, abs(aY) > 1e-3);
+  f.E[8] = E05 * sZ; f.E[9] = E06 * -sZ; f.E[10] = edgeFn(q.P5, q.P3) * sZ; f.E[11] = select(no, edgeFn(q.P3, q.P6) * sZ, abs(aZ) > 1e-3);
+  f.Z[0] = plane(q.P0, q.P4, q.P5, q.iw.x, q.iw.y, q.iw.z);
+  f.Z[1] = plane(q.P0, q.P4, q.P6, q.iw.x, q.iw.y, q.iw.w);
+  f.Z[2] = plane(q.P0, q.P5, q.P6, q.iw.x, q.iw.z, q.iw.w);
+  return f;
+}
+// Which face covers pixel centre p: 0/1/2 = X/Y/Z (checked in that order), 3 = none
+fn faceAt(F: Faces, p: vec3f) -> u32 {
+  if (min(min(dot(F.E[0], p), dot(F.E[1], p)), min(dot(F.E[2], p), dot(F.E[3], p))) >= 0.0) { return 0u; }
+  if (min(min(dot(F.E[4], p), dot(F.E[5], p)), min(dot(F.E[6], p), dot(F.E[7], p))) >= 0.0) { return 1u; }
+  if (min(min(dot(F.E[8], p), dot(F.E[9], p)), min(dot(F.E[10], p), dot(F.E[11], p))) >= 0.0) { return 2u; }
+  return 3u;
+}
+// Small cube: its own thread covers the box (at most RASTER_TINY pixels). 1: rasterized · 2: got past the hint somewhere
+fn rasterSmall(i: u32, h: u32, q: Cube) -> u32 {
+  let F = faces(q);
+  let k = colour(i, h);
+  let pX = payload(k, q.SX); let pY = payload(k, q.SY); let pZ = payload(k, q.SZ);
+  let W = u.hz.y;
+  var won = false;
+  for (var y = q.lo.y; y <= q.hi.y; y++) {
+    for (var x = q.lo.x; x <= q.hi.x; x++) {
+      let p = vec3f(f32(x) + 0.5, f32(y) + 0.5, 1.0);
+      let fi = faceAt(F, p);
+      if (fi == 3u) { continue; }
+      let z = select(select(F.Z[2], F.Z[1], fi == 1u), F.Z[0], fi == 0u);
+      if (shadePx(u32(y) * W + u32(x), dot(z, p), select(select(pZ, pY, fi == 1u), pX, fi == 0u))) { won = true; }
+    }
+  }
+  return select(1u, 2u, won);
+}
+
+// ---- Occlusion culling of whole cubes ----
+// Pixel centres inside the exact screen bounds of a cube's bounding sphere (Mara & McGuire 2013),
+// clamped to the screen. ok: 0 = covers no pixel centre · 1 = lo..hi valid · 2 = too near to tell
+struct SBox { lo: vec2i, hi: vec2i, zn: f32, ok: u32 }
+fn sphereBox(p: vec3f, rad: f32) -> SBox {
+  var o: SBox;
+  let vp4 = u.view * vec4f(p, 1.0);
+  let c = vec3f(vp4.x, vp4.y, -vp4.z);                  // view space, +z forward
+  o.zn = c.z - rad;                                     // nearest view depth of the sphere
+  if (o.zn < 2.5 * u.nf.x) { o.ok = 2u; return o; }
+  let cr = c * rad; let czr2 = c.z * c.z - rad * rad;
+  let vx = sqrt(c.x * c.x + czr2); let vy = sqrt(c.y * c.y + czr2);
+  let minx = (vx * c.x - cr.z) / (vx * c.z + cr.x) * u.proj.x;
+  let maxx = (vx * c.x + cr.z) / (vx * c.z - cr.x) * u.proj.x;
+  let miny = (vy * c.y - cr.z) / (vy * c.z + cr.y) * u.proj.y;
+  let maxy = (vy * c.y + cr.z) / (vy * c.z - cr.y) * u.proj.y;
+  let WH = u.proj.zw;
+  let lo = vec2f(minx * 0.5 + 0.5, 0.5 - maxy * 0.5) * WH;
+  let hi = vec2f(maxx * 0.5 + 0.5, 0.5 - miny * 0.5) * WH;
+  o.lo = max(vec2i(ceil(lo - 0.5)), vec2i(0));
+  o.hi = min(vec2i(floor(hi - 0.5)), vec2i(u.hz.yz) - 1);
+  o.ok = select(1u, 0u, any(o.hi < o.lo));
+  return o;
+}
+// True if a shape whose nearest point is at view depth zn lies behind the farthest surface drawn so far
+// in every Hi-Z tile its pixel range lo..hi touches, tested at the finest level (1, 2, 4 ... 64 px tiles)
+// where that range spans at most 'span' tiles each way: single pixels for the smallest cubes.
+fn occludedRect(lo: vec2u, hi: vec2u, zn: f32, span: u32) -> bool {
+  let kc = bitcast<u32>(1.0 / zn) + 16u;   // as a 1/w key, a few ulps nearer to stay on the safe side
+  var L = 0u;
+  loop {
+    if (all((hi >> vec2u(L)) - (lo >> vec2u(L)) < vec2u(span))) { break; }
+    if (L == 6u) { return false; }
+    L++;
+  }
+  let pw = (u.hz.y + (1u << L) - 1u) >> L;
+  let base = u.ho[L >> 2u][L & 3u];
+  let t0 = lo >> vec2u(L); let t1 = hi >> vec2u(L);
+  var m = 0xFFFFFFFFu;
+  for (var y = t0.y; y <= t1.y; y++) { for (var x = t0.x; x <= t1.x; x++) { m = min(m, hzb[base + y * pw + x]); } }
+  return kc < m;
+}
+// The cheap test on the bounding sphere (before any projection), and the exact one on the cube's own
+// pixel box and nearest corner (for the cubes the sphere could not reject, which are projected anyway)
+fn occluded(o: SBox) -> bool { return occludedRect(vec2u(o.lo), vec2u(o.hi), o.zn, 3u); }
+fn occludedCube(q: Cube) -> bool { return occludedRect(vec2u(q.lo), vec2u(q.hi), q.wmin, 6u); }
+
+// ---- Phase 1 (main) and phase 2 (occ) ----
+// Both sort every cube with the cheap bounding-sphere box first. The few that need the full projection
+// (visible last frame, or survivors of the sphere test) are then packed together in workgroup memory, so
+// threads 0..k-1 project and draw them side by side instead of one busy lane holding up a SIMD group.
+var<workgroup> wq_n: atomic<u32>;
+var<workgroup> wq_cnt: u32;
+var<workgroup> wq_l: array<u32, 256>;     // packed cubes: lane in the workgroup
+var<workgroup> wq_p: array<vec3f, 256>;   // and position
+${proc ? '' : 'var<workgroup> wq_sa: array<vec2u, 256>;   // and packed scale/phase, spin/axis (stored bodies)\n'}fn queueQ(lane: u32, P: vec3f, SA: vec2u) {
+  let k = atomicAdd(&wq_n, 1u); wq_l[k] = lane; wq_p[k] = P;${proc ? '' : ' wq_sa[k] = SA;'}
+}
+fn projectQ(i: u32, k: u32) -> Cube {   // the exact projection of packed cube k (body i)
+  ${proc ? 'let h = seed(i); return project(wq_p[k], genSP(h), genAX(h));' : 'return project(wq_p[k], wq_sa[k].x, wq_sa[k].y);'}
+}
+fn hashOf(i: u32) -> u32 { return ${proc ? 'seed(i)' : '0u'}; }
+fn setVis(lane: u32) { atomicOr(&wg_vis[lane >> 5u], 1u << (lane & 31u)); }
+fn setDef(lane: u32) { atomicOr(&wg_def[lane >> 5u], 1u << (lane & 31u)); atomicAdd(&wg_dfr, 1u); }
+
+// Phase 1, one thread per body: step it and cull it against the frustum. Then, with occlusion culling:
+//  · visible last frame: drawn now (small ones inline, mid-size ones queued for the cooperative pass)
+//  · possibly big or near the camera: projected now; big ones go to the hardware list
+//  · everything else: deferred to the occlusion pass (1 bit)
+// Without it (Raster − HiZ) every cube in view is projected and drawn by its own thread.
+@compute @workgroup_size(256)
+fn main(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
+  if (lid == 0u) {
+    atomicStore(&wg_big, 0u); atomicStore(&wg_med, 0u); atomicStore(&wg_spl, 0u); atomicStore(&wg_tch, 0u);
+    atomicStore(&wg_dfr, 0u); atomicStore(&wg_tny, 0u); atomicStore(&wq_n, 0u);
+  }
+  if (lid < 8u) { atomicStore(&wg_vis[lid], 0u); atomicStore(&wg_def[lid], 0u); }
+  workgroupBarrier();
+  let wgi = wid.y * nwg.x + wid.x;
+  let i = wgi * 256u + lid;
+  var big = false; var medA = false;   // this thread's own cube: hardware list / cooperative queue
+  if (i < s.n) {
+${proc ? `    // 24 B of moving state: read, integrate, write back. Nothing else about the body is stored.
+    let d0 = pxy[i]; let d1 = pzvx[i]; let d2 = vyz[i];
+    let B = advance(Body(vec3f(d0, d1.x), 0u, vec3f(d1.y, d2), 0u));
+    pxy[i] = B.p.xy; pzvx[i] = vec2f(B.p.z, B.v.x); vyz[i] = B.v.yz;
+    let h = seed(i); let P = B.p; let rad = genScale(h) * 0.8660254; let SA = vec2u(0u);`
+       : `    let B = advance(b[i]);
+    b[i] = B;
+    let h = 0u; let P = B.p; let rad = unpack2x16float(B.sp).x * 0.8660254; let SA = vec2u(B.sp, B.ax);`}
+    if (inFrustum(P, rad)) {
+      if (OCC) {
+        let vis = bitAt(prevOff(), i);
+        let sb = sphereBox(P, rad);
+        let ext = sb.hi - sb.lo + 1;
+        if (sb.ok == 0u) { atomicAdd(&wg_tny, 1u); }                       // covers no pixel centre
+        else if (sb.ok == 2u || ext.x * ext.y > i32(u.hz.w)) {             // possibly big or near: project now
+          let q = ${PROJ};
+          if (q.cls == 0u) { atomicAdd(&wg_tny, 1u); }
+          else if (q.cls == 3u) { big = true; }
+          else if (!vis) { setDef(lid); }
+          else { queueQ(lid, P, SA); }                                    // visible, not big: drawn below, packed
+        }
+        else if (vis) { queueQ(lid, P, SA); }                              // drawn below, packed
+        else { setDef(lid); }                                              // deferred to phase 2
+      } else {
+        let q = ${PROJ};
+        if (q.cls == 0u) { atomicAdd(&wg_tny, 1u); }
+        else if (q.cls == 3u) { big = true; }
+        else if (q.cls == 4u) { medA = true; }
+        else if (q.cls == 1u && rasterSmall(i, h, q) == 2u) { atomicAdd(&wg_tch, 1u); }
+      }
+      if (big) { setVis(lid); } else { atomicAdd(&wg_spl, 1u); }
+    }
+  }
+  workgroupBarrier();
+  if (lid == 0u) { wq_cnt = atomicLoad(&wq_n); }
+  let nq = workgroupUniformLoad(&wq_cnt);
+  // The packed cubes visible last frame: thread k projects and draws cube k
+  var medB = false; var iB = 0u;
+  if (lid < nq) {
+    let ln = wq_l[lid]; iB = wgi * 256u + ln;
+    let q = projectQ(iB, lid);
+    if (q.cls == 1u) { if (rasterSmall(iB, hashOf(iB), q) == 2u) { atomicAdd(&wg_tch, 1u); setVis(ln); } }
+    else if (q.cls == 0u) { atomicAdd(&wg_tny, 1u); }
+    else { medB = true; }   // mid-size (or, by rounding, just over): the cooperative pass
+  }
+  var slot = 0u; var slotA = 0u; var slotB = 0u;
+  if (big) { slot = atomicAdd(&wg_big, 1u); }
+  if (medA) { slotA = atomicAdd(&wg_med, 1u); }
+  if (medB) { slotB = atomicAdd(&wg_med, 1u); }
+  workgroupBarrier();
+  if (lid == 0u) {
+    let cb = atomicLoad(&wg_big); if (cb > 0u) { wg_base = atomicAdd(&args.instanceCount, cb); }
+    let cm = atomicLoad(&wg_med); if (cm > 0u) { wg_mbase = atomicAdd(&args.coop, cm); }
+    let cs = atomicLoad(&wg_spl); if (cs > 0u) { atomicAdd(&args.splat, cs); }
+    let ct = atomicLoad(&wg_tch); if (ct > 0u) { atomicAdd(&args.touched, ct); }
+    let cd = atomicLoad(&wg_dfr); if (cd > 0u) { atomicAdd(&args.deferred, cd); }
+    let cy = atomicLoad(&wg_tny); if (cy > 0u) { atomicAdd(&args.tiny, cy); }
+  }
+  // This workgroup owns 8 whole words of each bitset: plain stores, so nothing needs clearing
+  if (OCC && lid < 8u) {
+    let w = wgi * 8u + lid;
+    if (w < u.oc.x) {
+      atomicStore(&bits[nextOff() + w], atomicLoad(&wg_vis[lid]));
+      atomicStore(&bits[2u * u.oc.x + w], atomicLoad(&wg_def[lid]));
+    }
+  }
+  workgroupBarrier();
+  if (big) { list[wg_base + slot] = i; }
+  if (medA) { list[s.n - 1u - (wg_mbase + slotA)] = i; }
+  if (medB) { list[s.n - 1u - (wg_mbase + slotB)] = iB; }
+}
+
+// Phase 2: the deferred cubes. Each bounding sphere is tested against the Hi-Z of everything drawn so far
+// (phase 1, its cooperative pass and the hardware cubes); the survivors are packed, projected exactly
+// and tested again on their own pixel box and nearest corner. Hidden cubes are dropped whole; the rest
+// are drawn now: small ones inline, mid-size ones queued for the second cooperative pass.
+@compute @workgroup_size(256)
+fn occ(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
+  let wgi = wid.y * nwg.x + wid.x;
+  let i = wgi * 256u + lid;
+  if (lid == 0u) {
+    var a = 0u;
+    for (var k = 0u; k < 8u; k++) { if (wgi * 8u + k < u.oc.x) { a |= atomicLoad(&bits[2u * u.oc.x + wgi * 8u + k]); } }
+    wg_anyw = a;
+    atomicStore(&wg_med, 0u); atomicStore(&wg_tch, 0u); atomicStore(&wg_hid, 0u); atomicStore(&wg_tny, 0u); atomicStore(&wq_n, 0u);
+  }
+  if (lid < 8u) { atomicStore(&wg_vis[lid], 0u); }
+  if (workgroupUniformLoad(&wg_anyw) == 0u) { return; }   // nothing deferred among these 256 cubes
+  if (i < s.n && bitAt(2u * u.oc.x, i)) {
+${proc ? `    let h = seed(i); let P = vec3f(pxy[i], pzvx[i].x); let rad = genScale(h) * 0.8660254; let SA = vec2u(0u);`
+       : `    let B = b[i]; let P = B.p; let rad = unpack2x16float(B.sp).x * 0.8660254; let SA = vec2u(B.sp, B.ax);`}
+    let sb = sphereBox(P, rad);
+    if (sb.ok == 0u) { atomicAdd(&wg_tny, 1u); }
+    else if (sb.ok == 1u && occluded(sb)) { atomicAdd(&wg_hid, 1u); }
+    else { queueQ(lid, P, SA); }
+  }
+  workgroupBarrier();
+  if (lid == 0u) { wq_cnt = atomicLoad(&wq_n); }
+  let nq = workgroupUniformLoad(&wq_cnt);
+  var med = false; var iB = 0u;
+  if (lid < nq) {
+    let ln = wq_l[lid]; iB = wgi * 256u + ln;
+    let q = projectQ(iB, lid);
+    if (q.cls == 0u) { atomicAdd(&wg_tny, 1u); }
+    else if (q.wmin >= 2.5 * u.nf.x && occludedCube(q)) { atomicAdd(&wg_hid, 1u); }   // its exact box is hidden after all
+    else if (q.cls == 1u) { if (rasterSmall(iB, hashOf(iB), q) == 2u) { atomicAdd(&wg_tch, 1u); setVis(ln); } }
+    else { med = true; }   // mid-size (or, by rounding, just over): the second cooperative pass
+  }
+  var slot = 0u;
+  if (med) { slot = atomicAdd(&wg_med, 1u); }
+  workgroupBarrier();
+  if (lid == 0u) {
+    let cm = atomicLoad(&wg_med); if (cm > 0u) { wg_mbase = atomicAdd(&args.coop2, cm); }
+    let ct = atomicLoad(&wg_tch); if (ct > 0u) { atomicAdd(&args.touched, ct); }
+    let ch = atomicLoad(&wg_hid); if (ch > 0u) { atomicAdd(&args.hidden, ch); }
+    let cy = atomicLoad(&wg_tny); if (cy > 0u) { atomicAdd(&args.tiny, cy); }
+  }
+  if (lid < 8u) {
+    let v = atomicLoad(&wg_vis[lid]); let w = wgi * 8u + lid;
+    if (v != 0u && w < u.oc.x) { atomicOr(&bits[nextOff() + w], v); }
+  }
+  workgroupBarrier();
+  if (med) { list[s.n - 1u - (atomicLoad(&args.coop) + wg_mbase + slot)] = iB; }   // after phase 1's queue
+}
+
+// ---- Cooperative pass for mid-size cubes ----
+// Each workgroup takes 32 queued cubes at a time: one thread per cube sets up its faces into
+// workgroup memory, then all 64 threads walk the batch's pixels in runs of up to 8 along a row
+// (a prefix sum maps run -> cube), so the work per thread is the same whatever the cube sizes.
+// Runs twice with occlusion culling: phase 1's queue, then the occlusion pass's (COOP_C).
+const CB = 32u;
+var<workgroup> mE: array<f32, 1152>;   // CB x 12 edge equations x 3
+var<workgroup> mZ: array<f32, 288>;    // CB x 3 planes of 1/w x 3
+var<workgroup> mPay: array<u32, 96>;   // CB x 3 face payloads
+var<workgroup> mBox: array<u32, 64>;   // CB x (lo.x | lo.y << 16, width | runs per row << 16)
+var<workgroup> mOff: array<u32, 33>;   // prefix sum of runs
+var<workgroup> mIdx: array<u32, 32>;   // CB x body index
+var<workgroup> mWon: atomic<u32>;      // which of the CB cubes got past the hint somewhere
+var<workgroup> mN: u32;
+var<workgroup> mF: u32;
+@compute @workgroup_size(64)
+fn coop(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
+  if (lid == 0u) {
+    let a = atomicLoad(&args.coop);
+    mN = select(a, atomicLoad(&args.coop2), COOP_C);   // how many cubes this pass draws
+    mF = select(0u, a, COOP_C);                          // where they start in the queue
+  }
+  let total = workgroupUniformLoad(&mN);
+  let first = workgroupUniformLoad(&mF);
+  let stride = nwg.x * nwg.y * CB;
+  let W = u.hz.y;
+  for (var base = (wid.y * nwg.x + wid.x) * CB; base < total; base += stride) {
+    var runs = 0u;
+    if (lid == 0u) { atomicStore(&mWon, 0u); }
+    if (lid < CB && base + lid < total) {
+      let i = list[s.n - 1u - (first + base + lid)];
+      mIdx[lid] = i;
+${proc ? `      let P = vec3f(pxy[i], pzvx[i].x); let h = seed(i);`
+       : `      let B = b[i]; let P = B.p; let h = 0u;`}
+      let q = ${PROJ};
+      if (q.cls == 1u || q.cls == 4u || (q.cls == 3u && q.iw.x > 0.0)) {   // (rounding may turn a queued cube big: still draw it)
+        let F = faces(q);
+        let o = lid * 36u; let oz = lid * 9u;
+        ${unroll(12, e => `mE[o + ${3 * e}u] = F.E[${e}].x; mE[o + ${3 * e + 1}u] = F.E[${e}].y; mE[o + ${3 * e + 2}u] = F.E[${e}].z;`)}
+        ${unroll(3, e => `mZ[oz + ${3 * e}u] = F.Z[${e}].x; mZ[oz + ${3 * e + 1}u] = F.Z[${e}].y; mZ[oz + ${3 * e + 2}u] = F.Z[${e}].z;`)}
+        let k = colour(i, h);
+        mPay[lid * 3u] = payload(k, q.SX); mPay[lid * 3u + 1u] = payload(k, q.SY); mPay[lid * 3u + 2u] = payload(k, q.SZ);
+        let ext = vec2u(q.hi - q.lo + 1);
+        let rpr = (ext.x + 7u) / 8u;
+        mBox[lid * 2u] = u32(q.lo.x) | (u32(q.lo.y) << 16u);
+        mBox[lid * 2u + 1u] = ext.x | (rpr << 16u);
+        runs = rpr * ext.y;
+      }
+    }
+    if (lid < CB) { mOff[lid + 1u] = runs; }
+    workgroupBarrier();
+    if (lid == 0u) { mOff[0] = 0u; for (var j = 1u; j <= CB; j++) { mOff[j] += mOff[j - 1u]; } }
+    workgroupBarrier();
+    let sum = mOff[CB];
+    var won = 0u;
+    for (var t = lid; t < sum; t += 64u) {
+      var a = 0u; var z = CB;   // the cube j with mOff[j] <= t < mOff[j + 1]
+      for (var it = 0u; it < 5u; it++) { let m = (a + z) >> 1u; if (mOff[m] <= t) { a = m; } else { z = m; } }
+      let j = a; let r = t - mOff[j];
+      let lo = vec2u(mBox[j * 2u] & 0xffffu, mBox[j * 2u] >> 16u);
+      let wx = mBox[j * 2u + 1u] & 0xffffu; let rpr = mBox[j * 2u + 1u] >> 16u;
+      let row = r / rpr; let x0 = lo.x + (r - row * rpr) * 8u; let y = lo.y + row;
+      let nx = min(8u, lo.x + wx - x0);
+      var F: Faces;
+      let o = j * 36u; let oz = j * 9u;
+      ${unroll(12, e => `F.E[${e}] = vec3f(mE[o + ${3 * e}u], mE[o + ${3 * e + 1}u], mE[o + ${3 * e + 2}u]);`)}
+      ${unroll(3, e => `F.Z[${e}] = vec3f(mZ[oz + ${3 * e}u], mZ[oz + ${3 * e + 1}u], mZ[oz + ${3 * e + 2}u]);`)}
+      let pX = mPay[j * 3u]; let pY = mPay[j * 3u + 1u]; let pZ = mPay[j * 3u + 2u];
+      for (var m = 0u; m < nx; m++) {
+        let p = vec3f(f32(x0 + m) + 0.5, f32(y) + 0.5, 1.0);
+        let fi = faceAt(F, p);
+        if (fi == 3u) { continue; }
+        let zp = select(select(F.Z[2], F.Z[1], fi == 1u), F.Z[0], fi == 0u);
+        if (shadePx(y * W + x0 + m, dot(zp, p), select(select(pZ, pY, fi == 1u), pX, fi == 0u))) { won |= 1u << j; }
+      }
+    }
+    if (OCC) {   // cubes that got past the hint somewhere are visible: drawn first next frame
+      if (won != 0u) { atomicOr(&mWon, won); }
+      workgroupBarrier();
+      if (lid < CB && base + lid < total && ((atomicLoad(&mWon) >> lid) & 1u) == 1u) {
+        let i = mIdx[lid]; atomicOr(&bits[nextOff() + (i >> 5u)], 1u << (i & 31u));
+      }
+    }
+    workgroupBarrier();   // the next batch reuses the slots
+  }
+}`;
+};
+// Per-frame clear of the pixel buffer and depth hint, inside the timed compute pass
+const rasterClearWGSL = r64 => `
+@group(0) @binding(0) var<storage, read_write> fb: array<${r64 ? 'vec2u' : 'u32'}>;
+@group(0) @binding(1) var<storage, read_write> hint: array<u32>;
+@compute @workgroup_size(256)
+fn main(@builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) nwg: vec3u, @builtin(local_invocation_index) lid: u32) {
+  let i = (wid.y * nwg.x + wid.x) * 256u + lid;
+  if (i < arrayLength(&fb)) { ${r64 ? 'hint[i] = 0u; fb[i] = vec2u(0u);' : 'fb[i] = 0u;'} }
+}`;
+// Fullscreen resolve: pixel buffer -> colour + depth, depth-tested against the hardware-drawn big cubes
+const rasterResolveWGSL = r64 => RASTER_VIEW_WGSL + `
+@group(0) @binding(0) var<uniform> u: View;
+@group(0) @binding(1) var<storage, read> fb: array<${r64 ? 'vec2u' : 'u32'}>;
+@group(0) @binding(2) var<storage, read> pal: array<u32, 32>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
+}
+struct FO { @location(0) c: vec4f, @builtin(frag_depth) d: f32 }
+fn ndc(z: f32) -> f32 { let n = u.nf.x; let f = u.nf.y; return clamp(f / (f - n) - n * f / ((f - n) * z), 0.0, 1.0); }
+@fragment fn fs(@builtin(position) pos: vec4f) -> FO {
+  let v = fb[u32(pos.y) * u.hz.y + u32(pos.x)];
+  var o: FO;
+  ${r64 ? `if (v.y == 0u) { discard; }
+  o.c = vec4f(unpack4x8unorm(v.x).rgb, 1.0);
+  o.d = ndc(1.0 / bitcast<f32>(v.y));`
+        : `if (v == 0u) { discard; }
+  o.c = vec4f(unpack4x8unorm(pal[(v >> 7u) & 31u]).rgb * (0.32 + 0.78 * f32(v & 127u) / 127.0), 1.0);
+  o.d = ndc(f32(0xFFFFFu - (v >> 12u)) / u.nf.w);`}
+  return o;
+}`;
+// Hi-Z for Raster's occlusion pass: for every pixel and every 2, 4, 8 ... 64 px tile, the farthest surface drawn
+// so far, as the smallest 1/w key (0 when any pixel of the tile is still empty). A pixel counts the
+// compute raster's buffer and the hardware cubes' depth, whichever is nearer; both are rounded
+// farther, so a cube is only ever culled behind something that really is in front of it.
+// One workgroup per 64×64 px block, all 7 levels in one dispatch.
+const rasterHizWGSL = r64 => RASTER_VIEW_WGSL + `
+@group(0) @binding(0) var<uniform> u: View;
+@group(0) @binding(1) var<storage, read> fb: array<${r64 ? 'vec2u' : 'u32'}>;
+@group(0) @binding(2) var dep: texture_depth_2d;
+@group(0) @binding(3) var<storage, read_write> hzb: array<u32>;
+var<workgroup> lt: array<u32, 256>;
+fn key(p: vec2u) -> u32 {
+  let v = fb[p.y * u.hz.y + p.x];
+  ${r64 ? 'var k = v.y;   // 1/w of the nearest cube, exact'
+        : 'var k = select(bitcast<u32>(u.nf.w / f32(0xFFFFFu - (v >> 12u) + 2u)), 0u, v == 0u);   // from the 20-bit depth, rounded farther'}
+  let d = textureLoad(dep, vec2i(p), 0);
+  if (d < 1.0) {   // a hardware cube: 1/w from its depth, rounded farther
+    let n = u.nf.x; let f = u.nf.y;
+    k = max(k, bitcast<u32>((f - d * (f - n)) / (n * f) * 0.998));
+  }
+  return k;
+}
+fn put(L: u32, t: vec2u, v: u32) {
+  let T = 1u << L; let pw = (u.hz.y + T - 1u) >> L; let ph = (u.hz.z + T - 1u) >> L;
+  if (t.x < pw && t.y < ph) { hzb[u.ho[L >> 2u][L & 3u] + t.y * pw + t.x] = v; }
+}
+@compute @workgroup_size(16, 16)
+fn main(@builtin(workgroup_id) wid: vec3u, @builtin(local_invocation_id) l: vec3u) {
+  let p0 = wid.xy * 64u + l.xy * 4u;
+  var k: array<u32, 16>;
+  for (var y = 0u; y < 4u; y++) {
+    for (var x = 0u; x < 4u; x++) {
+      let p = p0 + vec2u(x, y);
+      var v = 0xFFFFFFFFu;   // pixels off the screen do not count
+      if (p.x < u.hz.y && p.y < u.hz.z) { v = key(p); put(0u, p, v); }
+      k[y * 4u + x] = v;
+    }
+  }
+  var m = 0xFFFFFFFFu;
+  for (var y = 0u; y < 2u; y++) {
+    for (var x = 0u; x < 2u; x++) {
+      let c = y * 8u + x * 2u;
+      let v = min(min(k[c], k[c + 1u]), min(k[c + 4u], k[c + 5u]));
+      put(1u, wid.xy * 32u + l.xy * 2u + vec2u(x, y), v);
+      m = min(m, v);
+    }
+  }
+  put(2u, wid.xy * 16u + l.xy, m);
+  lt[l.y * 16u + l.x] = m;
+  for (var L = 3u; L <= 6u; L++) {   // each level: the 2×2 minimum of the one below
+    workgroupBarrier();
+    let n = 64u >> L;
+    var v = 0u;
+    if (all(l.xy < vec2u(n))) {
+      let c = 2u * l.xy;
+      v = min(min(lt[c.y * 16u + c.x], lt[c.y * 16u + c.x + 1u]), min(lt[(c.y + 1u) * 16u + c.x], lt[(c.y + 1u) * 16u + c.x + 1u]));
+    }
+    workgroupBarrier();
+    if (all(l.xy < vec2u(n))) { lt[l.y * 16u + l.x] = v; put(L, wid.xy * n + l.xy, v); }
+  }
+}`;
+let rasterGPU = null;
+// Pipelines per variant (bit width × procedural or stored bodies × early-z × occlusion), compiled on first use
+async function getRasterPipes(device, format) {
+  if (rasterGPU?.device === device) return rasterGPU;
+  const C = GPUShaderStage.COMPUTE, F = GPUShaderStage.FRAGMENT;
+  const bgl = entries => device.createBindGroupLayout({ entries });
+  const E = (binding, type) => ({ binding, visibility: C, buffer: { type } });
+  // Every compute stage stays within 8 storage buffers, the WebGPU default: the palette is a uniform,
+  // the three visibility bitsets share one buffer, and main and the occlusion pass each bind only what
+  // they use (procedural bodies: the 3 state arrays at 2, 8, 9; stored bodies: 2 and the colours at 3).
+  const common = [E(0, 'uniform'), E(1, 'uniform'), E(2, 'storage'), E(4, 'storage'), E(5, 'storage'),
+    E(6, 'storage'), E(7, 'storage'), E(10, 'storage'), E(11, 'uniform')];
+  const mainLayouts = [bgl([...common, E(3, 'read-only-storage')]), bgl([...common, E(8, 'storage'), E(9, 'storage')])];   // [stored, procedural]
+  const occLayouts = [bgl([...common, E(3, 'read-only-storage'), E(12, 'read-only-storage')]), bgl([...common, E(8, 'storage'), E(12, 'read-only-storage')])];
+  const clearLayout = bgl([{ binding: 0, visibility: C, buffer: { type: 'storage' } }, { binding: 1, visibility: C, buffer: { type: 'storage' } }]);
+  const resolveLayout = bgl([{ binding: 0, visibility: F, buffer: { type: 'uniform' } },
+    { binding: 1, visibility: F, buffer: { type: 'read-only-storage' } }, { binding: 2, visibility: F, buffer: { type: 'read-only-storage' } }]);
+  const PL = l => device.createPipelineLayout({ bindGroupLayouts: [l] });
+  const memo = new Map(), once = (key, make) => { if (!memo.has(key)) memo.set(key, make()); return memo.get(key); };
+  const module = (r64, proc) => once(`mod${+r64}${+proc}`, () => device.createShaderModule({ code: rasterWGSL(r64, proc) }));
+  const compute = (r64, proc, entryPoint, layout, constants) => once(`${entryPoint}${+r64}${+proc}${JSON.stringify(constants)}`, () =>
+    device.createComputePipelineAsync({ layout: PL(layout), compute: { module: module(r64, proc), entryPoint, constants } }));
+  const ends = r64 => once(`ends${+r64}`, async () => {
+    const cm = device.createShaderModule({ code: rasterClearWGSL(r64) }), vm = device.createShaderModule({ code: rasterResolveWGSL(r64) });
+    const [clear, resolve, hiz] = await Promise.all([
+      device.createComputePipelineAsync({ layout: PL(clearLayout), compute: { module: cm, entryPoint: 'main' } }),
+      device.createRenderPipelineAsync({
+        layout: PL(resolveLayout), vertex: { module: vm, entryPoint: 'vs' },
+        fragment: { module: vm, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list' },
+        depthStencil: { format: 'depth24plus', depthWriteEnabled: false, depthCompare: 'less' }
+      }),
+      device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: rasterHizWGSL(r64) }), entryPoint: 'main' } })]);
+    return { clear, resolve, hiz };
+  });
+  const variant = async (r64, proc, ez, occ) => {
+    const k = { EARLY_Z: ez ? 1 : 0, OCC: occ ? 1 : 0 }, lm = mainLayouts[+proc], lo = occLayouts[+proc];
+    const [e, main, coop, coopC, occP] = await Promise.all([ends(r64),
+      compute(r64, proc, 'main', lm, k), compute(r64, proc, 'coop', lm, { ...k, COOP_C: 0 }),
+      occ ? compute(r64, proc, 'coop', lm, { ...k, COOP_C: 1 }) : null,
+      occ ? compute(r64, proc, 'occ', lo, k) : null]);
+    return { r64, ...e, main, coop, coopC, occ: occP, mainLayout: lm, occLayout: lo };
+  };
+  // Procedural scene creation, and the hexagon pipeline for big cubes that reads the same state arrays
+  const hm = device.createShaderModule({ code: ultraRenderWGSL(true) });
+  const [init, hexProc] = await Promise.all([
+    device.createComputePipelineAsync({ layout: 'auto', compute: { module: device.createShaderModule({ code: RASTER_INIT_WGSL }), entryPoint: 'init' } }),
+    device.createRenderPipelineAsync({
+      layout: 'auto', vertex: { module: hm, entryPoint: 'vs_hex' },
+      fragment: { module: hm, entryPoint: 'fs', targets: [{ format }] }, primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' }
+    })]);
+  // Probe the 64-bit path once with the default variant; anything that fails falls back to 32-bit
+  let r64 = false, err64 = device.features.has('atomic-vec2u-min-max') ? null : 'this browser + GPU does not offer atomic-vec2u-min-max';
+  if (!err64) {
+    try { await variant(true, true, true, true); r64 = true; }
+    catch (e) { err64 = e.message || String(e); console.warn('64-bit atomic raster unavailable, using 32-bit:', e); }
+  }
+  rasterGPU = { device, variant, init, hexProc, r64, err64, clearLayout, resolveLayout };
+  updateEnvUI();
+  return rasterGPU;
+}
+
+const cnum = x => x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e4 ? `${Math.round(x / 1e3)}k` : x.toLocaleString();
+// Population count of a 32-bit word
+const popc = x => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return Math.imul((x + (x >>> 4)) & 0x0F0F0F0F, 0x01010101) >>> 24; };
+
+async function rasterPath(kind, n) {
+  const g = await getGPU();
+  const { device, format } = g;
+  const [U, R, w] = await Promise.all([getUltraPipes(device, format), getRasterPipes(device, format), getWasm()]);
+  const proc = kind !== 'raster_stored', earlyZ = kind !== 'raster_noez', occ = kind !== 'raster_nohz';
+  let V = null, fallback = kind === 'raster32' ? null : R.err64;
+  if (kind !== 'raster32' && R.r64) {
+    try { V = await R.variant(true, proc, earlyZ, occ); }
+    catch (e) { fallback = e.message || String(e); console.warn('64-bit raster variant failed, using 32-bit:', e); }
+  }
+  if (!V) V = await R.variant(false, proc, earlyZ, occ);
+  // stride = bytes of state per cube; perBuf = bytes per cube in the largest buffer (what the per-buffer limit caps)
+  const stride = proc ? 24 : 32, perBuf = proc ? 8 : 32, lim = device.limits, maxB = Math.min(lim.maxStorageBufferBindingSize, lim.maxBufferSize);
+  if (n * perBuf > maxB)
+    throw new Error(`${n.toLocaleString()} bodies need ${(n * perBuf / 2 ** 20).toFixed(0)} MiB in one buffer; this GPU allows ${(maxB / 2 ** 20).toFixed(0)} MiB per buffer.`);
+  const cv = freshCanvas(), ctx = cv.getContext('webgpu');
+  ctx.configure({ device, format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  const S = GPUBufferUsage.STORAGE, D = GPUBufferUsage.COPY_DST;
+  const buf = (size, usage) => device.createBuffer({ size: Math.max(16, size), usage });
+  device.pushErrorScope('out-of-memory');
+  // procedural: st = [position x y, position z + velocity x, velocity y z], 8 B per cube each · stored: st = [32 B bodies] + col
+  const st = proc ? [buf(n * 8, S), buf(n * 8, S), buf(n * 8, S)] : [buf(n * 32, S)];
+  const col = proc ? null : buf(n * 4, S), list = buf(n * 4, S);
+  // Occlusion culling: 1 bit per cube in 3 bitsets (visible last frame, visible this frame, deferred), 0.375 B per cube
+  const words = Math.ceil(n / 32), bitsBuf = buf(occ ? words * 12 : 16, S | GPUBufferUsage.COPY_SRC);
+  const args = buf(48, S | GPUBufferUsage.INDIRECT | D | GPUBufferUsage.COPY_SRC);
+  const sbuf = buf(384, GPUBufferUsage.UNIFORM | D), vbufU = buf(256, GPUBufferUsage.UNIFORM | D), pal = buf(128, S | D | GPUBufferUsage.UNIFORM);
+  const owned = [...st, col, list, bitsBuf, args, sbuf, vbufU, pal].filter(Boolean);
+  const oom = await device.popErrorScope();
+  if (oom) { owned.forEach(b => b.destroy()); ctx.unconfigure(); throw new Error(`Not enough GPU memory for ${n.toLocaleString()} bodies: ${oom.message}`); }
+  device.queue.writeBuffer(args, 0, new Uint32Array([18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  device.queue.writeBuffer(pal, 0, new Uint32Array(PALETTE.map(c => (c[0] * 255 | 0) | (c[1] * 255 | 0) << 8 | (c[2] * 255 | 0) << 16 | 255 << 24)));
+
+  // The same GPU-side scene as Ultra (same generator): nothing about the bodies ever crosses the bus
+  const init = new ArrayBuffer(384), iF = new Float32Array(init), iU = new Uint32Array(init);
+  iF[26] = P.G; iF[27] = P.soft; iU[30] = n;
+  device.queue.writeBuffer(sbuf, 0, init);
+  const grid = grid2(device, n);
+  {
+    const ip = proc ? R.init : U.init, enc = device.createCommandEncoder(), p = enc.beginComputePass();
+    p.setPipeline(ip);
+    p.setBindGroup(0, device.createBindGroup({ layout: ip.getBindGroupLayout(0), entries: (proc ? [sbuf, ...st] : [sbuf, st[0], col, pal]).map((b, i) => ({ binding: i, resource: { buffer: b } })) }));
+    p.dispatchWorkgroups(...grid); p.end(); device.queue.submit([enc.finish()]);
+  }
+  const hexPipe = proc ? R.hexProc : U.hex;
+  const hexBG = device.createBindGroup({ layout: hexPipe.getBindGroupLayout(0), entries: (proc ? [vbufU, st[0], pal, list, st[1]] : [vbufU, st[0], col, list]).map((b, i) => ({ binding: i, resource: { buffer: b } })) });
+
+  // Size-dependent: the pixel buffer (8 B or 4 B per pixel), the depth hint, the depth target and the Hi-Z tiles
+  let fb = null, hint = null, depth = null, hzb = null, rasterBG = null, occBG = null, hizBG = null, clearBG = null, resolveBG = null;
+  let pixGrid = [1, 1], hizGrid = [1, 1], hzOff = [0, 0, 0, 0, 0, 0, 0, 0];
+  const mkTargets = () => {
+    fb?.destroy(); hint?.destroy(); depth?.destroy(); hzb?.destroy();
+    const W = cv.width, H = cv.height, px = W * H;
+    fb = buf(px * (V.r64 ? 8 : 4), S | GPUBufferUsage.COPY_SRC); hint = buf(V.r64 ? px * 4 : 16, S);   // dummy slot on the shared 32-bit layout
+    depth = device.createTexture({ size: [W, H], format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT | (occ ? GPUTextureUsage.TEXTURE_BINDING : 0) });
+    pixGrid = grid2(device, px);
+    hzOff = [0];   // Hi-Z levels 0-6 (1, 2, 4 ... 64 px tiles), one after another, then the total
+    for (let L = 0; L < 7; L++) hzOff.push(hzOff[L] + Math.ceil(W / (1 << L)) * Math.ceil(H / (1 << L)));
+    hzb = occ ? buf(hzOff[7] * 4, S | GPUBufferUsage.COPY_SRC) : null;
+    hizGrid = [Math.ceil(W / 64), Math.ceil(H / 64)];
+    const B = (layout, entries) => device.createBindGroup({ layout, entries: entries.map(([binding, r]) => ({ binding, resource: r instanceof GPUTextureView ? r : { buffer: r } })) });
+    const common = [[0, sbuf], [1, vbufU], [2, st[0]], [4, fb], [5, hint], [6, list], [7, args], [10, bitsBuf], [11, pal]];
+    rasterBG = B(V.mainLayout, [...common, ...(proc ? [[8, st[1]], [9, st[2]]] : [[3, col]])]);
+    occBG = occ ? B(V.occLayout, [...common, ...(proc ? [[8, st[1]]] : [[3, col]]), [12, hzb]]) : null;
+    hizBG = occ ? B(V.hiz.getBindGroupLayout(0), [[0, vbufU], [1, fb], [2, depth.createView()], [3, hzb]]) : null;
+    clearBG = B(R.clearLayout, [[0, fb], [1, hint]]);
+    resolveBG = B(R.resolveLayout, [[0, vbufU], [1, fb], [2, pal]]);
+  };
+  mkTargets();
+
+  // GPU time of every pass (timestamp pairs), shown in the HUD's "GPU by pass" line
+  const passNames = occ ? ['step', 'coop', 'HW', 'Hi-Z', 'occl', 'coop 2', 'resolve'] : ['step', 'coop', 'HW + resolve'];
+  const timer = gpuTimer(device, passNames.length);
+  const tw = k => timer ? { timestampWrites: timer.tw(k) } : {};
+  const Vb = new ArrayBuffer(256), VF = new Float32Array(Vb), VU = new Uint32Array(Vb);
+  VF.set(LIGHT, 36); VF[48] = NEAR; VF[49] = FAR; VF[51] = 1048574 / FAR; VU[44] = RASTER_TINY; VU[47] = RASTER_MAX_AREA; VU[52] = words;
+  const vpWasm = new Float32Array(w.memory.buffer, w.vp_ptr(), 16), cmdPtr = w.cmd_ptr();
+  const statRb = device.createBuffer({ size: 48, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  let rbBusy = false, tick = 0, dead = false, parity = 0;
+  let nBig = 0, nSplat = n, nWon = 0, nCoop = 0, nCoop2 = 0, nDef = 0, nHid = 0, nTiny = 0;
+  const bits = V.r64 ? 64 : 32;
+  const inView = () => nSplat + nBig, drawnNow = () => Math.max(0, nSplat + nBig - nHid - nTiny);
+
+  return {
+    canvas: cv, threads: 1, uploadBytes: 384 + 256, passNames,
+    variant: { atomics: bits, earlyZ, occlusion: occ, bodyBytes: stride, stateLayout: proc ? '3 arrays x 8 B' : '32 B struct + 4 B colour', fallback: fallback || null },
+    frame(t) {
+      const E = eyePos(t), VP = makeViewProj(E, cv.width / cv.height);
+      const a = performance.now();
+      w.tick_director(t, P.dt, directorLive ? 1 : 0);           // C/wasm: gameplay director
+      vpWasm.set(VP);
+      w.build_cmd_frame(t, P.dt, P.G, P.soft, P.wave, P.vdamp, n, 1);  // C/wasm: frustum planes + commands
+      const b0 = performance.now();
+      device.queue.writeBuffer(sbuf, 0, w.memory.buffer, cmdPtr, 384);
+      const f = 1 / Math.tan(FOV * Math.PI / 360);
+      VF.set(VP, 0); VF.set(viewMatrix(E), 16); VF[32] = E[0]; VF[33] = E[1]; VF[34] = E[2]; VF[35] = t;
+      VF[40] = f / (cv.width / cv.height); VF[41] = f; VF[42] = cv.width; VF[43] = cv.height; VU[45] = cv.width; VU[46] = cv.height;
+      VU[53] = parity; VU.set(hzOff, 56);
+      device.queue.writeBuffer(vbufU, 0, Vb);
+      parity ^= 1;   // this frame's "visible" bitset is next frame's "visible last frame"
+      const c0 = performance.now();
+
+      const enc = device.createCommandEncoder();
+      enc.clearBuffer(args, 4, 44);
+      // Phase 1: step every cube; draw last frame's visible ones (small inline, mid-size cooperatively)
+      // and every big one in hardware; defer the rest
+      let cp = enc.beginComputePass(tw(0));
+      cp.setPipeline(V.clear); cp.setBindGroup(0, clearBG); cp.dispatchWorkgroups(...pixGrid);
+      cp.setPipeline(V.main); cp.setBindGroup(0, rasterBG); cp.dispatchWorkgroups(...grid);
+      cp.end();
+      cp = enc.beginComputePass(tw(1));
+      cp.setPipeline(V.coop); cp.setBindGroup(0, rasterBG); cp.dispatchWorkgroups(RASTER_COOP_GROUPS);
+      cp.end();
+      const colorView = ctx.getCurrentTexture().createView(), depthView = depth.createView();
+      let pass = enc.beginRenderPass({
+        colorAttachments: [{ view: colorView, clearValue: { r: BG[0], g: BG[1], b: BG[2], a: 1 }, loadOp: 'clear', storeOp: 'store' }],
+        depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: occ ? 'store' : 'discard' },
+        ...tw(2)
+      });
+      pass.setPipeline(hexPipe); pass.setBindGroup(0, hexBG); pass.setIndexBuffer(U.hexIbuf, 'uint16'); pass.drawIndexedIndirect(args, 0);
+      if (!occ) { pass.setPipeline(V.resolve); pass.setBindGroup(0, resolveBG); pass.draw(3); }
+      pass.end();
+      if (occ) {
+        // Phase 2: Hi-Z of everything drawn so far, test every deferred cube against it, draw the survivors
+        cp = enc.beginComputePass(tw(3));
+        cp.setPipeline(V.hiz); cp.setBindGroup(0, hizBG); cp.dispatchWorkgroups(...hizGrid);
+        cp.end();
+        cp = enc.beginComputePass(tw(4));
+        cp.setPipeline(V.occ); cp.setBindGroup(0, occBG); cp.dispatchWorkgroups(...grid);
+        cp.end();
+        cp = enc.beginComputePass(tw(5));
+        cp.setPipeline(V.coopC); cp.setBindGroup(0, rasterBG); cp.dispatchWorkgroups(RASTER_COOP_GROUPS);
+        cp.end();
+        pass = enc.beginRenderPass({
+          colorAttachments: [{ view: colorView, loadOp: 'load', storeOp: 'store' }],
+          depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: 'discard' },
+          ...tw(6)
+        });
+        pass.setPipeline(V.resolve); pass.setBindGroup(0, resolveBG); pass.draw(3);
+        pass.end();
+      }
+      if (!rbBusy && ++tick % 8 === 0) { rbBusy = true; enc.copyBufferToBuffer(args, 0, statRb, 0, 48); }
+      const rb = timer?.resolve(enc);
+      device.queue.submit([enc.finish()]);
+      timer?.collect(rb);
+      if (rbBusy && statRb.mapState === 'unmapped') {
+        statRb.mapAsync(GPUMapMode.READ).then(() => {
+          if (dead) return;
+          const c = new Uint32Array(statRb.getMappedRange());
+          nBig = c[1]; nSplat = c[5]; nWon = c[6]; nCoop = c[7]; nCoop2 = c[8]; nDef = c[9]; nHid = c[10]; nTiny = c[11];
+          statRb.unmap(); rbBusy = false;
+        }).catch(() => { rbBusy = false; });
+      }
+      const d0 = performance.now();
+      return [b0 - a, c0 - b0, d0 - c0];
+    },
+    timer,
+    stats: () => ({ drawn: drawnNow(), inView: inView(), hidden: nHid, tiny: nTiny, deferred: nDef, hardware: nBig, coop: nCoop + nCoop2, won: nWon, atomics: bits, earlyZ, occlusion: occ }),
+    calls() {
+      const drawn = drawnNow(), pct = n ? (100 * (1 - drawn / n)).toFixed(0) : 0;
+      return `${cnum(drawn)} drawn (${pct}% culled${occ ? `, ${cnum(nHid)} hidden` : ''} · ${cnum(nTiny)} subpixel) · ${cnum(nCoop + nCoop2)} coop · ${cnum(nBig)} HW · ${bits}-bit${fallback ? ' (no 64)' : ''}${earlyZ ? '' : ' · no EZ'}${occ ? '' : ' · no HiZ'}`;
+    },
+    resize: mkTargets,
+    async debug() { // test hook: pixels the compute rasterizer filled, work per pass, occlusion counts
+      const px = cv.width * cv.height, bytes = px * (V.r64 ? 8 : 4);
+      const rd = size => device.createBuffer({ size: Math.max(16, size), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const visibleOffset = parity * words;   // capture before mapAsync, frames may continue while mapping
+      const n4 = hzOff[3] - hzOff[2];   // 4 px tiles
+      const fbR = rd(bytes), aR = rd(48), bR = occ ? rd(words * 12) : null, hR = occ ? rd(n4 * 4) : null;
+      const enc = device.createCommandEncoder();
+      enc.copyBufferToBuffer(fb, 0, fbR, 0, bytes); enc.copyBufferToBuffer(args, 0, aR, 0, 48);
+      if (occ) { enc.copyBufferToBuffer(bitsBuf, 0, bR, 0, words * 12); enc.copyBufferToBuffer(hzb, hzOff[2] * 4, hR, 0, n4 * 4); }
+      device.queue.submit([enc.finish()]);
+      const bufs = [fbR, aR, bR, hR].filter(Boolean);
+      await Promise.all(bufs.map(b => b.mapAsync(GPUMapMode.READ)));
+      const v = new Uint32Array(fbR.getMappedRange()), c = new Uint32Array(aR.getMappedRange()); let filled = 0;
+      if (V.r64) { for (let i = 1; i < v.length; i += 2) if (v[i]) filled++; } else { for (let i = 0; i < v.length; i++) if (v[i]) filled++; }
+      const r = { W: cv.width, H: cv.height, filled: filled / px, inView: c[5] + c[1], tiny: c[11], rasterized: c[5] - c[10] - c[11], hardware: c[1], coop: c[7], won: c[6],
+        atomics: bits, earlyZ, occlusion: occ, bodyBytes: stride, fallback };
+      if (occ) {
+        const bw = new Uint32Array(bR.getMappedRange()), hz = new Uint32Array(hR.getMappedRange());
+        let vis = 0, dfr = 0, tiles = 0;
+        for (let k = 0; k < words; k++) { vis += popc(bw[visibleOffset + k]); dfr += popc(bw[2 * words + k]); }
+        for (let k = 0; k < n4; k++) if (hz[k]) tiles++;
+        Object.assign(r, { coop2: c[8], deferred: c[9], hidden: c[10], visibleNext: vis, deferredBits: dfr, hizCovered: tiles / n4 });
+      }
+      bufs.forEach(b => { b.unmap(); b.destroy(); });
+      return r;
+    },
+    async readback(t, type = 'image/jpeg') {
+      this.frame(t);
+      const tex = ctx.getCurrentTexture(), w0 = tex.width, h0 = tex.height, bpr = Math.ceil(w0 * 4 / 256) * 256;
+      const rbuf = device.createBuffer({ size: bpr * h0, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = device.createCommandEncoder();
+      enc.copyTextureToBuffer({ texture: tex }, { buffer: rbuf, bytesPerRow: bpr }, [w0, h0]);
+      device.queue.submit([enc.finish()]);
+      await rbuf.mapAsync(GPUMapMode.READ);
+      const src = new Uint8Array(rbuf.getMappedRange()), img = new ImageData(w0, h0), bgra = format === 'bgra8unorm';
+      for (let y = 0; y < h0; y++) for (let x = 0; x < w0; x++) {
+        const i = y * bpr + x * 4, o = (y * w0 + x) * 4;
+        img.data[o] = src[i + (bgra ? 2 : 0)]; img.data[o + 1] = src[i + 1]; img.data[o + 2] = src[i + (bgra ? 0 : 2)]; img.data[o + 3] = 255;
+      }
+      rbuf.destroy();
+      const c2 = document.createElement('canvas'); c2.width = w0; c2.height = h0;
+      c2.getContext('2d').putImageData(img, 0, 0);
+      return c2.toDataURL(type, 0.78);
+    },
+    dispose() {
+      dead = true; timer?.dispose();
+      owned.forEach(b => b.destroy());
+      if (statRb.mapState === 'unmapped') statRb.destroy();
+      fb?.destroy(); hint?.destroy(); depth?.destroy(); hzb?.destroy(); ctx.unconfigure();
     }
   };
 }
@@ -2006,24 +3162,36 @@ function fmtBytes(b, fps) {
 }
 
 let token = 0, cur = null, curId = null, t = 0, last = 0, acc = null, sampler = null, busy = false, abortBench = false, sceneCache = null, resized = false;
-const resetAcc = () => (acc = { n: 0, ft: 0, s: 0, y: 0, r: 0, g: 0, gn: 0, t0: performance.now() });
+const resetAcc = () => (acc = { n: 0, ft: 0, s: 0, y: 0, r: 0, g: 0, gn: 0, p: null, t0: performance.now() });
+const fmtMs = v => v >= 10 ? v.toFixed(1) : v.toFixed(2);
 
 let frameCount = 0;
+let paused = false;   // test hook: freeze the animation so two paths can render the identical frame
 function loop(now) {
   requestAnimationFrame(loop);
-  if (!cur) return;
+  if (!cur || paused) return;
   frameCount++;
   if (resized) { resized = false; sizeCanvas(); cur.resize(); }
   const ft = last ? now - last : 0; last = now; t += P.dt;
   let s;
   try { s = cur.frame(t); } catch (e) { fail(e); return; }
-  const g = cur.gpuMs?.() ?? NaN;
-  if (Number.isFinite(g)) { acc.g += g; acc.gn++; }
+  const sample = cur.timer?.sample;
+  const point = [s[0] + s[1] + s[2], NaN];
+  const windowStats = acc;   // a slow readback still belongs to this mode and HUD interval
+  sample?.then(result => {
+    if (!result) return;
+    const { ms, passMs } = result;
+    point[1] = ms;
+    windowStats.g += ms; windowStats.gn++;
+    if (passMs) {
+      if (!windowStats.p) windowStats.p = passMs.map(() => 0);
+      passMs.forEach((v, k) => { windowStats.p[k] += v; });
+    }
+  });
   acc.n++; acc.ft += ft; acc.s += s[0]; acc.y += s[1]; acc.r += s[2];
-  const cpuTot = s[0] + s[1] + s[2];
-  sparkHist.push([cpuTot, g]);
+  sparkHist.push(point);
   if (sparkHist.length > 120) sparkHist.shift();
-  sampler?.push([ft, ...s, g]);
+  sampler?.push([ft, ...s, sample]);
 
   if (now - acc.t0 > 350) {
     const fps = acc.n * 1000 / (now - acc.t0);
@@ -2033,10 +3201,13 @@ function loop(now) {
     $('h-sync').textContent = fmt(acc.y / acc.n) + ' ms';
     $('h-render').textContent = fmt(acc.r / acc.n) + ' ms';
     $('h-gpu').textContent = acc.gn ? fmt(acc.g / acc.gn) + ' ms' : 'n/a';
+    const pn = cur.passNames;
+    $('h-pass-row').hidden = !(pn && acc.p);
+    if (pn && acc.p) $('h-pass').textContent = pn.map((nm, k) => `${nm} ${fmtMs(acc.p[k] / acc.gn)}`).join(' · ');
     $('h-bw').textContent = fmtBytes(cur.uploadBytes ?? 0, fps);
     $('h-calls').textContent = cur.calls();
     const mInfo = MODES.find(m => m.id === curId);
-    $('h-mode').textContent = mInfo ? mInfo.short + (cur.threads > 1 ? ` ×${cur.threads}` : '') : '–';
+    $('h-mode').textContent = mInfo ? `${gradeOf(mInfo)} ${mInfo.short}` + (cur.threads > 1 ? ` ×${cur.threads}` : '') : '–';
     drawSpark();
     resetAcc();
   }
@@ -2048,15 +3219,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function setMode(id) {
   const n = +$('count').value;
   const mInfo0 = MODES.find(m => m.id === id);
-  if (mInfo0 && n > capOf(mInfo0)) {
+  if (!mInfo0) return false;
+  if (n > capOf(mInfo0)) {
     $('msg').textContent = id === 'mesh'
       ? `three.js Mesh is capped at ${MESH_MAX.toLocaleString()} objects to keep the browser responsive. Lower count or use InstancedMesh.`
-      : `${mInfo0.name} is capped at ${capOf(mInfo0).toLocaleString()} objects (CPU-side scene). Use a Resident Ultra path above 1M.`;
+      : mInfo0.ultra ? `${n.toLocaleString()} bodies need ${(n * (mInfo0.bufBytes || mInfo0.bodyBytes || 32) / 2 ** 20).toFixed(0)} MiB in one buffer; this GPU's per-buffer limit allows ${capOf(mInfo0).toLocaleString()} bodies on this path.`
+      : `${mInfo0.name} is capped at ${capOf(mInfo0).toLocaleString()} objects (CPU-side scene). Use a Resident Ultra or Raster path above 1M.`;
     return false;
   }
   const my = ++token;
   try { cur?.dispose(); } catch {}
-  cur = null; curId = id; paintControls();
+  cur = null; curId = id; $('h-pass-row').hidden = true; paintControls();
   $('msg').textContent = `Initializing ${MODES.find(m => m.id === id)?.name}…`;
   await sleep(24);
   if (my !== token) return false;
@@ -2064,7 +3237,7 @@ async function setMode(id) {
   if (!isUltra && (!sceneCache || sceneCache.n !== n)) sceneCache = makeScene(n);
   const isThree = id === 'mesh' || id === 'inst' || id === 'instc' || id === 'twgpu';
   let p;
-  try { p = await (isUltra ? ultraPath(id, n) : (isThree ? threePath : gpuPath)(id, sceneCache)); }
+  try { p = await (isUltra ? (mInfo0.raster ? rasterPath : ultraPath)(id, n) : (isThree ? threePath : gpuPath)(id, sceneCache)); }
   catch (e) { if (my === token) fail(e); return false; }
   if (my !== token) { try { p.dispose(); } catch {} return false; }
 
@@ -2078,15 +3251,37 @@ async function setMode(id) {
   return true;
 }
 
+// The selected version in plain words, right under the buttons
+function paintModeInfo() {
+  const m = modeById(curId), el = $('mode-info');
+  if (!m) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.className = `mode-info gr-${m.grade[0]}`;
+  el.innerHTML = `${badge(m)}<b>${esc(m.name)}</b><span class="mi-meta">id ${m.id} · group ${tierOf(m).n} · ${m.best ? 'best in its group' : m.tag === 'ablation' ? 'ablation' : 'grade ' + m.grade}</span>
+    <div>${esc(m.plain)}</div>
+    <div class="mi-why"><b>Why this grade:</b> ${esc(m.why)}${m.needs ? ` <b>Needs:</b> ${esc(m.needs)}.` : ''}</div>`;
+}
+// What the Upload setting does, and whether the selected version uses it
+function paintCtrlHelp() {
+  const ring = $('transport').value === 'ring', m = modeById(curId), uses = m && m.tier === 'cpu';
+  $('ctrl-help').innerHTML = `<b>Upload</b> (group 2 only: the versions that send per-cube records every frame): ` +
+    `${ring ? '' : '<b>'}queue.writeBuffer${ring ? '' : '</b>'} = the browser copies the records to the GPU for us. ` +
+    `${ring ? '<b>' : ''}MAP_WRITE ring ×3${ring ? '</b>' : ''} = we write them straight into one of three GPU staging buffers the CPU can see, and the GPU copies that into place; three, so the CPU never waits for one the GPU is still reading. ` +
+    (m ? (uses ? `${esc(m.short)} uses it.` : `${esc(m.short)} does not use it${m.tier === 'three' ? ' (Three.js uploads through its own renderer)' : ' (no per-cube upload)'}.`) : '') +
+    ` <a href="#guide">Guide</a>`;
+}
+
 function paintControls() {
   document.querySelectorAll('.seg button').forEach(b => {
-    const id = b.dataset.id;
+    const id = b.dataset.id, m = modeById(id);
     const needGPU = id !== 'mesh' && id !== 'inst' && id !== 'instc';
     const needIso = id === 'gct';
     b.setAttribute('aria-pressed', id === curId);
     b.disabled = busy || (needGPU && !navigator.gpu) || (needIso && !self.crossOriginIsolated);
-    if (needIso && !self.crossOriginIsolated) b.title = 'Requires Cross-Origin Isolation (python3 serve.py)';
+    b.title = (needIso && !self.crossOriginIsolated ? 'Locked here: needs a cross-origin isolated page (python3 serve.py).\n' : needGPU && !navigator.gpu ? 'Locked: this browser has no WebGPU.\n' : '') + modeTip(m);
   });
+  paintModeInfo();
+  paintCtrlHelp();
   $('count').disabled = busy;
   $('suite').disabled = busy;
   $('transport').disabled = busy;
@@ -2236,6 +3431,15 @@ function suiteTimings() {
   return { warm: 1000, meas: 2500 };
 }
 
+// Average GPU ms of each named pass over the measured frames: { step: 4.1, coop: 0.6, ... }
+function passAverages(names, rows) {
+  if (!rows.length) return undefined;
+  return Object.fromEntries(names.map((nm, k) => {
+    const v = rows.map(r => r[k]).filter(Number.isFinite);
+    return [nm, v.length ? +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(3) : null];
+  }));
+}
+
 async function runSingleCountBench(n, warmMs, measMs, labelPrefix = '') {
   $('count').value = String(n);
   sceneCache = n <= CPU_MAX ? makeScene(n) : null;
@@ -2243,10 +3447,11 @@ async function runSingleCountBench(n, warmMs, measMs, labelPrefix = '') {
 
   for (const m of MODES) {
     if (abortBench) break;
-    if (n > capOf(m)) { out.push({ id: m.id, name: m.name, short: m.short, skipped: `over ${capOf(m).toLocaleString()}` }); continue; }
-    if (m.id !== 'mesh' && m.id !== 'inst' && m.id !== 'instc' && !navigator.gpu) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'no WebGPU' }); continue; }
-    if (m.id === 'gct' && !self.crossOriginIsolated) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'needs COOP/COEP (serve.py)' }); continue; }
-    if (!await setMode(m.id)) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'init failed' }); continue; }
+    const row0 = { id: m.id, name: m.name, short: m.short, grade: m.grade, best: !!m.best, group: m.tier, plain: m.plain };
+    if (n > capOf(m)) { out.push({ ...row0, skipped: `over ${capOf(m).toLocaleString()}, this GPU's limit for this version` }); continue; }
+    if (m.id !== 'mesh' && m.id !== 'inst' && m.id !== 'instc' && !navigator.gpu) { out.push({ ...row0, skipped: 'no WebGPU' }); continue; }
+    if (m.id === 'gct' && !self.crossOriginIsolated) { out.push({ ...row0, skipped: 'needs COOP/COEP (serve.py)' }); continue; }
+    if (!await setMode(m.id)) { out.push({ ...row0, skipped: 'init failed: ' + $('msg').textContent }); continue; }
     busy = true; paintControls();
 
     $('msg').textContent = `${labelPrefix}Benchmarking ${m.name} @ ${n.toLocaleString()}: warm-up…`;
@@ -2261,27 +3466,34 @@ async function runSingleCountBench(n, warmMs, measMs, labelPrefix = '') {
     await sleep(measMs);
     const S = sampler || [], dur = performance.now() - t0;
     sampler = null;
-    if (!S.length) { out.push({ id: m.id, name: m.name, short: m.short, skipped: 'no samples' }); continue; }
+    if (!S.length) { out.push({ ...row0, skipped: 'no samples' }); continue; }
 
     const avg = k => S.reduce((a, r) => a + r[k], 0) / S.length;
     const fts = S.map(r => r[0]).sort((a, b) => a - b);
     const cpus = S.map(r => r[1] + r[2] + r[3]).sort((a, b) => a - b);
-    const gpus = S.map(r => r[4]).filter(Number.isFinite);
+    // Drain only readbacks submitted in this measurement window, after stopping the FPS clock.
+    const timings = (await Promise.all(S.map(r => r[4]))).filter(Boolean);
+    const gpus = timings.map(r => r.ms);
     const fps = S.length * 1000 / dur;
     const upBytes = cur?.uploadBytes ?? 0;
 
     out.push({
-      id: m.id, name: m.name, short: m.short, frames: S.length, fps,
+      ...row0, frames: S.length, fps,
       frameP50: fts[fts.length >> 1], frameP95: fts[Math.floor(fts.length * 0.95)],
       cpuP50: cpus[cpus.length >> 1], cpuP95: cpus[Math.floor(cpus.length * 0.95)],
       sim: avg(1), sync: avg(2), render: avg(3),
       cpu: avg(1) + avg(2) + avg(3),
+      gpuSamples: gpus.length,
       gpu: gpus.length ? gpus.reduce((a, b) => a + b, 0) / gpus.length : null,
       uploadMB: upBytes / (1024 * 1024),
       uploadGBs: (upBytes * fps) / 1e9,
       threads: cur?.threads ?? 1,
       transport: $('transport').value,
-      drawn: cur?.stats?.().drawn
+      drawn: cur?.stats?.().drawn,
+      ...(cur?.passNames ? { gpuPasses: passAverages(cur.passNames, timings.map(r => r.passMs)) } : {}),
+      ...(cur?.variant ? { atomics: cur.variant.atomics, earlyZ: cur.variant.earlyZ, occlusion: cur.variant.occlusion, bodyBytes: cur.variant.bodyBytes, stateLayout: cur.variant.stateLayout,
+        hardware: cur.stats?.().hardware, coop: cur.stats?.().coop, hidden: cur.variant.occlusion ? cur.stats?.().hidden : undefined,
+        tiny: cur.stats?.().tiny, fallback: cur.variant.fallback || undefined } : {})
     });
     drawResults(out, n, false);
   }
@@ -2305,10 +3517,11 @@ async function bench() {
 
   if (isSweep) {
     sweepHistory.clear();
-    for (let idx = 0; idx < SWEEP_COUNTS.length; idx++) {
+    const counts = SWEEP_COUNTS.filter(c => c <= gpuCeiling());
+    for (let idx = 0; idx < counts.length; idx++) {
       if (abortBench) break;
-      lastN = SWEEP_COUNTS[idx];
-      lastOut = await runSingleCountBench(lastN, warm, meas, `[Sweep ${idx + 1}/${SWEEP_COUNTS.length}] `);
+      lastN = counts[idx];
+      lastOut = await runSingleCountBench(lastN, warm, meas, `[Sweep ${idx + 1}/${counts.length}] `);
       drawSweepChart();
     }
   } else {
@@ -2325,9 +3538,15 @@ async function bench() {
   }
 
   results = {
+    about: 'Resident benchmark results: the same scene of moving cubes drawn by each version (id) in turn. Lower ms is better; fps is capped by the display refresh, so compare gpu ms between versions at the cap. "fields" explains every key of a result row and "grades" the grade letters. Every version and option is explained by window.__bench.describe() in the page, and in README.md and AGENTS.md at github.com/palamudin/Resident.',
+    fields: RESULT_FIELDS,
+    grades: Object.fromEntries(GRADES),
+    gradeNote: GRADE_NOTE,
     count: lastN,
     suite: $('suite').value,
     transport: $('transport').value,
+    transportMeaning: $('transport').value === 'ring' ? 'MAP_WRITE ring ×3: group 2 writes into mapped GPU staging buffers, the GPU copies them into place' : 'queue.writeBuffer: the browser copies group 2\'s per-cube records to the GPU',
+    device: deviceInfo(),
     crossOriginIsolated: self.crossOriginIsolated,
     date: new Date().toISOString(),
     ua: navigator.userAgent,
@@ -2352,14 +3571,14 @@ function drawResults(out, n, done) {
 
   $('cpu').innerHTML = out.map(r => {
     if (r.skipped) {
-      return `<div class="row skipped"><div class="lab"><span class="rname">${r.name}</span><span class="rmeta">skipped (${r.skipped})</span></div></div>`;
+      return `<div class="row skipped"><div class="lab"><span class="rname">${badge(modeById(r.id))}${r.name}</span><span class="rmeta">skipped (${r.skipped})</span></div></div>`;
     }
     const mult = base && r.cpu > 0 ? (base.cpu / r.cpu) : 1;
-    const badge = base && r.id !== base.id ? `<span class="badge-x">${fmt(mult, 1)}× vs InstJS</span>` : '';
+    const vsBadge = base && r.id !== base.id ? `<span class="badge-x">${fmt(mult, 1)}× vs ${base.short}</span>` : '';
     const thLbl = r.id === 'gct' ? ` (${r.threads}T)` : '';
     return `<div class="row">
       <div class="lab">
-        <span><span class="rname">${r.name}${thLbl}</span>${badge}</span>
+        <span><span class="rname">${badge(modeById(r.id))}${r.name}${thLbl}</span>${vsBadge}</span>
         <span class="rmeta"><b>${fmt(r.cpu)} ms</b>${r.gpu != null ? ` · GPU ${fmt(r.gpu)} ms` : ''}</span>
       </div>
       <div class="track">
@@ -2372,7 +3591,7 @@ function drawResults(out, n, done) {
         <span>upload ${fmt(r.sync)}ms</span>
         <span>submit ${fmt(r.render)}ms</span>
         <span>P95 ${fmt(r.cpuP95)}ms</span>
-        <span>copy ${r.uploadMB < 0.01 ? '384 B' : fmt(r.uploadMB, 1) + ' MB/f'}</span>
+        <span>copy ${r.uploadMB < 0.01 ? Math.round(r.uploadMB * 1048576) + ' B' : fmt(r.uploadMB, 1) + ' MB/f'}</span>
       </div>
     </div>`;
   }).join('');
@@ -2380,7 +3599,7 @@ function drawResults(out, n, done) {
   $('fps').innerHTML = ok.map(r => `
     <div class="row">
       <div class="lab">
-        <span class="rname">${r.name}${r.id === 'gct' ? ` (${r.threads}T)` : ''}</span>
+        <span class="rname">${badge(modeById(r.id))}${r.name}${r.id === 'gct' ? ` (${r.threads}T)` : ''}</span>
         <span class="rmeta">${fmt(r.fps, 1)} fps · frame P50 ${fmt(r.frameP50, 1)}ms / P95 ${fmt(r.frameP95, 1)}ms</span>
       </div>
       <div class="track"><i style="width:${(r.fps / maxF * 100).toFixed(2)}%;background:var(--c-sync)"></i></div>
@@ -2394,16 +3613,17 @@ function drawResults(out, n, done) {
   const gct = ok.find(r => r.id === 'gct');
   const hyb = ok.find(r => r.id === 'hybrid') || ok.find(r => r.id === 'gpu');
   const ult = ok.find(r => r.id === 'ultra');
+  const ras = ok.find(r => r.id === 'raster');
 
   const gOk = ok.filter(r => r.gpu != null), maxG = Math.max(...gOk.map(r => r.gpu), 1e-6);
   $('gpuchart').innerHTML = gOk.length ? gOk.map(r => `
     <div class="row">
       <div class="lab">
-        <span class="rname">${r.name}</span>
-        <span class="rmeta"><b>${fmt(r.gpu)} ms GPU</b>${r.drawn != null ? ` · drew ${r.drawn.toLocaleString()} of ${n.toLocaleString()} (${fmt(100 * (1 - r.drawn / n), 0)}% culled)` : ''}</span>
+        <span class="rname">${badge(modeById(r.id))}${r.name}</span>
+        <span class="rmeta"><b>${fmt(r.gpu)} ms GPU</b> · ${r.gpuSamples}/${r.frames} timed${r.drawn != null ? ` · ${r.atomics ? 'rasterized' : 'drew'} ${r.drawn.toLocaleString()} of ${n.toLocaleString()} (${fmt(100 * (1 - r.drawn / n), 0)}% culled)` : ''}${r.atomics ? ` · ${r.atomics}-bit atomics` : ''}</span>
       </div>
       <div class="track"><i style="width:${(r.gpu / maxG * 100).toFixed(2)}%;background:var(--c-rend)"></i></div>
-    </div>`).join('') : '<div class="row"><div class="lab"><span class="mute">No GPU timings: this adapter does not expose timestamp-query.</span></div></div>';
+    </div>`).join('') : '<div class="row"><div class="lab"><span class="mute">No GPU timestamp samples were available for this run.</span></div></div>';
   const bestCpu = gct || gc16 || gc;
 
   if (done && ok.length >= 2) {
@@ -2427,11 +3647,15 @@ function drawResults(out, n, done) {
 
     const ref = ok.find(r => r.id === 'mesh') || inst;
     const hero = hyb || bestCpu;
-    if (!ref && ult) {
-      $('headline').textContent = `${n.toLocaleString()} cubes`;
-      $('sub').textContent = `Above 1M only GPU-created scenes run. Resident Ultra: ${fmt(ult.fps, 1)} fps, ${fmt(ult.cpu)} ms CPU` +
-        (ult.gpu != null ? `, ${fmt(ult.gpu)} ms GPU` : '') + (ult.drawn != null ? `, ${ult.drawn.toLocaleString()} cubes drawn after culling.` : '.') +
-        ok.filter(r => r.id !== 'ultra' && r.gpu != null).map(r => ` ${r.name}: ${fmt(r.gpu)} ms GPU.`).join('');
+    const top = ras || ult;
+    const nohz = ok.find(r => r.id === 'raster_nohz');
+    const comparison = ras?.gpu != null && nohz?.gpu != null
+      ? `Raster used ${fmt(ras.gpu)} ms GPU with Hi-Z and ${fmt(nohz.gpu)} ms without it.` : '';
+    if (!ref && top) {
+      $('headline').textContent = `${n.toLocaleString()} cubes${comparison ? ' · ' + comparison : ''}`;
+      $('sub').textContent = `${n > CPU_MAX ? 'Above 1M only GPU-created scenes run. ' : ''}${top.name}: ${fmt(top.fps, 1)} fps, ${fmt(top.cpu)} ms CPU` +
+        (top.gpu != null ? `, ${fmt(top.gpu)} ms GPU` : '') + (top.drawn != null ? `, ${top.drawn.toLocaleString()} cubes ${top === ras ? 'rasterized' : 'drawn after culling'}.` : '.') +
+        ok.filter(r => r.id !== top.id && r.gpu != null).map(r => ` ${r.name}: ${fmt(r.gpu)} ms GPU.`).join('');
     }
     if (ref && hero) {
       $('headline').textContent = `${fmt(ref.cpu / Math.max(hero.cpu, 0.005), 1)}× less CPU`;
@@ -2441,7 +3665,8 @@ function drawResults(out, n, done) {
         (gc16 ? `Raw WebGPU + 16-byte packed C/Wasm used ${fmt(gc16.cpu)} ms (${fmt(gc16.uploadMB, 1)} MB/frame)` : '') +
         (gct ? `, scaling to ${fmt(gct.sim)} ms sim across ${gct.threads} Wasm threads. ` : '. ') +
         (hyb ? `${hyb.name} eliminated per-body uploads (384 B command frame) for ${fmt(hyb.cpu)} ms total CPU. ` : '') +
-        (ult && ult.gpu != null ? `Resident Ultra then attacked the GPU floor: ${fmt(ult.gpu)} ms GPU` + (hyb?.gpu != null ? ` vs ${fmt(hyb.gpu)} ms (${fmt(hyb.gpu / ult.gpu, 1)}× less)` : '') + (ult.drawn != null ? `, drawing ${ult.drawn.toLocaleString()} of ${n.toLocaleString()} cubes.` : '.') : '');
+        (ult?.gpu != null ? `Ultra used ${fmt(ult.gpu)} ms GPU. ` : '') +
+        (comparison || (ras?.gpu != null ? `Raster used ${fmt(ras.gpu)} ms GPU.` : ''));
     }
   }
 }
@@ -2450,21 +3675,32 @@ function drawResults(out, n, done) {
 function drawSweepChart() {
   if (sweepHistory.size < 2) { $('sweep-box').style.display = 'none'; return; }
   $('sweep-box').style.display = 'block';
-  const counts = [...sweepHistory.keys()].sort((a, b) => a - b);
-  const seriesDefs = [
+  sweepSVG('sweep-chart', 'cpu', [
     { id: 'inst', label: 'Three.js Instanced (JS)', color: '#94a3b8' },
     { id: 'instc', label: 'Three.js + C/Wasm', color: '#f59e0b' },
     { id: 'gc', label: 'WebGPU + C/Wasm 32B', color: '#38bdf8' },
     { id: 'gc16', label: 'WebGPU + C/Wasm 16B', color: '#34d399' },
     { id: 'gct', label: 'WebGPU + C Threads', color: '#a3e635' },
     { id: 'hybrid', label: 'Hybrid C + Indirect', color: '#fb7185' }
-  ];
-
+  ]);
+  sweepSVG('sweep-gpu', 'gpu', [
+    { id: 'hybrid', label: 'Hybrid C + Indirect', color: '#fb7185' },
+    { id: 'ultra_nohz', label: 'Ultra − HiZ', color: '#c084fc' },
+    { id: 'ultra', label: 'Resident Ultra', color: '#a855f7' },
+    { id: 'raster_nohz', label: 'Raster − HiZ', color: '#a3e635' },
+    { id: 'raster_noez', label: 'Raster − early-z', color: '#67e8f9' },
+    { id: 'raster32', label: 'Raster 32-bit', color: '#22d3ee' },
+    { id: 'raster_stored', label: 'Raster 32 B bodies', color: '#fb923c' },
+    { id: 'raster', label: 'Resident Raster', color: '#facc15' }
+  ]);
+}
+function sweepSVG(el, key, seriesDefs) {
+  const counts = [...sweepHistory.keys()].sort((a, b) => a - b);
   const W = 640, H = 250, padL = 52, padR = 20, padT = 16, padB = 34;
   const xLog = c => Math.log10(c);
   const xMin = xLog(counts[0]), xMax = xLog(counts[counts.length - 1]);
   let maxY = 1;
-  counts.forEach(c => sweepHistory.get(c).forEach(r => { if (!r.skipped && r.id !== 'mesh') maxY = Math.max(maxY, r.cpu); }));
+  counts.forEach(c => sweepHistory.get(c).forEach(r => { if (!r.skipped && r.id !== 'mesh' && seriesDefs.some(d => d.id === r.id) && Number.isFinite(r[key])) maxY = Math.max(maxY, r[key]); }));
   const yLog = v => Math.log10(Math.max(0.03, v));
   const yMin = Math.log10(0.03), yMax = Math.log10(maxY * 1.25);
 
@@ -2488,18 +3724,18 @@ function drawSweepChart() {
   seriesDefs.forEach(s => {
     const pts = [];
     counts.forEach(c => {
-      const rec = sweepHistory.get(c)?.find(r => r.id === s.id && !r.skipped);
-      if (rec) pts.push([sx(c), sy(rec.cpu), rec.cpu]);
+      const rec = sweepHistory.get(c)?.find(r => r.id === s.id && !r.skipped && Number.isFinite(r[key]));
+      if (rec) pts.push([sx(c), sy(rec[key]), rec[key]]);
     });
     if (pts.length < 2) return;
     paths += `<polyline fill="none" stroke="${s.color}" stroke-width="2.2" points="${pts.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}"/>`;
     pts.forEach(p => { paths += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.5" fill="${s.color}"><title>${s.label}: ${fmt(p[2])} ms</title></circle>`; });
-    leg += `<span style="--c:${s.color}">${s.label}</span>`;
+    leg += `<span style="--c:${s.color}">${gradeOf(modeById(s.id))} ${s.label}</span>`;
   });
 
-  $('sweep-chart').innerHTML = `
+  $(el).innerHTML = `
     <div class="legend" style="margin-bottom:8px">${leg}</div>
-    <svg id="sweep-svg" viewBox="0 0 ${W} ${H}">${grid}${paths}</svg>`;
+    <svg viewBox="0 0 ${W} ${H}">${grid}${paths}</svg>`;
 }
 
 /* ---------- Publication Exports (JSON, Markdown, CSV) ---------- */
@@ -2510,29 +3746,39 @@ async function copyText(str, label) {
 
 $('copy-json').addEventListener('click', () => results && copyText(JSON.stringify(results, null, 2), 'Results JSON'));
 
-$('copy-md').addEventListener('click', () => {
-  if (!results) return;
-  const rows = [
-    `### Benchmark @ ${results.count.toLocaleString()} dynamic cubes (${results.transport === 'ring' ? 'MAP_WRITE Ring' : 'queue.writeBuffer'})`,
-    '',
-    '| Path | CPU Total (ms) | Sim (ms) | Upload (ms) | Submit (ms) | GPU Pass (ms) | FPS | Upload / frame |',
-    '|---|---:|---:|---:|---:|---:|---:|---:|'
+// A report a person or an agent can read without this page: environment, grades, numbers, and what each version does
+function reportMarkdown(R) {
+  const d = R.device, up = r => r.uploadMB < 0.01 ? `${Math.round(r.uploadMB * 1048576)} B` : `${fmt(r.uploadMB, 1)} MiB`;
+  const L = [
+    `### Resident benchmark: ${R.count.toLocaleString()} cubes`, '',
+    `${browserName()} · GPU: ${d?.adapter || 'unknown'} · 64-bit atomics: ${d?.atomics64 ?? 'n/a'} · timestamp queries: ${d?.timestampQuery ? 'yes' : 'no'} · cross-origin isolated: ${R.crossOriginIsolated ? 'yes' : 'no'} · upload for group 2: ${R.transport === 'ring' ? 'MAP_WRITE ring ×3' : 'queue.writeBuffer'} · suite: ${R.suite} · ${R.date.slice(0, 10)}`, '',
+    `Grades: ${GRADE_NOTE}`, '',
+    '| Grade | Version | id | CPU ms | GPU ms | Timed frames | FPS | Frame P50 / P95 ms | Cubes drawn | Upload / frame |',
+    '|---|---|---|---:|---:|---:|---:|---:|---:|---:|'
   ];
-  for (const r of results.results) {
-    if (r.skipped) rows.push(`| ${r.name} | _skipped (${r.skipped})_ | – | – | – | – | – | – |`);
-    else rows.push(`| ${r.name}${r.id === 'gct' ? ` (${r.threads}T)` : ''} | **${fmt(r.cpu)}** | ${fmt(r.sim)} | ${fmt(r.sync)} | ${fmt(r.render)} | ${r.gpu != null ? fmt(r.gpu) : 'n/a'} | ${fmt(r.fps, 1)} | ${r.uploadMB < 0.01 ? '384 B' : fmt(r.uploadMB, 1) + ' MB'} |`);
+  for (const r of R.results) {
+    const g = `${r.grade ?? ''}${r.best ? '★' : ''}`;
+    if (r.skipped) L.push(`| ${g} | ${r.name} | \`${r.id}\` | _skipped: ${r.skipped}_ | | | | | | |`);
+    else L.push(`| ${g} | ${r.name}${r.id === 'gct' ? ` (${r.threads}T)` : ''} | \`${r.id}\` | ${fmt(r.cpu)} | ${r.gpu != null ? fmt(r.gpu) : 'n/a'} | ${r.gpuSamples}/${r.frames} | ${fmt(r.fps, 1)} | ${fmt(r.frameP50, 1)} / ${fmt(r.frameP95, 1)} | ${r.drawn != null ? r.drawn.toLocaleString() : 'all'} | ${up(r)} |`);
   }
-  copyText(rows.join('\n'), 'Markdown table');
-});
+  L.push('', 'Columns: CPU ms = CPU time per frame (moving the cubes + uploading + submitting GPU work). GPU ms averages successful timestamp reads. Timed frames shows the sample count over all measured frames. FPS is capped by the display refresh, so compare GPU ms between versions at the cap. Cubes drawn = after culling. Upload = bytes sent from CPU to GPU per frame.', '', 'Versions:');
+  for (const r of R.results) {
+    const m = modeById(r.id);
+    L.push(`- \`${r.id}\` ${r.grade ?? ''}${r.best ? '★' : ''} ${r.name}: ${m?.plain ?? ''}${r.atomics ? ` Ran with ${r.atomics}-bit pixels${r.fallback ? ` (${r.fallback})` : ''}.` : ''}`);
+  }
+  if (R.sweep) L.push('', `Scaling sweep over ${Object.keys(R.sweep).length} counts: use Copy JSON or Download CSV for every count.`);
+  return L.join('\n');
+}
+$('copy-md').addEventListener('click', () => { if (results) copyText(reportMarkdown(results), 'Markdown report'); });
 
 $('dl-csv').addEventListener('click', () => {
   if (!results) return;
-  const lines = ['count,id,name,threads,cpu_ms,sim_ms,upload_ms,submit_ms,cpu_p95_ms,gpu_ms,fps,upload_mb'];
+  const lines = ['count,id,grade,best_in_group,group,name,threads,transport,cpu_ms,sim_ms,upload_ms,submit_ms,cpu_p95_ms,gpu_ms,fps,frame_p50_ms,frame_p95_ms,upload_mb,drawn,atomics,frames,gpu_samples,occlusion,hidden,tiny,coop,hardware'];
   const sets = results.sweep ? Object.entries(results.sweep) : [[results.count, results.results]];
   for (const [cnt, arr] of sets) {
     for (const r of arr) {
       if (r.skipped) continue;
-      lines.push([cnt, r.id, `"${r.name}"`, r.threads, fmt(r.cpu, 4), fmt(r.sim, 4), fmt(r.sync, 4), fmt(r.render, 4), fmt(r.cpuP95, 4), r.gpu != null ? fmt(r.gpu, 4) : '', fmt(r.fps, 2), fmt(r.uploadMB, 4)].join(','));
+      lines.push([cnt, r.id, r.grade ?? '', r.best ? 1 : 0, r.group ?? '', `"${r.name}"`, r.threads, r.transport, fmt(r.cpu, 4), fmt(r.sim, 4), fmt(r.sync, 4), fmt(r.render, 4), fmt(r.cpuP95, 4), r.gpu != null ? fmt(r.gpu, 4) : '', fmt(r.fps, 2), fmt(r.frameP50, 3), fmt(r.frameP95, 3), fmt(r.uploadMB, 4), r.drawn ?? '', r.atomics ?? '', r.frames, r.gpuSamples, r.occlusion ?? '', r.hidden ?? '', r.tiny ?? '', r.coop ?? '', r.hardware ?? ''].join(','));
     }
   }
   const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
@@ -2542,6 +3788,18 @@ $('dl-csv').addEventListener('click', () => {
 });
 
 /* ---------- Boot & UI Wiring ---------- */
+const atomics64Status = () => !gpu ? 'pending' : !gpu.device.features.has('atomic-vec2u-min-max')
+  ? 'no (atomic-vec2u-min-max unavailable, using 32-bit pixels)'
+  : !rasterGPU ? 'offered (Raster not started yet)' : rasterGPU.r64 ? 'supported' : 'offered but the 64-bit shader failed: ' + rasterGPU.err64;
+// Browsers may omit backend and driver details.
+const backendStr = () => { const i = gpu?.adapter?.info; if (!i) return 'pending'; const sm = i.d3dShaderModel; const b = [i.backend, i.type, sm ? `D3D shader model ${Math.floor(sm / 10)}.${sm % 10}` : '', i.vkDriverVersion ? `Vulkan driver ${i.vkDriverVersion}` : ''].filter(Boolean).join(' · '); return b || 'not reported by the browser'; };
+const adapterName = () => { const i = gpu?.adapter?.info; return i ? [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' ') : null; };
+const browserName = () => (navigator.userAgent.match(/(Edg|Firefox|Chrome)\/\d+/) || ['unknown browser'])[0].replace('/', ' ').replace('Edg ', 'Edge ');
+const deviceInfo = () => gpu ? {
+  adapter: adapterName(), features: gpu.device.features.size, timestampQuery: gpu.device.features.has('timestamp-query'),
+  maxBufferSize: gpu.device.limits.maxBufferSize, maxStorageBufferBindingSize: gpu.device.limits.maxStorageBufferBindingSize,
+  cubeCeiling: { raster: gpuCeiling(), ultra: Math.floor(GPU_BIND / 32) }, atomics64: atomics64Status(), backend: backendStr()
+} : null;
 function updateEnvUI() {
   const hasGPU = !!navigator.gpu;
   const iso = self.crossOriginIsolated;
@@ -2554,32 +3812,51 @@ function updateEnvUI() {
   const info = gpu?.adapter?.info;
   const gpuStr = info ? `${info.vendor || ''} ${info.architecture || ''} ${info.device || ''} ${info.description || ''}`.trim() : (hasGPU ? 'pending adapter' : 'unavailable');
   const tsStr = gpu ? (gpu.device.features.has('timestamp-query') ? 'enabled' : 'not supported by adapter') : 'pending';
+  const L = gpu?.device.limits, mib = v => `${Math.round(v / 2 ** 20).toLocaleString()} MiB`;
+  const capStr = gpu ? `\nDevice (maxed out): ${gpu.device.features.size} features · max buffer ${mib(L.maxBufferSize)} · max storage binding ${mib(L.maxStorageBufferBindingSize)} · ` +
+    `cube ceiling ${gpuCeiling().toLocaleString()} (Raster: 3 arrays × 8 B per cube) / ${Math.floor(GPU_BIND / 32).toLocaleString()} (Ultra and Raster 32 B: 32 B per cube) · subgroups: ${gpu.device.features.has('subgroups') ? 'yes' : 'no'}\n` +
+    `64-bit atomics: ${atomics64Status()}\nBackend: ${backendStr()}` : '';
   $('env').textContent =
     `User-Agent: ${navigator.userAgent}\n` +
-    `WebGPU: ${gpuStr}  |  Timestamp Queries: ${tsStr}\n` +
+    `WebGPU: ${gpuStr}  |  Timestamp Queries: ${tsStr}${capStr}\n` +
     `Cross-Origin Isolated (SharedArrayBuffer + Wasm Threads): ${iso ? `yes (${cores} logical cores)` : 'no — run: python3 serve.py -> http://localhost:8080'}`;
 }
 
-for (const tier of ['three', 'cpu', 'gpu', 'ultra']) {
-  $(`modes-${tier}`).innerHTML = MODES.filter(m => m.tier === tier)
-    .map(m => `<button data-id="${m.id}" aria-pressed="false">${m.short}<span class="tag">${m.tag}</span></button>`).join('');
-}
+$('tier-grid').innerHTML = TIERS.map(T => `<div class="tier" data-tier="${T.id}">
+  <div class="tier-lbl"><span>${T.n}. ${esc(T.name)}</span><span>${esc(T.mem)}</span></div>
+  <div class="tier-plain">${esc(T.plain)}</div>
+  <div class="seg" id="modes-${T.id}">${MODES.filter(m => m.tier === T.id).map(m =>
+    `<button data-id="${m.id}" aria-pressed="false" aria-label="${esc(`${m.name}, grade ${m.grade}${m.best ? ', best in group' : ''}`)}" title="${esc(modeTip(m))}">${badge(m)}${esc(m.short)}<span class="tag">${esc(m.tag)}</span></button>`).join('')}</div>
+</div>`).join('');
+$('grade-legend').innerHTML = esc(GRADE_NOTE).replace('★', '<b>★</b>') + ' <a href="#guide">What each grade means</a>.';
+const dl = rows => rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+$('g-note').textContent = GRADE_NOTE;
+$('g-grades').innerHTML = GRADES.map(([g, v]) => `<dt><span class="gr gr-${g}">${g}</span></dt><dd>${esc(v)} <span class="small">Versions: ${MODES.filter(m => m.grade[0] === g).map(m => esc(`${m.short} (${gradeOf(m)})`)).join(', ')}.</span></dd>`).join('');
+$('g-hud').innerHTML = dl(HUD_HELP);
+$('g-opts').innerHTML = dl(OPTIONS_HELP);
+$('g-terms').innerHTML = dl(GLOSSARY);
+$('g-agents').textContent = AGENT_NOTE;
 
 $('arch-tbody').innerHTML = MODES.map(m => {
   const up1M = m.bytesPerObj > 0 ? `${(m.bytesPerObj * 1000000 / (1024 * 1024)).toFixed(1)} MiB` : `${m.fixedBytes} B`;
-  const rec = m.bytesPerObj === 64 ? '64 B (f32×16 mat4)' : m.bytesPerObj === 32 ? '32 B (f32×8 pos+quat)' : m.bytesPerObj === 16 ? '16 B (f16×4 + snorm16×4)' : m.ultra ? 'GPU-created, 32 B packed body' : 'GPU-resident (48 B SoA/AoS)';
+  const rec = m.bytesPerObj === 64 ? '64 B (f32×16 mat4)' : m.bytesPerObj === 32 ? '32 B (f32×8 pos+quat)' : m.bytesPerObj === 16 ? '16 B (f16×4 + snorm16×4)' : m.raster ? (m.bodyBytes === 24 ? 'GPU-created 24 B state (3 × 8 B arrays) + 8 B/pixel' : 'GPU-created 32 B body + 8 B/pixel') : m.ultra ? 'GPU-created, 32 B packed body' : 'GPU-resident (48 B SoA/AoS)';
   return `<tr data-id="${m.id}">
-    <td><b>${m.name}</b></td>
+    <td>${badge(m)}</td>
+    <td><b>${m.name}</b><br><span class="mono small">${m.id}</span></td>
+    <td class="desc-cell"><span style="color:var(--ink)">${esc(m.plain)}</span><details><summary class="small">Technical detail</summary>${m.desc}</details></td>
     <td class="mono">${m.simLbl}</td>
     <td>${m.apiLbl}</td>
     <td class="mono">${rec}</td>
     <td class="mono">${up1M}</td>
     <td class="mono">${m.drawLbl}</td>
-    <td class="desc-cell">${m.desc}</td>
   </tr>`;
 }).join('');
 
 $('count').innerHTML = COUNTS.map(c => `<option value="${c}"${c === 100000 ? ' selected' : ''}>${c.toLocaleString()}</option>`).join('');
+// Counts above what this GPU's per-buffer limit holds (8 B per body per buffer for Raster) are greyed out once the device exists
+function refreshCountOptions() {
+  for (const o of $('count').options) { const over = +o.value > gpuCeiling(); o.disabled = over; o.textContent = (+o.value).toLocaleString() + (over ? ' (over GPU limit)' : ''); }
+}
 {
   const maxC = Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 32));
   const opts = [];
@@ -2595,9 +3872,10 @@ document.querySelector('.tier-grid').addEventListener('click', e => {
 $('count').addEventListener('change', () => {
   if (!curId || busy) return;
   const nn = +$('count').value, cm = MODES.find(m => m.id === curId);
-  setMode(cm && nn > capOf(cm) ? (navigator.gpu ? (nn > CPU_MAX ? 'ultra' : 'gc16') : 'instc') : curId);
+  setMode(cm && nn > capOf(cm) ? (navigator.gpu ? (nn > CPU_MAX ? 'raster' : 'gc16') : 'instc') : curId);
 });
 $('transport').addEventListener('change', () => {
+  paintCtrlHelp();
   if (!busy && (curId === 'gjs' || curId === 'gc' || curId === 'gc16' || curId === 'gct')) setMode(curId);
 });
 $('run').addEventListener('click', () => { if (!busy) bench(); });
@@ -2608,17 +3886,59 @@ syncCamButtons();
 requestAnimationFrame(loop);
 setMode(navigator.gpu ? 'gc16' : 'instc');
 
+// Test and automation hooks. describe() returns everything the page explains, as JSON.
+const BENCH_HOOKS = {
+  'describe()': 'everything this page explains, as JSON: groups, versions with grades, options, live-panel fields, result fields, terms, device',
+  'modes()': 'every version: id, group, grade, best in group, plain and technical description, needs, and whether it runs on this device',
+  'explain(idOrTerm)': 'one version (by id) or one term, option or live-panel field (by name), in plain words',
+  'count(n)': 'choose the object count (one of the Objects options this GPU can hold); true if accepted, false and no change otherwise',
+  'setMode(id)': 'switch to a version, returning true when ready or false for an invalid or unavailable version',
+  'bench()': 'run the suite chosen in the page; results then in results',
+  'results': 'the last finished run, with fields explained (same as Copy JSON)',
+  'report()': 'the last run as the Markdown report (same as Copy Markdown Report)',
+  'info()': 'device features and limits as granted, cube ceilings, 64-bit atomics',
+  'passes()': 'Ultra and Raster pass names with the latest completed GPU timings in ms, or null timings if unavailable',
+  'debug()': 'Ultra and Raster visibility stats, including Raster pixel coverage, queue lengths, deferred bits, hidden and subpixel counts',
+  'snap(type)': 'read back the current frame as a data URL',
+  'pause(on)': 'freeze the animation (render the identical frame in two versions)',
+  'zoom(on)': 'the Zoom Inside camera', 'camera({yaw, pitch, dist})': 'manual camera, e.g. {yaw: 0.7, pitch: 0.04, dist: 9} is inside the cloud',
+  'pulse()': 'a C/wasm shockwave', 'freezeFrustum()': 'toggle the frozen culling frustum (Hybrid)'
+};
+const modesHere = () => MODES.map(m => ({
+  id: m.id, group: m.tier, groupName: tierOf(m).name, grade: m.grade, best: !!m.best, name: m.name, button: m.short, tag: m.tag,
+  plain: m.plain, why: m.why, needs: m.needs || null, technical: m.desc, maxCubesHere: capOf(m),
+  runsHere: (m.id === 'mesh' || m.id === 'inst' || m.id === 'instc' || !!navigator.gpu) && (m.id !== 'gct' || self.crossOriginIsolated)
+}));
 window.__bench = { debug: () => cur?.debug?.(),
+  describe: () => ({
+    about: 'Resident: one deterministic scene of orbiting, spinning cubes drawn by 18 versions in 5 groups, from Three.js to a GPU compute rasterizer, to measure what each browser 3D technique buys. Repository: github.com/palamudin/Resident3d (README.md, AGENTS.md).',
+    gradeNote: GRADE_NOTE, grades: Object.fromEntries(GRADES), groups: TIERS, modes: modesHere(),
+    options: Object.fromEntries(OPTIONS_HELP), livePanel: Object.fromEntries(HUD_HELP), glossary: Object.fromEntries(GLOSSARY),
+    resultFields: RESULT_FIELDS, counts: COUNTS, device: deviceInfo(), hooks: BENCH_HOOKS, current: curId
+  }),
+  modes: modesHere,
+  explain: key => {
+    const m = modesHere().find(x => x.id === key); if (m) return m;
+    const k = String(key).toLowerCase(), hit = [...GLOSSARY, ...OPTIONS_HELP, ...HUD_HELP].find(([t]) => t.toLowerCase().includes(k));
+    return hit ? { term: hit[0], text: hit[1] } : null;
+  },
+  count: n => { const o = [...$('count').options].find(o => +o.value === +n && !o.disabled); if (!o) return false; $('count').value = o.value; return true; },   // anything else leaves the selection alone
+  report: () => results && reportMarkdown(results),
+  pause: v => { paused = !!v; last = 0; },
+  zoom: v => { camState.zoomed = !!v; syncCamButtons(); },
+  camera: o => { Object.assign(camState, { auto: false }, o); syncCamButtons(); },   // e.g. { yaw: 0.7, pitch: 0.04, dist: 9 }: inside the disk
+  info: () => gpu && { features: [...gpu.device.features], limits: Object.fromEntries(Object.keys(Object.getPrototypeOf(gpu.device.limits)).filter(k => typeof gpu.device.limits[k] === 'number').map(k => [k, gpu.device.limits[k]])), cap: gpuCeiling(), ultraCap: Math.floor(GPU_BIND / 32), maxBufferBytes: GPU_BIND, raster64: rasterGPU ? !!rasterGPU.r64 : null, raster64Error: rasterGPU?.err64 ?? null },
   bench,
   setMode,
   pulse: () => triggerPulseAt(22, 0, 18),
   freezeFrustum: () => $('btn-frustum').click(),
   get results() { return results; },
-  async snap() {
+  passes: () => cur?.passNames ? { names: cur.passNames, ms: cur.timer?.latest?.passMs ?? null, total: cur.timer?.latest?.ms ?? null } : null,
+  async snap(type) {
     if (!cur) return null;
-    if (cur.readback) return cur.readback(t);
+    if (cur.readback) return cur.readback(t, type);
     cur.frame(t);
-    return canvas.toDataURL('image/jpeg', 0.78);
+    return canvas.toDataURL(type || 'image/jpeg', 0.78);
   }
 };
 }

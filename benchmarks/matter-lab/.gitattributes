@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.webp binary
+*.wasm binary
+*.jpg binary
+*.cmd -text
+README.txt -text
