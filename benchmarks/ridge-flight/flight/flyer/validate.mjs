@@ -44,6 +44,51 @@ updateCloudsurfFlyer(root,{seconds:1.3,pitch:.2,bank:.32,strafe:-.1,gust:2.8,boo
 assert.notDeepEqual(Array.from(wing.geometry.attributes.position.array),old)
 assert.ok(Math.abs(arm.rotation.x)>.001)
 assert.deepEqual(Array.from(wing.geometry.attributes.position.array.slice(0,3)),old.slice(0,3),'fixed sewn anchor must stay put')
+// The 22-vertex sleeve start must remain buried in the torso across
+// the visible pose presets. Full-body rolls share the same model transform.
+const torso=root.getObjectByName('Suit_shell'),side=torso.material.side
+torso.material.side=T.DoubleSide
+let shoulderAnchors=0
+for(const pitch of [-.86,0,.65])for(const bank of [-1.1,0,1.1])
+  for(const strafe of [-1,0,1])for(const seconds of [0,.51,1.3])for(const [wingTuck,wingFlare] of [[0,0],[1,0],[0,1]]){
+    updateCloudsurfFlyer(root,{seconds,pitch,bank,strafe,gust:4,boosting:true,wingTuck,wingFlare})
+    root.updateMatrixWorld(true)
+    for(const limb of ['L','R']){
+      const mesh=root.getObjectByName('Arm_'+limb+'_skin_shell'),pos=mesh.geometry.attributes.position,joint=new T.Vector3()
+      for(let j=0;j<22;j++)joint.add(new T.Vector3().fromBufferAttribute(pos,j))
+      joint.multiplyScalar(1/22).applyMatrix4(mesh.matrixWorld)
+      const ray=new T.Raycaster(joint,new T.Vector3(.083,.021,1).normalize())
+      assert.equal(ray.intersectObject(torso,false).length%2,1)
+      shoulderAnchors++
+    }
+  }
+torso.material.side=side
+function sampleWing(wingTuck,wingFlare){
+  updateCloudsurfFlyer(root,{wingTuck,wingFlare})
+  root.updateMatrixWorld(true)
+  const points=['ArmMembrane_L','ArmMembrane_R'].map(name=>{
+    const mesh=root.getObjectByName(name),g=mesh.geometry
+    return new T.Vector3().fromBufferAttribute(g.attributes.position,g.attributes.position.count-1).applyMatrix4(mesh.matrixWorld)
+  })
+  const span=points[0].distanceTo(points[1])
+  let area=0
+  root.traverse(o=>{
+    if(!o.name.startsWith('ArmMembrane')&&!o.name.startsWith('Tail'))return
+    const p=o.geometry.attributes.position,idx=o.geometry.index.array
+    for(let offset=0;offset<idx.length;offset+=3){
+      const [a,b,c]=[idx[offset],idx[offset+1],idx[offset+2]]
+      area+=.5*Math.abs((p.getX(b)-p.getX(a))*(p.getY(c)-p.getY(a))-
+        (p.getY(b)-p.getY(a))*(p.getX(c)-p.getX(a)))
+    }
+  })
+  return [span,area,...points.flatMap(x=>x.toArray())]
+}
+const neutral=sampleWing(0,0),tucked=sampleWing(1,0),flared=sampleWing(0,1)
+assert.ok(tucked[0]<neutral[0]*.79,JSON.stringify({neutral,tucked}))
+assert.ok(tucked[1]<neutral[1]*.77&&flared[1]>neutral[1]*1.08,JSON.stringify({neutral,tucked,flared}))
+assert.deepEqual(sampleWing(1,1),tucked)
+const envelope=Array.from({length:101},(_,i)=>sampleWing(i/100,.51)[0])
+assert.ok(envelope.every((x,i)=>Number.isFinite(x)&&(i===0||Math.abs(x-envelope[i-1])<.02)))
 updateCloudsurfFlyer(root)
 const glb=await new GLTFExporter().parseAsync(root,{binary:true})
 const loaded=await new GLTFLoader().parseAsync(glb,'')
@@ -53,4 +98,4 @@ const size=bounds.getSize(new T.Vector3()).toArray()
 const importedSize=new T.Box3().setFromObject(loaded.scene,true).getSize(new T.Vector3()).toArray()
 assert.ok(importedSize.every((v,i)=>Math.abs(v-size[i])<1e-6))
 await writeFile(new URL('./cloudsurf-flyer.glb',import.meta.url),Buffer.from(glb))
-console.log(JSON.stringify({triangles:tri,draws:draw,boundsMetres:size,glbBytes:glb.byteLength,glbReload:true}))
+console.log(JSON.stringify({triangles:tri,draws:draw,boundsMetres:size,glbBytes:glb.byteLength,glbReload:true,shoulderAnchors,span:{neutral:neutral[0],tucked:tucked[0],flared:flared[0]},airPanelFrontalProjectedAreaM2:{neutral:neutral[1],tucked:tucked[1],flared:flared[1]}}))

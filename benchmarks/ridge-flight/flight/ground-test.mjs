@@ -631,3 +631,33 @@ test('directional free look exposes and moves the body without steering or chang
   repeat(p,strafe,120)
   assert.ok(p.flyerState().strafe>.6&&!p.showFlyer())
 })
+
+test('live suit pose tucks smoothly in all four tricks, opens on braking, and settles after release',async()=>{
+  const {BOOST_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const {MANEUVER}=await import('./aerobatics.mjs')
+  const options={domain,environment,heightAt:()=>0,start:{...st,y:650,speed:45},profile:BOOST_PROFILE}
+  for(const kind of [MANEUVER.left,MANEUVER.right,MANEUVER.dive,MANEUVER.rise]){
+    const p=createPilot(options)
+    assert.equal(p.flyerState().wingTuck,0)
+    const tap=STUNT_IDLE.slice(); tap[11]=kind
+    p.step(tap)
+    assert.ok(p.flyerState().wingTuck>0&&p.flyerState().wingTuck<.16)
+    repeat(p,STUNT_IDLE,31)
+    assert.ok(p.flyerState().wingTuck>.96)
+    repeat(p,STUNT_IDLE,259)
+    assert.equal(p.flyerState().wingTuck,0)
+  }
+  const p=createPilot(options)
+  const brake=STUNT_IDLE.slice(); brake[3]=1
+  repeat(p,brake,120)
+  assert.ok(p.flyerState().wingFlare>.499&&p.flyerState().wingFlare<=.5)
+  brake[3]=3
+  repeat(p,brake,120)
+  assert.ok(p.flyerState().wingFlare>.999)
+  repeat(p,STUNT_IDLE,120)
+  assert.ok(p.flyerState().wingFlare<.001)
+  // Reading a visual pose is side-effect-free and not part of the tape schema.
+  const before=p.snapshot()
+  p.flyerState()
+  assert.deepEqual(p.snapshot(),before)
+})

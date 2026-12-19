@@ -117,7 +117,13 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   let airSpeed=origin.speed,flightPitch=-Math.asin(initial.s)
   let aimPitch=flightPitch+pitch*.43,strafeSpeed=0,viewYaw=yaw,viewPitch=aimPitch
   const stunts=stuntProfile(profile)?createManeuvers():null
-  let wingContacts=0,wasCarving=false,strideInput=0,pitchInput=0
+  let wingContacts=0,wasCarving=false,strideInput=0,pitchInput=0,wingTuck=0
+  // Visual envelope only. Fixed ticks keep the fold continuous through a
+  // paused frame or abrupt release; neither cloth nor camera feeds the solver.
+  function updateWingTuck(target){
+    wingTuck=mix(wingTuck,target,1-Math.exp(-DT*(target>wingTuck?15:8)))
+    if(wingTuck<.0001)wingTuck=0
+  }
   const thrustNose=(tilt=stunts?.tilt??0)=>{
     const nose=clamp(aimPitch+.45*pitch,-1.29,1.17)
     return tilt?mix(nose,Math.sign(tilt)*1.48,Math.abs(tilt)):nose
@@ -193,6 +199,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
             airSpeed=Math.hypot(v.x,v.z);gustSpeed=0;updraft=0;contact=false;boosting=false
             leftBrake=rightBrake=rollRate=yawRate=strafeSpeed=bank=pitch=0
             wasCarving=false
+            if(directional)updateWingTuck(0)
             wasHeld=boost===1;charging(0);updateHeadMotion(true);tick++
             minHeight=Math.min(minHeight,y);maxHeight=Math.max(maxHeight,y)
             return
@@ -228,6 +235,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       leftBrake=mix(leftBrake,(airbrakes&1)?1:0,DT*7.5)
       rightBrake=mix(rightBrake,(airbrakes&2)?1:0,DT*7.5)
       const brake=(leftBrake+rightBrake)*.5,differential=leftBrake-rightBrake
+      if(directional)updateWingTuck(spinning||stunts?.roll||stunts?.flip?1:0)
       const sideXBody=Math.cos(yaw),sideZBody=-Math.sin(yaw)
       let sideForce=legacy?0:clamp((-(lean/127)*6.6-strafeSpeed)*2.5,-7.6,7.6)
       if(spinning||carve)sideForce=clamp((-(lean/127)*6.6*(spinning?0:1-Math.abs(carve))-strafeSpeed)*2.5,-7.6,7.6)
@@ -396,6 +404,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       const q=stuntView(quaternion(yaw,nose,grounded?0:-bank),false)
       return {orientation:q,airborne:!grounded,pitch:nose,bank,strafe:strideInput,
         pitchInput,seconds:tick*DT,gust:gustSpeed,airspeed:airSpeed,boosting,
+        wingTuck:grounded?0:wingTuck,wingFlare:grounded?0:(leftBrake+rightBrake)*.5,
         groundStride:stride,groundSpeed:grounded?Math.hypot(v.x,v.z):0}
     },
     snapshot(){return {tick,seconds:tick*DT,position:[x,y,z],yaw,pitch,bank,velocity:[v.x,v.y,v.z],airSpeed,aimYaw,...(!legacy&&{aimPitch,strafeSpeed}),aimEngaged,rightLook,head:[headYaw,headPitch],airbrakes:[leftBrake,rightBrake],rollRate,yawRate,

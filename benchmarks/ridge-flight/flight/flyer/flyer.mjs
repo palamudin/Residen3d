@@ -14,22 +14,41 @@ export function createCloudsurfFlyer(){
     light:[0xf5a445,.3,.2],ceramic:[0x49545a,.75,.13]
   }
   p.skin=[0x725449,.83,0];p.lensSeal=[0x111318,.66,.05]
+  p.shell[0]=0x555e63
+  p.reinforce[0]=0x3a4b5a
   const mat={}
   for(const [k,[color,roughness,metalness]] of Object.entries(p))mat[k]=new T.MeshStandardMaterial({name:k,color,roughness,metalness,side:k==='cloth'||k==='lining'?T.DoubleSide:T.FrontSide,...(k==='light'?{emissive:color,emissiveIntensity:.4}:{})})
   const V=a=>new T.Vector3(...a),Y=V([0,1,0]),X=V([1,0,0])
   const batches=new Map(),rig={arms:[],legs:[],panels:[]}
+  // Landmark ratios measured from an authorized private reference inform
+  // fit only. All vertices remain original. Leave feet, knee, and eye fixed.
+  const fitY=y=>{
+    const u=clamp((y-.50)/.38,0,1),v=clamp((1.457-y)/.115,0,1)
+    return y+.040*u*u*(3-2*u)*v*v*(3-2*v)
+  }
+  const fitX=(x,name)=>name.startsWith('Arm')?Math.sign(x)*(.180+(Math.abs(x)-.180)*.930):x
+  const fitted=([x,y,z],name)=>[fitX(x,name),name==='Helmet'||name.startsWith('Booster')?y:fitY(y),z]
   const clothMaterial=mat.cloth.clone()
   clothMaterial.color.set(0xffffff);clothMaterial.vertexColors=true
   clothMaterial.name='Wingsuit / burgundy ripstop'
   function joint(name,pivot){
     const outer=new T.Group(),inner=new T.Group();inner.name=name+'_skin'
-    outer.name=name;outer.position.set(...pivot);inner.position.copy(outer.position).negate()
+    outer.name=name;outer.position.set(...fitted(pivot,name));inner.position.copy(outer.position).negate()
     body.add(outer);outer.add(inner)
     return {outer,inner,pivot:outer.position.clone()}
   }
   function put(group,key,g){
     // All surfaces carry position and normal; no textures or space-dependent UVs.
     g.deleteAttribute('uv')
+    const pos=g.attributes.position
+    for(let i=0;i<pos.count;i++)pos.setXYZ(i,...fitted([pos.getX(i),pos.getY(i),pos.getZ(i)],group.name))
+    g.computeVertexNormals()
+    const n=g.attributes.normal
+    for(let i=0;i<n.count;i++){
+      const x=n.getX(i),y=n.getY(i),z=n.getZ(i),length=Math.hypot(x,y,z)
+      if(length<1e-6)n.setXYZ(i,0,1,0)
+      else if(Math.abs(length-1)>1e-5)n.setXYZ(i,x/length,y/length,z/length)
+    }
     const m=batches.get(group)??new Map()
     if(!m.has(key))m.set(key,[])
     m.get(key).push(g);batches.set(group,m)
@@ -130,14 +149,26 @@ export function createCloudsurfFlyer(){
   function panel(name,anchors){
     // The three edges remain sewn to their moving anchors. Only the interior
     // waves, and all visible seam tint is vertex colour (no extra draws).
-    const N=12,g=new T.BufferGeometry(),cols=[],coords=[],index=[],colors=[]
-    const clothColor=new T.Color(0x542b34),ribColor=new T.Color(0x5c303b),hemColor=new T.Color(0x3c222a)
+    const N=20,g=new T.BufferGeometry(),cols=[],coords=[],index=[],colors=[]
+    const wing=name.startsWith('ArmMembrane')
+    // Discrete inflated cells with darker seams and alternating tension;
+    // no separate cloth or wrinkle simulation.
+    const bays=wing?4:3
+    const clothColor=new T.Color(wing?0x253a51:0x273749),hemColor=new T.Color(0x172431),tapeColor=new T.Color(0x57636a)
     for(let i=0;i<=N;i++){
       cols[i]=coords.length
       for(let j=0;j<=N-i;j++){
         const u=i/N,v=j/N,w=1-u-v
-        coords.push([w,u,v])
-        const c=(Math.min(u,v,w)<.020?hemColor:(j%4===0?ribColor:clothColor)).clone().multiplyScalar(.96+.04*Math.cos(i*.72+j*.91))
+        const phase=u*bays+v*.32*Math.sin(u*Math.PI)
+        const seam=Math.abs(phase-Math.round(phase))
+        const pillow=Math.sin(Math.PI*Math.min(.5,seam))**1.35
+        const edge=Math.min(u,v,w)
+        const c=clothColor.clone().multiplyScalar((.86+.20*pillow)*(.99+.017*Math.sin(i*.51+j*2.2)))
+        if(edge<.055)c.lerp(hemColor,.81-.35*edge/.055)
+        if(seam<.07&&edge>.04)c.lerp(hemColor,.74*(1-seam/.07))
+        const panelStripe=wing&&i>9&&i<13&&v<.065
+        if(panelStripe)c.lerp(tapeColor,.46*(.96+.04*Math.sin(j*7)))
+        coords.push([w,u,v,pillow,seam])
         colors.push(c.r,c.g,c.b)
       }
     }
@@ -150,14 +181,14 @@ export function createCloudsurfFlyer(){
     g.setAttribute('position',attr);g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(index)
     const mesh=new T.Mesh(g,clothMaterial)
     mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;body.add(mesh)
+    anchors=anchors.map(([point,limb])=>[fitted(point,limb?.inner.name??body.name),limb])
     const temp=anchors.map(()=>new T.Vector3())
-    const wing=name.startsWith('ArmMembrane')
     rig.panels.push({mesh,coords,anchors,temp,wing})
   }
 
   loft(body,'shell',[[0,.765,.014,.097,.059],[0,.797,.013,.136,.090],[0,.849,.019,.171,.103],
-    [0,.889,.014,.172,.104],[0,.925,.016,.155,.092,.023],[0,.954,.018,.143,.093,-.024],
-    [0,.988,.018,.144,.095],[0,1.025,.016,.153,.105,.033],[0,1.082,.015,.165,.111],
+    [0,.889,.014,.167,.103],[0,.925,.016,.150,.092,.023],[0,.954,.018,.139,.091,-.024],
+    [0,.988,.018,.141,.094],[0,1.025,.016,.153,.105,.033],[0,1.082,.015,.165,.111],
     [0,1.146,.015,.188,.117],[0,1.224,.012,.202,.122],[0,1.296,.012,.207,.110],
     [0,1.344,.013,.200,.103],[0,1.364,.014,.181,.094],[0,1.388,.019,.152,.080],[0,1.411,.024,.124,.071],
     [0,1.436,.020,.073,.060]],28)
@@ -171,8 +202,22 @@ export function createCloudsurfFlyer(){
     box(head,'case',[sign*.097,1.628,-.019],[.020,.027,.036])
     box(head,'harness',[sign*.107,1.628,-.018],[.006,.013,.019])
   }
-  loft(body,'harness',[[0,1.075,.124,.080,.037],[0,1.119,.135,.117,.047],[0,1.200,.139,.133,.046],
-   [0,1.294,.123,.126,.041],[0,1.348,.104,.090,.033]],20)
+  // Structured parachute rig with contained sidewall, shoulder-contoured
+  // cap, shingled closing flaps and curved continuous piping.
+  loft(body,'harness',[[0,1.025,.115,.052,.019],[0,1.047,.132,.098,.034],
+   [0,1.082,.143,.116,.046],[0,1.139,.148,.125,.051],[0,1.210,.149,.126,.054],
+   [0,1.267,.140,.120,.049],[0,1.310,.123,.112,.041],[0,1.341,.107,.086,.028],
+   [0,1.349,.091,.057,.020]],24)
+  loft(body,'reinforce',[[0,1.058,.168,.067,.010],[0,1.078,.181,.101,.013],
+   [0,1.130,.191,.104,.015],[0,1.200,.194,.110,.014],[0,1.248,.185,.102,.015],
+   [0,1.270,.177,.086,.011],[0,1.281,.161,.071,.009]],22)
+  for(const side of [-1,1]){
+    ribbon(body,'harness',[[side*.080,1.278,.162],[side*.092,1.247,.186],
+      [side*.103,1.199,.192],[side*.103,1.137,.188],[side*.089,1.091,.175],[side*.068,1.077,.167]],.0034)
+  }
+  webbing(body,'web',[[-.079,1.226,.198],[-.059,1.206,.208],[0,1.186,.211],[.062,1.207,.206],[.078,1.227,.196]],.0047)
+  webbing(body,'reinforce',[[-.017,1.106,.201],[.019,1.107,.201]],.010)
+  box(body,'light',[.029,1.11,.199],[.013,.011,.006])
   webbing(body,'harness',[[-.155,1.020,-.068],[-.10,1.018,-.094],[0,1.017,-.103],[.10,1.016,-.094],[.155,1.02,-.068]],.020)
   box(body,'case',[0,1.019,-.108],[.045,.030,.012])
   box(body,'rubber',[0,1.019,-.116],[.028,.014,.004])
@@ -203,7 +248,7 @@ export function createCloudsurfFlyer(){
     cuff(arm.inner,'rubber',P(.67,1.047,-.031),P(.679,1.061,-.045),.016,.013,8)
 
     loft(leg.inner,'shell',[row(.091,.868,.019,.083,.086),row(.107,.829,.021,.098,.099),
-      row(.122,.764,.027,.106,.095),row(.143,.708,.026,.101,.096),row(.156,.646,.020,.095,.091),
+      row(.122,.764,.027,.101,.091),row(.143,.708,.026,.094,.092),row(.156,.646,.020,.091,.086),
       row(.173,.572,.016,.083,.080),[...row(.191,.522,.012,.077,.074),.05],
       [...row(.197,.486,.017,.073,.070),-.032],[...row(.204,.450,.027,.075,.068),.036],
       row(.216,.404,.040,.073,.066),row(.231,.348,.044,.072,.066),row(.248,.292,.048,.067,.063),
@@ -218,7 +263,9 @@ export function createCloudsurfFlyer(){
     webbing(leg.inner,'web',[P(.149,.737,-.052),P(.186,.608,-.057),P(.232,.395,-.022),P(.286,.203,-.017)],.004)
     webbing(body,'harness',[P(.086,1.388,-.057),P(.110,1.359,-.069),P(.129,1.322,-.080),P(.136,1.285,-.092),P(.133,1.244,-.102),P(.115,1.170,-.103),P(.135,1.040,-.072)],.020)
     webbing(body,'harness',[P(.093,1.374,.090),P(.104,1.351,.107),P(.111,1.315,.115),P(.116,1.259,.120),P(.121,1.190,.117),P(.118,1.112,.112)],.020)
-    box(body,'case',P(.133,1.241,-.111),[.040,.040,.014])
+    // Short tapered shoulder relief and the small, covered handle.
+    webbing(body,'reinforce',[P(.066,1.391,-.053),P(.084,1.363,-.075),P(.088,1.316,-.096)],.005)
+    box(body,'case',P(.133,1.241,-.111),[.034,.036,.012])
     box(body,'rubber',P(.133,1.241,-.120),[.024,.021,.005])
     webbing(body,'harness',[P(.151,1.017,-.072),P(.147,.951,-.073),P(.119,.891,-.082),P(.136,.844,-.066)],.022)
     webbing(leg.inner,'harness',[P(.137,.848,-.077),P(.161,.826,-.065),P(.188,.812,-.034),P(.204,.810,.016),P(.199,.821,.052)],.022)
@@ -255,7 +302,7 @@ export function createCloudsurfFlyer(){
     const mesh=new T.Mesh(g,mat[key]);mesh.name=group.name+'_'+key;mesh.castShadow=true;mesh.receiveShadow=true
     group.add(mesh)
   }
-  root.userData={forward:[0,0,-1],up:[0,1,0],eye:[0,1.615,-.119],waist:[0,.90,0],
+  root.userData={fit:'Original topology; private anatomical proportions used as scale-only reference',forward:[0,0,-1],up:[0,1,0],eye:[0,1.615,-.119],waist:[0,.90,0],
     boostAxis:[0,1,0],kind:'Cloudsurf original fictional game asset'}
   rigs.set(root,rig)
   updateCloudsurfFlyer(root)
@@ -264,18 +311,22 @@ export function createCloudsurfFlyer(){
 
 const rigs=new WeakMap()
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
-// Purely cosmetic input, no flight integration or draw calls. Only 455 mesh
+// Purely cosmetic input, no flight integration or draw calls. Only 1,155 mesh
 // positions change; the shell, equipment and appendages remain rigid meshes.
-export function updateCloudsurfFlyer(root,{seconds=0,pitch=0,bank=0,strafe=0,pitchInput=0,gust=0,boosting=false,airborne=true}={}){
+export function updateCloudsurfFlyer(root,{seconds=0,pitch=0,bank=0,strafe=0,gust=0,boosting=false,airborne=true,wingTuck=0,wingFlare=0}={}){
   const rig=rigs.get(root)
   if(!rig)return root
   const q=clamp(gust/5,0,1),time=seconds,flow=airborne?1:0
+  const tuck=flow*clamp(wingTuck,0,1),flare=flow*(1-tuck)*clamp(wingFlare,0,1)
   for(let i=0;i<2;i++){
     const side=i===0?-1:1,arm=rig.arms[i],leg=rig.legs[i]
     const noise=Math.sin(time*9.6+side)*.048*q
-    arm.outer.rotation.set(flow*(-pitch*.18-pitchInput*.095+noise+side*.021),flow*(side*pitch*.065-strafe*.045),
-      side*.347+flow*(side*.025*Math.sin(time*5.6)+bank*.108+noise))
-    leg.outer.rotation.set(flow*(pitch*.13+pitchInput*.05+noise*.4),flow*(side*.036+strafe*.04),flow*(bank*.056+noise*.7))
+    arm.outer.rotation.set(flow*(-pitch*.18+noise+side*.021)+.21*tuck-.14*flare,
+      flow*(side*pitch*.065-strafe*.045)+side*.29*tuck,
+      side*(.347-.94*tuck+.165*flare)+flow*(side*.025*Math.sin(time*5.6)+bank*.108+noise))
+    leg.outer.rotation.set(flow*(pitch*.13+noise*.4)+.13*tuck-.075*flare,
+      flow*(side*.036+strafe*.04)+side*.08*tuck,
+      flow*(bank*.056+noise*.7)+side*(-.11*tuck+.13*flare))
   }
   for(const {mesh,coords,anchors,temp,wing} of rig.panels){
     for(let j=0;j<3;j++){
@@ -284,12 +335,17 @@ export function updateCloudsurfFlyer(root,{seconds=0,pitch=0,bank=0,strafe=0,pit
     }
     const pos=mesh.geometry.attributes.position
     for(let j=0;j<coords.length;j++){
-      const [i,u,v]=coords[j],a=temp[0],b=temp[1],c=temp[2],shape=27*i*u*v
-      const flutter=flow*shape*(.007+q*.016+(boosting ? .008 : 0))*Math.sin(time*(boosting?22:15)+u*9-v*7)
+      const [i,u,v,pillow,seam]=coords[j],a=temp[0],b=temp[1],c=temp[2],shape=27*i*u*v
+      // More pressure across the cell body, almost no motion near the
+      // pinched rib/hem. Motion is strongest in the final third of span.
+      const slack=.35+.65*Math.max(0,1-i*2)
+      const flutter=flow*shape*slack*(.004+q*.013+(boosting ? .007 : 0))*Math.sin(time*(boosting?22:14)+u*9-v*7)
       // Scallop the long trailing edge, exact at wrist and knee pins.
-      const taper=wing?4*u*v*(u+v)*.124:0
+      const taper=wing?4*u*v*(u+v)*(.124+.044*tuck-.034*flare):0
       pos.setXYZ(j,a.x*i+b.x*u+c.x*v-Math.sign(b.x)*taper,a.y*i+b.y*u+c.y*v+.28*taper,
-        a.z*i+b.z*u+c.z*v+.051*shape+.0058*shape*Math.cos((u-v)*31)+flutter)
+        a.z*i+b.z*u+c.z*v+
+        shape*((.035+(wing ? .039 : .023)*pillow)*(1-.77*tuck+.28*flare)+
+        ((.0026+.0024*Math.exp(-seam*8))+.009*tuck)*Math.cos(34*v+26*u))+flutter*(1+.27*tuck-.36*flare))
     }
     pos.needsUpdate=true;mesh.geometry.computeVertexNormals()
     if(!mesh.geometry.boundingBox){mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere()}
