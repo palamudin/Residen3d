@@ -3,7 +3,7 @@ project(resident_tree_assets LANGUAGES C CXX)
 if(NOT DEFINED TREEGEN_NATIVE_SOURCE)
   message(FATAL_ERROR "Set TREEGEN_NATIVE_SOURCE to the pinned treegen-native checkout")
 endif()
-# Keep the upstream C++23 compiler and thread policy. The Resident target is only an ABI consumer.
+# Keep the upstream C++23 compiler and thread policy. The Residen3d target is only an ABI consumer.
 set(TREEGEN_TESTS OFF CACHE BOOL "Build original tests in their independent reference checkout")
 set(TREEGEN_SAMPLES OFF CACHE BOOL "Build original samples in their independent reference checkout")
 set(TREEGEN_PBR OFF CACHE BOOL "Unrelated to the plant/surface packet adapter")

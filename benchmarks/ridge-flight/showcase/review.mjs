@@ -24,7 +24,7 @@ function png(capture){
 }
 async function graphFromBundle(){
   const response=await fetch(new URL('../graph/graph.wasm',import.meta.url))
-  if(!response.ok)throw Error('Missing Resident review frame graph')
+  if(!response.ok)throw Error('Missing Residen3d review frame graph')
   return createResidentGraph(await response.arrayBuffer())
 }
 const fixtureReady=(result,grow)=>result.stream.ready&&result.lighting.ready&&(!grow||result.flora.missing===0&&!result.grass.waiting)
@@ -35,7 +35,7 @@ export async function reviewExpanded({canvas,region,site='ridge',cloudPreset,flo
   const paths=cases.map(route=>reviewSequence(route.id,domain,height))
   const results={},images={},adapters={},controllers=paths.map(p=>p.tape)
   const left=engineProof?'three':'stock'
-  const receipt={kind:'resident-expanded-visual-review/1',scope:engineProof?'Matched hardware review of Three’s opaque renderer vs Resident, with reflection/compute/post shared; no timings':'Matched local visual checkpoint comparison of two native frame graphs; no timings',
+  const receipt={kind:'resident-expanded-visual-review/1',scope:engineProof?'Matched hardware review of Three’s opaque renderer vs Residen3d, with reflection/compute/post shared; no timings':'Matched local visual checkpoint comparison of two native frame graphs; no timings',
     region:{size:[region.size,region.size],seed:region.seed,domain:domain.id,surface:region.id,watershed:region.watershed?.report??null},profile:{cloudPreset,flora,workerCount,fft,engineProof,matter,sunTaps:pairedSun?4:9,viewport:[1920,1080]},
     revision:manifest.revision,assetTreeSha256:manifest.gitTreeManifestSha256,programSha256:await shaJSON(manifest.benchFiles),
     suite:[...cases],controllers,controllerSha256:await shaJSON(controllers),results,adapters,browser:navigator.userAgent}
@@ -57,7 +57,7 @@ export async function reviewExpanded({canvas,region,site='ridge',cloudPreset,flo
         for(const [i,f] of path.sequence.entries()){
           check(signal)
           if(i%15===0||f.capture)
-            progress?.((lane==='stock'?'JS graph':lane==='three'?'Three opaque':'Resident graph')+' · '+path.name+' '+(i+1)+'/'+path.sequence.length)
+            progress?.((lane==='stock'?'JS graph':lane==='three'?'Three opaque':'Residen3d graph')+' · '+path.name+' '+(i+1)+'/'+path.sequence.length)
           // GPU animation stays continuous between cases; controllers still
           // start at their immutable local inputs. Same FFT/foam warm-through
           // in both passes, no fresh cold sea at each station.
@@ -99,7 +99,7 @@ export function displayReview(out,wrapper){
     const res=out.images.resident[i],section=document.createElement('article')
     const title=document.createElement('h3');title.textContent=stock.checkpoint.name+' · '+(stock.checkpoint.pixels===res.checkpoint.pixels?'exact same pixels':'pixels differ')
     const row=document.createElement('div');row.className='review-row'
-    for(const [name,value] of [[left==='three'?'Three opaque':'JS frame graph',stock],['Resident C/Wasm',res]]){
+    for(const [name,value] of [[left==='three'?'Three opaque':'JS frame graph',stock],['Residen3d C/Wasm',res]]){
       const figure=document.createElement('figure')
       const label=document.createElement('figcaption');label.textContent=name
       const image=document.createElement('img'),url=URL.createObjectURL(value.blob);urls.push(url)

@@ -20,7 +20,7 @@ function authorMatrices(){
 function rawSphere(x,y,z,r,i){
   return {bounds:new Sphere(new Vector3(x,y,z),r),transform:Array.from({length:12},(_,axis)=>axis===0?i:Math.cos(i*.47+axis)),}
 }
-test('Resident forest preserves author instance order, exact packet bytes and frustum boundary tests',async()=>{
+test('Residen3d forest preserves author instance order, exact packet bytes and frustum boundary tests',async()=>{
   const rand=MathUtils.seededRandom;rand(54622)
   const cases=[[],[rawSphere(1.25,0,0,.25,9990),rawSphere(1.25+1e-10,0,0,.25,9991),rawSphere(0,0,0,0,9992)],
     Array.from({length:1879},(_,i)=>rawSphere(rand()*170-85,rand()*70-35,rand()*245-121,rand()*8.2,i))]

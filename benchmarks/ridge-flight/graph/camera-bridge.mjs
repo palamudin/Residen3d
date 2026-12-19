@@ -12,7 +12,7 @@ export async function createResidentCamera(bytes,width,height,{near=defaultNear,
     get preparedFrames(){return count},
     prepare(pose,time){
       input.set(pose)
-      if(ex.camera_prepare(width,height,near,far,time)!==1)throw Error('Resident could not prepare the pinned camera frame')
+      if(ex.camera_prepare(width,height,near,far,time)!==1)throw Error('Residen3d could not prepare the pinned camera frame')
       camera.position.x=input[0];camera.position.y=input[1];camera.position.z=input[2]
       count++
       return result

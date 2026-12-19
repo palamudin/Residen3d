@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto'
 import path from 'node:path'
 import {parseOriginalGolden,parseResidentPacket,compareAssets} from './packet.mjs'
 const [golden,results,binary,manifest]=process.argv.slice(2)
-if(!binary)throw Error('Pass the authored golden folder, output folder and Resident native pack executable')
+if(!binary)throw Error('Pass the authored golden folder, output folder and Residen3d native pack executable')
 const pins=JSON.parse(readFileSync(new URL('./pins.json',import.meta.url),'utf8'))
 const sha=b=>createHash('sha256').update(b).digest('hex')
 mkdirSync(results,{recursive:true})

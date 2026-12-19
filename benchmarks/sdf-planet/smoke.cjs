@@ -107,7 +107,9 @@ async function smoke(){
     const file=async selector=>{
       const download=page.waitForEvent('download')
       await click(selector)
-      return fs.readFileSync(await (await download).path())
+      const saved=await download
+      assert.match(saved.suggestedFilename(),/^residen3d-planet-/)
+      return fs.readFileSync(await saved.path())
     }
     const image=await file('#save')
     assert.equal(image.toString('ascii',1,4),'PNG')
@@ -125,6 +127,8 @@ async function smoke(){
     await click('#run')
     await page.locator('#download').waitFor({timeout:90000})
     const report=JSON.parse(await file('#download'))
+    assert.equal(report.kind,'resident3d-sdf-survey/1')
+    assert.equal(report.page,'Residen3d')
     assert.equal(report.frames,360)
     assert.equal(report.stations.length,6)
     assert.equal(report.settings.width,1920)

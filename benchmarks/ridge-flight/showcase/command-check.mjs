@@ -316,7 +316,7 @@ test('coast review runs one lane at a time, checks complete staged work and dete
 })
 
 for(const [profile,matter=null] of [['watershed'],['rocky'],['rocky','adaptive']])test(
-  profile+(matter?' Matter':'')+' profile supplies identical mesh and PBR inputs to JS, Resident, and actual Three opaque setup',async t=>{
+  profile+(matter?' Matter':'')+' profile supplies identical mesh and PBR inputs to JS, Residen3d, and actual Three opaque setup',async t=>{
   globalThis.GPUColorWrite={ALL:15,RED:1,GREEN:2,BLUE:4,ALPHA:8}
   globalThis.GPURenderBundleEncoder=class {}
   globalThis.self={requestAnimationFrame(){return 1},cancelAnimationFrame(){}}

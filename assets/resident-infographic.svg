@@ -27,14 +27,14 @@
   <rect x="1" y="1" width="1598" height="1078" rx="19" fill="none" stroke="#1e293b" stroke-width="2"/>
 
   <!-- Header -->
-  <text x="44" y="46" class="mono" font-size="12.5" font-weight="600" fill="#34d399" letter-spacing="2.2">RESIDENT  //  BROWSER 3D SYSTEMS &amp; WEBGPU ARCHITECTURE BENCHMARK</text>
+  <text x="44" y="46" class="mono" font-size="12.5" font-weight="600" fill="#34d399" letter-spacing="2.2">Residen3d  //  BROWSER 3D SYSTEMS &amp; WEBGPU ARCHITECTURE BENCHMARK</text>
   <text x="44" y="88" class="disp" font-size="37" font-weight="700" fill="#f8fafc" letter-spacing="-0.6">1,000,000 Dynamic Cubes: From 12 FPS to 120 FPS &amp; 0.07 ms CPU</text>
   <text x="44" y="116" class="sans" font-size="14.5" fill="#94a3b8">Same deterministic scene (central-mass orbit + vertical wave + per-body spin) across 10 paths — isolating JS vs C/Wasm SIMD128, PCIe copy size, threads &amp; VRAM residency.</text>
 
   <!-- Repo Badge Top Right -->
   <rect x="1252" y="32" width="304" height="68" rx="10" fill="#111722" stroke="#243042" stroke-width="1.2"/>
   <circle cx="1274" cy="54" r="4.5" fill="#34d399"/>
-  <text x="1288" y="58" class="mono" font-size="13.5" font-weight="600" fill="#f1f5f9">github.com/palamudin/Resident</text>
+  <text x="1288" y="58" class="mono" font-size="13.5" font-weight="600" fill="#f1f5f9">github.com/palamudin/Residen3d</text>
   <text x="1270" y="82" class="mono" font-size="11.5" fill="#94a3b8">10.5 KB Wasm · 0 libc · 0 Emscripten</text>
 
 
@@ -333,12 +333,12 @@
   <rect x="1000" y="918" width="96.0" height="14" rx="4" fill="#34d399"/>
   <text x="1534" y="929" text-anchor="end" class="mono" font-size="10.5" fill="#cbd5e1">0.64 ms (2× faster upload)</text>
 
-  <text x="1000" y="970" class="sans" font-size="13" font-weight="700" fill="#f1f5f9">Resident Hybrid Command Packet <tspan class="mono" font-size="11.5" font-weight="400" fill="#94a3b8">· 0 B/cube (VRAM state + C cmds)</tspan></text>
+  <text x="1000" y="970" class="sans" font-size="13" font-weight="700" fill="#f1f5f9">Residen3d Hybrid packet <tspan class="mono" font-size="11.5" font-weight="400" fill="#94a3b8">· 0 B/cube (VRAM state + C cmds)</tspan></text>
   <text x="1534" y="970" text-anchor="end" class="mono" font-size="12.5" font-weight="700" fill="#fb7185">384 Bytes/f</text>
   <rect x="1000" y="978" width="534" height="14" rx="4" fill="#0a0e14"/>
   <rect x="1000" y="978" width="3.5" height="14" rx="4" fill="#fb7185"/>
   <text x="1534" y="989" text-anchor="end" class="mono" font-size="10.5" fill="#cbd5e1">0.008 ms (160,000× smaller)</text>
 
   <text x="44" y="1055" class="mono" font-size="11.5" fill="#64748b">Measured on Windows 10 x64 · Chrome 159.0 · 120 Hz Display · Cross-Origin Isolated (COOP/COEP) · Clang 18 --target=wasm32 -O3 -msimd128 -nostdlib</text>
-  <text x="1556" y="1055" text-anchor="end" class="mono" font-size="11.5" font-weight="600" fill="#34d399">RESIDENT BENCHMARK SUITE</text>
+  <text x="1556" y="1055" text-anchor="end" class="mono" font-size="11.5" font-weight="600" fill="#34d399">Residen3d BENCHMARK SUITE</text>
 </svg>

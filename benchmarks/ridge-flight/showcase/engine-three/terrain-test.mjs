@@ -63,7 +63,7 @@ function strictRecorder(){
   return {device,canvas,submitted,programs,pipelines,buffers}
 }
 
-test('Three WebGPURenderer generates real terrain draw commands with exact unchanged Resident MRT shader and packed inputs',async()=>{
+test('Three WebGPURenderer generates real terrain draw commands with exact unchanged Residen3d MRT shader and packed inputs',async()=>{
   const gpu=strictRecorder()
   const base=new URL('../../',import.meta.url)
   const shader= ['vendor/ridge/src/coast/shared.wgsl','showcase/lighting/sample.wgsl',

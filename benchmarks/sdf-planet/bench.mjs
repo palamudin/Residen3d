@@ -98,7 +98,7 @@ export async function runSurvey({renderer,drawFrame,signal,onProgress,settings,f
     const wallMs=performance.now()-start
     const end=renderer.cacheStats?.()
     const stations=legs.map(({name,time,first,last})=>({name,time,...summarize(samples.slice(first,last),available)}))
-    return {kind:'resident3d-sdf-survey/1',settings:pinned,adapter:renderer.adapter??null,browser:navigator.userAgent,
+    return {kind:'resident3d-sdf-survey/1',page:'Residen3d',settings:pinned,adapter:renderer.adapter??null,browser:navigator.userAgent,
       durationSeconds:DURATION,warmup,wallMs,...summarize(samples,available),stations,
       ...(end&&warmed?{mapBuilds:end.builds-warmed.builds,mapBytes:end.bytes}:{}),
       scope:'CPU measures synchronous draw submission. GPU time includes any terrain map builds during timing. Wall time includes RAF pacing and final drain. Tour time is simulated.',

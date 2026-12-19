@@ -328,7 +328,7 @@ export function transformRidgeGpu(source) {
           case 4: layer(weather,color,current.createView(),sceneDepth);break
           case 6: compositeWorld();break
           case 5: resolveFrame(a,b);break
-          default: throw Error('Unknown Resident frame-graph operation')
+          default: throw Error('Unknown Residen3d frame-graph operation')
         }
       }
     } else {

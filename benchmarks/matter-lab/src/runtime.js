@@ -8,7 +8,7 @@ try{
 }catch(error){console.warn('SIMD128 unavailable',error)}
 aa.value='4';
 function rendererName(){
- $('backend').textContent=graphics?'Resident · WebGPU':studioCore?'Wasm · SIMD128':'Compatibility';
+ $('backend').textContent=graphics?'Residen3d · WebGPU':studioCore?'Wasm · SIMD128':'Compatibility';
  $('runtimeNote').textContent=graphics?'Mineral data stays on the GPU. Orbit and lighting updates send a 256 B packet. Live flow adds 400 KiB per changed film.':'WebGPU is unavailable. '+(studioCore?'The CPU uses the same lighting model. Pause flow to refine a still.':'This browser is using the original shading model.');
 }
 async function startGPU(){

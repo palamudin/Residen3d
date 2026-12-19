@@ -13,7 +13,7 @@ export async function createResidentGrass(bytes){
     grow(east,north){
       if(!Number.isInteger(east)||!Number.isInteger(north)||Math.abs(east)>100000000||Math.abs(north)>100000000)throw Error('Invalid original Ridge tile address')
       const bn=ex.grass_grow(east,north),fn=ex.grass_flower_count()
-      if(bn>5200*4||fn>5200)throw Error('Invalid Resident grass field length')
+      if(bn>5200*4||fn>5200)throw Error('Invalid Residen3d grass field length')
       generated++
       return {blades:blades.subarray(0,bn*8),flowers:flowers.subarray(0,fn*8)}
     }

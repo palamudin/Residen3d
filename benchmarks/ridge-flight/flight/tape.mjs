@@ -22,7 +22,7 @@ export function createRecorder({domain=RIDGE_DOMAIN,start=domain.start,environme
 export function validateTape(record,domain=RIDGE_DOMAIN){
   if(!record||record.kind!==TAPE_KIND||record.worldRevision!==domain.id||!validProfile(record.profile)||record.hz!==SIM_HZ||
      !Number.isInteger(record.ticks)||record.ticks<1||record.ticks>MAX_TICKS||!Array.isArray(record.segments)||record.segments.length>record.ticks||
-     !record.start||!record.environment)throw Error('This file is not a compatible Resident flight recording')
+     !record.start||!record.environment)throw Error('This file is not a compatible Residen3d flight recording')
   const out=createRecorder({domain,start:record.start,environment:record.environment,profile:record.profile})
   for(const row of record.segments){
     if(!Array.isArray(row)||row.length!==packetLength(record.profile)+1)throw Error('Invalid recorded command run')

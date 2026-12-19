@@ -35,7 +35,7 @@ async function wasm(name,signal){
   // Vite must see these exact origins to include the real C/Wasm modules.
   const url=name==='camera'?new URL('../graph/camera.wasm',import.meta.url):new URL('../graph/grass.wasm',import.meta.url)
   const r=await fetchAsset(url,{signal})
-  if(!r.ok)throw Error('Missing Resident '+name+' module')
+  if(!r.ok)throw Error('Missing Residen3d '+name+' module')
   return r.arrayBuffer()
 }
 export async function ridgeShowcase(canvas,{

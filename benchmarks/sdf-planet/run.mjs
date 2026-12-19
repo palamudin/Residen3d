@@ -21,4 +21,4 @@ const server=createServer(async (req,res)=>{
     res.end(req.method==='HEAD'?undefined:body)
   }catch{res.writeHead(500).end('Missing local demo file')}
 })
-server.listen(+port,'127.0.0.1',()=>console.log('Resident3D planet    http://127.0.0.1:'+port+'/'))
+server.listen(+port,'127.0.0.1',()=>console.log('Residen3d planet    http://127.0.0.1:'+port+'/'))

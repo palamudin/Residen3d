@@ -1,6 +1,6 @@
 # Exact Three WebGPU seam (private development)
 
-This validates one real renderer boundary. The experimental Wingsuit hardware comparison is available at /wingsuit.html?showcase=1&three=1 under **Review Three opaque vs Resident**, and does not produce GPU timings. The standard coast review is unchanged.
+This validates one real renderer boundary. The experimental Wingsuit hardware comparison is available at /wingsuit.html?showcase=1&three=1 under **Review Three opaque vs Residen3d**, and does not produce GPU timings. The standard coast review is unchanged.
 
 Three **r187** `WebGPURenderer.render()` handles a normal `Scene` of the shared streamed terrain, mesh foliage, depth-impostor and grass packets. Scene enumeration, RenderObjects, interleaved attribute/index allocation, pipeline creation and caching, target ownership, and GPU command emission are original Three. Material construction uses the pinned node-builder hook to attach the same literal WGSL module and the backend entry-point hooks to keep its exact `vertex` and `pixel` names. There is no TSL recreation of density, material or lighting maths. Existing scene GPUResource groups enter through explicit imported BindGroups; the renderer does not rebuild these buffers or duplicate their uploads.
 
@@ -14,4 +14,4 @@ A retained 4× MSAA `rgba16float` opaque attachment, `rgba8unorm` ambient fracti
 - The command recorder verifies exact compiled shader source and imported authored vegetation command shapes, and traces the moving coast's active terrain and shared post against the C-owned source path. The visual flow rejects differences in full position/input/shader/geometry or final checkpoints. It has not run a driver/motion comparison.
 
 - Keep the shared sun/ambient/optics compute kernels byte-identical and feed them from engine-owned opaque/depth resources. Three's backend can consume an explicitly passed device, but core-feature capability must be checked when requesting that device in **both** lanes. Three should not fall back or force an extra resolve.
-- Verify a full tree/grass/coastal route on actual hardware, with matching commands, resource hashes, captures, temporal history, and identical 1920 × 1080 settings. Neither this terrain scope nor the existing raw Ridge/Resident scheduler A/B is a complete engine comparison.
+- Verify a full tree/grass/coastal route on actual hardware, with matching commands, resource hashes, captures, temporal history, and identical 1920 × 1080 settings. Neither this terrain scope nor the existing raw Ridge/Residen3d scheduler A/B is a complete engine comparison.

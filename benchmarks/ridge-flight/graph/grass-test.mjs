@@ -7,7 +7,7 @@ import {transformRidgeGrass} from './grass-transform.mjs'
 const raw=new URL('../vendor/ridge/src/coast/meadow.js',import.meta.url)
 const wasm=new URL('./grass.wasm',import.meta.url)
 
-test('Resident grass preserves exact author blades and flowers at seven addresses on three substrates',{skip:!existsSync(raw)},async()=>{
+test('Residen3d grass preserves exact author blades and flowers at seven addresses on three substrates',{skip:!existsSync(raw)},async()=>{
   const original=readFileSync(raw,'utf8').replaceAll('\r\n','\n')
   // This unit test doesn't instantiate a GPU or render. Reuse the exact author
   // tile function, no fake reference generator; shader is not used by this call.

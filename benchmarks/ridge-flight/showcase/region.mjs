@@ -1,7 +1,7 @@
 import {createLatticeCache} from './surface/lattice-cache.mjs'
 import {buildWatershed} from './surface/watershed.mjs'
 import {buildRockRelief} from './surface/rock-relief.mjs'
-// Original Resident showcase terrain. No private game or external assets.
+// Original Residen3d showcase terrain. No private game or external assets.
 // All addresses, climate and noise are in absolute metres. Camera-relative
 // coordinates are a rendering detail, never part of a seed or physics query.
 export const WORLD=Object.freeze({

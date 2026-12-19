@@ -109,7 +109,7 @@ function tick(now){
 function save(blob,name){
   const a=document.createElement('a')
   a.href=URL.createObjectURL(blob)
-  a.download='resident3d-'+name
+  a.download='residen3d-'+name
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }

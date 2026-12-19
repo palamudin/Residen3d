@@ -3,7 +3,7 @@ import { createPairLane, verifyPair, verifyContinuous, timingRecord } from './pa
 import { protocols, schedule, adjudicate, sha } from './acceptance.js'
 import pin from './upstream-pin.generated.json' with {type:'json'}
 
-const names={stock:'Original Ridge JS graph',resident:'Resident C/Wasm graph'}
+const names={stock:'Original Ridge JS graph',resident:'Residen3d C/Wasm graph'}
 const $=id=>document.getElementById(id)
 const controls=['system','duration','preview','smoke','proof','both']
 let run=null,active=null,report=null,routeBuffer=null,routeHash=null
@@ -139,7 +139,7 @@ async function start(kind){
       }
       decision=adjudicate(records,proof,seconds,records.every(r=>JSON.stringify(r.adapter)===JSON.stringify(proof.captures.stock.adapter)))
     }else records.push(await fly({mode,plan,pose,signal,measure:false,runTitle:'Untimed test'}))
-    const evidence='Ridge only. Resident C/Wasm owns frame graph, reflection/temporal uniforms and pass schedule. Both lanes retain original Ridge assets, WGSL, scene/resource staging, visibility and GPU draw implementations.'
+    const evidence='Ridge only. Residen3d C/Wasm owns frame graph, reflection/temporal uniforms and pass schedule. Both lanes retain original Ridge assets, WGSL, scene/resource staging, visibility and GPU draw implementations.'
     report={schema:'resident-ridge-flight/2',evidence,upstream:pin,routeId,routeHash,poseSchedule:plan.hash,width,height,nominalSeconds:seconds,
       kind,proof,decision,records,environment:{userAgent:navigator.userAgent,devicePixelRatio,crossOriginIsolated},completedAt:new Date().toISOString()}
     showRecords(records,decision?.eligible)
@@ -167,6 +167,6 @@ $('save').addEventListener('click',()=>{
   if(!report)return
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)+'\n'],{type:'application/json'}))
-  a.download='resident-ridge-flight-v2.json';a.click()
+  a.download='residen3d-ridge-flight-v2.json';a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 })

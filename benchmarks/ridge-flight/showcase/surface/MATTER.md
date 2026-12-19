@@ -49,7 +49,7 @@ node showcase/surface/matter-check.mjs --route rock --timing
 
 The first command compares raw RGB values with the preceding variant at each checkpoint. Omit `--shots` to skip PNG output. It checks triangle counts and flags adaptive versus full Matter differences above one 8-bit channel level. The second command takes GPU timestamps without image readback. It emits JSON lines with samples in the order `[tick, viewMs, reflectionMs]`.
 
-On an RTX 4090 with Chrome 159.0.8154.59, Resident C/Wasm, Cloudy, 1920 × 1080, the mean **sum of view and reflection opaque pass times** was as follows. These focused runs enabled live irradiance and disabled vegetation and the FFT ocean. Each cell averages two 63-frame sequences with 16 warmup frames per run. The second round reverses the variant order.
+On an RTX 4090 with Chrome 159.0.8154.59, Residen3d C/Wasm, Cloudy, 1920 × 1080, the mean **sum of view and reflection opaque pass times** was as follows. These focused runs enabled live irradiance and disabled vegetation and the FFT ocean. Each cell averages two 63-frame sequences with 16 warmup frames per run. The second round reverses the variant order.
 
 | Route | Original | Full Matter | Adaptive Matter | Adaptive with four-sample sun |
 | --- | ---: | ---: | ---: | ---: |

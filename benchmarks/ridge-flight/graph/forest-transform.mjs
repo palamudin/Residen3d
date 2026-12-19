@@ -1,5 +1,5 @@
 // No source edit, no new materials, geometry, shaders, draw calls or LOD. Port
-// only original visibility/instance packet prep for the active Resident lane.
+// only original visibility/instance packet prep for the active Residen3d lane.
 export function transformRidgeForest(content){
   content=content.replace(/\r\n/g,'\n')
   function one(from,to){

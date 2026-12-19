@@ -6,12 +6,12 @@ export async function createResidentForest(bytes){
   return Object.freeze({
     get preparedFrames(){return frames},
     configure(batches){
-      if(channel)throw Error('Resident forest already configured')
+      if(channel)throw Error('Residen3d forest already configured')
       const count=batches.reduce((n,b)=>n+b.length,0)
       const start=ex.__heap_base.value
       const bytesPerRecord=4*8+12*4*2
       const required=start+16*8+count*bytesPerRecord
-      if(!Number.isSafeInteger(required)||required>0x7fffffff)throw Error('Resident forest input too large')
+      if(!Number.isSafeInteger(required)||required>0x7fffffff)throw Error('Residen3d forest input too large')
       const capacity=ex.memory.buffer.byteLength
       if(required>capacity)ex.memory.grow(Math.ceil((required-capacity)/65536))
       const memory=ex.memory.buffer
@@ -41,7 +41,7 @@ export async function createResidentForest(bytes){
           ex.forest_camera(clipStart)
           for(const b of entries){
             const n=ex.forest_select(boundsStart+b.offset*32,recordStart+b.offset*48,outputStart+b.offset*48,b.count)
-            if(n>b.count)throw Error('Resident forest produced invalid active count')
+            if(n>b.count)throw Error('Residen3d forest produced invalid active count')
             if(!b.views.has(n))b.views.set(n,out.subarray(b.offset*12,(b.offset+n)*12))
             b.floats=b.views.get(n)
           }

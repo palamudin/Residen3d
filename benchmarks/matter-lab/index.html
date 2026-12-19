@@ -1692,7 +1692,7 @@ fn optics(pos:vec3f,n:vec3f,field:vec4f,tint:f32,facet:f32)->vec3f{
 @fragment fn floorFrag(@builtin(position)p:vec4f)->@location(0) vec4f{return vec4f(environment(p.x,p.y),1.0);}
 </script>
 <script>
-/* Resident, src/index.html. Adapted for Matter Lab. 
+/* Residen3d, src/index.html. Adapted for Matter Lab.
 MIT License
 
 Copyright (c) 2026 palamudin
@@ -1944,7 +1944,7 @@ try{
 }catch(error){console.warn('SIMD128 unavailable',error)}
 aa.value='4';
 function rendererName(){
- $('backend').textContent=graphics?'Resident · WebGPU':studioCore?'Wasm · SIMD128':'Compatibility';
+ $('backend').textContent=graphics?'Residen3d · WebGPU':studioCore?'Wasm · SIMD128':'Compatibility';
  $('runtimeNote').textContent=graphics?'Mineral data stays on the GPU. Orbit and lighting updates send a 256 B packet. Live flow adds 400 KiB per changed film.':'WebGPU is unavailable. '+(studioCore?'The CPU uses the same lighting model. Pause flow to refine a still.':'This browser is using the original shading model.');
 }
 async function startGPU(){
@@ -2470,7 +2470,7 @@ function modal(isTable){
  '<p>A 160 × 160 layer transfers mass, heat and crust tracers between neighbouring columns on a periodic slope. Cooler skin slows heat loss. Weak seams start where idealized cooling fronts meet and evolve with flow, pressure and strain. The liquid is depth-averaged. The side glow is a visual extrapolation of the surface, and a new cut always samples the original rock.</p>'+
  '<h3>Lighting and render passes</h3><p>Open Lighting (L) for four rigs. Use Light and drag sideways for azimuth or vertically for elevation. The key casts soft shadows using eight height samples. Surface normals and roughness drive GGX highlights. Fill and rim lights approximate large studio sources. Inspect → Indirect light (G) isolates reflected diffuse light at three times its normal intensity. Set Indirect light to zero to remove it.</p>'+
  '<p>Each cut has 98,304 light samples. Its transfer table caches 16 neighbour weights per sample. Two diffuse bounces gather nearby surface radiance using height, visibility, direction, albedo and heat. Light spreads across each face separately. The floor approximates light from the nearest side and a rough reflection. This local model omits transmission, distant occluders and full-scene path tracing.</p>'+
- '<p><a href="https://github.com/palamudin/Resident/blob/main/src/index.html" target="_blank" rel="noreferrer">Resident · palamudin</a> supplies the staging ring and timestamp queries. The adapted renderer caches mineral data and reuses the result of unchanged passes. The WebGPU timer measures compute and resolve on supported devices. CPU times cover shading, with simulation and presentation excluded. Pause for a still. Export uses the same optical kernel in SIMD WebAssembly for repeatable offline captures.</p>'+
+ '<p><a href="https://github.com/palamudin/Residen3d/blob/main/src/index.html" target="_blank" rel="noreferrer">Residen3d · palamudin</a> supplies the staging ring and timestamp queries. The adapted renderer caches mineral data and reuses the result of unchanged passes. The WebGPU timer measures compute and resolve on supported devices. CPU times cover shading, with simulation and presentation excluded. Pause for a still. Export uses the same optical kernel in SIMD WebAssembly for repeatable offline captures.</p>'+
  '<h3>Output</h3><p>Drag with the right button or Shift to pan. Double-click to frame the sample. The exported maps are flat, tileable samples of the current surface. A higher export size resolves more surface detail at the same lattice density.</p>'+
  '<h3>Model background</h3><p><a href="https://www.open.edu/openlearn/science-maths-technology/geology/practising-science-reading-the-rocks-and-ecology/content-section-1.3.2" target="_blank" rel="noreferrer">Open University · Igneous texture</a><br><a href="https://docs.lammps.org/latest/pair_lj.html" target="_blank" rel="noreferrer">LAMMPS · Lennard-Jones potential</a><br><a href="https://www.osti.gov/servlets/purl/1328105" target="_blank" rel="noreferrer">Sandia · Grain growth and Monte Carlo models</a><br><a href="https://www.usgs.gov/observatories/hvo/news/volcano-watch-how-do-lava-flows-cool-and-how-long-does-it-take" target="_blank" rel="noreferrer">USGS · Cooling of lava flows</a></p>'+
  '<p>These references inform the qualitative behaviour. No material coefficients were fitted to experimental data.</p>';
@@ -3108,7 +3108,7 @@ function readouts(r){
  const extra=volumePlot?['Free ΔV',signed(r[11])]:conf.form===3?['Mean radius',percent(r[19])]:conf.form===2?['Offset',r[20].toFixed(2)]:['Free ΔV',signed(r[11])];
  $('evStatus').innerHTML=[['Broken',fmtN(r[1])],['Fragments',fmtN(r[5])],['Mean temp',Math.round(r[8])+' °C'],extra].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('');
  $('evReadings').innerHTML=readings(r).map(([k,v])=>'<div class="row"><span>'+k+'</span><output>'+v+'</output></div>').join('');
- $('evNote').textContent=fmtN(geo.n)+' cells · '+fmtN(model.bonds.length)+' bonds · '+(deviceGPU?'Resident WebGPU':'Wasm SIMD')+'\n'+
+ $('evNote').textContent=fmtN(geo.n)+' cells · '+fmtN(model.bonds.length)+' bonds · '+(deviceGPU?'Residen3d WebGPU':'Wasm SIMD')+'\n'+
  (pin?'Pinned '+pin.conf.name+' · '+percent(pin.rows[tick][1]/pin.bonds)+' broken at tick '+tick+'. ':'')+
  (dead?'Drag to orbit, right-drag to pan. Adjusting a load repeats the run from tick 0.':'Solving '+all[0]+' / '+stopTick+'…');
  [...document.querySelectorAll('.evKeys span')].slice(0,3).forEach((node,i)=>{

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Cloudsurf | Resident</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./cloudsurf.css"></head>
+<title>Cloudsurf | Residen3d</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./cloudsurf.css"></head>
 <body class="cloudsurf">
 <main class="skydeck" id="viewport" data-screen="title" data-title-ready="false" aria-label="Cloudsurf flight viewport">
   <div class="render-surface" id="render-surface" aria-label="Rendered flight"></div>
@@ -73,7 +73,7 @@
     </section>
     <section class="menu-page" id="pane-benchmark" aria-label="Benchmark choices" hidden>
       <article>
-        <p>Resident C/Wasm · 1080p · Cloudy · FFT<span id="bench-headroom" hidden> · Headroom candidate</span>. Keep this tab visible during timing.</p>
+        <p>Residen3d C/Wasm · 1080p · Cloudy · FFT<span id="bench-headroom" hidden> · Headroom candidate</span>. Keep this tab visible during timing.</p>
         <p id="fft-needed" hidden>Start the Cloudsurf launcher with <kbd>--showcase-fft</kbd> to time these routes.</p>
         <button class="sky-choice" id="bench-from-pause" type="button" hidden><span>End flight and open benchmarks</span></button>
         <div id="bench-settings" class="flight-settings">
@@ -92,7 +92,7 @@
       </article>
     </section>
     <section class="menu-page" id="pane-tech" aria-label="Renderer settings and tools" hidden>
-      <div class="sky-setting"><span>Renderer</span><select id="system"><option value="stock">JS frame graph</option><option value="resident" selected>Resident C/Wasm</option></select></div>
+      <div class="sky-setting"><span>Renderer</span><select id="system"><option value="stock">JS frame graph</option><option value="resident" selected>Residen3d C/Wasm</option></select></div>
       <p>Choose the frame graph for Free Flight and replay. <kbd>H</kbd> in flight shows the work being submitted.</p>
       <div class="tech-links"><a href="./stream.html">Dense vegetation worker scaling (4 vs 8)</a></div>
     </section>
@@ -102,8 +102,8 @@
         <p><a href="https://github.com/SamG-Coder/clearwater/tree/3bfdafc15ccc47ab664b67d14ebabb4e04ba8a07">ClearWater</a> (Lumaris) supplies the original FFT, foam and caustic kernels. CUDA WebShader is by SamG-Coder and contributors. These run inside Cloudsurf, not in a separate demo.</p>
         <p><a href="./third-party/Ridge-LICENSE.txt">Ridge license</a> · <a href="./third-party/ProcThreeTree-LICENSE.txt">Procedural trees license</a></p>
       </article>
-      <article><h3>Cloudsurf / Resident</h3>
-        <p>Resident's C/Wasm frame graph, pilot simulation, live atmosphere and diffuse lighting, game UI and performance capture.</p>
+      <article><h3>Cloudsurf / Residen3d</h3>
+        <p>Residen3d's C/Wasm frame graph, pilot simulation, live atmosphere and diffuse lighting, game UI and performance capture.</p>
         <p>Textured low-poly pilot: original by palamudin, generated with <a href="https://www.meshy.ai/">Meshy</a>; rig and runtime conversion for Cloudsurf.</p>
       </article>
     </section>

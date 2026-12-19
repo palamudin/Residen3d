@@ -6,7 +6,7 @@ Hold RMB and look down and back over either shoulder in Free Flight. Double-tap 
 
 ## Flyer 03 fallback
 
-Original procedural PBR game asset based on visual direction from Jakov's reference. No reference image, donor geometry, texture, skeleton, or real propulsion design is embedded. `flyer.mjs` builds the asset with Three.js geometry utilities; the live renderer draws it in Resident with no second canvas. To rebuild and round-trip the static neutral GLB from this folder: `node validate.mjs`. The GLB does not include the game's procedural animations.
+Original procedural PBR game asset based on visual direction from Jakov's reference. No reference image, donor geometry, texture, skeleton, or real propulsion design is embedded. `flyer.mjs` builds the asset with Three.js geometry utilities; the live renderer draws it in Residen3d with no second canvas. To rebuild and round-trip the static neutral GLB from this folder: `node validate.mjs`. The GLB does not include the game's procedural animations.
 
 The upright mesh uses meters, Y up and face toward −Z. It has separate arm, leg, helmet, wing, tail, booster and exhaust nodes. First-person excludes the helmet, rotates the body into a head-first pose and attaches it to the pilot's position. The neck and the camera move independently. The pass draws once, reads scene depth, and does not feed the suit into temporal history or benchmark frames. The five sewn membrane patches recompute 1,155 positions and normals from the moving limb anchors and wind; there is no cloth solver or GPU readback. The static mesh batches/resources stay resident.
 

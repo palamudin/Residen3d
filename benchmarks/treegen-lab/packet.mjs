@@ -38,7 +38,7 @@ function meshes(q,count,format) {
 }
 export function parseResidentPacket(bytes) {
   const q=reader(bytes)
-  if(new TextDecoder().decode(q.take(4))!=='RTA1'||q.word()!==1)throw Error('Unsupported Resident tree asset packet')
+  if(new TextDecoder().decode(q.take(4))!=='RTA1'||q.word()!==1)throw Error('Unsupported Residen3d tree asset packet')
   const parts=meshes(q,q.word(),'resident')
   q.done()
   return {parts,buffer:q.buffer}

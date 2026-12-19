@@ -1,4 +1,4 @@
-// Resident owns frame graph and temporal inputs. Shared pinned Ridge builds
+// Residen3d owns frame graph and temporal inputs. Shared pinned Ridge builds
 // resources and per-draw callbacks; the Browser owns WebGPU handles/queues.
 export async function createResidentGraph(wasmBytes) {
   const { instance: { exports: ex } } = await WebAssembly.instantiate(wasmBytes, {});
@@ -11,7 +11,7 @@ export async function createResidentGraph(wasmBytes) {
     schedule(data,mipCount,world=false){
       input.set(data);
       const n=ex.plan(mipCount,Number(world));
-      if(n!==mipCount+3+Number(world)) throw Error('Resident frame graph refused reflection mip count '+mipCount);
+      if(n!==mipCount+3+Number(world)) throw Error('Residen3d frame graph refused reflection mip count '+mipCount);
       return n;
     },
     cut(){ex.cut()},

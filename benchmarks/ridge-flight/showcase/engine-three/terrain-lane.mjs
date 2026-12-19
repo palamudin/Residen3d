@@ -43,7 +43,7 @@ export async function createTerrainLane({device,canvas,width=1920,height=1080,sh
   target.textures[1].name='Ambient fraction'
   target.textures[1].type=UnsignedByteType
   renderer.setMRT(mrt({}).setClearColor(target.textures[0].name,0,0).setClearColor(target.textures[1].name,0,0))
-  // Integer depth selects the same native depth24plus attachment as Resident.
+  // Integer depth selects the same native depth24plus attachment as Residen3d.
   if(attachments){
     const keys=[target.textures[0],target.textures[1],target.depthTexture]
     const external=[attachments.color,attachments.ambient,attachments.depth]
@@ -78,7 +78,7 @@ export async function createTerrainLane({device,canvas,width=1920,height=1080,sh
     if(byGroup.has(group))return byGroup.get(group)
     const material=new NodeMaterial()
     material.setValues({side:DoubleSide,blending:NoBlending,depthTest:true,depthWrite:true})
-    material.name='Resident opaque '+pipeline.name
+    material.name='Residen3d opaque '+pipeline.name
     material.forceSinglePass=true
     material.toneMapped=false
     // Different bind-group resources cannot share NodeBuilderState. Native

@@ -1,4 +1,4 @@
-/* Resident-owned transport only. SamG's original MIT treegen-native owns generation.
+/* Residen3d-owned transport only. SamG's original MIT treegen-native owns generation.
  * Stores every original position/normal/color/UV/index/map/mip without modification. */
 #include <stdio.h>
 #include <stdlib.h>

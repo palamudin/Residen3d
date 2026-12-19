@@ -191,7 +191,7 @@ function renderTelemetry({renderer,backend,view,live}){
   const {callbacks,submitted,queue,workers,gpu}=live,real=live.latestWork
   const foliage=real?.counters?.foliage,grass=real?.counters?.grass,terrain=real?.counters?.terrain
   const fifo=live.latest?.outcome
-  const known=[['Frame graph',renderer==='resident'?'Resident C/Wasm':'JavaScript'],['Adapter',name?mode+' · '+name:mode],
+  const known=[['Frame graph',renderer==='resident'?'Residen3d C/Wasm':'JavaScript'],['Adapter',name?mode+' · '+name:mode],
     ['Render extent',view.width+' × '+view.height+' internal pixels'],
     ['Submitted cadence',fps(submitted.fps)+' · '+rowStat(submitted)],
     ['P99 / P99.9 submit frame times',ms(submitted.p99)+' / '+ms(submitted.p999)],
@@ -503,7 +503,7 @@ async function benchRidge(job,{full=false}={}){
   return runRidgeBenchmark({
     record:authored,manifest:benchIdentity,seconds,signal,viewport:[view.width,view.height],progress:job.note,
     makeBackend:async()=>{
-      job.watch.note('Loading the fresh Ridge renderer and Resident WebAssembly…')
+      job.watch.note('Loading the fresh Ridge renderer and Residen3d WebAssembly…')
       await releaseCurrent()
       const {ridgeShowcase}=await launchStage('Ridge renderer module',()=>import('../showcase/ridge.mjs'))
       const residentGraph=await createResidentGraph(await wasm(signal))
@@ -525,7 +525,7 @@ async function benchCoast(job){
     expectedGraphics:{matter,sunTaps:pairedSun?4:9},
     manifest:benchIdentity,signal,viewport:[view.width,view.height],progress:job.note,
     makeBackend:async()=>{
-      job.watch.note('Loading the Rocky terrain renderer and Resident WebAssembly…')
+      job.watch.note('Loading the Rocky terrain renderer and Residen3d WebAssembly…')
       await releaseCurrent()
       const {expandedBackend}=await launchStage('Rocky renderer module',()=>import('../showcase/native.mjs'))
       const residentGraph=await createResidentGraph(await wasm(signal))
@@ -756,7 +756,7 @@ $('save').onclick=()=>{
   downloadJSON(report,report.kind==='cloudsurf-integrated-ridge-performance/1'?'cloudsurf-ridge-performance.json':
     report.kind==='cloudsurf-rocky-performance/1'?'cloudsurf-rocky-performance.json':
     report.kind==='cloudsurf-ridge-coast-performance/1'?'cloudsurf-ridge-coast-performance.json':
-    report.kind==='resident-expanded-visual-review/1'?'resident-coast-visual-review.json':'resident-wingsuit-evidence.json')
+    report.kind==='resident-expanded-visual-review/1'?'residen3d-coast-visual-review.json':'residen3d-wingsuit-evidence.json')
 }
 
 

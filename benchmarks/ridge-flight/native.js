@@ -26,7 +26,7 @@ export async function nativeBackend(canvas, options = {}) {
     if(options.residentGraph){
       const readWasm=async url=>{
         const response=await fetch(url)
-        if(!response.ok)throw Error('Native Resident module is missing: '+url)
+        if(!response.ok)throw Error('Native Residen3d module is missing: '+url)
         return response.arrayBuffer()
       }
       const modules=await Promise.all([

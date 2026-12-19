@@ -112,7 +112,7 @@ export function decideRidgeRun({summary,renderer,adapter,goal,submitted,poseOrde
     gpuFrameTotalsComplete:hardware&&route&&observed&&summary.gpu.complete===submitted&&
       Object.entries(passCounts).every(([name,count])=>!['missing-pair','invalid','repeated','capped','readback-busy','not-submitted','pending','unavailable','conflict'].includes(name)||count===0),
     gpuSampleCoverage:submitted?summary.gpu.complete/submitted:null,
-    scope:'This is a same-scene single Resident run, not an A/B score, screenshot proof, display FPS claim, or hardware occupancy measurement.'}
+    scope:'This is a same-scene single Residen3d run, not an A/B score, screenshot proof, display FPS claim, or hardware occupancy measurement.'}
 }
 export const runRidgeBenchmark=options=>runFlightBenchmark({...options,course:RIDGE_COURSE})
 export async function runFlightBenchmark({

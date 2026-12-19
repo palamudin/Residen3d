@@ -27,7 +27,7 @@ async function resources(signal){
   return cached
 }
 async function compare(blocks,signal){
-  if(!crossOriginIsolated||typeof SharedArrayBuffer==='undefined')throw Error('Cross-origin isolation unavailable. Start with the Resident launcher, not file:// or a normal static server.')
+  if(!crossOriginIsolated||typeof SharedArrayBuffer==='undefined')throw Error('Cross-origin isolation unavailable. Start with the Residen3d launcher, not file:// or a normal static server.')
   const visible=()=>{signal.throwIfAborted();if(document.hidden)throw Error('The tab was hidden. Repeat with this tab in the foreground.')}
   visible();set('Reading original Ridge terrain and dense route…')
   const corpus=await resources(signal),expected=[],jobs=corpus.jobs
@@ -66,7 +66,7 @@ async function compare(blocks,signal){
     })
     runs.push(row)
   }
-  const data={version:'resident-dense-thread-scaling/1',scope:'Resident C/Wasm vegetation CPU packet throughput; no terrain lattice sampling, GPU upload, rasterization, game-frame timing or engine A/B',
+  const data={version:'resident-dense-thread-scaling/1',scope:'Residen3d C/Wasm vegetation CPU packet throughput; no terrain lattice sampling, GPU upload, rasterization, game-frame timing or engine A/B',
     upstream:{ridge:pinned.revision,treeManifestSha256:pinned.gitTreeManifestSha256},code:pinned.benchFiles,
     runtime:{crossOriginIsolated,sharedArrayBuffer:typeof SharedArrayBuffer==='function',reportedLogicalCores:navigator.hardwareConcurrency,userAgent:navigator.userAgent},
     denseRoute:{id:corpus.id,cameraFrames:corpus.cameraFrames,bounds:corpus.bounds,newTiles:jobs.length,uniqueInstances:verify[0].items,outputBytesPerTrial:verify[0].items*32,
@@ -102,6 +102,6 @@ controls.stop.onclick=()=>running?.abort(Error('Stopped. No speed result saved.'
 controls.save.onclick=()=>{
   if(!latest)return
   const url=URL.createObjectURL(new Blob([JSON.stringify(latest,null,2)+'\n'],{type:'application/json'}))
-  const a=document.createElement('a');a.href=url;a.download='resident-dense-4v8.json';a.click()
+  const a=document.createElement('a');a.href=url;a.download='residen3d-dense-4v8.json';a.click()
   setTimeout(()=>URL.revokeObjectURL(url),1000)
 }

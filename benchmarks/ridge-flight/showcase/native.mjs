@@ -39,7 +39,7 @@ async function waitWorker(work,signal){
 }
 export async function expandedBackend(canvas,{residentGraph,headroom=false,pairedSun=false,matter=null,smoothStream=false,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
   if(coastBenchmark&&(!residentGraph||!flora||!liveGI||cloudQA||heat||threeOpaque||workerCount!==4))
-    throw Error('Rocky timing requires the fixed Resident scene, live GI, full vegetation, four meadow workers and no diagnostic effects')
+    throw Error('Rocky timing requires the fixed Residen3d scene, live GI, full vegetation, four meadow workers and no diagnostic effects')
   if(wantProof&&cloudQA)throw Error('Cloud diagnostics are separate from matched visual proof and timing')
   if(heat&&wantProof)throw Error('Live thermal vision is separate from exact visual proof and timing')
   if(matter!==null&&(!region.rock||!['adaptive','full'].includes(matter)))

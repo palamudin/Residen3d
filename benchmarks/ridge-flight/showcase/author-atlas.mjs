@@ -43,7 +43,7 @@ export async function bakeAuthorAtlas(prep,{signal,progress=()=>{},cache=true,so
     const saved=await use('readonly',s=>s.get(id)).catch(()=>null)
     if(validate(saved,id))return {...saved,fromCache:true}
   }
-  if(!bakeImpostorAsync.toString().includes('yieldTask'))throw Error('Resident task-scheduled tree bake was not installed; reload through the Cloudsurf launcher.')
+  if(!bakeImpostorAsync.toString().includes('yieldTask'))throw Error('Residen3d task-scheduled tree bake was not installed; reload through the Cloudsurf launcher.')
   const bakeCanvas=Object.assign(document.createElement('canvas'),{width:1,height:1})
   const renderer=new WebGLRenderer({canvas:bakeCanvas,antialias:false,preserveDrawingBuffer:false})
   const [wood,leaf]=prep.tree.children.map(m=>m.geometry)

@@ -34,7 +34,7 @@ test('timing reports actual elapsed time, independent of nominal pace',()=>{
     medianCompletionMs:2,p95CompletionMs:4,p99CompletionMs:4,completionMs:[3,1,2,4]})
   assert.throws(()=>summarize([NaN],1))
 })
-test('published Resident module supplies compatible Ridge clip planes',async()=>{
+test('published Residen3d module supplies compatible Ridge clip planes',async()=>{
   const c=new PerspectiveCamera(60,16/9,.12,6800)
   c.coordinateSystem=WebGPUCoordinateSystem
   c.updateProjectionMatrix()

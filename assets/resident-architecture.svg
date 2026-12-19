@@ -14,7 +14,7 @@
   <rect width="1600" height="650" rx="20" fill="url(#archBg)"/>
   <rect x="1" y="1" width="1598" height="648" rx="19" fill="none" stroke="#1e293b" stroke-width="2"/>
 
-  <text x="44" y="44" class="mono" font-size="12" font-weight="600" fill="#34d399" letter-spacing="2.2">ARCHITECTURE EVOLUTION  //  HOW RESIDENT ELIMINATES BROWSER 3D BOTTLENECKS</text>
+  <text x="44" y="44" class="mono" font-size="12" font-weight="600" fill="#34d399" letter-spacing="2.2">Residen3d  //  BROWSER 3D ARCHITECTURE</text>
   <text x="44" y="82" class="disp" font-size="32" font-weight="700" fill="#f8fafc">Four Stages of Browser 3D Execution: Scene Graph → Wasm SIMD → 16B Threads → VRAM Resident</text>
 
 

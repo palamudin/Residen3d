@@ -1,4 +1,4 @@
-# Resident3D · SDF Planet
+# Residen3d · SDF Planet
 
 | Basalt valley · 3.8 m | Low orbit · 72.7 km |
 | --- | --- |

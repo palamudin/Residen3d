@@ -1,4 +1,4 @@
-// Resident3D — explicit SDF solids and a radial procedural distance estimator.
+// Residen3d — explicit SDF solids and a radial procedural distance estimator.
 // Coordinates are metres relative to the starting valley. Only a screen triangle
 // is rasterized. All world surfaces are evaluated directly at ray positions.
 struct Camera {

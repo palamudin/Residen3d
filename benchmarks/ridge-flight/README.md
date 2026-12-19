@@ -1,4 +1,4 @@
-# Cloudsurf and the Resident Ridge benchmark
+# Cloudsurf and the Residen3d Ridge benchmark
 
 ## Cloudsurf title
 
@@ -30,7 +30,7 @@ external font, or button image is shipped.
 
 ## Review Cloudsurf's integrated Ridge
 
-From the Resident checkout, run:
+From the Residen3d checkout, run:
 
 ```powershell
 node .\benchmarks\ridge-flight\run.mjs --showcase-fft
@@ -74,7 +74,7 @@ discards the current run; if Ridge finished first, you can still save it.
 complete two-route session. There is no audio, Three.js comparison, or
 standalone Sam renderer in this workflow.
 
-Both use the playable Resident C/Wasm scene with 60 untimed stationary
+Both use the playable Residen3d C/Wasm scene with 60 untimed stationary
 frames at the starting pose. Internal resolution is 1920×1080; Cloudy,
 woodland, native meadow, live light/shadows, contact, atmosphere and FFT water
 are required. Menu/URL settings, opt-in cloud diagnostics and worker-count
@@ -98,17 +98,17 @@ submission interval average/P50/P95/P99/P99.9 and slowest-tail 1%/0.1% lows.
 The receipt fingerprints actual submitted geometry and active GI pages as well as the planned poses. Streamer completion may vary by machine; use those hashes to detect different observed work rather than treating the input tape alone as parity. GPU timing includes the measured render/compute passes; it does not include
 uploads, idle gaps, desktop processes or hardware occupancy. Time is marked
 partial or unavailable if query coverage is incomplete or unsupported, never
-filled with CPU intervals. Resident and the original experimental benchmark
+filled with CPU intervals. Residen3d and the original experimental benchmark
 below are different workloads. Hardware measurements come from the actual
 browser run, not these host tests.
 
 ## Archived matched Ridge frame-graph benchmark
 
-First matched slice of the Resident world program. It is **not** the planned 20 × 20 km showcase or a standalone replacement for every Ridge renderer subsystem.
+First matched slice of the Residen3d world program. It is **not** the planned 20 × 20 km showcase or a standalone replacement for every Ridge renderer subsystem.
 
 ### Run the archived frame graph experiment
 
-In a Resident checkout, with Git and Node.js 24 LTS:
+In a Residen3d checkout, with Git and Node.js 24 LTS:
 
 ```powershell
 node .\benchmarks\ridge-flight\run.mjs
@@ -118,7 +118,7 @@ Open the URL printed by Vite in a WebGPU-enabled browser. Without an explicit po
 
 1. **Preview selected** shows the same full-quality scene under the selected frame graph.
 2. **Verify pixels and draws** checks the two implementations at route checkpoints (no benchmark timings).
-3. **Verify and run both** on the **93 s · full pose stream** option runs the local checkpoint gate, continuous full-route gate and then four complete timed passes, stock / Resident / Resident / stock. Use the shorter routes for function checks only. Save the JSON. A software adapter is valid for correctness but never for hardware timing.
+3. **Verify and run both** on the **93 s · full pose stream** option runs the local checkpoint gate, continuous full-route gate and then four complete timed passes, stock / Residen3d / Residen3d / stock. Use the shorter routes for function checks only. Save the JSON. A software adapter is valid for correctness but never for hardware timing.
 
 For portable static hosting: `node benchmarks/ridge-flight/run.mjs --build`. Serve the resulting `dist` directory through localhost or HTTPS. Do not open the HTML through a `file:` URL.
 
@@ -126,7 +126,7 @@ For portable static hosting: `node benchmarks/ridge-flight/run.mjs --build`. Ser
 
 Pinned SamG-Coder Ridge [30f8c61](https://github.com/SamG-Coder/Ridge/tree/30f8c61b7792fc2c0132566a1474a122bf1fc036). The harness uses the original glTF, baked diffuse and sky-visibility grids, weather, wind, fog, water, original mesh/detail/terrain draws, original tree seed/recipe, crown lighting, original grass population and draw path, 4× MSAA, half-resolution reflection and its original mip chain, and temporal AA. No WebGL substitute, no reduced shaders or geometry, no quality knob changed between lanes. Output is pinned to 1920×1080 in both bench lanes; the explorer still sizes to the user's display. The launcher verifies the exact upstream commit and refuses modified tracked files; the export identifies the pinned source/assets and exact pose schedule.
 
-| Boundary | Original JS | Resident C/Wasm |
+| Boundary | Original JS | Residen3d C/Wasm |
 |---|---|---|
 | Asset decoding, authored tree generation, grass tile streaming/order, draw callbacks, WebGPU/shaders | Original Ridge | Same original Ridge |
 | Author forest sphere tests and visible static instance payload | Original Three.js frustum and JS pack | `graph/forest.c`; doubles for author plane math, exact f32 instance bytes |
@@ -135,7 +135,7 @@ Pinned SamG-Coder Ridge [30f8c61](https://github.com/SamG-Coder/Ridge/tree/30f8c
 | Camera transform, projection, culling matrix and eye data | Original Three.js camera at deterministic route pose | `graph/camera.c`: exact author f64/f32 view inputs from the same route |
 | Exposure, weather/simulation time and pass clock | Identical deterministic route inputs | Same |
 
-This is a **real frame-graph, camera and vegetation preparation port**, not a comparison of whole independent renderers. Resident constructs the full view/projection packet, including Three.js's scale removal, in C. It also owns whole-tree frustum selection and writes exact instance packets into persistent Wasm views; it preserves the author's negative-clip convention and order. Grass still streams the original tiles in the original order, but the C generator packs real authored blades/flowers for newly loaded tiles without per-tile JavaScript placement arrays. Browser uploads, stock tree assets, GPU draw routines, particles and shaders remain shared. This is an incremental ownership change, not a zero-GPU-copy claim or a measured speedup.
+This is a **real frame-graph, camera and vegetation preparation port**, not a comparison of whole independent renderers. Residen3d constructs the full view/projection packet, including Three.js's scale removal, in C. It also owns whole-tree frustum selection and writes exact instance packets into persistent Wasm views; it preserves the author's negative-clip convention and order. Grass still streams the original tiles in the original order, but the C generator packs real authored blades/flowers for newly loaded tiles without per-tile JavaScript placement arrays. Browser uploads, stock tree assets, GPU draw routines, particles and shaders remain shared. This is an incremental ownership change, not a zero-GPU-copy claim or a measured speedup.
 
 ## Validation and timing
 
@@ -157,13 +157,13 @@ Times are **dense-preparation throughput**, not interactive streaming latency, d
 
 The **20 km coast (development)** profile in Wingsuit has an actual 20,000 × 20,000 m region, not a resized Ridge model. The immutable seed and absolute coordinates govern a tile grid of 1,600 500 m cells. Five terrain detail levels share the same edge vertices and blend fine edge vertices onto the adjacent coarser plane. The close collision lookup uses the same triangulation as the geometry. The physics, control bindings and input recording code are shared with Ridge, with region-sized bounds and separate deterministic wind, terrain and tape identity. An original Ridge recording cannot silently replay on the new coast.
 
-Both selectable frame-graph lanes receive the same authored terrain resource files, terrain cell packets, reflection/depth passes and atmosphere. JS and Resident here are scheduler/camera ownership modes, not two visually distinct engines. This profile is not qualified for performance comparison. Elevation, material masks, streaming transitions and replay are validated with non-raster tests. The default profile shows terrain and cloud transport. The optional Author-grown woodland mode stages original plant geometry and author depth-atlas baking as described below. The Tarmac cloud shape and optical ambient also run on integrated Ridge. The author's original reference remains untouched and is separate from the Cloudsurf menu. The cloud selector keeps coverage .37/.525/.75 (with broader holes in Cloudy) and erosion 1.40 on both frame graphs. A 192² weather field and true 56³ two-channel 3D density volume use fixed author-noise inputs. View and water-reflection transport use 200 view/5 sun samples at half resolution, with depth-aware reconstruction; direct sunlight uses the same density sources, integrated into a world-space transmittance map. The default launch keeps the reference standing water; use the optional FFT launch below for the integrated open ocean.
+Both selectable frame-graph lanes receive the same authored terrain resource files, terrain cell packets, reflection/depth passes and atmosphere. JS and Residen3d here are scheduler/camera ownership modes, not two visually distinct engines. This profile is not qualified for performance comparison. Elevation, material masks, streaming transitions and replay are validated with non-raster tests. The default profile shows terrain and cloud transport. The optional Author-grown woodland mode stages original plant geometry and author depth-atlas baking as described below. The Tarmac cloud shape and optical ambient also run on integrated Ridge. The author's original reference remains untouched and is separate from the Cloudsurf menu. The cloud selector keeps coverage .37/.525/.75 (with broader holes in Cloudy) and erosion 1.40 on both frame graphs. A 192² weather field and true 56³ two-channel 3D density volume use fixed author-noise inputs. View and water-reflection transport use 200 view/5 sun samples at half resolution, with depth-aware reconstruction; direct sunlight uses the same density sources, integrated into a world-space transmittance map. The default launch keeps the reference standing water; use the optional FFT launch below for the integrated open ocean.
 
 Cloud source/texture data, host command parity and coverage math are checked without rasterizing. `npm run test:showcase` executes the real host renderer submissions on mock WebGPU interfaces at 1920×1080, including uploaded noise/mips and compute ordering. It is not a driver compile, screenshot, performance measurement, or approval of the in-browser appearance.
 
 ## Author-grown woodland development mode
 
-The expanded biome profile uses actual ProcThreeTree 2.14.0 species and Mesh LOD rules. Original Ridge is not changed. Global candidate placement separates native coastal, wet forest and upland species, shrubs and flowers, while the close grass band gets one packed blade submission and one seed-head submission per landscape pass. Root height uses the same triangulation as close terrain. The original Ridge blade bending, flutter and pigment shader runs with adapted cloud illumination and a wider close fade. The distant trees use the author’s default 5×5 hemisphere bake (192 pixels per view, 2× supersampled), premultiplied colour/coverage and relightable normal/depth/roughness with triangle interpolation and one parallax correction. A missing atlas is reported as pending, not claimed as loaded. The original author WebGL bake is run on the player’s machine by the feature when explicitly selected; later launches can reuse the completed local IndexedDB atlas. The expanded JS and Resident schedulers run the same shared shader, atlas, geometry and stream.
+The expanded biome profile uses actual ProcThreeTree 2.14.0 species and Mesh LOD rules. Original Ridge is not changed. Global candidate placement separates native coastal, wet forest and upland species, shrubs and flowers, while the close grass band gets one packed blade submission and one seed-head submission per landscape pass. Root height uses the same triangulation as close terrain. The original Ridge blade bending, flutter and pigment shader runs with adapted cloud illumination and a wider close fade. The distant trees use the author’s default 5×5 hemisphere bake (192 pixels per view, 2× supersampled), premultiplied colour/coverage and relightable normal/depth/roughness with triangle interpolation and one parallax correction. A missing atlas is reported as pending, not claimed as loaded. The original author WebGL bake is run on the player’s machine by the feature when explicitly selected; later launches can reuse the completed local IndexedDB atlas. The expanded JS and Residen3d schedulers run the same shared shader, atlas, geometry and stream.
 
 Tree identity now extends across the actual world instead of ending at a camera-centred 1.4 km circle. The planting stays the same: the whole index is the existing seeded planting lattice and seven author-grown tree roles, partitioned into immutable 1 km culling pages. Near crowns pick their original screen-height mesh LOD; the same transform falls back to its depth impostor. The far camera/reflection sees the same atlas objects wherever the populated page intersects a frustum. Neither sun map submits whole offscreen colour pages; its caster subsets are tested against the actual cascade. The 510 m cascade uses the same reconstructed depth impostors, while the 44 m cascade keeps up to 1.6 M real mesh triangles for its closest useful silhouettes, falling back to reconstructed depth for the rest without dropping their casters. Colour impostors use tile-aligned coverage/normal/depth mips for distant footprints; mip 0 and the dedicated shadow sample are untouched.
 
@@ -177,7 +177,7 @@ The expanded scene keeps scene colour, reflection and temporal history in linear
 
 The world-space diffuse stage uses asynchronously prepared 512 m pages. They encode visible terrain patch exchanges and, with authored vegetation enabled, real planted-tree transforms as compact diffuse crown contributors. It injects sun, attenuated by the same Tarmac cloud map, and sky, then propagates two bounces. World-space sampling is independent of camera angle; it deliberately attenuates local data near the edge of the active page. Terrain, near meshes, distant depth impostors and grass sample the same page. The GPU path is a bounded radiosity/terrain approximation rather than full voxel RT or screen-space AO. A depth-reconstructed short-range ambient visibility pass reads actual opaque geometry and only dims the tracked local ambient contribution of each material. It does not darken direct sun, world bounce, water transmission or the sky. Screen-hidden contacts and reflection-only AO are not inferred. Cross-page lighting handoff, foliage motion, captured pixels and GPU cost still need driver validation. The expanded profile additionally rasterizes real terrain, alpha-cut tree/shrub meshes, reconstructed atlas depth and wind-bent near grass into stable near and distant sunlight maps. In coverage, these maps replace the coarse sun-horizon visibility rather than multiplying it. Receivers use one shader path and the same cloud attenuation. Host traces and projection math are verified, not captured pixels or GPU cost.
 
-The design review used [BakedVoxelLighting](https://github.com/SamG-Coder/BakedVoxelLighting/tree/22f3dc468c951707ef46e07113758336e98257d5) for stable prepared occupancy and live sun, [Solstice](https://github.com/SamG-Coder/solstice/tree/7f12a9e7e22088c67099092ba39b46b3bca509d1) for world-space radiance and short-range detail separation, and [pmndrs/gi](https://github.com/pmndrs/gi/tree/1f05d5dc21c6294c942d0856490b8575136ddf5a) as a later matched Three.js candidate. No claim that these renderers are running in Resident.
+The design review used [BakedVoxelLighting](https://github.com/SamG-Coder/BakedVoxelLighting/tree/22f3dc468c951707ef46e07113758336e98257d5) for stable prepared occupancy and live sun, [Solstice](https://github.com/SamG-Coder/solstice/tree/7f12a9e7e22088c67099092ba39b46b3bca509d1) for world-space radiance and short-range detail separation, and [pmndrs/gi](https://github.com/pmndrs/gi/tree/1f05d5dc21c6294c942d0856490b8575136ddf5a) as a later matched Three.js candidate. No claim that these renderers are running in Residen3d.
 
 ## Expanded meadow workers
 
@@ -195,7 +195,7 @@ node .\benchmarks\ridge-flight\run.mjs --showcase-fft
 
 Open **Cloudsurf → Ridge · Cloudsurf** or pick a 20 km world. **Author-grown woodland** enables the full forest/grass profile. The original standalone Ridge remains archived and untouched. The first FFT launch downloads pinned sources and compiles [Clearwater 2D at 3bfdafc](https://github.com/SamG-Coder/clearwater/tree/3bfdafc15ccc47ab664b67d14ebabb4e04ba8a07) by Aurélien/Lumaris and its pinned SamG CUDA WebShader compiler. The static bundle carries the original Clearwater/ChromiumRTXCuda, Three.js, ProcThreeTree and Ridge notices. The same launch with `--build` makes a static bundle.
 
-Resident uses all three author FFT cascades (4.6, 37 and 293 m), including horizontal displacement, the real history-dependent foam solver and colour photon caustics. One ocean shading path refracts against the real terrain depth buffer, absorbs light by path length and reflects the shared volumetric sky and opaque scene. The caustic source uses the same sun direction as the land and cloud lighting; geometry and optical estimates use the integrated scene rather than a composited copy of the upstream demo. This is open-ocean FFT, not a physical beach rollover, backwash or shore simulation. Test evidence here is build, host command, physics clock and shader-source validation; no rendered matched comparison or GPU timings have been qualified.
+Residen3d uses all three author FFT cascades (4.6, 37 and 293 m), including horizontal displacement, the real history-dependent foam solver and colour photon caustics. One ocean shading path refracts against the real terrain depth buffer, absorbs light by path length and reflects the shared volumetric sky and opaque scene. The caustic source uses the same sun direction as the land and cloud lighting; geometry and optical estimates use the integrated scene rather than a composited copy of the upstream demo. This is open-ocean FFT, not a physical beach rollover, backwash or shore simulation. Test evidence here is build, host command, physics clock and shader-source validation; no rendered matched comparison or GPU timings have been qualified.
 
 ## Archived coast visual parity method
 
@@ -227,7 +227,7 @@ node --loader ./graph/wgsl-loader.mjs ./graph/full-workload-check.mjs
 node --expose-gc --loader ./graph/wgsl-loader.mjs ./graph/grass-cpu-check.mjs
 ```
 
-`graph/build.sh` rebuilds the graph, camera, forest and grass modules from C using Clang with a wasm32 linker; compiled modules are included for normal use. See [the scoped upstream inventory](./UPSTREAM_REFERENCES.md) for the rest of the requested program. Those separate references are not passed off as Resident ports.
+`graph/build.sh` rebuilds the graph, camera, forest and grass modules from C using Clang with a wasm32 linker; compiled modules are included for normal use. See [the scoped upstream inventory](./UPSTREAM_REFERENCES.md) for the rest of the requested program. Those separate references are not passed off as Residen3d ports.
 
 Ridge is by SamG-Coder and contributors, under [MIT](./SamG-Ridge-LICENSE.txt); original [asset notices](./upstream-notices.txt) apply. The camera arithmetic derivative retains the project’s [Three.js MIT notice](./graph/Three-Math-LICENSE.txt). Trees are generated with the exact original [ProcThreeTree v2.14.0](https://github.com/SamG-Coder/ProcThreeTree/releases/tag/v2.14.0); no upgrade or model substitution is silently baked into Ridge.
 
@@ -421,7 +421,7 @@ the bounded telemetry journal when the flight ends. It is a live diagnostic,
 not a parity-qualified benchmark or a guarantee of GPU timings. With H off
 there are no live timestamp allocations, copies or mapping calls.
 
-### Resident headroom test (current Cloudsurf, 1080p)
+### Residen3d headroom test (current Cloudsurf, 1080p)
 
 Start the regular FFT launcher. **Benchmark → Run Ridge** with the 93 s
 route, then repeat from a fresh tab using the optimized link. The same switch

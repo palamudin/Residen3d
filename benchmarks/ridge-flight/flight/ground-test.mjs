@@ -732,7 +732,7 @@ test('actual live keyboard events trigger each trick and invert the Dynamic view
   }finally{globalThis.document=prior.document;globalThis.addEventListener=prior.addEventListener}
 })
 
-test('the actual Resident and stock render cameras invert their world rays at the midpoint of deliberate tricks',async()=>{
+test('the actual Residen3d and stock render cameras invert their world rays at the midpoint of deliberate tricks',async()=>{
   const [{createResidentCamera},{createStockCamera},{readFile},{cameraMenus},{BOOST_PROFILE,STUNT_IDLE}]=await Promise.all([
     import('../graph/camera-bridge.mjs'),import('../graph/camera-stock.mjs'),import('node:fs/promises'),import('./camera-mode.mjs'),import('./controller.mjs')])
   const lens={near:.8,far:34000},cams=[

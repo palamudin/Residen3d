@@ -58,7 +58,7 @@ export function adjudicate(records,proof,seconds,adapterMatch=true) {
   if(!proof?.passed||proof.kind!=='continuous'||proof.coverage!==frames||proof.schedule!==records[0]?.schedule)
     reasons.push('Continuous full-route workload and keyframe pixel proof absent or failed')
   if(seconds!==protocols.fullSeconds)reasons.push('Only the complete 93-second pose stream is eligible for a timing comparison')
-  if(JSON.stringify(records.map(r=>r.mode))!==JSON.stringify(protocols.order))reasons.push('Expected four complete runs in stock/Resident/Resident/stock order')
+  if(JSON.stringify(records.map(r=>r.mode))!==JSON.stringify(protocols.order))reasons.push('Expected four complete runs in stock/Residen3d/Residen3d/stock order')
   if(!adapterMatch||records.some(r=>JSON.stringify(r.adapter)!==JSON.stringify(records[0]?.adapter)))reasons.push('Adapter identity differs')
   if(records.some(r=>r.adapter.isFallbackAdapter!==false))reasons.push('Hardware adapter was not confirmed')
   for(const r of records)if(r.count!==fps*seconds||r.firstPose!==0||r.lastPose!==frames-1||r.schedule!==records[0].schedule)
