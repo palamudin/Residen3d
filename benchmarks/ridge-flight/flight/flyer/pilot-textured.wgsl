@@ -37,7 +37,11 @@ struct Lit {
   p=vec4f(p.xyz+n*(.003*flutter*sin(i.p.x*27.+i.p.y*12.+view.time*12.)+
     .0015*flutter*sin(i.p.y*43.-view.time*18.)),p.w);
   let w=view.body*p;
-  return Lit(view.clip*w,w.xyz,(view.body*vec4f(n,0.)).xyz,i.uv);
+  let clip=view.clip*w;
+  // World geometry starts at 80 cm. Use a near plane for the pilot
+  // without changing screen XY or the shared world projection.
+  let nearClip=vec4f(clip.xy,clip.w-.045,clip.w);
+  return Lit(nearClip,w.xyz,(view.body*vec4f(n,0.)).xyz,i.uv);
 }
 // Same display transfer as Cloudsurf's temporal resolve. This near-body pass
 // is drawn after world history, so changing pose cannot leave a ghost trail.
@@ -65,7 +69,8 @@ fn display(linear:vec3f)->vec3f {
   let pixel=vec2i(i.clip.xy);
   var z=0.;
   for(var k=0;k<4;k++){z=max(z,textureLoad(sceneDepth,pixel,k));}
-  if i.clip.z>z+.0004 {discard;}
+  let worldClip=view.clip*vec4f(i.world,1.);
+  if worldClip.z/worldClip.w>z+.0004 {discard;}
   let sun=vec3f(.49010709,.45404007,-.74407168);
   let v=normalize(view.eye-i.world);
   let h=normalize(v+sun);

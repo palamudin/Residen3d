@@ -78,6 +78,10 @@ function rotationProduct(p,q){
   const [x,y,z,w]=p,[a,b,c,d]=q
   return [x*d+w*a+y*c-z*b,y*d+w*b+z*a-x*c,z*d+w*c+x*b-y*a,w*d-x*a-y*b-z*c]
 }
+// Build the live view around world up first, then pitch and bank locally.
+function mountedView(yaw,pitch,bank){
+  return rotationProduct(quaternion(yaw,0,0),quaternion(0,pitch,bank))
+}
 export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.environment,start=domain.start,profile=PROFILE}={}){
   if(!validProfile(profile))throw Error('Unsupported flight controller')
   const legacy=profile===LEGACY_PROFILE,walk=surfaceProfile(profile),surf=thermalProfile(profile),modeled=pitchProfile(profile),quick=profile===PITCH_PROFILE||profile===AIR_RECHARGE_PROFILE||profile===STUNT_PROFILE||directionalProfile(profile)
@@ -370,11 +374,11 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       tick++
     },
     pose(steady=false,liveView=false){
-      const head=quaternion(headYaw,headPitch,0)
+      const head=(liveView?mountedView:quaternion)(headYaw,headPitch,0)
       if(grounded){
         const bob=liveView&&steady?{x:0,z:0,height:0,roll:0}:strideCamera(stride,Math.hypot(v.x,v.z),yaw),poise=stunts?.cameraTilt??0
         const groundView=poise?mix(groundPitch,Math.sign(poise)*(steady?.73:1.49),Math.abs(poise)):groundPitch
-        const body=quaternion(yaw,groundView,bob.roll)
+        const body=(liveView?mountedView:quaternion)(yaw,groundView,bob.roll)
         return [x+bob.x,y+eyeLift+bob.height,z+bob.z,...rotationProduct(stuntView(body,steady),head),53.13010419938223]
       }
       const poise=stunts?.cameraTilt??0,carve=stunts?.cameraCarve??0
@@ -384,9 +388,9 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       const cameraYaw=dynamic?angle(yaw+angle(viewYaw-yaw)*.62):viewYaw
       const trackPitch=dynamic?mix(viewPitch,clamp(flightPitch+pitch*.55,-1.35,1),.54):viewPitch
       const cameraPitch=poise?mix(trackPitch,Math.sign(poise)*(steady?.73:1.49),Math.abs(poise)):trackPitch
-      const visualBank=liveView?-bank*(steady?.18:.62+.30*Math.abs(carve)):
+      const visualBank=liveView?bank*(steady?.18:.62+.30*Math.abs(carve)):
         bank*(carve&&!steady?.23+.52*Math.abs(carve):.23)
-      const body=legacy&&!liveView?quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75):quaternion(cameraYaw,cameraPitch,visualBank)
+      const body=legacy&&!liveView?quaternion(yaw,clamp(flightPitch+pitch*.43,-1.35,1),-bank*.75):(liveView?mountedView:quaternion)(cameraYaw,cameraPitch,visualBank)
       let mounted=stuntView(body,steady)
       if(dynamic&&headMotion){
         // Local buffeting rides with the suit through the inversion. Taper
@@ -401,7 +405,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
     showFlyer(){return rightLook||Math.abs(headYaw)>.08||Math.abs(headPitch)>.08},
     flyerState(){
       const nose=grounded?0:thrustNose()
-      const q=stuntView(quaternion(yaw,nose,grounded?0:-bank),false)
+      const q=stuntView(mountedView(yaw,nose,grounded?0:bank),false)
       return {orientation:q,airborne:!grounded,pitch:nose,bank,strafe:strideInput,
         pitchInput,seconds:tick*DT,gust:gustSpeed,airspeed:airSpeed,boosting,
         wingTuck:grounded?0:wingTuck,wingFlare:grounded?0:(leftBrake+rightBrake)*.5,

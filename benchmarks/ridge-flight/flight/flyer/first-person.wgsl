@@ -26,7 +26,11 @@ struct Lit {
 @vertex fn vertex(input:Input)->Lit {
   let model=view.body*parts[u32(input.material.w)];
   let p=model*vec4f(input.p,1.);
-  return Lit(view.clip*p,p.xyz,(model*vec4f(input.n,0.)).xyz,input.color,input.material.xyz,input.textile,input.n);
+  let clip=view.clip*p;
+  // World geometry starts at 80 cm. Use a near plane for the pilot
+  // without changing screen XY or the shared world projection.
+  let nearClip=vec4f(clip.xy,clip.w-.045,clip.w);
+  return Lit(nearClip,p.xyz,(model*vec4f(input.n,0.)).xyz,input.color,input.material.xyz,input.textile,input.n);
 }
 // Same display transfer as Cloudsurf's temporal resolve. This near-body pass
 // is drawn after world history, so changing pose cannot leave a ghost trail.
@@ -73,7 +77,8 @@ fn fabric(rest:vec3f,normal:vec3f,kind:f32)->f32 {
   let pixel=vec2i(input.clip.xy);
   var depth=0.;
   for(var i=0;i<4;i++){depth=max(depth,textureLoad(sceneDepth,pixel,i));}
-  if input.clip.z>depth+.0004 { discard; }
+  let worldClip=view.clip*vec4f(input.world,1.);
+  if worldClip.z/worldClip.w>depth+.0004 { discard; }
   let sun=vec3f(.49010709,.45404007,-.74407168);
   let v=normalize(view.eye-input.world);
   let h=normalize(v+sun);

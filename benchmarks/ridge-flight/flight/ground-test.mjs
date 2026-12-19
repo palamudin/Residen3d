@@ -500,7 +500,7 @@ test('live camera bank follows the turn without changing integrated flight or be
     const live=pilot.pose(false,true)
     const tilt=([,,,x,y,z,w])=>2*(x*y+z*w)
     assert.ok(Math.sign(state.position[0]-pilot.start.x)===-sign)
-    assert.ok(tilt(live)*sign<-.02&&tilt(fixed)*sign>.02)
+    assert.ok(tilt(live)*sign>.02&&tilt(fixed)*sign>.02)
     assert.deepEqual(live.slice(0,3),fixed.slice(0,3))
     assert.deepEqual(pilot.snapshot(),state)
     assert.deepEqual(pilot.pose(),fixed)
@@ -542,11 +542,11 @@ test('live head buffet follows the physics gust and is deterministic without aff
   for(let i=0;i<170;i++){
     p.step(STUNT_IDLE);control.step(STUNT_IDLE)
     const q=p.pose(false,true),s=p.snapshot()
-    const buffet=roll(q)+.62*s.bank
+    const buffet=roll(q)-.62*s.bank
     peak=Math.max(peak,Math.abs(buffet))
     if(previous!==null)assert.ok(Math.abs(buffet-previous)<.025)
     previous=buffet
-    assert.ok(Math.abs(roll(p.pose(true,true))+.18*s.bank)<1e-10)
+    assert.ok(Math.abs(roll(p.pose(true,true))-.18*s.bank)<1e-10)
     assert.deepEqual(p.pose(),control.pose())
     assert.deepEqual(q,control.pose(false,true))
   }
@@ -660,4 +660,22 @@ test('live suit pose tucks smoothly in all four tricks, opens on braking, and se
   const before=p.snapshot()
   p.flyerState()
   assert.deepEqual(p.snapshot(),before)
+})
+
+
+test('left and right bank lower the inside wing at off-axis headings and visible dive angles',async()=>{
+  const {BOOST_PROFILE,STUNT_IDLE}=await import('./controller.mjs')
+  const rightY=([x,y,z,w])=>2*(x*y+z*w)
+  for(const yaw of [-2.5,-Math.PI/2,.8,Math.PI/2,2.9])for(const sign of [-1,1]){
+    const p=createPilot({domain,heightAt:()=>0,environment:{...environment,windSpeed:0},profile:BOOST_PROFILE,
+      start:{...st,y:850,yaw,bank:sign*.55,pitch:-.43,speed:45}})
+    assert.ok(rightY(p.pose(true,true).slice(3,7))*sign>.05)
+    assert.ok(rightY(p.pose(false,true).slice(3,7))*sign>.2)
+    assert.ok(rightY(p.flyerState().orientation)*sign>.30)
+    // Live presentation doesn't mutate or replace the benchmark pose.
+    const fixed=p.pose()
+    p.pose(false,true);p.flyerState()
+    assert.deepEqual(p.pose(),fixed)
+    p.step(STUNT_IDLE)
+  }
 })
