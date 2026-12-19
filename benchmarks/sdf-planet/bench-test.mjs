@@ -89,6 +89,20 @@ test('without timestamps the result reports missing GPU data and separate paced 
   await assert.rejects(runSurvey({...options,frames:frames-1}),RangeError)
 })
 
+test('the survey counts actual checkerboard submissions after warmup, including CPU-only runs',async t=>{
+  const {options,draws}=fixture(t)
+  options.renderer.timestamps=false
+  options.renderer.pixelStats=()=>{
+    const frame=draws.at(-1).frame
+    if(frame<0)return {bytes:1000}
+    return frame%2?null:{bytes:100+frame}
+  }
+  const result=await runSurvey({...options,frames:8,warmup:2})
+  assert.equal(result.checkerFrames,4)
+  assert.equal(result.checkerBytes,106)
+  assert.equal(result.gpu.count,0)
+})
+
 test('cancelled, hidden and lost-device runs never return a partial result',async t=>{
   const {options,page,tasks,draws}=fixture(t)
   const stop=new AbortController()

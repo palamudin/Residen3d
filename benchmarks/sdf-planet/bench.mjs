@@ -70,7 +70,7 @@ export async function runSurvey({renderer,drawFrame,signal,onProgress,settings,f
       drawFrame({camera:tour(time),time,frame:i-warmup,onTiming:()=>{}})
     }
     if(warmup)await wait(true)
-    let pending=0
+    let pending=0,checkerFrames=0,checkerBytes=0
     const warmed=renderer.cacheStats?.()
     const start=performance.now()
     for(const {time:from,end,first,last} of legs){
@@ -90,6 +90,11 @@ export async function runSurvey({renderer,drawFrame,signal,onProgress,settings,f
         const before=performance.now()
         drawFrame(params)
         row[1]=performance.now()-before
+        const work=renderer.pixelStats?.()
+        if(work){
+          checkerFrames++
+          checkerBytes=Math.max(checkerBytes,work.bytes)
+        }
         samples.push(row)
         onProgress?.(frame+1,frames)
       }
@@ -99,9 +104,9 @@ export async function runSurvey({renderer,drawFrame,signal,onProgress,settings,f
     const end=renderer.cacheStats?.()
     const stations=legs.map(({name,time,first,last})=>({name,time,...summarize(samples.slice(first,last),available)}))
     return {kind:'resident3d-sdf-survey/1',page:'Residen3d',settings:pinned,adapter:renderer.adapter??null,browser:navigator.userAgent,
-      durationSeconds:DURATION,warmup,wallMs,...summarize(samples,available),stations,
+      durationSeconds:DURATION,warmup,wallMs,...summarize(samples,available),stations,checkerFrames,checkerBytes,
       ...(end&&warmed?{mapBuilds:end.builds-warmed.builds,mapBytes:end.bytes}:{}),
-      scope:'CPU measures synchronous draw submission. GPU time includes any terrain map builds during timing. Wall time includes RAF pacing and final drain. Tour time is simulated.',
+      scope:'CPU measures synchronous draw submission. GPU time includes map builds, guide rays, classification, deferred traces and presentation when active. Wall time includes RAF pacing and final drain. Tour time is simulated.',
       columns:['timeSeconds','cpuMs','gpuMs'],samples}
   }finally{
     signal?.removeEventListener('abort',abort)

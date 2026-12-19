@@ -1,11 +1,14 @@
 import {tour,fly,RADIUS,DURATION,SHOTS} from './camera.mjs'
-import {createRenderer,valleyWeight} from './gpu.mjs'
+import {adaptiveAltitude,createRenderer,usesCheckerboard,valleyWeight} from './gpu.mjs'
 import {runSurvey} from './bench.mjs'
 
 const $=id=>document.getElementById(id)
 const world=$('world'),held=new Set(),labels=['Basalt valley','The arch','High country','Planetary limb','Low orbit','Return to the valley']
 const pad=n=>String(n).padStart(2,'0')
 const query=new URLSearchParams(location.search)
+if(['adaptive','checker'].includes(query.get('pixels')))$('pixels').value=query.get('pixels')
+if(query.get('view')==='decisions')$('debug').value='5'
+let pixelsReady=false,loadingPixels=false,pixelError=''
 let time=SHOTS.find(s=>s.name.toLowerCase()===query.get('shot')?.toLowerCase())?.time??0
 let camera=tour(time),free=false,playing=false,dirty=true,frame=0,previous=0,pointer=null
 let renderer,controller,result,fatal=false,stamp=-1
@@ -21,7 +24,22 @@ function fail(e){
 function config(){
   return {quality:+$('quality').value,debug:+$('debug').value,seed:17,detail:+$('detail').value,
     rocks:$('rocks').checked,snow:+$('snow').value,shadows:$('shadows').checked,fast:$('fast').checked,
-    reuse:$('reuse').checked}
+    reuse:$('reuse').checked,pixels:pixelsReady?$('pixels').value:'full'}
+}
+async function prepareSampling(){
+  if(!renderer||pixelsReady||loadingPixels||$('pixels').value==='full')return
+  loadingPixels=$('run').disabled=$('save').disabled=true
+  try{
+    await renderer.preparePixels()
+    pixelsReady=true
+  }catch(e){
+    pixelError='Checkerboard unavailable. '+e.message
+    $('pixels').value='full'
+    $('pixels').disabled=true
+  }finally{
+    loadingPixels=$('run').disabled=$('save').disabled=false
+    dirty=true
+  }
 }
 function resize(){
   if(controller)return
@@ -55,7 +73,17 @@ const buttons=SHOTS.map((s,i)=>{
   return btn
 })
 function hud(){
+  const work=renderer.pixelStats()
+  $('legend').hidden=$('debug').value!=='5'
+  $('classes').hidden=!work
+  $('fullLabel').hidden=!!work
   if($('settings').open){
+    const {pixels,debug}=config()
+    const active=work?'Checkerboard · '+(work.bytes/1048576).toFixed(1)+' MiB active.':
+      usesCheckerboard({pixels,debug,camera})?'Full trace · GPU limits exceeded.':'Full trace.'
+    const policy=pixels==='adaptive'?' Adaptive uses checkerboard at '+adaptiveAltitude+' m and above.':
+      pixels==='checker'?' Reuses similar colors at all altitudes.':''
+    $('pixelStatus').textContent=pixelError||(loadingPixels?'Preparing GPU pipelines…':active+policy)
     const stats=renderer.cacheStats()
     const mode=!$('reuse').checked?'Direct evaluation':valleyWeight(camera.eye)?'Valley map':'Outside the valley'
     $('mapStatus').textContent=mode+' · '+
@@ -122,7 +150,8 @@ function showReport(data){
   }
   $('coverage').textContent=data.gpu.count+' / '+data.frames+' GPU timestamps · '+value(data.cpu.p50)+' median CPU submission. '+
     (data.settings.reuse?'Terrain reuse on':'Terrain reuse off')+' · '+data.mapBuilds+
-    (data.mapBuilds===1?' map build':' map builds')+' during timing.'
+    (data.mapBuilds===1?' map build':' map builds')+' during timing. '+
+    data.checkerFrames+' / '+data.frames+' checkerboard views.'
   $('state').textContent=data.gpu.available?'':'This adapter does not expose GPU timestamps.'
   $('report').hidden=$('download').hidden=false
 }
@@ -185,6 +214,7 @@ $('full').hidden=!document.fullscreenEnabled
 $('play').onclick=()=>setPlay(!playing)
 $('time').oninput=()=>jump(+$('time').value)
 function settingsChanged(){
+  prepareSampling()
   $('oct').textContent=$('detail').value
   $('height').textContent=$('snow').value+' m'
   dirty=true
@@ -240,6 +270,7 @@ try{
   resize()
   settingsChanged()
   renderer=await createRenderer(world,fail)
+  await prepareSampling()
   if(!fatal){
     $('device').textContent=[renderer.adapter.vendor,renderer.adapter.architecture,renderer.timestamps?'GPU timestamps':'CPU timing only'].filter(Boolean).join(' · ')
     $('stats').hidden=!renderer.timestamps

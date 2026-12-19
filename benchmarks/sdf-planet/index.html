@@ -23,6 +23,12 @@
       <button id="bench"><svg viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0M12 14l5-6M5 18h14"/></svg> Benchmark</button>
     </div>
   </header>
+  <div id="legend" hidden>
+    <span id="fullLabel">Full trace</span>
+    <div id="classes">
+      <span>Guide ray</span><span>Sky</span><span>Reused color</span><span>Retraced</span>
+    </div>
+  </div>
   <footer>
     <div id="caption">
       <div>
@@ -47,7 +53,9 @@
   <h2 id="renderTitle">Render settings</h2>
   <label>Resolution <select id="res"><option value="0">Fit screen</option><option value="720">1280 × 720</option><option value="1080">1920 × 1080</option><option value="1440">2560 × 1440</option></select></label>
   <label>Precision <select id="quality"><option value="2">High</option><option value="1">Fast</option></select></label>
-  <label>View <select id="debug"><option value="0">Shaded</option><option value="1">Ray steps</option><option value="2">Normals</option><option value="3">Surfaces</option><option value="4">Cache coverage</option></select></label>
+  <label>Pixel sampling <select id="pixels" aria-describedby="pixelStatus"><option value="full">Full trace</option><option value="adaptive">Adaptive</option><option value="checker">Checkerboard</option></select></label>
+  <label>View <select id="debug"><option value="0">Shaded</option><option value="1">Ray steps</option><option value="2">Normals</option><option value="3">Surfaces</option><option value="4">Cache coverage</option><option value="5">Pixel decisions</option></select></label>
+  <p id="pixelStatus" role="status"></p>
   <label>Terrain octaves <output id="oct"></output><input id="detail" type="range" min="3" max="10" value="9"></label>
   <label>Snowline <output id="height"></output><input id="snow" type="range" min="0" max="1800" step="10" value="510"></label>
   <label>Arch and stones <input type="checkbox" id="rocks" checked></label>

@@ -336,9 +336,12 @@ fn shade(p:vec3f,rd:vec3f,kind:f32,t:f32,foot:f32)->vec3f{
   return c;
 }
 
-@fragment fn fragment(@builtin(position) pos:vec4f)->@location(0) vec4f{
-  let screen=(2.*pos.xy-cam.view.xy)/cam.view.y;
-  let rd=normalize(cam.look.xyz+cam.look.w*(screen.x*cam.right.xyz-screen.y*cam.up.xyz));
+fn ray(pos:vec2f)->vec3f{
+  let screen=(2.*pos-cam.view.xy)/cam.view.y;
+  return normalize(cam.look.xyz+cam.look.w*(screen.x*cam.right.xyz-screen.y*cam.up.xyz));
+}
+struct Hit {t:f32,kind:f32,steps:i32}
+fn trace(rd:vec3f)->Hit{
   let origin=cam.eye.xyz;
   let bounds=interval(origin-center,rd,36100.);
   let limit=select(128,224,cam.view.w>1.);
@@ -382,23 +385,37 @@ fn shade(p:vec3f,rd:vec3f,kind:f32,t:f32,foot:f32)->vec3f{
     let late=smoothstep(.43,.78,f32(i)/f32(limit));
     t+=max(value.x*1.24,foot*(1.05+22.*late));
   }
+  return Hit(t,kind,count);
+}
+fn display(pos:vec2f,colour:vec3f)->vec3f{
+  let c=max(colour,vec3f(0.));
+  // Soft shoulder, then display transfer.
+  let film=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
+  let grain=(hash3(pos).x-.5)/255.;
+  return pow(clamp(film,vec3f(0.),vec3f(1.)),vec3f(.454545))+grain;
+}
+fn resolveHit(pos:vec2f,rd:vec3f,surface:Hit)->vec4f{
+  let origin=cam.eye.xyz;
+  let pixel=2.*cam.look.w/cam.view.y;
+  let t=surface.t;
+  let kind=surface.kind;
   if cam.view.z==1.{
-    let f=f32(count)/f32(limit);
+    let f=f32(surface.steps)/select(128.,224.,cam.view.w>1.);
     let palette=mix(vec3f(.021,.065,.13),vec3f(.24,.89,.73),min(1.,f*2.));
     return vec4f(mix(palette,vec3f(1.,.21,.074),smoothstep(.45,.98,f)),1.);
   }
   var c=vec3f(0.);
   if kind<0. {
     c=sky(origin-center,rd);
-    if cam.view.z>1. {return vec4f(.027,.052,.084,1.);}
+    if cam.view.z>1. && cam.view.z<=4. {return vec4f(.027,.052,.084,1.);}
   }else{
     let hit=origin+t*rd;
     c=shade(hit,rd,kind,t,t*pixel);
-    if cam.view.z>1. {return vec4f(c,1.);}
+    if cam.view.z>1. && cam.view.z<=4. {return vec4f(c,1.);}
   }
-  c=max(c,vec3f(0.));
-  // Soft shoulder, then display transfer.
-  let film=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
-  let grain=(hash3(pos.xy).x-.5)/255.;
-  return vec4f(pow(clamp(film,vec3f(0.),vec3f(1.)),vec3f(.454545))+grain,1.);
+  return vec4f(display(pos,c),1.);
+}
+@fragment fn fragment(@builtin(position) pos:vec4f)->@location(0) vec4f{
+  let rd=ray(pos.xy);
+  return resolveHit(pos.xy,rd,trace(rd));
 }

@@ -4,10 +4,10 @@ import {readFile} from 'node:fs/promises'
 import {parseArgs} from 'node:util'
 const {values:{port}}=parseArgs({options:{port:{type:'string',default:'8771'}}})
 if(!/^\d+$/.test(port)||+port<1||+port>65535)throw Error('Expected --port 1–65535')
-const files=new Map(['index.html','main.mjs','camera.mjs','gpu.mjs','bench.mjs','planet.wgsl','style.css','matter-volume.bin']
+const files=new Map(['index.html','main.mjs','camera.mjs','gpu.mjs','bench.mjs','planet.wgsl','checkerboard.wgsl','style.css','matter-volume.bin']
   .map(name=>['/'+name,new URL('./'+name,import.meta.url)]))
-const asset='ridge-flight/showcase/surface/matter-rocks.bin'
-files.set('/'+asset,new URL('../'+asset,import.meta.url))
+for(const asset of ['ridge-flight/showcase/surface/matter-rocks.bin','pixel-work/dispatch.wgsl','pixel-work/pipeline.mjs'])
+  files.set('/'+asset,new URL('../'+asset,import.meta.url))
 const mime={html:'text/html',css:'text/css',mjs:'text/javascript',wgsl:'text/plain',bin:'application/octet-stream'}
 const server=createServer(async (req,res)=>{
   if(!['GET','HEAD'].includes(req.method))return res.writeHead(405).end()

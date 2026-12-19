@@ -38,6 +38,8 @@ This is separate from the 1M-cube benchmark below. The Three.js reference uses s
 
 Run `node benchmarks/sdf-planet/run.mjs` and open [the local planet](http://127.0.0.1:8771/). Press Space to fly from a rock arch to orbit and back. The [planet experiment](benchmarks/sdf-planet/) traces the world in a WebGPU shader and samples a 3D mineral volume grown in Matter Lab. Its 1080p survey measures six legs of the flight.
 
+Try [Pixel decisions on the ridgeline](http://127.0.0.1:8771/?shot=ridgeline&pixels=adaptive&view=decisions) to see which rays the [GPU classifier](benchmarks/pixel-work/) sends back for full tracing. The optional adaptive mode estimates smooth areas from this frame. Full tracing remains the default. The [paired flights](benchmarks/sdf-planet/#classifying-pixels-on-the-gpu) include timing and image differences.
+
 ---
 
 ![Residen3d 1,000,000 Cubes Benchmark Infographic](assets/resident-infographic.png)
@@ -492,6 +494,9 @@ Residen3d/
 │   └── benchmark-1m-screenshot.png  # Live 1,000,000-cube benchmark UI capture
 ├── benchmarks/
 │   ├── windows-chrome159-120hz-sweep.json  # Raw 25k -> 1M scaling sweep telemetry
+│   ├── matter-lab/    # Material experiments and surface studio
+│   ├── pixel-work/    # GPU classification and indirect dispatch
+│   ├── sdf-planet/    # Planet flight, shader and image comparisons
 │   └── ridge-flight/  # Separate Ridge flight functionality bench (own README)
 ├── AGENTS.md          # Entry point for coding agents: file map, versions, hooks, how to test headless
 ├── build.sh           # Zero-Emscripten Clang -> Wasm SIMD128 + single-file HTML builder

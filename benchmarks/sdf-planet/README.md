@@ -15,6 +15,7 @@ Run `node benchmarks/sdf-planet/run.mjs` from the repository root with Node.js 2
 - **H** hides the controls. The camera button saves a clean PNG. Fit screen caps the buffer at 1920 × 1080. Fixed resolutions preserve 16∶9.
 - In settings, **Ray steps** shows the fraction of the march budget used, from blue through green to orange. **Surfaces** distinguishes terrain, stones, the arch and water. **Normals** shows the final shading normals.
 - **Reuse valley terrain** keeps a 16 MiB elevation and relief map on the GPU. Switch it off for direct evaluation. In **Cache coverage**, green indicates a surface lookup inside the cached region. Slate indicates direct evaluation. The settings panel also shows allocated memory and the number of builds.
+- **Pixel sampling** defaults to **Full trace**. **Adaptive** enables checkerboard sampling from 192 m above the reference sphere. **Checkerboard** forces it at any altitude for comparison. [Open the decision view on the ridgeline](http://127.0.0.1:8771/?shot=ridgeline&pixels=adaptive&view=decisions).
 - **Benchmark** pins the shaded view to 1080p with the other current settings. It warms up 24 views and measures 360 scheduled poses across six legs. Switching tabs discards a run. **Save JSON** includes the full timing series and adapter information.
 
 ## What the GPU keeps
@@ -49,6 +50,25 @@ Mean GPU time fell **14.9%**, from 4.195 to 3.571 ms. Both enabled runs reused t
 
 Linear interpolation and half precision change some intersections. Across ten fixed 1080p captures the largest mean absolute RGB channel difference was 1.686 on a 0–255 scale. The valley return at 41 s had the most pixels differing by more than 16 in at least one channel, 51,416 of 2,073,600 (2.48%). Ridgeline, horizon, orbit and the 35 s descent shot matched exactly. Five camera-cut and terrain-change checks matched fresh map builds byte for byte.
 
+## Classifying pixels on the GPU
+
+At altitude the [pixel classifier](../pixel-work/) traces a checkerboard of full-resolution rays, compares neighboring material IDs, distances and colors, then dispatches a compact list of uncertain pixels for full tracing. The sky still gets a fresh ray direction. The estimate uses only this frame. The adaptive setting leaves the detailed arch and valley on the original path. The 192 m threshold measures radial altitude, so free flight close to a high mountain can still activate the estimate.
+
+**View → Pixel decisions** shows the guide rays in slate, background shading in blue, reused colors in green and deferred traces in red. An entirely full-rate view stays shaded with a full-trace label. The geometry diagnostics always use full tracing. The benchmark always uses the shaded view with the selected sampling mode.
+
+The classifier uses 15.82 MiB at 1920 × 1080 in addition to the optional valley map. Its pipelines load on first selection. The renderer checks that the device can cover a completely full work queue before allocating it. Insufficient limits select full tracing. A disabled path may retain the last allocation for reuse. Survey JSON records the sampling mode, the actual number of checkerboard frames and the maximum active allocation.
+
+Two 1080p comparisons used headless Chrome 159 on an RTX 4090 with nine octaves, high precision, rocks, shadows, open-space skipping and valley reuse. Each comparison ran full, adaptive, adaptive, full. Each flight warmed up 24 poses and collected 360 GPU timestamps. Timing begins with the first pass and includes classification, deferred tracing and the final interleave. Image capture follows all timed flights.
+
+| Raw data | Full GPU mean | Adaptive GPU mean | Route time saved | Orbit leg time saved |
+| --- | ---: | ---: | ---: | ---: |
+| [First comparison](1080p-pixel-work.json) | 3.372 ms | 3.153 ms | 6.50% | 18.22% |
+| [Repeat](1080p-pixel-work-repeat.json) | 3.403 ms | 3.306 ms | 2.83% | 8.09% |
+
+The eight flights averaged 3.388 ms per full-rate frame and 3.230 ms per adaptive frame, a 4.66% reduction in GPU time on this route. Both modes run the same shader near the valley. Small differences there illustrate timing variation. The cost of the extra passes and the fraction of uncertain pixels can outweigh the savings in detailed views.
+
+The adaptive path ran on 204 of 360 poses in each enabled pass. No terrain map builds entered timing. Seven low-altitude captures matched exactly. At 16 higher views the largest mean absolute RGB channel difference was 0.635 on a 0–255 scale. The largest count of pixels differing by more than 16 in any channel was 10,052 of 2,073,600 (0.485%). Individual errors reached 130. Thin details and moving edges can change, so full tracing stays the default.
+
 ## Earlier open-space skipping comparison
 
 [Raw results](1080p-lovelace.json) from Windows, headless Chrome 159, the local RTX 4090 system and high precision with nine octaves, rocks, shadows and a 510 m snowline. WebGPU identified the adapter as NVIDIA Lovelace. The two settings were run in reverse order for the second pair.
@@ -78,6 +98,8 @@ Omit `--check` to regenerate the volume. Omit `--src` to load the pinned Studio 
 With the server running, Chrome installed and Playwright available to Node, run `node benchmarks/sdf-planet/smoke.cjs`. This probes both shader paths at all 2,880 tour camera origins on a 60 Hz grid, tests playback and navigation, checks a PNG, cancels a run and validates a complete survey. The field value at the eye tests whether it is inside geometry. It is an estimate, so a positive value does not measure exact clearance.
 
 Run `node benchmarks/sdf-planet/reuse-check.cjs reuse-results.json` for the four-run valley comparison, ten paired images and invalidation tests. Choose a new filename each time. The JSON includes the time series, error metrics and map counters. A hit counts a draw using a previously built map. It does not count individual texture reads.
+
+Run `node benchmarks/sdf-planet/pixels-check.cjs pixel-results.json` for a 4K worst-case queue test, four matched 1080p flights, 23 image comparisons and four repeated views after camera cuts. Set `PLANET_PORT` when using a different port. A run requires hardware GPU timestamps and a fresh output filename.
 
 Set `PLANET_PORT` for another server port. For the separate four-run open-space skipping comparison with six image pairs, use PowerShell with a new output filename. This comparison uses the current default valley setting. The earlier measurements above predate the map.
 
