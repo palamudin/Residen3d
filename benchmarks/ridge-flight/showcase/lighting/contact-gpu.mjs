@@ -14,7 +14,7 @@ export async function createContact(gpu,width,height,depthView){
     const view=map.createView()
     const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
       {binding:0,resource:{buffer}},{binding:1,resource:depthView},{binding:2,resource:view}]})
-    return {view,write:data=>device.queue.writeBuffer(buffer,0,data),
+    return {view,cameraBuffer:buffer,write:data=>device.queue.writeBuffer(buffer,0,data),
       encode(encoder){
         const pass=encoder.beginComputePass({label:'Contact ambient horizon'})
         pass.setPipeline(pipeline);pass.setBindGroup(0,group)

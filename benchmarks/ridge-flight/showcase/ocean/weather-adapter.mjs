@@ -1,11 +1,12 @@
 // Single 20-km showcase water. The author FFT fields feed the same motion,
 // cloud, world depth, reflection and final HDR/temporal work as dry terrain.
-export function withOpenOcean(shader){
+export function withOpenOcean(shader,shared=false){
   function one(from,to){
     if(shader.split(from).length!==2)throw Error('Expanded ocean source seam missing: '+from.slice(0,49))
     shader=shader.replace(from,()=>to)
   }
   one('  let waterT=select(1e8,-frame.eye.y/min(-.000001,ray.y),ray.y<0.);',
+      shared?'  let waterT=bitcast<f32>(pack4x8unorm(textureLoad(seaDistance,vec2i(pos.xy),0)));':
       '  let flat=select(1e8,-frame.eye.y/min(-.000001,ray.y),ray.y<0.);\n  var waterT=flat;\n  if ray.y<0.&&flat<33000. {waterT=heightSolve(frame.eye,ray,flat);}')
   const begin='    let wp=frame.eye+waterT*ray;',end='    let clip=frame.clip*vec4f(wp,1.);'
   const a=shader.indexOf(begin),b=shader.indexOf(end,a)
@@ -88,5 +89,7 @@ export function withOpenOcean(shader){
     color=aerial(mix(shine,foamLight,opacity),ray,waterT,wp.y);
 `+shader.slice(b)
   one('@group(1) @binding(5) var surface:', '@group(1) @binding(5) var cloudDirect:texture_2d<f32>;\n@group(1) @binding(6) var surface:')
+  if(shared)one('@group(1) @binding(6) var surface:',
+    '@group(1) @binding(6) var seaDistance:texture_2d<f32>;\n@group(1) @binding(7) var surface:')
   return shader
 }

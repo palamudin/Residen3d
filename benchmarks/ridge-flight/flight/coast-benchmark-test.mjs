@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {COAST_BENCH,COAST_LEGS,COAST_SECONDS,coastBenchmarkTape,coastLeg,describeCoastRoute,runCoastBenchmark,checkCoastFunctionality} from './coast-benchmark.mjs'
 import {ridgeBenchmarkSchedule} from './ridge-benchmark.mjs'
+import {compareFlights} from '../showcase/ocean/visibility-pair.mjs'
 import {PITCH_PROFILE} from './controller.mjs'
 import {replayer} from './tape.mjs'
 import {createRegion} from '../showcase/region.mjs'
@@ -70,6 +71,44 @@ function fixture(){
     page,signal:abort.signal,frame:async s=>{s.throwIfAborted();return clock+=1000/120}}}
 }
 
+test('FFT comparison pairs full GPU frames and separates changed stream work',async()=>{
+  async function record(sharedSea){
+    const f=fixture(),{liveMeter,frame}=f.backend
+    Object.assign(f.backend,{sharedSea,seaBytes:sharedSea?11440132:0})
+    liveMeter.status=()=>({timestamps:true})
+    f.backend.frame=async(...args)=>{
+      const result=await frame(...args)
+      if(!result.submitted)return result
+      const tag=liveMeter.end(),s=tag.submissions[0]
+      function measure(name,nanos){
+        const id=tag.id+'/'+tag.passes.length
+        s.passIds.push(id)
+        tag.passes.push({name,id,nanos,submissionId:s.id,status:nanos==null?'missing-pair':nanos?'valid':'quantized-zero'})
+      }
+      measure('Other',2000000)
+      if(sharedSea){
+        if(s.id===1)result.perfWork.terrainPending=3
+        measure('FFT wave packing and visibility',s.id===2?null:0)
+      }
+      measure('Sky + sea color (shared)',sharedSea?500000:1000000)
+      return result
+    }
+    return runCoastBenchmark({...f.options,expectedGraphics:{matter:null,sunTaps:9,sharedSea}})
+  }
+  const a=await record(false),b=await record(true)
+  const [r]=compareFlights(a,b).routes
+  assert.equal(r.equalWorkViews,5399)
+  assert.equal(r.commonTimings.views,5399)
+  assert.equal(r.matchingWork.views,5398)
+  assert.equal(r.matchingWork.savedPercent,50)
+  assert.equal(r.matchingWork.sharedAllPassesMs,2.5)
+  assert.throws(()=>compareFlights(b,a),/per-sample first/)
+  b.graphics.sunTaps=4
+  assert.throws(()=>compareFlights(a,b),/Different graphics/)
+  b.route.poseSha256='0'.repeat(64)
+  assert.throws(()=>compareFlights(a,b),/Different pose/)
+})
+
 test('streamed receipt keeps ordered poses, partial page upgrades, worker waits, and backpressure separate',async()=>{
   const f=fixture()
   Object.assign(f.backend,{matter:'adaptive',pairedSun:true})
@@ -78,6 +117,9 @@ test('streamed receipt keeps ordered poses, partial page upgrades, worker waits,
   assert.equal(r.functionality.passed,true)
   assert.equal(r.functionality.checks.length,10)
   assert.equal(checkCoastFunctionality(r,{matter:null,sunTaps:9}).passed,false)
+  assert.equal(checkCoastFunctionality(r,{...expectedGraphics,sharedSea:true}).passed,false)
+  assert.equal(r.graphics.sharedSea,false)
+  assert.equal(r.graphics.seaBytes,0)
   const {columns,frames,names}=r.journal
   const submitted=frames.find(row=>names[row[columns.frames.indexOf('outcome')]]==='submitted')
   for(const [column,label] of [['near-sun-terrain-triangles','Near shadows'],['reflection-terrain-triangles','Reflections'],

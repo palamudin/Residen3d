@@ -56,10 +56,7 @@ history, not shore rollover. All these effects use the same frame inputs
 regardless of which frame graph is selected in Tech. None of the original
 benchmark timings below applies to this integrated workload.
 
-The new runtime has CPU-authored asset, shader-semantic and first-submission
-coverage but no captured pixels, driver timing or quality sign-off in that
-verification. The pinned author reference and earlier matched
-frame-graph tool at **`/ridge-bench.html`** remain historical and separate from the Cloudsurf menu.
+The [FFT visibility comparison](showcase/ocean/VISIBILITY.md) covers paired pixels and GPU timings for two water paths on one machine. The pinned author reference and earlier matched frame-graph tool at **`/ridge-bench.html`** remain historical and separate from the Cloudsurf menu.
 
 ## Benchmark the integrated game
 
@@ -77,8 +74,7 @@ standalone Sam renderer in this workflow.
 Both use the playable Residen3d C/Wasm scene with 60 untimed stationary
 frames at the starting pose. Internal resolution is 1920×1080; Cloudy,
 woodland, native meadow, live light/shadows, contact, atmosphere and FFT water
-are required. Menu/URL settings, opt-in cloud diagnostics and worker-count
-experiments do not alter the fixed workload. Rocky preloads all plant
+are required. Flight presets, cloud diagnostics and worker-count controls do not change that profile. The optional **FFT water → Shared ray per pixel** setting (`seavis=1`), Matter, Headroom and sun filter options do affect rendering. Keep the other options fixed when comparing two exports. The [water comparison guide](showcase/ocean/VISIBILITY.md) includes a tool for checking both reports. Rocky preloads all plant
 species, then uses the ordinary terrain/foliage streams and four meadow
 workers. The continuous Rocky route is divided into a low wooded approach,
 a high ridge survey, a low valley crossing and a second high pass. The route
@@ -195,7 +191,7 @@ node .\benchmarks\ridge-flight\run.mjs --showcase-fft
 
 Open **Cloudsurf → Ridge · Cloudsurf** or pick a 20 km world. **Author-grown woodland** enables the full forest/grass profile. The original standalone Ridge remains archived and untouched. The first FFT launch downloads pinned sources and compiles [Clearwater 2D at 3bfdafc](https://github.com/SamG-Coder/clearwater/tree/3bfdafc15ccc47ab664b67d14ebabb4e04ba8a07) by Aurélien/Lumaris and its pinned SamG CUDA WebShader compiler. The static bundle carries the original Clearwater/ChromiumRTXCuda, Three.js, ProcThreeTree and Ridge notices. The same launch with `--build` makes a static bundle.
 
-Residen3d uses all three author FFT cascades (4.6, 37 and 293 m), including horizontal displacement, the real history-dependent foam solver and colour photon caustics. One ocean shading path refracts against the real terrain depth buffer, absorbs light by path length and reflects the shared volumetric sky and opaque scene. The caustic source uses the same sun direction as the land and cloud lighting; geometry and optical estimates use the integrated scene rather than a composited copy of the upstream demo. This is open-ocean FFT, not a physical beach rollover, backwash or shore simulation. Test evidence here is build, host command, physics clock and shader-source validation; no rendered matched comparison or GPU timings have been qualified.
+Residen3d uses all three author FFT cascades (4.6, 37 and 293 m), including horizontal displacement, the real history-dependent foam solver and colour photon caustics. One ocean shading path refracts against the real terrain depth buffer, absorbs light by path length and reflects the shared volumetric sky and opaque scene. The caustic source uses the same sun direction as the land and cloud lighting; geometry and optical estimates use the integrated scene rather than a composited copy of the upstream demo. This is open-ocean FFT, not a physical beach rollover, backwash or shore simulation. See the [measured sharing experiment](showcase/ocean/VISIBILITY.md) for comparisons against the original per-sample FFT shader.
 
 ## Archived coast visual parity method
 

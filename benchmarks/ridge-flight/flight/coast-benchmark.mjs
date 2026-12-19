@@ -110,8 +110,9 @@ export function checkCoastFunctionality(report,expected){
   const check=(name,passed,observed)=>checks.push({name,passed:Boolean(passed),observed})
   check('Renderer',report.adapter.isFallbackAdapter===false&&graphics.renderer==='resident'&&
     graphics.terrain===COAST_BENCH.surface&&graphics.matter===expected.matter&&graphics.sunTaps===expected.sunTaps&&
+    Boolean(graphics.sharedSea)===Boolean(expected.sharedSea)&&
     report.viewport[0]===COAST_BENCH.width&&report.viewport[1]===COAST_BENCH.height,
-    {renderer:graphics.renderer,matter:graphics.matter,sunTaps:graphics.sunTaps,viewport:report.viewport,expected})
+    {renderer:graphics.renderer,matter:graphics.matter,sunTaps:graphics.sunTaps,sharedSea:graphics.sharedSea,viewport:report.viewport,expected})
   check('Route',frames.length===total&&route.submitted===total&&summary.accepted===total&&
     frames.every((row,i)=>row[tick]===(i+1)*step)&&route.cameraCuts===0&&
     route.legs.length===4&&route.legs.every(leg=>leg.submitted===total/4),

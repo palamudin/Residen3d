@@ -43,14 +43,8 @@ fn dielectric(cosine:f32)->f32{
   let rp=(nt*ci-ct)/(nt*ci+ct);
   return .5*(rs*rs+rp*rp);
 }
-fn heightSolve(eye:vec3f,ray:vec3f,flat:f32)->f32{
-  var t=flat;
-  for(var k=0;k<5;k++){
-    let p=eye+ray*t;
-    let ht=oceanWave(p.xz,max(t,0.)).x;
-    t=mix(t,(ht-eye.y)/min(-.00015,ray.y),.7);
-  }
-  return t;
+fn waveElevation(p:vec2f,distance:f32)->f32{
+  return oceanWave(p,distance).x;
 }
 fn waveFoam(world:vec2f)->vec4f{
   let q=world*512./37.;

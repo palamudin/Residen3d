@@ -11,6 +11,7 @@ import {expandedBackend} from './native.mjs'
 import {ridgeShowcase} from './ridge.mjs'
 import {contactWeather} from './lighting/contact-gpu.mjs'
 import {withOpenOcean} from './ocean/weather-adapter.mjs'
+import {seaPass} from './weather.mjs'
 import {createCloudLayer} from './cloud-gpu.mjs'
 import {underbaseStart} from './cloud-underbase.mjs'
 import {RIDGE_MATERIALS,ridgeMaterialArrays} from './ridge-materials.mjs'
@@ -37,8 +38,8 @@ function validateModule({label='unnamed',code}){
 }
 test('weather composition is identical for LF and Windows CRLF, including FFT and headroom',async()=>{
   const source=(await readFile(new URL('./weather.wgsl',import.meta.url),'utf8')).replaceAll('\r\n','\n')
-  for(const ocean of [false,true])for(const headroom of [false,true]){
-    const compose=raw=>contactWeather(ocean?withOpenOcean(raw):raw,ocean?6:5,headroom)
+  for(const ocean of [false,true])for(const headroom of [false,true])for(const shared of ocean?[false,true]:[false]){
+    const compose=raw=>contactWeather(ocean?withOpenOcean(raw,shared):raw,shared?7:ocean?6:5,headroom)
     assert.equal(compose(source.replaceAll('\n','\r\n')),compose(source))
     assert.match(compose(source),headroom?/if travel<176\./:/let share=textureLoad\(contactIndirect/)
     assert.throws(()=>compose(source.replace('color=color*sc.a+sc.rgb','color=sc.rgb')),/Contact composition seam moved/)
@@ -97,6 +98,7 @@ function fake({timestamps=false}={}){
           draw:(n,inst=1,first=0)=>state.push(['draw',n,inst,first]),drawIndexed:(n,inst=1)=>state.push(['indices',n,inst]),dispatchWorkgroups:(x,y)=>state.push(['dispatch',x,y]),end(){}}
       }
       return {beginRenderPass:d=>pass('raster command descriptor',d),beginComputePass:d=>pass('compute command descriptor',d),
+        clearBuffer(b){state.push(['clear',b.size])},
         resolveQuerySet(q,start,n,buffer,offset){state.push(['fixture-resolve',q,start,n,buffer,offset])},
         copyBufferToBuffer(a,off,b,end,n){state.push(['fixture-copy',a,off,b,end,n])},
         finish:()=>state}
@@ -139,7 +141,7 @@ test('20 km scene replays identical terrain, volume and pass inputs on JS and C 
   const wasm=await readFile(new URL('../graph/graph.wasm',import.meta.url))
   const region=createRegion(),giPage=buildTerrainTransport(region,lightOrigin(3180,7750),{flora:true})
   const baselineByWater=new Map()
-  for(const haveFFT of [false,true])for(const headroom of [false,true]){
+  for(const haveFFT of [false,true])for(const sharedSea of haveFFT?[false,true]:[false])for(const headroom of [false,true]){
   const traces=[]
   for(const branch of ['stock','resident']){
     const {canvas,device,commands}=fake()
@@ -150,10 +152,12 @@ test('20 km scene replays identical terrain, volume and pass inputs on JS and C 
     const staged=[]
     const oceanFactory=haveFFT?async gpu=>{
       const buffer=()=>gpu.createBuffer({size:16})
-      return {profile:'command-fixture',params:buffer(),surface:buffer(),foam:[buffer(),buffer()],caustics:buffer(),release(){},
+      return {profile:'command-fixture',params:buffer(),surface:gpu.createBuffer({size:6*65536*16}),foam:[buffer(),buffer()],caustics:buffer(),release(){},
         async advance(tick,x,z){staged.push([tick,x,z]);return {tick}}}
     }:null
-    const backend=await expandedBackend(canvas,{wantProof:true,headroom,cloudPreset:1,region,giPage,oceanFactory,residentGraph:branch==='resident'?await createResidentGraph(wasm):null})
+    const backend=await expandedBackend(canvas,{wantProof:true,headroom,sharedSea,cloudPreset:1,region,giPage,oceanFactory,residentGraph:branch==='resident'?await createResidentGraph(wasm):null})
+    assert.equal(backend.sharedSea,sharedSea)
+    assert.equal(backend.seaBytes,sharedSea?3*65536*16+4+1920*1080*4:0)
     const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt})
     const setup=[]
     for(const s of commands)if(s[0]==='texture'||s[0]==='bitmap'||s[0]==='shader')setup.push(s)
@@ -168,11 +172,17 @@ test('20 km scene replays identical terrain, volume and pass inputs on JS and C 
         assert.equal(proof.water.tick,Math.floor(target/2))
         const pass=commandsUsed.findIndex(x=>x[0]==='pipeline'&&x[1]==='weather')
         assert.ok(pass>=0)
-        assert.deepEqual(commandsUsed[pass+1][2].map(x=>x[0]),[0,1,2,3,4,5,6,7,8])
+        assert.deepEqual(commandsUsed[pass+1][2].map(x=>x[0]),sharedSea?[0,1,2,3,4,5,6,7,8,9]:[0,1,2,3,4,5,6,7,8])
         assert.ok(commandsUsed.find(x=>x[0]==='bind'&&x[1]===0&&x[2].length===15))
       }else assert.equal(proof.water,null)
       const labels=commandsUsed.filter(x=>x[0]==='compute command descriptor').map(x=>x[1].label)
-      assert.deepEqual(labels,['Contact ambient horizon','Cloud view and sea radiation'])
+      assert.deepEqual(labels,[...(sharedSea?[seaPass]:[]),'Contact ambient horizon','Cloud view and sea radiation'])
+      if(sharedSea){
+        const first=commandsUsed.findIndex(x=>x[1]?.label===seaPass)
+        assert.deepEqual(commandsUsed[first-1],['clear',4])
+        assert.deepEqual(commandsUsed.slice(first,first+7).filter(x=>x[0]==='dispatch'),
+          [['dispatch',256,undefined],['dispatch',240,135]])
+      }
       const done=commands.filter(q=>Array.isArray(q[0])).flat(2).filter(c=>c[0]==='compute command descriptor').map(x=>x[1].label)
       if(target===0||target>8)assert.ok(done.includes('Terrain diffuse bounce two'))
       assert.ok(proof.lighting?.ready)
@@ -214,7 +224,7 @@ test('20 km scene replays identical terrain, volume and pass inputs on JS and C 
     assert.ok(triangles.some((value,i)=>value<old[i]))
   }
   t.diagnostic(JSON.stringify({scope:'Host, command and attachment recording only, not WGSL execution, frame timing or pixels',
-    FFTBindings:haveFFT,headroom,frames:traces[0].frames.map(f=>({sha:f.traceHash,drawnBoth:f.triangles,cells:f.stream.active,triangles:f.stream.triangles,dispatches:f.hostDispatches})),profile:traces[0].clouds}))
+    FFTBindings:haveFFT,headroom,sharedSea,frames:traces[0].frames.map(f=>({sha:f.traceHash,drawnBoth:f.triangles,cells:f.stream.active,triangles:f.stream.triangles,dispatches:f.hostDispatches})),profile:traces[0].clouds}))
   }
   const {canvas,device,commands}=fake()
   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{

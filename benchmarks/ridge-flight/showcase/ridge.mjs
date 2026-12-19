@@ -13,19 +13,17 @@ import {createCloudLayer} from './cloud-gpu.mjs'
 import {noSkyHistory} from './cloud-march.mjs'
 import {createSceneSun,worldSunOptionsFor} from './lighting/sun-gpu.mjs'
 import {createWorldIrradiance,worldIrradianceOptions} from './lighting/solver-gpu.mjs'
-import {createContact,contactWeather} from './lighting/contact-gpu.mjs'
+import {createContact} from './lighting/contact-gpu.mjs'
 import {createHeatPresenter,heatPresent} from './heat-gpu.mjs'
 import {createWorldPlants} from './plants-gpu.mjs'
 import {presentLinear} from './grade.mjs'
 import {meadowShading} from './shader-sources.mjs'
-import {withOpenOcean} from './ocean/weather-adapter.mjs'
+import {weatherPipeline,bindWeather,createSeaVisibility,oceanShader} from './weather.mjs'
 import {createRidgeRegion,ridgeWorldDomain,RIDGE_ROSTER,ridgeTreeIdentity,RIDGE_SURFACE,ridgeGroundStart} from './ridge-region.mjs'
 import {ridgeMaterialArrays} from './ridge-materials.mjs'
 import {prepareRidgeBatch,ridgeCullPlanes,ridgeInstanceRuns} from './ridge-cull.mjs'
 import {relightRidgeLand,ridgeDepthSource} from './ridge-land-shader.mjs'
 import lightContact from './lighting/contact-out.wgsl?raw'
-import weatherSource from './weather.wgsl?raw'
-import oceanShader from './ocean/surface.wgsl?raw'
 import defaultOceanFactory from 'resident-showcase-ocean'
 
 const landLayout=[['vertex',3,3,3],['instance',4,4]]
@@ -39,22 +37,23 @@ async function wasm(name,signal){
   return r.arrayBuffer()
 }
 export async function ridgeShowcase(canvas,{
-  residentGraph,headroom=false,pairedSun=false,detail=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
+  residentGraph,headroom=false,sharedSea=false,pairedSun=false,detail=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
   oceanFactory=defaultOceanFactory,createLiveMeter=null,
   makeLand=buildLand,makeMaterials=ridgeMaterialArrays,makeRegion=createRidgeRegion,
   forestFactory,plantAssetFactory,meadowFactory=meadow,giPage=null
 }={}){
+  let sea=null
   let clouds,contactStage,materials,woodland,lighting,land,region,flyerStage,fatal=null
   const modeName=()=>gpu.residentActive()?'resident':'stock'
   const gpu=await openGPU(canvas,{residentGraph,createLiveMeter,fetchAsset,launchStage,sceneLinear:true,presentLinear,
     worldHistory:cloudQA?.separateSkyHistory?noSkyHistory:null,heatFactory:createHeatPresenter,heatCode:heatPresent,
     worldIrradiance:worldIrradianceOptions,worldSunSpec:worldSunOptionsFor(pairedSun),worldContact:lightContact,
     worldOcean:oceanFactory?{create:oceanFactory,shader:oceanShader,preset:cloudPreset}:null,
-    afterOpaque:encoder=>{contactStage.encode(encoder);clouds.encode(encoder)}})
+    afterOpaque:encoder=>{sea?.encode(encoder);contactStage.encode(encoder);clouds.encode(encoder)}})
   if(!gpu)throw Error('Cloudsurf Ridge needs WebGPU')
   gpu.device.addEventListener('uncapturederror',e=>{fatal=e.error})
   gpu.device.lost.then(info=>{if(info.reason!=='destroyed')fatal=Error('WebGPU device lost: '+info.message)})
-  const stop=()=>{gpu.liveMeter?.close();lighting?.dispose();woodland?.dispose();clouds?.dispose();contactStage?.dispose();materials?.dispose()
+  const stop=()=>{gpu.liveMeter?.close();sea?.dispose();lighting?.dispose();woodland?.dispose();clouds?.dispose();contactStage?.dispose();materials?.dispose()
     flyerStage?.dispose();gpu.heat?.dispose();gpu.ocean?.release();gpu.device.destroy()}
   try{
     onProgress?.('Loading authored Ridge terrain and exact material layers…')
@@ -65,7 +64,7 @@ export async function ridgeShowcase(canvas,{
       launchStage('Authored Ridge geometry and exact coast materials (coast/coast.glb.bin)',()=>makeLand(gpu,{shader,materials:maps,fetchAsset,signal,
         ...(headroom?{prepareBatch:prepareRidgeBatch,instanceRuns:ridgeInstanceRuns}:null)})),
       caster,wasm('camera',signal),
-      gpu.pipeline('weather',contactWeather(gpu.ocean?withOpenOcean(weatherSource):weatherSource,gpu.ocean?6:5,headroom),[],gpu.ocean?8:7)
+      weatherPipeline(gpu,headroom,sharedSea&&!!gpu.ocean)
     ])
     land=terrain
     region=await makeRegion(land,{signal,progress:onProgress,detail:detail&&flora})
@@ -80,6 +79,7 @@ export async function ridgeShowcase(canvas,{
     clouds.bindDepth(opaqueDepth)
     land.bindCloud(clouds.shadow)
     contactStage=await createContact(gpu,canvas.width,canvas.height,opaqueDepth)
+    if(sharedSea&&gpu.ocean)sea=await createSeaVisibility(gpu,canvas,contactStage,opaqueDepth)
     lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:typeof giPage==='function'?giPage(region):giPage})
     let authorMeadow=null
     if(flora){
@@ -92,8 +92,7 @@ export async function ridgeShowcase(canvas,{
       const grow=residentGraph?await createResidentGrass(await wasm('grass',signal)):null
       authorMeadow=await meadowFactory(gpu,land.heights,grow,{shader,cloud:clouds.shadow,depth:shade})
     }
-    const weatherMat=weather.bind([scene,reflection,clouds.sky,clouds.sea,clouds.stop,
-      ...(gpu.ocean?[clouds.shadow]:[]),contactStage.view,gpu.ambientFractions(),opaqueDepth])
+    const weatherMat=bindWeather(weather,gpu,scene,reflection,clouds,contactStage,opaqueDepth,sea)
     const domain=ridgeWorldDomain(cloudPreset,flora,Boolean(gpu.ocean),detail)
     let openingWarmed=false
     const backend={
@@ -101,6 +100,7 @@ export async function ridgeShowcase(canvas,{
         if(!flyerStage)flyerStage=await (await import('../flight/flyer/first-person-gpu.mjs')).createFlyerStage(gpu,signal)
       },
       name:'Ridge — Cloudsurf',domain,clouds:clouds.description,adapter:gpu.adapterInfo,
+      sharedSea:!!sea,seaBytes:sea?.bytes??0,
       headroom,pairedSun,groveFill:region.growth??0,surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
       lightReceipt:lighting.workerReceipt,liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
       setRenderLane:gpu.setRenderLane,reset:gpu.resetHistory,dispose:stop,
