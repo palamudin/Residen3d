@@ -1,0 +1,80 @@
+{
+  "kind": "residen3d-terrain-samples/1",
+  "poses": 5400,
+  "geometrySha256": "d8b0fa13e74bea7d748f38cc594127b40149d0562f7d8d6d0dda2b65c3414a9f",
+  "warm": {
+    "bytes": 9761088,
+    "peak": 9761088,
+    "limit": 16777216,
+    "reused": 0,
+    "generated": 163398,
+    "evicted": 0
+  },
+  "final": {
+    "bytes": 16524544,
+    "peak": 16775744,
+    "limit": 16777216,
+    "reused": 768202,
+    "generated": 370439,
+    "evicted": 53
+  },
+  "scope": "Exact terrain vertex and index bytes, bounds and draw order on the Rocky route. CPU stage times and submission intervals come only from the optional browser exports.",
+  "sourceSha256": "57ac2b722cc8f7735eb84cdba6ca05d64acb005eb8fa14e86a8f07fcffecae0d",
+  "poseSha256": "5cdc95168219604d263b553abafa0d6d5ae6183f6a8885323b3042df63543ec5",
+  "adapter": {
+    "vendor": "nvidia",
+    "architecture": "lovelace",
+    "device": "",
+    "description": "",
+    "isFallbackAdapter": false
+  },
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "flights": [
+    {
+      "settings": "fft-visibility/1+matter-adaptive/1",
+      "observedWorkSha256": "3c233aa8605f7bf98d115c2a60f2e624465a731a42b05521b7c482c5b4e08a43",
+      "terrainMs": {
+        "count": 5400,
+        "mean": 1.3966101859233997,
+        "p50": 0.8849999904632568,
+        "p95": 1.3849999904632568,
+        "p99": 22.960000038146973,
+        "p999": 40.045000076293945
+      },
+      "submitted": {
+        "count": 5399,
+        "mean": 16.716594739763092,
+        "p50": 16.644999980926514,
+        "p95": 20.055000066757202,
+        "p99": 38.954999923706055,
+        "p999": 53.00999999046326,
+        "fps": 59.82079577614813,
+        "low1": 21.469789370859093,
+        "low01": 16.424946223223476
+      }
+    },
+    {
+      "settings": "fft-visibility/1+terrain-samples/1+matter-adaptive/1",
+      "observedWorkSha256": "a67e81ff1aad5a577a20d7799e3f8e7e696b1b78ebc14ea39b4649f6bab2d08a",
+      "terrainMs": {
+        "count": 5400,
+        "mean": 1.015562964324598,
+        "p50": 0.880000114440918,
+        "p95": 1.2650001049041748,
+        "p99": 3.5,
+        "p999": 11.265000104904175
+      },
+      "submitted": {
+        "count": 5399,
+        "mean": 16.667293017209513,
+        "p50": 16.66000008583069,
+        "p95": 19.630000114440918,
+        "p99": 24.90000009536743,
+        "p999": 28.139999866485596,
+        "fps": 59.99774522278261,
+        "low1": 37.42145025267417,
+        "low01": 33.37895126947862
+      }
+    }
+  ]
+}

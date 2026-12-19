@@ -166,6 +166,7 @@ export async function runFlightBenchmark({
     const duty=Uint32Array.from(goal),poseBytes=new ArrayBuffer(goal.length*72),posed=new DataView(poseBytes)
     const submittedTicks=[],counts={cappedAttempts:0},options={interactive:true,
       presentPermit:()=>!timingSignal.aborted&&!page.hidden}
+    const warmTiles=backend.tileSampleStats?.()
     const warmWorkerIds=new Set((backend.lightReceipt?.()??[]).map(x=>x.id))
     let nextAt=null,attempts=0,accepted=0,firstRaf=null,lastRaf=null,lastUpdate=-1,prepared=null
     onReady({backend,opening})
@@ -232,13 +233,15 @@ export async function runFlightBenchmark({
     return {kind:course.kind,protocol:settings.id,build:manifest,sourceSha256,
       viewport,adapter,browser,graphics:{renderer:settings.mode,scene:backend.domain.id,terrain:backend.surfaceProfile,
         clouds:backend.clouds,ocean:backend.ocean,matter:backend.matter??null,sunTaps:backend.pairedSun?4:9,
-        sharedSea:!!backend.sharedSea,seaBytes:backend.seaBytes??0,
-        optimization:[backend.headroom&&'headroom/1',backend.sharedSea&&'fft-visibility/1',backend.matter&&('matter-'+backend.matter+'/1'),
+        sharedSea:!!backend.sharedSea,seaBytes:backend.seaBytes??0,tileReuse:!!warmTiles,
+        optimization:[backend.headroom&&'headroom/1',backend.sharedSea&&'fft-visibility/1',
+          warmTiles&&'terrain-samples/1',backend.matter&&('matter-'+backend.matter+'/1'),
           backend.pairedSun&&'paired-sun/1'].filter(Boolean).join('+')||'reference',
         contactComposition:backend.headroom?'branch-and-range/1':'original',flora:true,contact:true,reflections:true,temporalAA:true,audio:false},
       route:{seconds,hz:settings.hz,controller:flight.record.profile,realControls:flight.record,controlSource:course.source,
         scheduleSha256,controlsSha256,poseSha256,observedWorkSha256,expected:goal.length,submitted:accepted,nextTick:null,
         warmupFrames:settings.warmupFrames,final,...routeEvidence},
+      ...(warmTiles?{tileSamples:{warm:warmTiles,final:backend.tileSampleStats()}}:{}),
       opening,timing,summary,definition:stats.definition,journal,workers:{GI:notes},
       pacer:{scheduledPosesPerSecond:settings.hz,pacing:'Up to one scheduled pose per animation callback; slower runs never drop a pose. The intentional rate cap is not display FPS.',
         skippedAnimationCallbacksForPacing:counts.cappedAttempts,measuredSceneCallbackSpanMs:lastRaf-firstRaf}}

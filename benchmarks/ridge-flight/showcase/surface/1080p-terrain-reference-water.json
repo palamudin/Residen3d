@@ -1,0 +1,80 @@
+{
+  "kind": "residen3d-terrain-samples/1",
+  "poses": 5400,
+  "geometrySha256": "d8b0fa13e74bea7d748f38cc594127b40149d0562f7d8d6d0dda2b65c3414a9f",
+  "warm": {
+    "bytes": 9761088,
+    "peak": 9761088,
+    "limit": 16777216,
+    "reused": 0,
+    "generated": 163398,
+    "evicted": 0
+  },
+  "final": {
+    "bytes": 16524544,
+    "peak": 16775744,
+    "limit": 16777216,
+    "reused": 768202,
+    "generated": 370439,
+    "evicted": 53
+  },
+  "scope": "Exact terrain vertex and index bytes, bounds and draw order on the Rocky route. CPU stage times and submission intervals come only from the optional browser exports.",
+  "sourceSha256": "57ac2b722cc8f7735eb84cdba6ca05d64acb005eb8fa14e86a8f07fcffecae0d",
+  "poseSha256": "5cdc95168219604d263b553abafa0d6d5ae6183f6a8885323b3042df63543ec5",
+  "adapter": {
+    "vendor": "nvidia",
+    "architecture": "lovelace",
+    "device": "",
+    "description": "",
+    "isFallbackAdapter": false
+  },
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+  "flights": [
+    {
+      "settings": "matter-adaptive/1",
+      "observedWorkSha256": "049a0b07d9f06f9bc62d05625356413f0a37dd61548dda371aa3cf391b8e26ca",
+      "terrainMs": {
+        "count": 5400,
+        "mean": 1.3606620372666254,
+        "p50": 0.8499999046325684,
+        "p95": 1.3599998950958252,
+        "p99": 22.990000009536743,
+        "p999": 38.05999994277954
+      },
+      "submitted": {
+        "count": 5399,
+        "mean": 16.712144841616144,
+        "p50": 16.65000009536743,
+        "p95": 19.97499990463257,
+        "p99": 38.94999980926514,
+        "p999": 51.855000019073486,
+        "fps": 59.83672409957974,
+        "low1": 21.75166574002642,
+        "low01": 16.893604066253072
+      }
+    },
+    {
+      "settings": "terrain-samples/1+matter-adaptive/1",
+      "observedWorkSha256": "227a6347b3c1558c85dcf9b76dc1d30b748290384afe3bba00c59ced7bb284ef",
+      "terrainMs": {
+        "count": 5400,
+        "mean": 1.0159675926632352,
+        "p50": 0.8899998664855957,
+        "p95": 1.2249999046325684,
+        "p99": 3.43500018119812,
+        "p999": 10.75
+      },
+      "submitted": {
+        "count": 5399,
+        "mean": 16.667479162813226,
+        "p50": 16.664999961853027,
+        "p95": 19.47000002861023,
+        "p99": 25.06000018119812,
+        "p999": 27.369999885559082,
+        "fps": 59.99707515645783,
+        "low1": 37.70752478379199,
+        "low01": 33.31667493232066
+      }
+    }
+  ]
+}

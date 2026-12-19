@@ -74,7 +74,9 @@ standalone Sam renderer in this workflow.
 Both use the playable Residen3d C/Wasm scene with 60 untimed stationary
 frames at the starting pose. Internal resolution is 1920×1080; Cloudy,
 woodland, native meadow, live light/shadows, contact, atmosphere and FFT water
-are required. Flight presets, cloud diagnostics and worker-count controls do not change that profile. The optional **FFT water → Shared ray per pixel** setting (`seavis=1`), Matter, Headroom and sun filter options do affect rendering. Keep the other options fixed when comparing two exports. The [water comparison guide](showcase/ocean/VISIBILITY.md) includes a tool for checking both reports. Rocky preloads all plant
+are required. Flight presets, cloud diagnostics and worker-count controls do not change that profile. The optional **FFT water → Shared ray per pixel** setting (`seavis=1`), Matter, Headroom and sun filter options do affect rendering. Keep the other options fixed when comparing two exports. The [water comparison guide](showcase/ocean/VISIBILITY.md) includes a tool for checking both reports.
+
+**Coast terrain → Reuse samples** (`tilereuse=1`) keeps up to 16 MiB of CPU vertex samples across changes in detail and edge stitching on the generated coast. The [terrain replay and timing comparison](showcase/surface/TERRAIN-SAMPLES.md) checks the exact terrain outputs for the whole route. Ridge uses separate terrain. Rocky preloads all plant
 species, then uses the ordinary terrain/foliage streams and four meadow
 workers. The continuous Rocky route is divided into a low wooded approach,
 a high ridge survey, a low valley crossing and a second high pass. The route

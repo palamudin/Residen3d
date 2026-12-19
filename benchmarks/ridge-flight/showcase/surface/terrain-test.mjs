@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {createRegion,WORLD,LODS} from '../region.mjs'
-import {cellMesh,cellAt,planCells,EDGE} from '../cells.mjs'
+import {cellMesh,cellAt,planCells,EDGE,createTerrainSamples} from '../cells.mjs'
 import {flightDomain} from '../world-flight.mjs'
 import {reviewCases,reviewSequence} from '../review-path.mjs'
 import {validateTape} from '../../flight/tape.mjs'
@@ -278,6 +278,43 @@ test('the Ridge detail option grows deterministic groves on valid terrain and pr
     const [x,y,z,h]=node.transform;
     assert.ok(Math.abs(y+h*.025-heightAt(x,z))<.001)
   }
+})
+
+test('terrain reuse preserves every seam mask, both vertex layouts and changes in either LOD direction',()=>{
+  for(const world of [old,profile,createRegion(undefined,'rocky')]){
+    const samples=createTerrainSamples(world)
+    const [i,j]=cellAt(-1800,3900)
+    function compare(lod,mask){
+      const now=samples.mesh(i,j,lod,mask),expected=cellMesh(world,i,j,lod,mask)
+      assert.deepEqual(now,expected)
+      assert.ok(Buffer.from(now.float.buffer).equals(Buffer.from(expected.float.buffer)))
+      now.float.fill(NaN) // The caller cannot corrupt the unstitched copy.
+    }
+    for(const lod of [2,1,0,1,2,0])compare(lod,15)
+    assert.equal(samples.stats().generated,65**2)
+    assert.equal(samples.stats().reused,2*17**2+2*33**2+65**2)
+    for(let mask=0;mask<16;mask++)compare(mask%3,mask)
+    for(const lod of [3,4])compare(lod,15)
+    samples.dispose()
+    assert.equal(samples.stats().bytes,0)
+  }
+})
+
+test('the terrain sample budget covers retained grids across evictions and tiny budgets',()=>{
+  const bytes=65**2*16*4
+  const store=createTerrainSamples(profile,bytes)
+  for(const i of [10,11,10]){
+    assert.deepEqual(store.mesh(i,20,0,EDGE.west),cellMesh(profile,i,20,0,EDGE.west))
+    assert.equal(store.stats().bytes,bytes)
+  }
+  assert.equal(store.stats().evicted,2)
+  assert.equal(store.stats().peak,bytes)
+  assert.equal(store.stats().reused,0)
+  const tiny=createTerrainSamples(profile,bytes-1)
+  assert.deepEqual(tiny.mesh(8,5,0),cellMesh(profile,8,5,0))
+  assert.equal(tiny.stats().bytes,0)
+  assert.throws(()=>createTerrainSamples(profile,-1),/budget/)
+  assert.throws(()=>store.mesh(0,0,0,16),/tile/)
 })
 
 test('shared terrain sample leaves full terrain and stitched vertices bitwise identical',()=>{

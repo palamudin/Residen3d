@@ -32,6 +32,8 @@ For Cloudsurf with the optional Matter Lab rocks, run `node benchmarks/ridge-fli
 
 Under **Benchmark → FFT water**, choose **Shared ray per pixel** to solve the water intersection once while keeping four shoreline samples. The [FFT comparison](benchmarks/ridge-flight/showcase/ocean/VISIBILITY.md) includes measurements from 15 image pairs, five timed segments and a tool for comparing two full flight exports.
 
+On the generated coast, **Benchmark → Coast terrain → Reuse samples** keeps up to 16 MiB of vertex data for changes in detail or edge stitching. The [terrain comparison](benchmarks/ridge-flight/showcase/surface/TERRAIN-SAMPLES.md) checks geometry and submission delays at all 5,400 Rocky poses. Both options default to the reference renderer.
+
 Run `node benchmarks/ridge-flight/run.mjs` from the repository root with Node.js 24 LTS and Git. Open the printed localhost URL in Chrome or Edge for Cloudsurf. Append `?menu=benchmark` for timed flights or open `/ridge-bench.html` for the archived Ridge comparison. See the [flight bench instructions and original-author credits](benchmarks/ridge-flight/README.md).
 
 This is separate from the 1M-cube benchmark below. The Three.js reference uses simpler shading; its timings are not a matched-work shader or renderer speedup.

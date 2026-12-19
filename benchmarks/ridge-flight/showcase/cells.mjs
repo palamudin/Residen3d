@@ -166,11 +166,77 @@ export function cellMesh(region,i,j,lod,mask=0){
   return {id:key(i,j),i,j,lod,mask,float,index:indices(lod),low,high,stride}
 }
 
+// Keep the finest unstitched grid seen for each nearby tile. The five
+// grids nest at exact powers of two. A seam change never changes the
+// underlying samples, and a finer grid only needs its missing points.
+// The owner is one immutable region. Edits require a new cache.
+export function createTerrainSamples(region,limit=16*1024*1024){
+  if(!Number.isSafeInteger(limit)||limit<0)throw Error('Invalid terrain sample budget')
+  const entries=new Map(),stride=region.watershed?16:VERTEX_FLOATS
+  let bytes=0,peak=0,reused=0,generated=0,evicted=0
+  function mesh(i,j,lod,mask=0){
+    if(!validCell(i,j)||!LODS[lod]||!Number.isInteger(mask)||mask<0||mask>15)throw Error('Invalid terrain tile')
+    const id=key(i,j),n=LODS[lod],line=n+1,count=line*line
+    // Very coarse pages are cheap and numerous. Avoid evicting near grids.
+    if(lod>2||count*stride*4>limit){
+      generated+=count
+      return cellMesh(region,i,j,lod,mask)
+    }
+    const prev=entries.get(id)
+    let grid
+    if(!prev){
+      grid=cellMesh(region,i,j,lod).float
+      generated+=count
+    }else{
+      entries.delete(id);bytes-=prev.grid.byteLength
+      const m=prev.n,src=prev.grid
+      const common=(Math.min(m,n)+1)**2
+      reused+=common;generated+=count-common
+      if(m===n)grid=src
+      else{
+        grid=new Float32Array(count*stride)
+        const [x0,z0]=origin(i,j),s=WORLD.cell/n
+        for(let z=0;z<=n;z++)for(let x=0;x<=n;x++){
+          const a=x*m/n,b=z*m/n,at=(z*line+x)*stride
+          if(Number.isInteger(a)&&Number.isInteger(b)){
+            const from=(b*(m+1)+a)*stride
+            for(let k=0;k<stride;k++)grid[at+k]=src[from+k]
+          }else grid.set(attributes(region,x0+x*s,z0+z*s),at)
+        }
+      }
+    }
+    const best=prev&&prev.n>=n?prev:{grid,n}
+    while(bytes+best.grid.byteLength>limit){
+      const oldest=entries.keys().next().value
+      bytes-=entries.get(oldest).grid.byteLength;entries.delete(oldest);evicted++
+    }
+    entries.set(id,best);bytes+=best.grid.byteLength;peak=Math.max(bytes,peak)
+    // Never give the upload path a mutable view into the unstitched cache.
+    const float=grid===best.grid?grid.slice():grid
+    function stitch(p,step){
+      for(let k=p;k<p+stride;k++)float[k]=mix(float[k-step],float[k+step],.5)
+    }
+    for(let x=1;x<n;x+=2){
+      if(mask&EDGE.west)stitch(x*line*stride,line*stride)
+      if(mask&EDGE.east)stitch((x*line+n)*stride,line*stride)
+      if(mask&EDGE.south)stitch(x*stride,stride)
+      if(mask&EDGE.north)stitch((n*line+x)*stride,stride)
+    }
+    let low=Infinity,high=-Infinity
+    for(let k=1;k<float.length;k+=stride){
+      low=Math.min(low,float[k]);high=Math.max(high,float[k])
+    }
+    return {id,i,j,lod,mask,float,index:indices(lod),low,high,stride}
+  }
+  return {mesh,stats:()=>({bytes,peak,limit,reused,generated,evicted}),dispose(){entries.clear();bytes=0}}
+}
+
 // Shared slot semantics for either renderer: plan once in absolute metres,
 // generate only requested pages, never pin an out-of-view high-detail page.
-export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728,vertexBudget=Infinity}={}){
+export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728,vertexBudget=Infinity,tileReuse=false}={}){
   if(typeof upload!=='function'||typeof release!=='function'||!Number.isInteger(maxPages)||maxPages<WORLD.side**2||
     !Number.isInteger(uploadsPerFrame)||uploadsPerFrame<5||!(vertexBudget>0))throw Error('Bad terrain pager configuration')
+  const samples=tileReuse?createTerrainSamples(region):null
   const cache=new Map(),highest=LODS.length-1,levels=new Uint8Array(WORLD.side**2)
   levels.fill(highest)
   let counter=0,created=0,dropped=0,bytes=0
@@ -190,7 +256,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
   }
   function ensure(tile){
     if(cache.has(tile.address))return cache.get(tile.address)
-    const geometry=cellMesh(region,tile.i,tile.j,tile.lod,tile.mask)
+    const geometry=samples?samples.mesh(tile.i,tile.j,tile.lod,tile.mask):cellMesh(region,tile.i,tile.j,tile.lod,tile.mask)
     const entry={address:tile.address,bytes:geometry.float.byteLength,lod:tile.lod,last:counter,resource:upload(geometry)}
     cache.set(tile.address,entry);created++;bytes+=entry.bytes
     return entry
@@ -247,6 +313,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
         vertexBudget:Number.isFinite(vertexBudget)?vertexBudget:null,
         lods:LODS.map((_,level)=>active.filter(e=>e.lod===level).length)}}
     },
-    dispose(){for(const [address,entry] of cache)retire(address,entry)}
+    sampleStats:samples?.stats,
+    dispose(){samples?.dispose();for(const [address,entry] of cache)retire(address,entry)}
   })
 }

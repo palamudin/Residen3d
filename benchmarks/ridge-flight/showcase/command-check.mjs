@@ -469,7 +469,7 @@ test('hidden live launch stages native terrain and GPU resources before its firs
   globalThis.document={hidden:true};globalThis.requestAnimationFrame=()=>assert.fail('Startup must not consume a presentation frame')
   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{requestAdapter:async()=>({info:{isFallbackAdapter:false},
     features:device.features,requestDevice:async()=>device}),getPreferredCanvasFormat:()=> 'bgra8unorm'}}})
-  const backend=await expandedBackend(canvas,{region:createRegion(),liveGI:false,oceanFactory:null,smoothStream:true})
+  const backend=await expandedBackend(canvas,{region:createRegion(),liveGI:false,oceanFactory:null,smoothStream:true,tileReuse:true})
   try{
     const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt}),position=pilot.pose()
     commands.length=0
@@ -482,6 +482,8 @@ test('hidden live launch stages native terrain and GPU resources before its firs
     assert.equal(pilot.tick,0)
     const first=await backend.frame(position,0,{worldTick:0,presentPermit:()=>true})
     assert.ok(first.stream.active>100);assert.equal(first.stream.upgrades,0);assert.equal(first.stream.vertexBudget,6000)
+    assert.ok(backend.tileSampleStats().generated>0)
+    assert.ok(backend.tileSampleStats().bytes<=16*1024*1024)
     assert.equal(hadFramebufferWork(),true)
   }finally{backend.dispose();globalThis.document=prior;globalThis.requestAnimationFrame=raf;globalThis.fetch=fetchBefore;globalThis.createImageBitmap=bitmapBefore}
 })

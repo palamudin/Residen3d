@@ -118,6 +118,8 @@ test('streamed receipt keeps ordered poses, partial page upgrades, worker waits,
   assert.equal(r.functionality.checks.length,10)
   assert.equal(checkCoastFunctionality(r,{matter:null,sunTaps:9}).passed,false)
   assert.equal(checkCoastFunctionality(r,{...expectedGraphics,sharedSea:true}).passed,false)
+  assert.equal(checkCoastFunctionality(r,{...expectedGraphics,tileReuse:true}).passed,false)
+  assert.equal(r.graphics.tileReuse,false)
   assert.equal(r.graphics.sharedSea,false)
   assert.equal(r.graphics.seaBytes,0)
   const {columns,frames,names}=r.journal

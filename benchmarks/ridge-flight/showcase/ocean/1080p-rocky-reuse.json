@@ -1,0 +1,59 @@
+{
+  "kind": "residen3d-fft-flight-comparison/1",
+  "scope": "Paired complete GPU timings. The saving covers the sky and sea pass including FFT visibility. All-pass sums exclude uploads and presentation. Matching work requires identical recorded counters at that tick. Live streams can differ even on the same route.",
+  "routes": [
+    {
+      "kind": "cloudsurf-rocky-performance/1",
+      "sourceSha256": "57ac2b722cc8f7735eb84cdba6ca05d64acb005eb8fa14e86a8f07fcffecae0d",
+      "controlsSha256": "c46de79ebdd9c4c38294f92e5ee33d9617e4049e8c9fd7bbfced3a4546fcbbcd",
+      "scheduleSha256": "66d62af85a7a070377dd869672e76dab9fe150a98a73cae054d3ab8693ed24ec",
+      "poseSha256": "5cdc95168219604d263b553abafa0d6d5ae6183f6a8885323b3042df63543ec5",
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "lovelace",
+        "device": "",
+        "description": "",
+        "isFallbackAdapter": false
+      },
+      "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "viewport": [
+        1920,
+        1080
+      ],
+      "submitted": 5400,
+      "settings": [
+        "terrain-samples/1+matter-adaptive/1",
+        "fft-visibility/1+terrain-samples/1+matter-adaptive/1"
+      ],
+      "observedWorkSha256": [
+        "227a6347b3c1558c85dcf9b76dc1d30b748290384afe3bba00c59ced7bb284ef",
+        "a67e81ff1aad5a577a20d7799e3f8e7e696b1b78ebc14ea39b4649f6bab2d08a"
+      ],
+      "equalWorkViews": 3913,
+      "completeFrames": [
+        5400,
+        5400
+      ],
+      "commonTimings": {
+        "views": 5400,
+        "referenceMs": 0.8446376770370371,
+        "visibilityMs": 0.04409116444444445,
+        "weatherMs": 0.26925586962962966,
+        "combinedMs": 0.3133470340740741,
+        "savedPercent": 62.90160354043335,
+        "referenceAllPassesMs": 4.982459354074074,
+        "sharedAllPassesMs": 4.4562902281481485
+      },
+      "matchingWork": {
+        "views": 3913,
+        "referenceMs": 0.8406629143879376,
+        "visibilityMs": 0.043595759775108614,
+        "weatherMs": 0.2676541824686941,
+        "combinedMs": 0.3112499422438027,
+        "savedPercent": 62.97565446069251,
+        "referenceAllPassesMs": 5.013864087912088,
+        "sharedAllPassesMs": 4.486042201891132
+      }
+    }
+  ]
+}
