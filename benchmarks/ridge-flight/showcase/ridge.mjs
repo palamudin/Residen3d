@@ -38,7 +38,7 @@ async function wasm(name,signal){
   return r.arrayBuffer()
 }
 export async function ridgeShowcase(canvas,{
-  residentGraph,performance120=false,cloudSDF=performance120,headroom=false,sharedSea=false,pairedSun=false,detail=false,matter=null,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
+  residentGraph,performance120=false,cloudSDF=performance120,crownSDF=performance120,packedCrowns=performance120,headroom=false,sharedSea=false,pairedSun=false,detail=false,matter=null,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
   oceanFactory=defaultOceanFactory,createLiveMeter=null,wantProof=false,
   makeLand=buildLand,makeMaterials=ridgeMaterialArrays,makeRegion=createRidgeRegion,
   forestFactory,plantAssetFactory,meadowFactory=meadow,giPage=null
@@ -84,7 +84,7 @@ export async function ridgeShowcase(canvas,{
     lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:typeof giPage==='function'?giPage(region):giPage})
     let authorMeadow=null
     if(flora){
-      woodland=await createWorldPlants(gpu,region,clouds,{signal,onProgress,reuseUploads:headroom,requiredRoles:RIDGE_ROSTER,allowLocal:false,
+      woodland=await createWorldPlants(gpu,region,clouds,{signal,onProgress,reuseUploads:headroom,crownSDF,packedCrowns,requiredRoles:RIDGE_ROSTER,allowLocal:false,
         identity:ridgeTreeIdentity,makeForest:forestFactory??(()=>region.pages),
         makeAsset:plantAssetFactory&&((role,pipes)=>plantAssetFactory(role,gpu,pipes))})
       const shader=meadowShading(stockMeadow)
@@ -103,6 +103,7 @@ export async function ridgeShowcase(canvas,{
       },
       name:'Ridge — Cloudsurf',domain,clouds:clouds.description,adapter:gpu.adapterInfo,
       performance120,sharedSea:!!sea,seaBytes:sea?.bytes??0,
+      crownSDF:flora&&crownSDF,packedCrowns:flora&&packedCrowns,
       headroom,pairedSun,matter,sandProfile:matter?'matter-sand/1':null,groveFill:region.growth??0,surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
       lightReceipt:lighting.workerReceipt,liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
       setRenderLane:gpu.setRenderLane,reset:gpu.resetHistory,dispose:stop,

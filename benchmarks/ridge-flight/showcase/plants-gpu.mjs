@@ -3,13 +3,13 @@ import {selectTreeLOD} from 'threejs-tree-gen'
 import {cooperate} from '../flight/load-tasks.mjs'
 import {authorBakeTree} from './plant-mesh-source.mjs'
 import {bakeAuthorAtlas,uploadAuthorAtlas} from './author-atlas.mjs'
-import {boundCrownBlocks,visitCrownPage} from './crown-blocks.mjs'
+import {boundCrownBlocks,visitCrownPage,crownScope} from './crown-blocks.mjs'
 import {createPlantBatch} from './plant-batch.mjs'
 import {plantPlot,plotAt,PLOT,KINDS} from './planting.mjs'
 import {WORLD} from './region.mjs'
 import {SHADOW} from './lighting/sun-frame.mjs'
 import {TREE_FLOATS,TREE_ROLES,FOREST_SIDE,FOREST_ATLAS_BYTE_LIMIT,entriesIn,radiusPhase,treeId,packAtlasPage,CROWN_BLEND_START,crownMeshShare,packCrownBlend} from './forest-pages.mjs'
-import {forestShading,atlasLighting} from './shader-sources.mjs'
+import {forestShading,atlasLighting,crownShadowShader} from './shader-sources.mjs'
 import {crownVolume} from '../vendor/ridge/src/coast/crown.js'
 import original from '../vendor/ridge/src/coast/forest.wgsl?raw'
 import depthShader from './author-depth.wgsl?raw'
@@ -75,7 +75,7 @@ function opaqueCaster(source){
 }
 `
 }
-export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,makeForest=requestForestPages,makeAsset=null,requiredRoles=TREE_ROLES,allowLocal=true,reuseUploads=false,identity=(role,t)=>treeId(t[0],t[2])}={}){
+export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,makeForest=requestForestPages,makeAsset=null,requiredRoles=TREE_ROLES,allowLocal=true,reuseUploads=false,crownSDF=false,packedCrowns=false,identity=(role,t)=>treeId(t[0],t[2])}={}){
   const meshAttrs=[['vertex',3,3,2,4],['instance',4,4,4]],atlasAttrs=[['instance',4,4,4,4]]
   const [meshPipeline,depthPipeline,meshSun,atlasSun]=await Promise.all([
     gpu.pipeline('forest',forestShading(original),meshAttrs,4),
@@ -83,9 +83,12 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
     gpu.depthPipeline('Foliage alpha sun caster',opaqueCaster(forestShading(original)),meshAttrs,1,'shadowPixel'),
     // The authored impostor code can keep the unused colour entrypoint, but
     // the shadow-only layout never binds the depth map that is being written.
-    gpu.depthPipeline('Foliage reconstructed depth sun caster',depthShader.slice(0,depthShader.indexOf('@fragment fn pixel')),atlasAttrs,2,'shadowPixel')
+    gpu.depthPipeline('Foliage reconstructed depth sun caster',crownShadowShader(depthShader,packedCrowns),atlasAttrs,packedCrowns?1:2,'shadowPixel')
   ])
   const cache=new Map(),assets=new Map(),lods=new Map(),batches=new Map(),staticBuffers=[]
+  // Mutable classifications live only around the current camera and sun.
+  // Keep immutable world buffers as the single source of transform data.
+  const hotPages=new Map(),edges=crownSDF?new Uint8Array(4):null
   const range=Math.ceil(460/PLOT)+1
   let outstanding=null,error=null,closed=false,worldPages=null,primeJob=null,worldCount=0,frameId=0
   const foliageBoxes=new Box3(),radiusBox=new Sphere(new Vector3(),1)
@@ -110,7 +113,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       const ready=await bakeAuthorAtlas({tree},{sourceTree:tree,signal:halt.signal,progress:(a,b)=>onProgress?.('Baking '+(KINDS[role]??role)+' '+a+'/'+b)})
       halt.signal.throwIfAborted()
       onProgress?.('Preparing exact atlas mip and upload · '+(KINDS[role]??role))
-      atlas=await uploadAuthorAtlas(gpu.device,ready,{signal:halt.signal})
+      atlas=await uploadAuthorAtlas(gpu.device,ready,{signal:halt.signal,packedCrowns})
       const volume=crownVolume(gpu.device,tree.children[1].geometry,h)
       const materials={}
       for(const kind of ['bark','leaf']){
@@ -127,7 +130,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       }))
       const depth=depthPipeline.bind([atlas.color,atlas.surface,cloud.shadow,atlas.material,volume])
       const plan=packet.plan
-      return {role,packets,threshold:plan.thresholds.at(-1),hysteresis:plan.hysteresis,shadow:atlasSun.bind([atlas.color,atlas.surface]),choose:(fraction,prior)=>selectTreeLOD(plan,fraction*100,prior),atlasBounds:[...ready.center.map(x=>x/h),ready.radius/h],depth,
+      return {role,packets,threshold:plan.thresholds.at(-1),hysteresis:plan.hysteresis,shadow:atlasSun.bind(packedCrowns?[atlas.material]:[atlas.color,atlas.surface]),choose:(fraction,prior)=>selectTreeLOD(plan,fraction*100,prior),atlasBounds:[...ready.center.map(x=>x/h),ready.radius/h],depth,
         dispose(){atlas.dispose();textures.forEach(t=>t.destroy());buffers.forEach(b=>b.destroy())}}
     }catch(e){
       atlas?.dispose();textures.forEach(t=>t.destroy());buffers.forEach(b=>b.destroy());throw e
@@ -172,7 +175,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
           halt.signal.throwIfAborted()
           const asset=assets.get(q.role),packed=packAtlasPage(q.records,asset.atlasBounds)
           q.buffer=gpu.buffer(packed)
-          if(reuseUploads)q.blocks=boundCrownBlocks(q.records)
+          if(reuseUploads||crownSDF)q.blocks=boundCrownBlocks(q.records)
           staticBuffers.push(q.buffer);deferredBytes+=packed.byteLength;uploads++
           // Yield during initial device uploads without advancing flight
           // time or revealing an incomplete forest to the player.
@@ -209,7 +212,29 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       if(!scope)return
       store(role,id,transform,x,y,z,h,scope)
     }
-    let pageRole
+    let pageRole,roots,visibleRoots
+    const classify=(records,n,possible,inside)=>{
+      stats.crownVisits++
+      const x=records[n],y=records[n+1],z=records[n+2],h=records[n+3]
+      const scope=possible===inside?inside:crownScope(frusta,edges,possible,inside,x,y+h*.53,z,h*2.6)
+      if(!scope)return
+      const i=n/TREE_FLOATS
+      let p=roots[i]
+      if(!p)p=roots[i]={transform:records.subarray(n,n+TREE_FLOATS),id:null,history:null,distance:0,fraction:0,scope:0}
+      p.scope=scope
+      // Distant sun casters only need transform and atlas bounds. All colour
+      // selections and possible near mesh casters retain the full test.
+      if(scope&7){
+        if(p.id===null)p.id=identity(pageRole,p.transform)
+        p.distance=Math.hypot(x-ex,y+h*.53-ey,z-ez)
+        p.fraction=.5*focal*h/Math.max(h,p.distance)
+      }
+      if(!visibleRoots){
+        visibleRoots=lit.get(pageRole)
+        if(!visibleRoots)lit.set(pageRole,visibleRoots=[])
+      }
+      visibleRoots.push(p)
+    }
     const visit=(records,n,possible,inside)=>{
       stats.crownVisits++
       const x=records[n],y=records[n+1],z=records[n+2],h=records[n+3]
@@ -222,6 +247,13 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       const transform=records.subarray(n,n+TREE_FLOATS)
       store(pageRole,identity(pageRole,transform),transform,x,y,z,h,scope)
     }
+    function detailed(q,scope){
+      if(!crownSDF)return visitCrownPage(q.records,q.blocks,frusta,scope,visit)
+      let hot=hotPages.get(q)
+      if(!hot)hotPages.set(q,hot={entries:new Array(q.count),frame:0})
+      hot.frame=frameId;roots=hot.entries;visibleRoots=null
+      visitCrownPage(q.records,q.blocks,frusta,scope,classify,edges)
+    }
     for(const page of worldPages)for(const q of page.entries){
       box.min.fromArray(q.lo);box.max.fromArray(q.hi)
       const {scope,min}=entriesIn(q,scopeOf(frusta,box,'intersectsBox'),ex,ey,ez)
@@ -231,7 +263,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       // Deterministic identity stays the same over either branch. Near
       // pages retain the pinned per-tree screen-height/hysteresis rules.
       if(radiusPhase(q,focal,min,asset.threshold*CROWN_BLEND_START)){
-        visitCrownPage(q.records,q.blocks,frusta,scope,visit)
+        detailed(q,scope)
       }else{
         if(scope&3){
           draws.push({kind:0,buffer:q.buffer,count:q.count,depth:asset.depth,shadow:asset.shadow})
@@ -243,9 +275,11 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
         // The flat sun boxes are far smaller than an immutable colour
         // page. Keep these exact per-crown caster subsets rather than
         // sending an entire intersecting kilometre of trees to each band.
-        if(scope&12)visitCrownPage(q.records,q.blocks,frusta,scope&12,visit)
+        if(scope&12)detailed(q,scope&12)
       }
     }
+    if(crownSDF&&frameId%30===0)for(const [q,hot] of hotPages)
+      if(hot.frame<frameId-120)hotPages.delete(q)
     // Short vegetation retains its original close camera budget and field.
     // Tree coverage is deliberately *not* bounded by this small ring.
     if(allowLocal)for(let b=Math.max(0,j-range);b<=Math.min(plotCount-1,j+range);b++)
@@ -311,19 +345,28 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       stats.nearCascadeMeshBudget=NEAR_MESH_TRIANGLES
       stats.nearCascadeMeshTriangles=NEAR_MESH_TRIANGLES-nearLeft
       for(const [role,plants] of scene){
-        stats.totalEligible+=plants.reduce((n,p)=>n+Number(Boolean(p.scope&3)),0)
-        stats.primaryExpected+=plants.reduce((n,p)=>n+Number(Boolean(p.scope&1)),0)
         if(!assets.has(role)){
+          for(const p of plants){
+            if(p.scope&3)stats.totalEligible++
+            if(p.scope&1)stats.primaryExpected++
+          }
           pending.push([role,Math.min(...plants.map(p=>p.distance))])
           stats.missing+=plants.length;continue
         }
         const asset=assets.get(role),choice=Array.from({length:3},()=>Array.from({length:4},()=>[]))
         const available=n=>asset.packets[n]?.length?n:3
         for(const p of plants){
-          const requested=asset.choose(p.fraction,lods.get(p.id)?.level??0)
-          const level=available(requested)
           if(p.scope&3){
-            lods.set(p.id,{level,tick:frameId})
+            stats.totalEligible++
+            if(p.scope&1)stats.primaryExpected++
+            // The history map can replace a record only after a prune.
+            // Keep the same object for duplicate identities and refresh
+            // a cold handle on re-entry after its eviction window.
+            let state=p.history&&p.history.tick>=frameId-120?p.history:lods.get(p.id)
+            const level=available(asset.choose(p.fraction,state?.level??0))
+            if(!state){state={level,tick:frameId};lods.set(p.id,state)}
+            else{state.level=level;state.tick=frameId}
+            if(crownSDF)p.history=state
             const mesh=level<3?level:available(2)
             const w=mesh<3&&Number.isFinite(asset.hysteresis)?crownMeshShare(p.fraction,asset.threshold,asset.hysteresis):(level<3?1:0)
             if(w>=1)choice[0][mesh].push(p)
@@ -348,7 +391,7 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
         for(const [kind,levels] of choice.entries())for(const [level,roots] of levels.entries()){
           if(!roots.length)continue
           const isDepth=level===3,key=role+':'+level+':'+kind
-          if(!batches.has(key))batches.set(key,createPlantBatch(gpu.device,{reuseUploads}))
+          if(!batches.has(key))batches.set(key,createPlantBatch(gpu.device,{reuseUploads,immutableCasters:crownSDF&&kind!==0}))
           const {buffer,uploaded,reused}=batches.get(key).stage(roots,isDepth?asset.atlasBounds:null)
           stats.instanceUploadBytes+=uploaded;stats.instanceReusedBytes+=reused
           if(!kind){
@@ -386,6 +429,6 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       }
       return {stats,draw:pass=>draw(pass,0),depthDraw:(pass,i)=>draw(pass,i+1)}
     },
-    dispose(){closed=true;halt.abort();signal?.removeEventListener('abort',abort);assets.forEach(a=>a.dispose());staticBuffers.forEach(b=>b.destroy());batches.forEach(b=>b.dispose())}
+    dispose(){closed=true;hotPages.clear();halt.abort();signal?.removeEventListener('abort',abort);assets.forEach(a=>a.dispose());staticBuffers.forEach(b=>b.destroy());batches.forEach(b=>b.dispose())}
   }
 }

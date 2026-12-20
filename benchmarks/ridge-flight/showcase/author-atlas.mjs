@@ -100,7 +100,20 @@ export async function prepareAtlasMips(data,size,{signal,yieldTask=cooperate,cou
   }
   return next.value
 }
-export async function uploadAuthorAtlas(device,packet,{signal}={}){
+// Intrinsic blue is unused. Its alpha and the pigment alpha are the
+// same supersampled coverage. Copy *premultiplied* depth before reduction
+// so a single filtered lookup can recover both values at every mip.
+export function packCrownDepth({color,surface,material}){
+  if(color.length!==surface.length||color.length!==material.length||color.length%4)
+    throw Error('Incompatible crown atlas planes')
+  const data=material.slice()
+  for(let i=2;i<data.length;i+=4){
+    if(color[i+1]!==material[i+1])throw Error('Crown coverage differs between capture targets')
+    data[i]=surface[i]
+  }
+  return data
+}
+export async function uploadAuthorAtlas(device,packet,{signal,packedCrowns=false}={}){
   if(!validate(packet,packet?.id))throw Error('Missing or invalid authored depth atlas')
   const owned=[]
   async function one(label,data){
@@ -118,7 +131,7 @@ export async function uploadAuthorAtlas(device,packet,{signal}={}){
   try{
     const color=await one('Authored ProcThreeTree colour and coverage',packet.color)
     const surface=await one('Authored ProcThreeTree normal, depth and roughness',packet.surface)
-    const material=await one('Authored ProcThreeTree leaf fraction and intrinsic occlusion',packet.material)
+    const material=await one('Authored ProcThreeTree leaf fraction and intrinsic occlusion',packedCrowns?packCrownDepth(packet):packet.material)
     return {color,surface,material,center:packet.center,radius:packet.radius,
       dispose(){owned.forEach(texture=>texture.destroy())}}
   }catch(error){owned.forEach(texture=>texture.destroy());throw error}

@@ -116,7 +116,7 @@ test('stable foliage packets skip only identical GPU uploads, including atlas an
 })
 
 test('crown micro-bounds prune work without changing any view or shadow sphere decision',async t=>{
-  const {boundCrownBlocks,visitCrownPage}=await import('./crown-blocks.mjs')
+  const {boundCrownBlocks,visitCrownPage,crownScope}=await import('./crown-blocks.mjs')
   const {Frustum,Matrix4,Sphere,Vector3,WebGPUCoordinateSystem}=await import('three')
   const {createStockCamera}=await import('../graph/camera-stock.mjs')
   const {quaternion}=await import('../flight/controller.mjs')
@@ -156,6 +156,13 @@ test('crown micro-bounds prune work without changing any view or shadow sphere d
       const consume=classify(fast,true)
       visitCrownPage(packed,blocks,frusta,enabled,(...args)=>{visited++;consume(...args)})
       assert.deepEqual(fast,reference)
+      const edges=new Uint8Array(4),signed=[]
+      visitCrownPage(packed,blocks,frusta,enabled,(v,n,possible,inside)=>{
+        const h=v[n+3]
+        const mask=crownScope(frusta,edges,possible,inside,v[n],v[n+1]+h*.53,v[n+2],h*2.6)
+        if(mask)signed.push([n,mask])
+      },edges)
+      assert.deepEqual(signed,reference)
     }
   }
   assert.ok(plain>10000&&visited<plain*.70&&tests<plain*2)

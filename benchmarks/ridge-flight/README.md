@@ -79,7 +79,24 @@ remaining ray positions are unchanged. Both coastlines use adaptive [Matter Lab 
 packed waves within the same simulation step and solve visibility again
 for each camera. Existing visibility culling and shared ocean rays are on.
 Isolate features by appending one of `&cloudsdf=0`, `&renderopt=0`,
-`&seavis=0`, `&tilereuse=0`, `&matter=0` or `&matter=full`.
+`&seavis=0`, `&tilereuse=0`, `&crownsdf=0`, `&crownpack=0`, `&matter=0` or `&matter=full`.
+
+The `crownsdf` option uses signed distances from each block of trees to
+the camera, reflection and sunlight planes. Only planes crossing the block
+need individual sphere tests. Nearby pages retain their transform views
+and identities, with idle pages released after 120 to 150 prepared frames.
+The far sunlight pass skips colour LOD work. `crownpack` puts premultiplied
+depth in the spare blue channel of the tree material texture. The depth pass
+then needs two texture samples per parallax tap instead of four.
+The stages retain all three angular samples and the original coverage test.
+
+To compare tree packets run
+`node --experimental-loader ./graph/wgsl-loader.mjs showcase/crown-check.mjs`
+from this directory. It checks 480 poses, including a 360° turn, against
+the earlier block test. Both versions must submit the same ordered draw
+and instance bytes for colour and both sun bands. The time comparison
+covers CPU planning with mock queue copies. The recorded flight includes
+the actual device uploads, drawing and presentation.
 
 For a close view, select **Sand beach · waterline**, **Ground launch** and **Free Flight**. Direct links open the [Ridge cove](http://127.0.0.1:8765/wingsuit.html?profile=120&menu=flight&site=beach&start=ground) or [Rocky beach](http://127.0.0.1:8765/wingsuit.html?profile=120&menu=flight&showcase=1&terrain=rocky&site=beach&start=ground) on port 8765. Add `&flora=0` for a quicker first load. This switch applies to free flight. Timed runs always include vegetation.
 

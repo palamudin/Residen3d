@@ -9,12 +9,33 @@ import {PLOT,plantPlot,plotAt,grassCoverage} from './planting.mjs'
 import {FOREST_SIDE,TREE_FLOATS,forestRow,treeId,crownMeshShare,packCrownBlend} from './forest-pages.mjs'
 import {authorGeometry} from './plant-source.mjs'
 import {createWorldPlants} from './plants-gpu.mjs'
-import {atlasMips} from './author-atlas.mjs'
+import {atlasMips,packCrownDepth} from './author-atlas.mjs'
 import {createStockCamera} from '../graph/camera-stock.mjs'
 import {createResidentCamera} from '../graph/camera-bridge.mjs'
 import {readFile} from 'node:fs/promises'
 import {sunFrames} from './lighting/sun-frame.mjs'
 import {createHash} from 'node:crypto'
+
+test('single-map shadow reads share depth and coverage at every mip without changing PBR channels',async()=>{
+  const {crownShadowShader}=await import('./shader-sources.mjs')
+  const shader=await readFile(new URL('./author-depth.wgsl',import.meta.url),'utf8')
+  const standard=crownShadowShader(shader,false),packed=crownShadowShader(shader,true)
+  assert.equal(standard.match(/textureSampleLevel\(/g).length,4)
+  assert.equal(packed.match(/textureSampleLevel\(/g).length,2)
+  assert.equal(standard.slice(standard.indexOf('fn crownHit')),packed.slice(packed.indexOf('fn crownHit')))
+  const size=192
+  const color=Uint8Array.from({length:4*size*size},(_,i)=>i*7413%251)
+  const surface=Uint8Array.from(color,(x,i)=>(x+i*31)%197)
+  const material=Uint8Array.from(color,(x,i)=>i%4===3?x:(x+i)%149)
+  const before=material.slice(),combined=packCrownDepth({color,surface,material})
+  assert.deepEqual(material,before)
+  const chains=[material,material,surface,color,combined].map(plane=>atlasMips(plane,size))
+  for(const [level,{data}] of chains[4].entries()){
+    for(let i=0;i<data.length;i++)assert.equal(data[i],chains[i%4][level].data[i])
+  }
+  material[3]^=1
+  assert.throws(()=>packCrownDepth({color,surface,material}),/coverage/)
+})
 
 test('tile-aligned premultiplied mips preserve the original and do not bleed a view into its neighbours',()=>{
   const dim=192*5,source=new Uint8Array(dim*dim*4)

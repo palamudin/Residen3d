@@ -6,6 +6,7 @@ export function flightProfile(url,hasFFT,performance120=url.get('profile')==='12
   const material=url.get('matter')??(performance120?'1':'0')
   return {
     performance120,headroom:flag('renderopt',performance120),cloudSDF:flag('cloudsdf',performance120),
+    crownSDF:flag('crownsdf',performance120),packedCrowns:flag('crownpack',performance120),
     tileReuse:flag('tilereuse',performance120),sharedSea:!!hasFFT&&flag('seavis',performance120),
     matter:material==='full'?'full':material==='1'?'adaptive':null,
     hz:url.has('benchhz')?(url.get('benchhz')==='120'?120:60):(performance120?120:60)

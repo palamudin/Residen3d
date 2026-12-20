@@ -36,7 +36,7 @@ async function waitWorker(work,signal){
   })
   try{await (stopped?Promise.race([work,stopped]):work)}finally{if(stop)signal.removeEventListener('abort',stop)}
 }
-export async function expandedBackend(canvas,{residentGraph,performance120=false,cloudSDF=performance120,headroom=false,sharedSea=false,pairedSun=false,matter=null,smoothStream=false,tileReuse=false,turnCache=false,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
+export async function expandedBackend(canvas,{residentGraph,performance120=false,cloudSDF=performance120,crownSDF=performance120,packedCrowns=performance120,headroom=false,sharedSea=false,pairedSun=false,matter=null,smoothStream=false,tileReuse=false,turnCache=false,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
   if(coastBenchmark&&(!residentGraph||!flora||!liveGI||cloudQA||heat||threeOpaque||workerCount!==4))
     throw Error('Rocky timing requires the fixed Residen3d scene, live GI, full vegetation, four meadow workers and no diagnostic effects')
   if(wantProof&&cloudQA)throw Error('Cloud diagnostics are separate from matched visual proof and timing')
@@ -92,7 +92,7 @@ export async function expandedBackend(canvas,{residentGraph,performance120=false
     if(sharedSea&&gpu.ocean)sea=await createSeaVisibility(gpu,canvas,contactStage,opaqueDepth,performance120)
     if(liveGI||giPage)lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:giPage})
     if(flora){
-      plants=await createWorldPlants(gpu,region,clouds,{signal,onProgress,reuseUploads:headroom,makeForest:forestFactory,makeAsset:plantAssetFactory&&((role,pipes)=>plantAssetFactory(role,gpu,pipes))})
+      plants=await createWorldPlants(gpu,region,clouds,{signal,onProgress,reuseUploads:headroom,crownSDF,packedCrowns,makeForest:forestFactory,makeAsset:plantAssetFactory&&((role,pipes)=>plantAssetFactory(role,gpu,pipes))})
       grass=await createMeadowCover(gpu,region,clouds,{workerCount,makePool:meadowPool})
     }
     const wet=bindWeather(weather,gpu,scenery,reflection,clouds,contactStage,opaqueDepth,sea)
@@ -118,6 +118,7 @@ export async function expandedBackend(canvas,{residentGraph,performance120=false
       },
       domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean),site),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
       performance120,turnCache,sharedSea:!!sea,seaBytes:sea?.bytes??0,tileSampleStats:pager.sampleStats,tilePrefetchStats:pager.prefetchStats,
+      crownSDF:flora&&crownSDF,packedCrowns:flora&&packedCrowns,
       headroom,pairedSun,matter,sandProfile:matter?'matter-sand/1':null,surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
       interactiveSupported:gpu.interactiveSupported,liveMeter:gpu.liveMeter,

@@ -6,10 +6,10 @@ import {cadence,createFlightPerformance} from './performance.mjs'
 
 test('120 profile enables independent scene optimizations and respects the comparison switches',()=>{
   const get=(q,fft=true,mode)=>flightProfile(new URLSearchParams(q),fft,mode)
-  assert.deepEqual(get(''),{performance120:false,cloudSDF:false,sharedSea:false,tileReuse:false,headroom:false,matter:null,hz:60})
-  assert.deepEqual(get('profile=120'),{performance120:true,cloudSDF:true,sharedSea:true,tileReuse:true,headroom:true,matter:'adaptive',hz:120})
+  assert.deepEqual(get(''),{performance120:false,cloudSDF:false,crownSDF:false,packedCrowns:false,sharedSea:false,tileReuse:false,headroom:false,matter:null,hz:60})
+  assert.deepEqual(get('profile=120'),{performance120:true,cloudSDF:true,crownSDF:true,packedCrowns:true,sharedSea:true,tileReuse:true,headroom:true,matter:'adaptive',hz:120})
   assert.deepEqual(get('benchhz=120'),{...get(''),hz:120})
-  assert.deepEqual(get('profile=120&cloudsdf=0&tilereuse=0&seavis=0&renderopt=0&matter=full&benchhz=60'),
+  assert.deepEqual(get('profile=120&cloudsdf=0&crownsdf=0&crownpack=0&tilereuse=0&seavis=0&renderopt=0&matter=full&benchhz=60'),
     {...get(''),performance120:true,matter:'full'})
   assert.equal(get('profile=120',false).sharedSea,false)
   assert.equal(get('profile=120&matter=0').matter,null)

@@ -42,6 +42,23 @@ fn srgbPigment(c:vec3f)->vec3f {
   return LeafSample(color.color,color.ambientShare,masks[u32(round(coverage*4.))]&crownLodMask(p.canopy.y,p.clip.xy,true));
 }`
 }
+export function crownShadowShader(source,packed){
+  const cut=source.indexOf('@fragment fn pixel')
+  if(cut<0)throw Error('Author crown shadow shader moved')
+  let shader=source.slice(0,cut)
+  if(packed){
+    // Only alpha and blue reach the depth output. Slot 0 now holds
+    // packed coverage and depth, omitting both extra parallax reads.
+    for(const [from,to] of [
+      ['var s=textureSampleLevel(details,linearRepeat,uv,lod);','var s=c;'],
+      ['let correctedS=textureSampleLevel(details,linearRepeat,probe,lod);','let correctedS=correctedC;']
+    ]){
+      if(shader.split(from).length!==2)throw Error('Author crown parallax seam changed')
+      shader=shader.replace(from,to)
+    }
+  }
+  return shader
+}
 export function atlasLighting(source){
   const cut='@fragment fn pixel'
   if(source.split(cut).length!==2)throw Error('Author depth atlas lighting seam changed')
