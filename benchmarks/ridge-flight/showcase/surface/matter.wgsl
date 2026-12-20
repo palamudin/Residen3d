@@ -7,6 +7,8 @@
 @group(1) @binding(4) var directCloud: texture_2d<f32>;
 @group(1) @binding(5) var geologyColour: texture_2d<f32>;
 @group(1) @binding(6) var geologyData: texture_2d<f32>;
+@group(1) @binding(7) var sandColour: texture_2d<f32>;
+@group(1) @binding(8) var sandDetail: texture_2d<f32>;
 
 struct Layer { pigment:vec3f, normal:vec2f, rough:f32, ao:f32 }
 fn mineral(role:u32,uv:vec2f,span:f32)->Layer {
@@ -20,6 +22,7 @@ fn mineral(role:u32,uv:vec2f,span:f32)->Layer {
   return Layer(c,(a.xy-.5)*2.,a.z,a.w);
 }
 
+// SAND_FUNCTIONS
 // Grass, horizontal scrub and soil use this exact world-space mask. Their
 // UV scales differ, but the scale is applied after the blend lookup.
 fn coverBlend(p:vec2f)->f32 {
@@ -59,15 +62,23 @@ fn coverTex(tex:texture_2d<f32>,p:vec2f,dx:vec2f,dy:vec2f,s:f32,weight:f32)->vec
   let spanA=max(length(dpdx(tiltA)),length(dpdy(tiltA)));
   let spanB=max(length(dpdx(tiltB)),length(dpdy(tiltB)));
 
+  // The mirrored camera is below mean sea level. Reject the bed before
+  // material evaluation so it cannot cover the reflected sky.
+  if frame.eye.y<0. && p.y<0. { discard; }
+
   // Walk the colour mix backwards. No epsilon: MSAA pixel centres may
   // extrapolate outside a covered triangle. Normals, AO and roughness
   // have different paths below, so these masks govern only cover pigment.
-  let baseVisible=water!=1. && road!=1. && sediment!=1.;
+  let beach=clamp(s.t.y,0.,1.)*smoothstep(.69,.93,n.y)*smoothstep(-4.,-.56,p.y)*
+    (1.-smoothstep(6.,18.,p.y))*dry*(1.-road)*(1.-clamp(sediment,0.,1.));
+  var sand=Sand(vec3f(0.),vec2f(0.),.76,.96,0.);
+  if !adaptiveLayers || beach!=0. {sand=shoreSand(p,dx.xz,dy.xz,span,adaptiveLayers);}
+  let baseVisible=water!=1. && road!=1. && sediment!=1. && beach!=1.;
   let seeCover=baseVisible && land!=0. && coast!=1. && cover!=0.;
   let useGrass=!adaptiveLayers || (seeCover && green!=0. && woods!=1.);
   let useForest=!adaptiveLayers || (seeCover && green!=0. && woods!=0.);
   let useSoil=!adaptiveLayers || (baseVisible && (land!=1. || coast!=0. || (cover!=0. && green!=1.)));
-  let useRelief=!adaptiveLayers || (water!=1. && cover!=0. && opticsDistance<280.);
+  let useRelief=!adaptiveLayers || (water!=1. && cover!=0. && opticsDistance<280. && beach!=1.);
   var blendXZ=0.;
   if useGrass || useForest || useSoil { blendXZ=coverBlend(p.xz); }
   var grass=vec3f(0.);
@@ -87,7 +98,7 @@ fn coverTex(tex:texture_2d<f32>,p:vec2f,dx:vec2f,dy:vec2f,s:f32,weight:f32)->vec
     soil=coverTex(silt,p.xz,dx.xz,dy.xz,.82,blendXZ)*mix(vec3f(.69,.55,.43),vec3f(.99,.91,.75),groundMacro.r);
   }
   var stone=Layer(vec3f(0.),vec2f(0.),.88,1.);
-  if !adaptiveLayers || cover!=1. {
+  if !adaptiveLayers || (cover!=1. && beach!=1.) {
     // Weathering follows two existing world fields at independent scales.
     let bed=.52*groundMacro.g+.31*grain.g+.17*grain.b;
     let t=.12+.44*smoothstep(.26,.74,bed);
@@ -111,7 +122,7 @@ fn coverTex(tex:texture_2d<f32>,p:vec2f,dx:vec2f,dy:vec2f,s:f32,weight:f32)->vec
   let exposed=mix(vec3f(.56,.54,.43)*soil,shore,land);
   let albedo=mix(mix(exposed,bank.pigment,sediment),asphalt.pigment,road);
   let rough=mix(mix(stone.rough,.88,cover),asphalt.rough,road);
-  let cavity=mix(mix(stone.ao,1.,cover),bank.ao,sediment);
+  let cavity=mix(mix(mix(stone.ao,1.,cover),bank.ao,sediment),sand.cavity,beach);
   let emboss=mix(mix(stone.normal*(1.-cover),bank.normal,sediment),asphalt.normal,road)*nearTone*dry;
   var bump=vec2f(0.);
   if useRelief {

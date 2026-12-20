@@ -15,6 +15,7 @@ import {createWorldPlants} from './plants-gpu.mjs'
 import {createCloudLayer} from './cloud-gpu.mjs'
 import {noSkyHistory} from './cloud-march.mjs'
 import {makeSurfaceAtlas} from './surface/material-atlas.mjs'
+import {loadSand} from './surface/sand.mjs'
 import matterShader from './surface/matter.wgsl?raw'
 import {watershedTerrain,matterTerrain} from './surface/material-shader.mjs'
 import {flightDomain} from './world-flight.mjs'
@@ -55,14 +56,15 @@ export async function expandedBackend(canvas,{residentGraph,performance120=false
     const newSurface=Boolean(region.watershed)
     const terrainCode=matter?matterTerrain(landShader,matterShader,matter==='adaptive'):
       newSurface?watershedTerrain(landShader):landShader
-    const [terrain,weather,maps,bin,volume,rocks]=await Promise.all([
-      gpu.pipeline('world terrain',terrainCode,[['vertex',3,3,3,3,...(newSurface?[4]:[])]],mats.length+1+(newSurface?2:0)),
-      weatherPipeline(gpu,headroom,sharedSea&&!!gpu.ocean),
+    const [terrain,weather,maps,bin,volume,rocks,sand]=await Promise.all([
+      gpu.pipeline('world terrain',terrainCode,[['vertex',3,3,3,3,...(newSurface?[4]:[])]],mats.length+1+(newSurface?2:0)+(matter?2:0)),
+      weatherPipeline(gpu,headroom,sharedSea&&!!gpu.ocean,!!matter),
       Promise.all(mats.map(name=>gpu.texture(name+'.webp'))),
       fetchAsset(new URL('../graph/camera.wasm',import.meta.url),{signal}).then(res=>res.arrayBuffer()),
       createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,headroom,cloudSDF,signal}),
       matter?fetchAsset(new URL('./surface/matter-rocks.bin',import.meta.url),{signal})
-        .then(res=>res.arrayBuffer()).then(buffer=>new Uint8Array(buffer)):null
+        .then(res=>res.arrayBuffer()).then(buffer=>new Uint8Array(buffer)):null,
+      matter?loadSand(signal):null
     ])
     const csr=createStockCamera(canvas.width,canvas.height,lens)
     const c=await createResidentCamera(bin,canvas.width,canvas.height,lens)
@@ -74,6 +76,9 @@ export async function expandedBackend(canvas,{residentGraph,performance120=false
       geology=[gpu.textureData('Watershed sRGB rock, bank and asphalt atlas',atlas.size,atlas.size,atlas.colour).view,
         gpu.textureData('Watershed linear normals, roughness and AO atlas',atlas.size,atlas.size,atlas.material).view]
     }
+    if(sand)geology.push(
+      gpu.textureData('Matter Lab sorted sediment and height',sand.size,sand.size,sand.pigment).view,
+      gpu.textureData('Matter Lab sand normals, roughness and contact',sand.size,sand.size,sand.detail).view)
     const land=terrain.bind([...maps,clouds.shadow,...geology]),[scenery,reflection]=gpu.resize()
     if(threeOpaque){
       const factory=threeFactory??(await import('./engine-three/coast.mjs')).createCoastOpaque
@@ -113,7 +118,7 @@ export async function expandedBackend(canvas,{residentGraph,performance120=false
       },
       domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean),site),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
       performance120,turnCache,sharedSea:!!sea,seaBytes:sea?.bytes??0,tileSampleStats:pager.sampleStats,tilePrefetchStats:pager.prefetchStats,
-      headroom,pairedSun,matter,surfaceProfile:region.id,
+      headroom,pairedSun,matter,sandProfile:matter?'matter-sand/1':null,surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
       interactiveSupported:gpu.interactiveSupported,liveMeter:gpu.liveMeter,
       lightReceipt:()=>lighting?.workerReceipt()??[],

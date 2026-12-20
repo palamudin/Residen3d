@@ -14,12 +14,13 @@ assert.ok(/^\d+$/.test(port)&&Number(port)>0&&Number(port)<=65535,'Invalid loopb
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-gpu']})
 try{
   const page=await browser.newPage({viewport:{width:1920,height:1080}})
-  const errors=[],rocks=[]
+  const errors=[],rocks=[],sediment=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
   page.on('response',r=>{
     const name=new URL(r.url()).pathname.split('/').at(-1)
     if(/^matter-rocks(?:-.*)?\.bin$/.test(name)&&r.ok())rocks.push(name)
+    if(/^matter-sand(?:-.*)?\.bin$/.test(name)&&r.ok())sediment.push(name)
     if(/^strata(-relief)?\.webp$/.test(name))errors.push('Loaded original rock texture '+name)
   })
   await page.route('**/favicon.ico',r=>r.fulfill({status:204}))
@@ -34,6 +35,7 @@ try{
     assert.equal(data.kind,'resident-wingsuit-review/1')
     assert.equal(data.adapter.isFallbackAdapter,false)
     assert.equal(data.graphics.matter,'adaptive')
+    assert.equal(data.graphics.sand,'matter-sand/1')
     assert.equal(data.ocean.name,'clearwater-fft/1')
     assert.equal(data.playbackThroughTick,data.recording.ticks)
     return {bytes,data}
@@ -93,6 +95,7 @@ try{
     assert.deepEqual(replay.data.recording,live.data.recording)
     assert.deepEqual(replay.data.final,live.data.final,'The input replay changed the final pilot state')
     assert.ok(rocks.length>0,'Matter rock data was never loaded')
+    assert.ok(sediment.length>0,'Matter sand data was never loaded')
     assert.deepEqual(errors,[])
     console.log(JSON.stringify({passed:true,material:'adaptive',boost:true,pauseResume:true,
       replayMatched:true,stream:events[0].pointer.stream,samples:events.at(-1).pointer.samples,ticks:live.data.playbackThroughTick,chrome:browser.version()}))

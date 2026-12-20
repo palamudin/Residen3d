@@ -11,7 +11,7 @@ const sourceHash='049013450d61f2098c571eeb92a35e9ae3506679baefbe0a2c7b7d2606b5f6
 const sha=data=>createHash('sha256').update(data).digest('hex')
 const target=new URL('./matter-rocks.bin',import.meta.url)
 
-function studio(src){
+export function studio(src){
   const files=['probe.js','core.js','surface.js','flow.js','render.js']
   const code=files.map(file=>{
     if(src)return readFileSync(join(src,file),'utf8')

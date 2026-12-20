@@ -2,12 +2,12 @@
 
 Run `node run.mjs --showcase-fft` from `benchmarks/ridge-flight`. Open [Rocky Coast with adaptive materials](http://127.0.0.1:8765/wingsuit.html?showcase=1&terrain=rocky&matter=1) on the printed port. For the recorded flight add `&menu=benchmark` and select **Run Rocky coast · 90 s**. Save the JSON after each run. Compare the same pose hash, resolution, sample coverage and scene settings.
 
-| URL option | Rocky Coast |
+| URL option | Rocky Coast and authored Ridge |
 | --- | --- |
 | Omit `matter` | Original terrain and lighting in Standard, adaptive Matter with `profile=120` |
 | `&matter=0` | Force original terrain and lighting in either profile |
-| `&matter=full` | Matter rocks with all material layers evaluated |
-| `&matter=1` | Same Matter rocks, skipping layers with zero contribution |
+| `&matter=full` | Full sand detail and, on Rocky Coast, all rock and ground layers |
+| `&matter=1` | Adaptive sand and, on Rocky Coast, adaptive rock and ground layers |
 | `&sunfilter=4` | Independent four-sample sunlight filter, also available on Ridge |
 
 The original lighting filter uses nine comparison samples per active band. The four-sample version pairs their bilinear weights. Both use the same casters, cascades, depth bias and distant terrain horizon. A surface normal tells us how strongly sunlight can illuminate a face. We still need visibility to tell us whether a different object blocks that light.
@@ -18,12 +18,36 @@ Open [Rocky Coast benchmark](http://127.0.0.1:8765/wingsuit.html?menu=benchmark&
 
 The result shows **PASS** or lists the failed checks. **Save benchmark JSON** includes the observations under `functionality.checks` (under `coast.functionality.checks` in the combined run). The checks cover the requested renderer and material, all 5,400 poses at 60 Hz or 10,800 at 120 Hz, boost and thermal response, terrain, reflected terrain, both shadow bands, irradiance readiness, woodland and meadow draws, and FFT steps. The checks use the completed submission journal. GPU timestamps and visual fidelity are evaluated separately.
 
-For an additional keyboard and replay test, leave the FFT server running and use `node flight/live-check.mjs` from `benchmarks/ridge-flight`. It needs Chrome and Playwright locally or on `NODE_PATH`. Optional arguments are `--port 8765` and `--out <existing-directory>`. This short test disables vegetation, checks the rock asset requests, boosts, pauses, resumes, exports the flight, imports it and compares the replay's final pilot state with the live recording.
+For an additional keyboard and replay test, leave the FFT server running and use `node flight/live-check.mjs` from `benchmarks/ridge-flight`. It needs Chrome and Playwright locally or on `NODE_PATH`. Optional arguments are `--port 8765` and `--out <existing-directory>`. This short test disables vegetation, checks both rock and sand requests and the two sensitivity controls, boosts, pauses, resumes, exports the flight, imports it and compares the replay's final pilot state with the live recording.
 
-## Where the work happens
+## Beach materials and water
+
+Open the [Ridge cove](http://127.0.0.1:8765/wingsuit.html?profile=120&site=beach&start=ground&menu=flight) or the [generated beach](http://127.0.0.1:8765/wingsuit.html?profile=120&site=beach&start=ground&menu=flight&showcase=1&terrain=rocky) and choose **Free Flight**. Use the port printed by the FFT launcher. Both sites support walking, looking around and launching. The earlier watershed and original terrain profiles retain their old materials.
+
+The sand starts with a seed 218 granite cut grown by the pinned Matter Lab Studio. `bake-sand.mjs` sorts its mineral phases and distributes grains across a wrapping tile. Distance to each elliptical chip shapes its cap and contact rim. Run `node showcase/surface/bake-sand.mjs --check` to verify the 2 MiB bake, or pass the same `--src` as the rock baker.
+
+| Byte offset in `matter-sand.bin` | Headerless 512 × 512 RGBA8, 2,048 bytes per row |
+| ---: | --- |
+| 0 | sRGB pigment, chip height |
+| 1,048,576 | Remapped normal X and Z, roughness, ambient occlusion |
+
+Ridge replaces its two silt array layers, storing two repeats per axis. Rocky adds two mip chains, about 2.67 MiB. Both sample the same world scale. Exposed, gently sloped shore receives sorted grains and ripples, with moisture, a thin specular film and finer details that fade with the projected footprint. The rock and road masks retain priority. Both full and adaptive use the same lighting. The adaptive path omits detail after its weight has reached zero.
+
+The FFT and flight terrain remain authoritative. The optical treatment estimates foam from the resolved gap between water and bed. Reflections exclude submerged land. A 192 × 192 signed distance field from Ridge's authored heights extends colour past the visible end of the cove bed. Its R8 texture takes 36 KiB and is generated once per scene. This is a visual estimate of shallows, without breaking-wave physics, erosion or changing collision heights.
+
+To check the two beaches with native FFT water, first run `node run.mjs --showcase-fft --setup-only`. With Chrome and Playwright installed, run these two commands.
+
+```sh
+node showcase/surface/matter-check.mjs --route beach
+node showcase/surface/matter-check.mjs --route cove
+```
+
+Each command compares four fixed 1080p views from ground level to overhead with vegetation disabled. The test checks the triangle counts and rejects any final adaptive channel more than one 8-bit level away from full. The optional `--timing` flag measures opaque passes. Use the two complete timed routes for frame delivery.
+
+## Rock materials
 
 1. **Offline** — `bake-matter.mjs` grows basalt and porphyry from Matter Lab Studio at seed 218. It filters each 512 × 512 cut to 128 × 128, averaging colour in linear light and normals as unit vectors. The two 256 × 128 RGBA8 planes store sRGB colour and linear normal XY, roughness and ambient occlusion.
-2. **World load** — the two rocks fill the top half of the existing atlas. The lower half still comes from the world's bank and road generator. The new 262,144-byte file replaces 5,229,518 bytes of strata maps on this load path. Dropping two 2048² RGBA8 mip chains saves 42.67 MiB of nominal texture storage. The original assets still ship for other profiles.
+2. **World load** — the two rocks fill the top half of the existing atlas. The lower half still comes from the world's bank and road generator. The new 262,144-byte file replaces 5,229,518 bytes of strata maps on this load path. Dropping two 2048² RGBA8 mip chains saves 42.67 MiB of nominal texture storage before accounting for sand. The original assets still ship for other profiles.
 3. **Fragment** — two oblique projections use the screen footprint to choose mips. Existing world fields control weathering. Adaptive mode computes derivatives before branching, skips unused layers and stops sampling turf relief past its fade. Both Matter modes reuse one sun visibility result for diffuse and gloss. The terrain height, collision, route and vegetation rules are unchanged.
 
 The packed asset is ready to use. To verify it, run `node showcase/surface/bake-matter.mjs --check`. This reads the five Studio scripts from commit `78edf737b153da51f8256c13bf94cbdb35b97a30` in the local Git object store. Alternatively supply `--src <path-to-benchmarks/matter-lab/src>` from that revision. The baker checks the source digest. Omit `--check` to regenerate the binary.
@@ -49,7 +73,11 @@ After the normal Ridge setup, run the optional check below from `benchmarks/ridg
 python showcase/surface/matter-sample-check.py --baseline path/to/old/showcase/surface
 ```
 
-The test draws five 512 × 512 orthographic views of Rocky's finest terrain cells with 4× MSAA, the baked Matter atlas and synthetic lighting and auxiliary textures. A separate stress sheet mixes masks in 4,096 squares. It compares linear RGBA16F and ambient RGBA8 against the reference within one representable step per channel. A second draw counts material texture calls in WGSL, including field lookups. Instrumentation must leave both output targets unchanged.
+The test draws six 512 × 512 orthographic views of Rocky's finest terrain cells with 4× MSAA, the baked Matter atlas and synthetic lighting and auxiliary textures. A separate stress sheet mixes masks in 4,096 squares. It compares linear RGBA16F and ambient RGBA8 against the reference within one representable step per channel. A second draw counts material texture calls in WGSL, including field lookups. Instrumentation must leave both output targets unchanged.
+
+The beach fixture on an RTX 4090 with Vulkan, wgpu 0.33.0 and NumPy 2.3.5 averaged 6.819 adaptive calls against 32 full. Forty of 262,144 resolved pixels differed by a single half-float step, and one ambient pixel differed by one level. A baseline that predates sand is reported separately because it renders a different material. The current adaptive versus full check still enforces the one-step limit.
+
+### Historical results before sand
 
 The following run used the `5ae57b6` baseline, NumPy 2.5.4, wgpu 0.31.1 and Mesa llvmpipe. Values are mean logical calls per resolved pixel. Hardware may merge calls, execute neighboring lanes or spend time on branches. Use the browser comparison below to measure GPU time.
 
@@ -62,7 +90,7 @@ The following run used the `5ae57b6` baseline, NumPy 2.5.4, wgpu 0.31.1 and Mesa
 | Sea | 6.301 | 6.163 | 0 |
 | Synthetic stress sheet | 15.956 | 11.286 | 0 |
 
-Across the five real terrain cells, mean material calls fell from 11.584 to 10.836 (6.46%). The two changed pixels each moved by one half-float step. Against the current full reference, 35 of 1,310,720 pixels changed by at most one step. Ambient outputs matched throughout. Full references matched across revisions and went from 26 to 24 calls per pixel.
+Across the five real terrain cells, mean material calls fell from 11.584 to 10.836 (6.46%). The two changed pixels each moved by one half-float step. Against the full reference at that revision, 35 of 1,310,720 pixels changed by at most one step. Ambient outputs matched throughout. Full references matched across revisions and went from 26 to 24 calls per pixel.
 
 ## Terrain measurements
 

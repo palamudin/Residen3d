@@ -75,12 +75,13 @@ Compare the same two routes at the same sampling rate on the same device.
 The profile retains 1920×1080, MSAA, vegetation, two-bounce lighting,
 shadows and FFT water. A conservative vertical signed distance to each
 advected cloud layer's occupied interval rejects empty samples. The
-remaining ray positions are unchanged. Rocky uses adaptive MatterLab
-materials and bounded grid prefetch for terrain changes. Both routes reuse
+remaining ray positions are unchanged. Both coastlines use adaptive [Matter Lab sand](showcase/surface/MATTER.md). Rocky also uses Matter Lab rock and bounded grid prefetch for terrain changes. Both routes reuse
 packed waves within the same simulation step and solve visibility again
 for each camera. Existing visibility culling and shared ocean rays are on.
 Isolate features by appending one of `&cloudsdf=0`, `&renderopt=0`,
 `&seavis=0`, `&tilereuse=0`, `&matter=0` or `&matter=full`.
+
+For a close view, select **Sand beach · waterline**, **Ground launch** and **Free Flight**. Direct links open the [Ridge cove](http://127.0.0.1:8765/wingsuit.html?profile=120&menu=flight&site=beach&start=ground) or [Rocky beach](http://127.0.0.1:8765/wingsuit.html?profile=120&menu=flight&showcase=1&terrain=rocky&site=beach&start=ground) on port 8765. Add `&flora=0` for a quicker first load. This switch applies to free flight. Timed runs always include vegetation.
 
 At 120 Hz each complete route exports `budget120`. A pass requires zero
 retries or skips and no submission interval, CPU frame wall time or GPU

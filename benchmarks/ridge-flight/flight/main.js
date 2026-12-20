@@ -10,7 +10,7 @@ import {flightProfile} from './target-120.mjs'
 import {frameTrace} from './trace.mjs'
 import {createFlightPerformance} from './performance.mjs'
 import benchIdentity from '../upstream-pin.generated.json' with {type:'json'}
-import {ridgeWorldDomain,ridgeThermalStart} from '../showcase/ridge-region.mjs'
+import {ridgeWorldDomain,ridgeThermalStart,ridgeBeachStart} from '../showcase/ridge-region.mjs'
 import {fetchAsset,launchStage} from './asset-fetch.mjs'
 import {createLiveGpuMeter} from './live-gpu-meter.mjs'
 import {sensitivityMenus} from './sensitivity.mjs'
@@ -39,7 +39,7 @@ const expanded=()=>$('world').value!=='ridge'
 const region=()=>rock()?(detailPreview?(richRegion??=createRegion(undefined,'rich')):(rockyRegion??=createRegion(undefined,'rocky'))):watershed()?(watershedRegion??=createRegion(undefined,'watershed')):(originalRegion??=createRegion())
 const terrainSite=()=>{
   const site=$('terrain-site').value
-  if(site==='thermal')return site
+  if(site==='thermal'||(site==='beach'&&!expanded()))return site
   return watershed()&&(site!=='rock'||rock())?site:'ridge'
 }
 const cloudPreset=()=>Number($('cloud').value)
@@ -51,7 +51,7 @@ const tapeDomain=(record,domain)=>record?.worldRevision===RIDGE_DOMAIN.id?RIDGE_
 const value=new URLSearchParams(location.search),rangeFlag=value.get('showcase')==='1',threeFlag=value.get('three')==='1'
 $('world').value=rangeFlag?(value.get('terrain')==='original'?'range':value.get('terrain')==='rocky'?'rocky':'watershed'):'ridge'
 if(rock())$('terrain-site').value='rock'
-if(['ridge','lake','road','thermal'].includes(value.get('site')))$('terrain-site').value=value.get('site')
+if(['ridge','lake','road','thermal','beach'].includes(value.get('site')))$('terrain-site').value=value.get('site')
 if(value.get('start')==='ground')$('launch-mode').value='ground'
 $('flora').value=value.get('flora')==='0'?'off':'on'
 const detailPreview=value.get('mapdetail')==='1'
@@ -72,7 +72,7 @@ $('flight-profile').onchange=$('bench-profile').onchange=e=>selectProfile(e.targ
 const benchHz=()=>Number($('bench-hz').value)
 function showExperiments(){
   $('bench-poses').textContent=(90*benchHz()).toLocaleString()
-  const experiments=[cloudSDF&&'Cloud SDF',headroom&&'Headroom',sharedSea&&'Shared FFT rays',tileReuse&&'Coast sample reuse',matter&&('Rocky Matter '+matter),pairedSun&&'4-tap sun'].filter(Boolean)
+  const experiments=[cloudSDF&&'Cloud SDF',headroom&&'Headroom',sharedSea&&'Shared FFT rays',tileReuse&&'Coast sample reuse',matter&&('Matter '+matter),pairedSun&&'4-tap sun'].filter(Boolean)
   $('bench-headroom').hidden=!experiments.length
   $('bench-headroom').textContent=experiments.length?' · '+experiments.join(' · '):''
 }
@@ -179,9 +179,12 @@ function reflectMode({keepStatus=false}={}){
   $('terrain-site').querySelector('[value=ridge]').textContent=coast?'Upland skyline':'Ridge overview'
   $('terrain-site').querySelector('[value=thermal]').textContent=coast?'Thermal ride near cloud base':'Ridge thermal approach'
   $('launch-options').hidden=false
+  const beachOption=$('terrain-site').querySelector('[value=beach]')
+  beachOption.hidden=beachOption.disabled=coast&&!watershed()
   for(const id of ['lake','road']){const e=$('terrain-site').querySelector('[value='+id+']');e.hidden=e.disabled=!watershed()}
   const rockOption=$('terrain-site').querySelector('[value=rock]');rockOption.hidden=rockOption.disabled=!rock()
-  if((!watershed()&&['lake','road'].includes($('terrain-site').value))||(!rock()&&$('terrain-site').value==='rock'))$('terrain-site').value='ridge'
+  if((!watershed()&&['lake','road'].includes($('terrain-site').value))||(beachOption.disabled&&$('terrain-site').value==='beach')||(!rock()&&$('terrain-site').value==='rock'))$('terrain-site').value='ridge'
+  $('launch-mode').options[1].textContent=terrainSite()==='beach'?'Ground launch · waterline':'Ground launch · dry staging area'
   $('system').options[0].textContent='JS frame graph'
   const cloudStation=baseReview&&terrainSite()==='ridge'
   $('launch-mode').options[0].textContent=cloudStation?'Air launch · 1,220 m cloud-base review':'Air launch · selected station'
@@ -290,7 +293,7 @@ function canvas(){
 function sceneOptions(){
   const world=$('world').value,coast=expanded()
   const site=terrainSite(),weather=cloudPreset(),trees=flora(),workers=meadowWorkers(),renderer=$('system').value
-  return {key:JSON.stringify([world,coast?site:'ridge-assets',weather,trees,workers,renderer,detailPreview,sharedSea,performance120,cloudSDF,headroom,coast&&matter,coast&&tileReuse]),
+  return {key:JSON.stringify([world,coast?site:'ridge-assets',weather,trees,workers,renderer,detailPreview,sharedSea,performance120,cloudSDF,headroom,matter,coast&&tileReuse]),
     detail:detailPreview,sharedSea,tileReuse,performance120,cloudSDF,headroom,matter,
     coast,region:coast?region():null,site,weather,trees,workers,renderer}
 }
@@ -320,7 +323,7 @@ async function buildScene(view,signal,options,{demoTelemetry=false,progress=stat
   }else{
     progress('Preparing authored Ridge with Cloudsurf lighting…')
     const {ridgeShowcase}=await launchStage('Ridge renderer module',()=>import('../showcase/ridge.mjs'))
-    backend=await launchStage('Ridge Cloudsurf initialization',()=>ridgeShowcase(view,{...common,detail:options.detail}))
+    backend=await launchStage('Ridge Cloudsurf initialization',()=>ridgeShowcase(view,{...common,detail:options.detail,matter:options.matter}))
   }
   try{signal?.throwIfAborted();backend.setRenderLane(options.renderer);return backend}
   catch(error){backend.dispose();throw error}
@@ -372,8 +375,10 @@ async function runLive(job,record,span=null){
     const replay=record?replayer(record,backend.heightAt,tapeDomain(record,backend.domain)):null
     const useGround=typeof backend.domain?.convective==='object'&&$('launch-mode').value==='ground'
     const pad=useGround&&!backend.groundStart?region().watershed?.pads[0]:null
-    const x=pad?.x??2200,z=pad?.z??1540
-    const start=useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}):
+    const beach=useGround&&options.coast&&options.site==='beach'?backend.domain.start:null
+    const x=beach?.x??pad?.x??2200,z=beach?.z??pad?.z??1540
+    const start=!replay&&!options.coast&&options.site==='beach'?ridgeBeachStart(backend.heightAt,backend.domain,useGround):
+      useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:beach?.yaw??.1,pitch:beach?.pitch??0,bank:0,speed:0}):
       !replay&&!options.coast&&options.site==='thermal'?ridgeThermalStart(backend.heightAt,backend.domain):
       cloudLaunch?underbaseStart(backend.domain,backend.heightAt,options.coast):undefined
     const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?POINTER_PROFILE:RIDGE_POINTER_PROFILE})
@@ -497,7 +502,7 @@ async function runLive(job,record,span=null){
     const saved=record??recorder.export()
     if(saved.ticks>0){
       report={kind:'resident-wingsuit-review/1',scope:record?'Input replay diagnostics':'Live input diagnostics',recording:saved,
-        graphics:{performance120:backend.performance120,cloudSDF:!!backend.clouds?.cloudSDF,headroom:backend.headroom,sharedSea:backend.sharedSea,seaBytes:backend.seaBytes,tileReuse:!!backend.tileSampleStats,turnCache:!!backend.turnCache,matter:backend.matter??null,sunTaps:backend.pairedSun?4:9},
+        graphics:{performance120:backend.performance120,cloudSDF:!!backend.clouds?.cloudSDF,headroom:backend.headroom,sharedSea:backend.sharedSea,seaBytes:backend.seaBytes,tileReuse:!!backend.tileSampleStats,turnCache:!!backend.turnCache,matter:backend.matter??null,sand:backend.sandProfile??null,sunTaps:backend.pairedSun?4:9},
         tileSamples:backend.tileSampleStats?.(),bookmarkReplay:span,opening,playbackThroughTick:pilot.tick,final:pilot.snapshot(),environment:saved.environment,clouds:backend.clouds??null,ocean:backend.ocean??null,adapter:backend.adapter,browser:navigator.userAgent,
         diagnostics:trace.export(pilot.tick),performance:livePerf.export(gpuMeter?.status())}
       const found=selectBookmark(report,saved)
@@ -544,7 +549,7 @@ async function benchRidge(job,{full=false}={}){
       signal.throwIfAborted()
       job.watch.note('Opening the Ridge WebGPU device and FFT ocean…')
       return launchStage('Ridge timed renderer initialization',()=>ridgeShowcase(view,{
-        residentGraph,performance120,cloudSDF,headroom,pairedSun,sharedSea,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
+        residentGraph,performance120,cloudSDF,headroom,pairedSun,sharedSea,matter,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
       }))
     },...benchmarkUI(job,'Ridge',seconds)
   })

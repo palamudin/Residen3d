@@ -74,6 +74,12 @@ export function ridgeThermalStart(heightAt,domain){
   if(!best)throw Error('No safe over-land Ridge thermal launch found for this weather seed')
   return best.start
 }
+export function ridgeBeachStart(heightAt,domain,grounded){
+  const x=-70,z=-271,y=heightAt(x,z)
+  if(!(y>0&&y<1.6))throw Error('Authored Ridge beach moved')
+  return {...domain.start,x,z,y:y+(grounded?domain.environment.groundClearance:24),
+    yaw:-.38,pitch:-.18,bank:0,speed:grounded?0:32}
+}
 export function ridgeGroundStart(heightAt,domain){
   let best=null
   for(let z=-127;z<=-12;z+=3)for(let x=-38;x<=30;x+=3){

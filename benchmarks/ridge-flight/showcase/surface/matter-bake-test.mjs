@@ -3,6 +3,28 @@ import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import {packRocks} from './bake-matter.mjs'
+import {sortSand} from './bake-sand.mjs'
+import {sandPlanes,SAND_SIZE} from './sand.mjs'
+
+test('sorted sediment is deterministic and keeps mineral colour, height, roughness and cavities',()=>{
+  const face={n:2,m:1,phase:[1,2],dx:[0,0],dy:[0,0],r:[226,193],g:[168,134],b:[151,129],
+    rough:[153,172],damage:[0,0],ao:[.92,.81]}
+  const a=sortSand(face,32)
+  assert.deepEqual(a,sortSand(face,32,218))
+  assert.notDeepEqual(a,sortSand(face,32,219))
+  assert.notDeepEqual(a,sortSand({...face,r:[223,189]},32))
+  assert.throws(()=>sortSand({...face,phase:[1,1]},32),/quartz and feldspar/)
+  const bytes=readFileSync(new URL('./matter-sand.bin',import.meta.url))
+  const {pigment,detail}=sandPlanes(bytes)
+  assert.equal(pigment.length,4*SAND_SIZE*SAND_SIZE)
+  assert.equal(detail.byteOffset,pigment.byteOffset+pigment.length)
+  assert.ok(pigment.some((v,i)=>i%4===3&&v>100))
+  assert.ok(detail.some((v,i)=>i%4===3&&v<200))
+  assert.ok(detail.some((v,i)=>i%4===2&&v>170))
+  assert.throws(()=>sandPlanes(bytes.subarray(1)),/Invalid Matter sand/)
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),
+    '010adf46cac01411b1366da7825d8eaadc1f2ed897226a68a1b1245d94189741')
+})
 
 test('Matter Lab filter averages radiance and unit normals before encoding terrain channels',()=>{
   const a=v=>Array(16).fill(v),half=(lo,hi)=>a(lo).fill(hi,8)

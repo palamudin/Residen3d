@@ -1,4 +1,5 @@
 import {RIDGE_MATERIALS} from './ridge-materials.mjs'
+import {sandShader} from './surface/sand.mjs'
 const aliases={
   gravel:'gravel',meadow:'sward',stone:'strata',scrub:'scrub',sandMap:'silt',canvasMap:'woven',
   gravelDetail:'gravel-relief',swardDetail:'sward-relief',rockDetail:'strata-relief',leafDetail:'scrub-relief',
@@ -33,12 +34,34 @@ function arraySamples(code,name,group,layer){
   }
   return code
 }
-export function relightRidgeLand(original,{detail=false}={}){
+function ridgeSand(source){
+  // Replace only the authored low, gently sloping beach. Paths and boats
+  // also use the gravel texture, so never replace that layer wholesale.
+  source=requireOne(source,`  let sandGrain = textureSample(sandMap,linearRepeat,plan*1.13).rgb;
+  let sandDrift = field(plan*.0036);
+  let sandBars = sin(3.1*plan.x+.84*plan.y+sandDrift.r*12.)*(1.-smoothstep(.25,1.7,length(fwidth(plan))));
+  let sandRelief = textureSample(sandDetail,linearRepeat,plan*1.13).rgb;`,`  let sandDx=dpdx(p.xz);
+  let sandDy=dpdy(p.xz);
+  var deposit=0.;`)
+  source=requireOne(source,`        let sand = sandGrain*(.86+.24*near.r+.18*pattern.b+.034*sandBars);
+        color = mix(color,sand*light*grainLight(sandRelief,n)+.065*(pebbles-.38),sediment);`,
+    '        deposit=sediment;')
+  const layer=name=>{
+    const i=RIDGE_MATERIALS[0].names.indexOf(name)
+    if(i<0)throw Error('Missing Ridge beach layer '+name)
+    return i
+  }
+  const seam='@fragment fn pixel('
+  return requireOne(source,seam,sandShader({sandColour:layer('silt'),sandDetail:layer('silt-relief')})+seam)
+}
+export function relightRidgeLand(original,{detail=false,matter=null}={}){
   let source=original.replace(/\r\n/g,'\n')
   let count=0
   source=source.replace(/@group\(1\) @binding\(\d+\) var [A-Za-z]+: texture_2d<f32>;/g,()=>{count++;return ''})
   if(count!==15)throw Error('The original Ridge terrain texture catalogue changed')
+  if(matter)source=ridgeSand(source)
   for(const [name,file] of Object.entries(aliases)){
+    if(matter&&(name==='sandMap'||name==='sandDetail'))continue
     const family=RIDGE_MATERIALS.findIndex(x=>x.names.includes(file)),layer=RIDGE_MATERIALS[family].names.indexOf(file)
     source=arraySamples(source,name,family,layer)
   }
@@ -70,6 +93,23 @@ export function relightRidgeLand(original,{detail=false}={}){
   let lit=surfacePigment*(sky+live.bounce+vec3f(1.18,1.073,.895)*direct*facing);
   return contactColor(lit,surfacePigment*sky);`)
   if(!detail)source=source.replace('  let surfacePigment=base;\n','').replaceAll('surfacePigment','base')
+  if(matter){
+    source=requireOne(source,'let base=select(', 'var base=select(')
+    source=requireOne(source,'let perturbed=normalize(n+vec3f(blades.r-.5,0.,blades.g-.5)*turfWeight*1.17);',
+      `var perturbed=normalize(n+vec3f(blades.r-.5,0.,blades.g-.5)*turfWeight*1.17);
+  var sand:Sand;
+  if deposit>0. {
+    sand=shoreSand(p,sandDx,sandDy,max(length(sandDx),length(sandDy)),${matter==='adaptive'});
+    base=mix(base,sand.base,deposit);
+    perturbed=normalize(mix(perturbed,n+vec3f(sand.slope.x,0.,sand.slope.y),deposit));
+  }`)
+    source=requireOne(source,'let lit=','var lit=')
+    source=requireOne(source,'  return contactColor(lit,',`  if deposit>0. {
+    let view=normalize(frame.eye.xyz-p);
+    lit+=deposit*(sandLight(sand,view,perturbed,sun,sky,direct)-base*sky*(1.-sand.cavity));
+  }
+  return contactColor(lit,`)
+  }
   return source
 }
 export function ridgeDepthSource(shader){

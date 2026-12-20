@@ -44,7 +44,7 @@ async function variants(name,root) {
 }
 if(process.argv[1])await variants('baseline',process.argv[1])
 await variants('current',process.cwd())
-for(const key of ['rock','road','lake','ridge','sea']){
+for(const key of ['rock','road','lake','ridge','sea','beach']){
   const {x,y,z}=key==='sea'?{x:2180,y:90,z:-245}:terrainSite(region,key)
   const [i,j]=cellAt(x,z),mesh=cellMesh(region,i,j,0)
   cells[key]={eye:[x,y,z],vertices:bytes(mesh.float),indices:bytes(mesh.index)}
@@ -130,6 +130,8 @@ def inputs(device, data, rng):
     maps = {i: random_texture() for i in range(5)}
     for i, key in enumerate(['colour', 'material'], 5):
         maps[i] = texture(np.frombuffer(base64.b64decode(data[key]), np.uint8).reshape(256, 256, 4))
+    sand = np.frombuffer((ROOT / 'matter-sand.bin').read_bytes(), np.uint8).reshape(2, 512, 512, 4)
+    maps.update({7: texture(sand[0]), 8: texture(sand[1])})
     return common, maps
 
 
@@ -194,7 +196,7 @@ def render(device, variant, groups, vertices, count):
     return result
 
 
-def compare(actual, expected):
+def compare(actual, expected, *, same_material=True):
     # One representable step per output channel. Use half-width codes for
     # the linear target so the tolerance scales with radiance. Both targets
     # are nonnegative for this fixture.
@@ -207,7 +209,7 @@ def compare(actual, expected):
             a, b = [np.abs(arr).astype(np.float16).view(np.uint16).astype(np.int32) for arr in (a, b)]
         delta = np.abs(a-b)
         changed.append(int(np.count_nonzero(np.any(delta, axis=-1))))
-        if delta.max() > 1:
+        if same_material and delta.max() > 1:
             raise ValueError(f'Target {index} differs by {delta.max()} storage steps')
     return {'colour': changed[0], 'contact': changed[1]}
 
@@ -226,10 +228,12 @@ def main():
     programs = {key: [pipeline(device, src, count) for count in [False, True]]
                 for key, src in data['shaders'].items()}
     for name, eye, mesh in scenes(data, rng):
-        groups = [frame(device, common, mesh, eye), maps]
+        uniforms = frame(device, common, mesh, eye)
         vertices = device.create_buffer_with_data(data=mesh, usage=wgpu.BufferUsage.VERTEX)
         outputs, calls = {}, {}
         for key, variants in programs.items():
+            materials = maps if 'sandColour' in data['shaders'][key] else {k: v for k, v in maps.items() if k < 7}
+            groups = [uniforms, materials]
             output, counted = [render(device, p, groups, vertices, len(mesh)) for p in variants]
             outputs[key] = output
             if any(compare(output, counted).values()):
@@ -237,13 +241,18 @@ def main():
             calls[key] = float(counted[2][:, :, 0].mean(dtype=np.float64))
         if not 0 < calls['currentAdaptive'] < calls['currentFull']:
             raise ValueError(f'{name}: no layer reduction {calls}')
-        if baseline and calls['currentAdaptive'] > calls['baselineAdaptive']:
+        # A pre-sediment baseline does not render the beach material.
+        same_material = baseline and 'sandColour' in data['shaders']['baselineAdaptive']
+        if same_material and calls['currentAdaptive'] > calls['baselineAdaptive']:
             raise ValueError(f'{name}: exceeded baseline {calls}')
         result = {'scene': name, 'pixels': N*N, 'meanMaterialCalls': calls,
                   'changedVsFull': compare(outputs['currentAdaptive'], outputs['currentFull'])}
         if baseline:
-            result['changedVsPriorAdaptive'] = compare(outputs['currentAdaptive'], outputs['baselineAdaptive'])
-            result['fullVsPriorFull'] = compare(outputs['currentFull'], outputs['baselineFull'])
+            result['sameMaterialAsBaseline'] = same_material
+            result['changedVsPriorAdaptive'] = compare(outputs['currentAdaptive'], outputs['baselineAdaptive'],
+                                                       same_material=same_material)
+            result['fullVsPriorFull'] = compare(outputs['currentFull'], outputs['baselineFull'],
+                                                same_material=same_material)
         print(json.dumps(result))
 
 

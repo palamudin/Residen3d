@@ -1,3 +1,4 @@
+import {sandShader} from './sand.mjs'
 // Patch only the candidate terrain profile. The previous coast keeps
 // byte-identical shader source, texture bindings and terrain attributes.
 export function watershedTerrain(source){
@@ -83,7 +84,15 @@ export function matterTerrain(source,material,adaptive){
   }
   const vertex=original.slice(section('struct RegionVertex {'),section('fn surfaceTex('))
   const linear=original.slice(section('fn surfaceLinear('),section('@fragment fn pixel('))
+  material=material.replace('// SAND_FUNCTIONS',()=>sandShader())
   const lighting=original.slice(section('  var micro='))
+    .replace('var micro=bump*.23+emboss*.36;', 'var micro=mix(bump*.23+emboss*.36,sand.slope,beach);')
+    .replace('let base=surfaceLinear(albedo)*(.90+.16*grain.r);',
+      'let base=mix(surfaceLinear(albedo)*(.90+.16*grain.r),sand.base,beach);')
+    .replace('let dryRadiance=base*(light-sky*(1.-cavity))+.014*localGloss*(1.-rough);',
+      `var shine=vec3f(.014*localGloss*(1.-rough));
+  if !adaptiveLayers || beach!=0. {shine=mix(shine,sandLight(sand,view,surface,sun,sky,direct*visibility),beach);}
+  let dryRadiance=base*(light-sky*(1.-cavity))+shine;`)
     .replace('  let light=sky+', '  let visibility=sampledSun(p,surface,local.direct);\n  let light=sky+')
     .replaceAll('*sampledSun(p,surface,local.direct)','*visibility')
   return 'const adaptiveLayers='+(adaptive?'true':'false')+';\n'+vertex+linear+material+'\n'+lighting

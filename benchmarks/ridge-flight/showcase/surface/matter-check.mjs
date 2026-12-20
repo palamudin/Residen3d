@@ -9,6 +9,7 @@ const {chromium}=createRequire(import.meta.url)('playwright')
 const {values:{timing,shots,route}}=parseArgs({options:{
   timing:{type:'boolean'},shots:{type:'string'},route:{type:'string',default:'rock'}
 }})
+if(route==='beach'||route==='cove')process.env.RESIDENT_SHOWCASE_FFT='1'
 const server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'})
 let browser
 try{
@@ -35,12 +36,32 @@ try{
       const canvas=Object.assign(document.createElement('canvas'),{width:1920,height:1080})
       document.body.replaceChildren(canvas)
       const region=window.region??=createRegion(undefined,'rocky')
-      const b=await expandedBackend(canvas,{residentGraph:graph,region,site:'rock',cloudPreset:1,
-        flora:false,oceanFactory:null,liveGI:true,wantProof:!timing,createLiveMeter:timing?createLiveGpuMeter:null,
+      const ridge=route==='cove',shore=ridge||route==='beach'
+      const init=ridge?(await import('/showcase/ridge.mjs')).ridgeShowcase:expandedBackend
+      const b=await init(canvas,{residentGraph:graph,region,site:shore?'beach':'rock',cloudPreset:shore?0:1,
+        flora:false,...(shore?{headroom:true,sharedSea:true,cloudSDF:true,performance120:true,tileReuse:true}:{oceanFactory:null}),
+        liveGI:true,wantProof:!timing,createLiveMeter:timing?createLiveGpuMeter:null,
         matter:lane==='original'?null:lane==='full'?'full':'adaptive',pairedSun:lane==='paired'})
       try{
         if(b.adapter.isFallbackAdapter!==false)throw Error('Hardware WebGPU required')
-        const {sequence}=reviewSequence(route,b.domain,b.heightAt)
+        // Fixed angles at matching wave phases are visual probes. Use the
+        // recorded replay for moving-flight throughput and controller checks.
+        function beachSequence(){
+          const views=ridge?[
+            [-70,-271,1.65,-.38,-.18],[-70,-271,1.65,-1,-.76],[-64,-288,2.5,2.60,-.15],[-25,-270,35,1.57,-.78]
+          ]:[
+            [2180,15,1.7,-1.68,-.18],[2180,15,1.7,.21,-.73],[-1345,36,3.4,1.91,-.22],[2180,90,45,-1.15,-.42]
+          ]
+          return views.flatMap(([x,offset,h,yaw,pitch],k)=>{
+            const z=ridge?offset:region.shoreZ(x)+offset,y=b.heightAt(x,z)+h
+            const s=Math.sin(yaw/2),c=Math.cos(yaw/2),a=Math.sin(pitch/2),d=Math.cos(pitch/2)
+            const pose=[x,y,z,c*a,s*d,-s*a,c*d,53.13]
+            return Array.from({length:timing?16:1},(_,j)=>({pose,tick:120+k*16+j,clock:1+(k*16+j)/120,capture:true}))
+          })
+        }
+        const sequence=shore?beachSequence():reviewSequence(route,b.domain,b.heightAt).sequence
+        if(shore&&!b.ocean)throw Error('Beach check requires the FFT assets and --showcase-fft setup')
+        if(ridge)await b.prepareFlight({...sequence[0],worldTick:sequence[0].tick})
         const saved=window.lastImages??=new Map()
         const result={lane,route,adapter:b.adapter,frames:sequence.length,captures:[],samples:[]}
         const rows=[]
@@ -50,7 +71,7 @@ try{
           if(timing)b.liveMeter.open(f.tick+1)
           const r=await draw(f)
           if(timing)rows.push(b.liveMeter.end())
-          if(!r.stream.ready||!r.lighting.ready)throw Error('Incomplete terrain or irradiance')
+          if(!(r.stream.ready||r.stream.authored)||!r.lighting.ready)throw Error('Incomplete terrain or irradiance')
           if(timing||!f.capture)continue
           const {pixels,width,height,format}=r
           const prev=saved.get(f.tick)

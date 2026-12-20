@@ -2,6 +2,7 @@
 // reductions. Only binding layout changes. Array layers never resample
 // each other. This leaves room for real GI/shadow/sky on portable WebGPU.
 import {fetchAsset} from '../flight/asset-fetch.mjs'
+import {loadSand} from './surface/sand.mjs'
 export const RIDGE_MATERIALS=Object.freeze([
   Object.freeze({size:1024,names:Object.freeze(['gravel','silt','woven','gravel-relief','silt-relief','woven-relief','cladding','roof','basalt'])}),
   Object.freeze({size:2048,names:Object.freeze(['sward','strata','scrub','sward-relief','strata-relief','scrub-relief'])})
@@ -21,7 +22,8 @@ async function bitmap(name,signal){
   if(!r.ok)throw Error('Missing authored Ridge material '+name)
   return await createImageBitmap(await r.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'})
 }
-export async function ridgeMaterialArrays(device,{load=bitmap,signal}={}){
+export async function ridgeMaterialArrays(device,{load=bitmap,signal,matter=null,sediment=loadSand}={}){
+  const sand=matter?await sediment(signal):null
   const sh=device.createShaderModule({label:'Exact authored Ridge material-array layer mips',code:mipSource})
   const pipeline=await device.createRenderPipelineAsync({label:'Ridge material array mips',layout:'auto',
     vertex:{module:sh,entryPoint:'vertex'},fragment:{module:sh,entryPoint:'pixel',targets:[{format:'rgba8unorm'}]}})
@@ -34,6 +36,15 @@ export async function ridgeMaterialArrays(device,{load=bitmap,signal}={}){
       arrays.push(texture)
       for(const [layer,name] of names.entries()){
         signal?.throwIfAborted()
+        if(sand&&(name==='silt'||name==='silt-relief')){
+          if(size!==2*sand.size)throw Error('Ridge sand layer size changed')
+          const data=name==='silt'?sand.pigment:sand.detail
+          // Keep world scale and the original array layout. Generate all
+          // mips after filling the full layer, including the repeat seams.
+          for(let y=0;y<size;y+=sand.size)for(let x=0;x<size;x+=sand.size)
+            device.queue.writeTexture({texture,origin:[x,y,layer]},data,{bytesPerRow:4*sand.size},[sand.size,sand.size,1])
+          continue
+        }
         const image=await load(name,signal)
         try{
           if(image.width!==size||image.height!==size)throw Error('Pinned Ridge material size changed: '+name)

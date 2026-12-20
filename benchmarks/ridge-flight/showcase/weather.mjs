@@ -10,14 +10,14 @@ export const seaPass='FFT wave packing and visibility'
 
 // Keep group 1 in the same order in Ridge and on the generated coast.
 // Irradiance, contact and refraction retain all four MSAA samples.
-export function weatherPipeline(gpu,headroom,shared){
-  const maps=5+Number(!!gpu.ocean)+Number(shared)
-  const source=gpu.ocean?withOpenOcean(weather,shared):weather
+export function weatherPipeline(gpu,headroom,shared,shore=false,shelf=false){
+  const maps=5+Number(!!gpu.ocean)+Number(shared)+Number(shelf)
+  const source=gpu.ocean?withOpenOcean(weather,shared,shore,shelf):weather
   return gpu.pipeline('weather',contactWeather(source,maps,headroom),[],maps+2)
 }
-export function bindWeather(weather,gpu,scene,reflection,clouds,contact,depth,sea){
+export function bindWeather(weather,gpu,scene,reflection,clouds,contact,depth,sea,shelf=null){
   return weather.bind([scene,reflection,clouds.sky,clouds.sea,clouds.stop,
-    ...(gpu.ocean?[clouds.shadow]:[]),...(sea?[sea.view]:[]),contact.view,gpu.ambientFractions(),depth])
+    ...(gpu.ocean?[clouds.shadow]:[]),...(sea?[sea.view]:[]),...(shelf?[shelf.createView()]:[]),contact.view,gpu.ambientFractions(),depth])
 }
 
 export async function createSeaVisibility(gpu,canvas,contact,depth,reuseWaves=false){

@@ -22,6 +22,10 @@ function thermal(x,z,agl,seed){
 }
 export function terrainSite(region,name='ridge'){
   if(name==='thermal')return surfStation(region)?.start??terrainSite(region,'ridge')
+  if(name==='beach'&&region.watershed){
+    const x=2180,z=region.shoreZ(x)+15
+    return {x,z,y:region.heightAt(x,z)+24,yaw:-1.68,pitch:-.18}
+  }
   if(!region.watershed||name==='ridge')return {x:3180,y:1050,z:7750,yaw:-.01}
   if(name==='rock'&&region.rock){
     let best=null
