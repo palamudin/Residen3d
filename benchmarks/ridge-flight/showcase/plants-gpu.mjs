@@ -4,6 +4,8 @@ import {cooperate} from '../flight/load-tasks.mjs'
 import {authorBakeTree} from './plant-mesh-source.mjs'
 import {bakeAuthorAtlas,uploadAuthorAtlas} from './author-atlas.mjs'
 import {boundCrownBlocks,visitCrownPage,crownScope} from './crown-blocks.mjs'
+import {crownExtent,meshViews} from './crown-mesh.mjs'
+import {ridgeCullPlanes} from './ridge-cull.mjs'
 import {createPlantBatch} from './plant-batch.mjs'
 import {plantPlot,plotAt,PLOT,KINDS} from './planting.mjs'
 import {WORLD} from './region.mjs'
@@ -75,11 +77,11 @@ function opaqueCaster(source){
 }
 `
 }
-export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,makeForest=requestForestPages,makeAsset=null,requiredRoles=TREE_ROLES,allowLocal=true,reuseUploads=false,crownSDF=false,packedCrowns=false,identity=(role,t)=>treeId(t[0],t[2])}={}){
+export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,makeForest=requestForestPages,makeAsset=null,parallelPrep=false,requiredRoles=TREE_ROLES,allowLocal=true,reuseUploads=false,crownSDF=false,packedCrowns=false,splitCrowns=false,identity=(role,t)=>treeId(t[0],t[2])}={}){
   const meshAttrs=[['vertex',3,3,2,4],['instance',4,4,4]],atlasAttrs=[['instance',4,4,4,4]]
   const [meshPipeline,depthPipeline,meshSun,atlasSun]=await Promise.all([
-    gpu.pipeline('forest',forestShading(original),meshAttrs,4),
-    gpu.pipeline('author depth atlas',atlasLighting(depthShader),atlasAttrs,5),
+    gpu.pipeline('forest',forestShading(original,packedCrowns),meshAttrs,4),
+    gpu.pipeline('author depth atlas',atlasLighting(depthShader,packedCrowns),atlasAttrs,5),
     gpu.depthPipeline('Foliage alpha sun caster',opaqueCaster(forestShading(original)),meshAttrs,1,'shadowPixel'),
     // The authored impostor code can keep the unused colour entrypoint, but
     // the shadow-only layout never binds the depth map that is being written.
@@ -96,17 +98,70 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
   const abort=()=>halt.abort(signal?.reason)
   signal?.addEventListener('abort',abort,{once:true})
   if(signal?.aborted)abort()
+  let localStream=false,plotMisses=0
+  function storePlot(id,records){
+    cache.set(id,records)
+    if(cache.size>900)cache.delete(cache.keys().next().value)
+  }
+  function forecast(pose,list){
+    if(!allowLocal)return
+    localStream=true
+    const [x,y,z]=pose,[i,j]=plotAt(x,z),reach=range+1
+    for(let b=Math.max(0,j-reach);b<=Math.min(plotCount-1,j+reach);b++)
+      for(let a=Math.max(0,i-reach);a<=Math.min(plotCount-1,i+reach);a++){
+        const cx=WORLD.x0+(a+.5)*PLOT,cz=WORLD.z0+(b+.5)*PLOT,d=Math.hypot(x-cx,z-cz)
+        if(d>=620)continue
+        const height=y-region.heightAt(cx,cz)
+        for(const kind of ['shrub','flower']){
+          const id=a+','+b+','+kind
+          if(cache.has(id)){
+            const keep=cache.get(id)
+            cache.delete(id);cache.set(id,keep)
+            continue
+          }
+          const margin=kind==='shrub'?Math.max(d-460,height-180):Math.max(d-175,height-68)
+          if(margin>=160)continue
+          list.push({key:'plot:'+id,margin,payload:{kind,i:a,j:b},ready:()=>cache.has(id),
+            install:({packed,ids,roles})=>{
+              if(ids.length*12!==packed.length||ids.length!==roles.length)throw Error('Invalid streamed plant records')
+              storePlot(id,ids.map((key,n)=>({id:key,role:roles[n],transform:packed.subarray(n*12,n*12+12)})))
+            }})
+        }
+      }
+  }
   function plot(i,j,kind){
     const id=i+','+j+','+kind
     if(!cache.has(id)){
-      cache.set(id,plantPlot(region,i,j,kind))
-      if(cache.size>900)cache.delete(cache.keys().next().value)
+      // A camera cut must never silently remove real vegetation. Count
+      // any emergency generation so benchmark validation can reject it.
+      if(localStream)plotMisses++
+      storePlot(id,plantPlot(region,i,j,kind))
     }
     return cache.get(id)
   }
+  // Original 4K bark/leaf maps are large. On capable devices overlap
+  // just one extra CPU packet with the active species. Atlas bakes, bind
+  // groups and WebGPU uploads still commit in the exact authored order.
+  const packetsAhead=new Map()
+  const workers=parallelPrep&&!makeAsset&&globalThis.navigator?.hardwareConcurrency>=8&&
+    globalThis.navigator?.deviceMemory>=8?2:1
+  function requestPacket(role){
+    if(!packetsAhead.has(role)){
+      const promise=requestAuthorPacket(role,halt.signal,text=>{
+        if(outstanding?.role===role)onProgress?.((KINDS[role]??role)+': '+text)
+      })
+      // A speculative request can fail before its turn in the sequence.
+      // Observe the rejection now and propagate it when consumed below.
+      promise.catch(()=>{})
+      packetsAhead.set(role,promise)
+    }
+    return packetsAhead.get(role)
+  }
   async function add(role){
     halt.signal.throwIfAborted()
-    const packet=await requestAuthorPacket(role,halt.signal,text=>onProgress?.((KINDS[role]??role)+': '+text)),h=packet.height
+    const packet=await requestPacket(role),h=packet.height
+    packetsAhead.delete(role)
+    halt.signal.throwIfAborted()
     const tree=authorBakeTree(packet),textures=[],buffers=[]
     let atlas=null
     try{
@@ -128,9 +183,10 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
         buffers.push(vertex,index)
         return [{vertex,index,count:indices.length,indexType:indices instanceof Uint16Array?'uint16':'uint32',material:materials[m.part]}]
       }))
+      const extents=splitCrowns?packet.packed.map(crownExtent):null
       const depth=depthPipeline.bind([atlas.color,atlas.surface,cloud.shadow,atlas.material,volume])
       const plan=packet.plan
-      return {role,packets,threshold:plan.thresholds.at(-1),hysteresis:plan.hysteresis,shadow:atlasSun.bind(packedCrowns?[atlas.material]:[atlas.color,atlas.surface]),choose:(fraction,prior)=>selectTreeLOD(plan,fraction*100,prior),atlasBounds:[...ready.center.map(x=>x/h),ready.radius/h],depth,
+      return {role,packets,extents,threshold:plan.thresholds.at(-1),hysteresis:plan.hysteresis,shadow:atlasSun.bind(packedCrowns?[atlas.material]:[atlas.color,atlas.surface]),choose:(fraction,prior)=>selectTreeLOD(plan,fraction*100,prior),atlasBounds:[...ready.center.map(x=>x/h),ready.radius/h],depth,
         dispose(){atlas.dispose();textures.forEach(t=>t.destroy());buffers.forEach(b=>b.destroy())}}
     }catch(e){
       atlas?.dispose();textures.forEach(t=>t.destroy());buffers.forEach(b=>b.destroy());throw e
@@ -149,6 +205,11 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
       while(!assets.has(role)){
         if(error)throw error
         start(role)
+        if(workers>1&&outstanding?.role===role){
+          const next=roles.find(k=>k!==role&&!assets.has(k))
+          requestPacket(role)
+          if(next&&packetsAhead.size<workers)requestPacket(next)
+        }
         const waiting=outstanding?.promise
         if(!waiting)throw Error('Required flower/forest atlas did not start: '+role)
         await waiting
@@ -303,7 +364,8 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
     return lit
   }
   return {
-    prime,
+    prime,forecast,assetWorkers:workers,
+    localStats:()=>({plots:cache.size,misses:plotMisses}),
     async prepareAllRoles(){
       await prime()
       await acquireRoles(Object.keys(KINDS))
@@ -321,6 +383,8 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
         worldTrees:worldCount,crownVisits:0,instanceUploadBytes:0,instanceReusedBytes:0,atlasInstanceBytes:worldCount*64,staticDraws:0,farImpostors:0,farthestPage:0,pastOldRadius:0,
         primaryExpected:0,primaryMesh:0,primaryImpostors:0,overlap:0,primaryOverlap:0,primaryFarPages:0,plannedDraws:0}
       const scene=visible(pose,clips,focal,draws,stats)
+      const planes=splitCrowns?[ridgeCullPlanes(clips[0]),ridgeCullPlanes(clips[1])]:null
+      if(planes)stats.views=planes.map(()=>({meshCulled:0,trianglesRemoved:0,draws:0}))
       const nearCandidates=[],nearLevels=new Map()
       for(const [role,plants] of scene){
         const asset=assets.get(role)
@@ -402,15 +466,21 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
             if(isDepth){stats.impostors+=roots.length;stats.triangles+=2*roots.length}
             else{stats.mesh[level]+=roots.length;stats.triangles+=asset.packets[level].reduce((n,p)=>n+p.count/3,0)*roots.length}
           }
-          draws.push({kind,buffer,count:roots.length,
+          const ranges=planes&&!kind&&!isDepth?meshViews(asset.extents?.[level],roots,planes,
+            asset.packets[level].reduce((n,p)=>n+p.count/3,0),stats.views):null
+          draws.push({kind,buffer,count:roots.length,ranges,
             ...(isDepth?{depth:asset.depth,shadow:asset.shadow}:{packets:asset.packets[level]})})
         }
       }
       stats.plannedDraws=draws.reduce((n,p)=>n+(p.kind?0:p.depth?1:p.packets.length),0)
+      if(planes)stats.views.forEach((v,i)=>{
+        v.draws=stats.plannedDraws
+        for(const d of draws)if(d.ranges)v.draws+=(d.ranges[i].length/2-1)*d.packets.length
+      })
       if(frameId%120===0)for(const [id,state] of lods)if(state.tick<frameId-120)lods.delete(id)
       pending.sort((a,b)=>a[1]-b[1]||a[0].localeCompare(b[0]))
       if(pending.length)start(pending[0][0])
-      function draw(pass,kind){
+      function draw(pass,kind,view=-1){
         let n=0
         for(const batch of draws){
           if(batch.kind!==kind)continue
@@ -418,17 +488,21 @@ export async function createWorldPlants(gpu,region,cloud,{signal,onProgress,make
             pass.setPipeline((kind?atlasSun:depthPipeline).program);pass.setVertexBuffer(0,batch.buffer)
             pass.setBindGroup(1,kind?batch.shadow:batch.depth);pass.draw(6,batch.count);n++
           }else{
+            const runs=view<0?null:batch.ranges?.[view]
+            if(runs&&!runs.length)continue
             pass.setPipeline((kind?meshSun:meshPipeline).program);pass.setVertexBuffer(1,batch.buffer)
             for(const p of batch.packets){
               pass.setBindGroup(1,kind?p.material.sun:p.material.main)
-              pass.setVertexBuffer(0,p.vertex);pass.setIndexBuffer(p.index,p.indexType);pass.drawIndexed(p.count,batch.count);n++
+              pass.setVertexBuffer(0,p.vertex);pass.setIndexBuffer(p.index,p.indexType)
+              if(runs)for(let j=0;j<runs.length;j+=2){pass.drawIndexed(p.count,runs[j+1],0,0,runs[j]);n++}
+              else{pass.drawIndexed(p.count,batch.count);n++}
             }
           }
         }
         return n
       }
-      return {stats,draw:pass=>draw(pass,0),depthDraw:(pass,i)=>draw(pass,i+1)}
+      return {stats,draw:pass=>draw(pass,0,0),reflect:pass=>draw(pass,0,1),depthDraw:(pass,i)=>draw(pass,i+1)}
     },
-    dispose(){closed=true;hotPages.clear();halt.abort();signal?.removeEventListener('abort',abort);assets.forEach(a=>a.dispose());staticBuffers.forEach(b=>b.destroy());batches.forEach(b=>b.dispose())}
+    dispose(){closed=true;packetsAhead.clear();hotPages.clear();halt.abort();signal?.removeEventListener('abort',abort);assets.forEach(a=>a.dispose());staticBuffers.forEach(b=>b.destroy());batches.forEach(b=>b.dispose())}
   }
 }

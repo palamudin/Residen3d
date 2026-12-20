@@ -1,7 +1,8 @@
+import {resolveCrownCoverage} from './packed-crown.mjs'
 import liveCrownLight from './crown-light.mjs'
 
 // One exact shader source for native and Three packet lanes.
-export function forestShading(source){
+export function forestShading(source,earlyCoverage=false){
   const separator='// Density follows'
   if(source.split(separator).length!==2)throw Error('Pinned author forest vertex seam changed')
   source=source.split(separator)[0]
@@ -13,6 +14,12 @@ export function forestShading(source){
     if(source.split(from).length!==2)throw Error('Pinned author forest shader seam changed')
     source=source.replace(from,to)
   }
+  // Compute derivatives before the coverage branch. A zero MSAA mask
+  // cannot write colour or depth, so those samples need no relief or light.
+  const coverage=`  let feather=max(.048,.5*fwidth(base.a));
+  let coverage=select(1.,smoothstep(.34-feather,.34+feather,base.a),leaf);
+  let masks=array<u32,5>(0u,1u,9u,13u,15u);
+  let mask=masks[u32(round(coverage*4.))]&crownLodMask(p.canopy.y,p.clip.xy,true);`
   return source+separator+' -- common volume/lighting for mesh and atlas.\n'+liveCrownLight+`
 struct LeafSample {
   @location(0) color: vec4f,
@@ -24,22 +31,23 @@ fn srgbPigment(c:vec3f)->vec3f {
 }
 @fragment fn pixel(p:Plant,@builtin(front_facing) front:bool)->LeafSample {
   let base=textureSample(albedo,linearRepeat,p.uv);
-  let detail=textureSample(relief,linearRepeat,p.uv);
+${earlyCoverage?'':'  let detail=textureSample(relief,linearRepeat,p.uv);'}
   let leaf=p.tint.w>.5;
   let n=normalize(p.normal)*select(-1.,1.,front);
   let U=dpdx(p.uv);let V=dpdy(p.uv);
   let ax=cross(dpdy(p.world),n);let ay=cross(n,dpdx(p.world));
   let t=ax*U.x+ay*V.x;
   let b=ax*U.y+ay*V.y;
+${earlyCoverage?coverage+`
+  if mask==0u { discard; }
+  let detail=textureSampleGrad(relief,linearRepeat,p.uv,U,V);`:''}
   let xy=detail.rg*2.-1.;
   let sparse=inverseSqrt(max(.000000001,max(dot(t,t),dot(b,b))));
   let normal=normalize(n*sqrt(max(.0001,1.-dot(xy,xy)))+(t*xy.x+b*xy.y)*sparse);
   let color=crownLighting(p.origin,p.axis,p.local,p.world,normal,srgbPigment(base.rgb)*max(vec3f(0.),p.tint.rgb),
     detail.a,detail.b,select(0.,1.,leaf),crownTint(p.canopy.y));
-  let feather=max(.048,.5*fwidth(base.a));
-  let coverage=select(1.,smoothstep(.34-feather,.34+feather,base.a),leaf);
-  let masks=array<u32,5>(0u,1u,9u,13u,15u);
-  return LeafSample(color.color,color.ambientShare,masks[u32(round(coverage*4.))]&crownLodMask(p.canopy.y,p.clip.xy,true));
+${earlyCoverage?'':coverage}
+  return LeafSample(color.color,color.ambientShare,mask);
 }`
 }
 export function crownShadowShader(source,packed){
@@ -59,7 +67,8 @@ export function crownShadowShader(source,packed){
   }
   return shader
 }
-export function atlasLighting(source){
+export function atlasLighting(source,packed=false){
+  if(packed)source=resolveCrownCoverage(source)
   const cut='@fragment fn pixel'
   if(source.split(cut).length!==2)throw Error('Author depth atlas lighting seam changed')
   return source.replace(cut,liveCrownLight+'\n'+cut)

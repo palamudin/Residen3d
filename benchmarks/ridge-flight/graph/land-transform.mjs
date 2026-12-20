@@ -11,7 +11,7 @@ export function transformRidgeLand(source){
   one("    terrain()\n", "    terrain(stage)\n")
   one('export async function buildLand(gpu) {','export async function buildLand(gpu,stage=null) {')
   one("gpu.pipeline('land', shader, [['vertex', 3, 3, 3], ['instance', 4, 4]], textures.length)",
-    "gpu.pipeline(stage?'ridge-land':'land', stage?.shader??shader, [['vertex', 3, 3, 3], ['instance', 4, 4]], stage?3:textures.length)")
+    "gpu.pipeline(stage?'ridge-land':'land', stage?.shader??shader, [['vertex', 3, 3, 3], ['instance', 4, 4]], stage?(stage.stoneContact?4:3):textures.length)")
   one("Promise.all(textures.map(name => gpu.texture(name+'.webp')))","stage?stage.materials:Promise.all(textures.map(name => gpu.texture(name+'.webp')))")
   one('  const material = pipeline.bind(maps)','  let material = stage?null:pipeline.bind(maps)')
   one('const commands = []','const commands = []\n  let triangles=0')
@@ -33,6 +33,8 @@ export function transformRidgeLand(source){
     commands.push((pass,planes)=>{
       const runs=packed&&planes?stage.instanceRuns(packed,planes,scratch):null
       if(runs&&!runs.length)return 0
+      if(runs&&planes.detail&&packed.drawDetail)return packed.drawDetail(pass,planes.detail,runs,placement,vertices,indices,
+        geo.index?.array instanceof Uint16Array?'uint16':'uint32',vertexCount)
       pass.setVertexBuffer(0,vertices)
       pass.setVertexBuffer(1,placement)
       if(indices)pass.setIndexBuffer(indices,geo.index.array instanceof Uint16Array?'uint16':'uint32')
@@ -52,7 +54,7 @@ export function transformRidgeLand(source){
     })`)
   one('heights, stands, shore: [headland.upload(),harbour.upload()], cameras: gltf.cameras,',
     "heights, stands, shore: stage?null:[headland.upload(),harbour.upload()], cameras:gltf.cameras, triangles, batches:commands.length,\n"+
-    "    bindCloud(view){if(!stage||material)throw Error('Unexpected Ridge cloud binding');material=pipeline.bind([...maps,view])},\n"+
+    "    bindCloud(view){if(!stage||material)throw Error('Unexpected Ridge cloud binding');material=pipeline.bind(stage.stoneContact?[...maps,view,stage.stoneContact]:[...maps,view])},\n"+
     "    geometry(pass,planes){let n=0;for(const command of commands)n+=command(pass,planes);return n},")
   one('    draw(pass) {','    draw(pass,planes) {')
   one('      for (const command of commands) command(pass)','      let n=0;for(const command of commands)n+=command(pass,planes);return n')
