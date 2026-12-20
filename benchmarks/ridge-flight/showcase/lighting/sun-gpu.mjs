@@ -39,7 +39,7 @@ export async function createSceneSun(gpu,heightAt,watershed=false,ridgeCaster=nu
     [['vertex',3,3,3,3,...(watershed?[4]:[])]],0)
   return {
     prepare(pose,uniforms){return sunFrames(pose,uniforms,heightAt)},
-    draw(packet,cells,crowns,blades){
+    draw(packet,cells,crowns,blades,stones=null){
       device.queue.writeBuffer(worldSun.config,0,packet.config)
       const encoder=device.createCommandEncoder()
       const submitted=[]
@@ -57,12 +57,13 @@ export async function createSceneSun(gpu,heightAt,watershed=false,ridgeCaster=nu
           }
         }
         const trees=crowns?.depthDraw(pass,i)??0
-        let grass=0
-        if(i===0&&blades?.stats.active){
+        let grass=0,stoneDraws=0
+        if(i===0&&(blades?.stats.active||stones)){
           pass.setBindGroup(0,worldSun.grassCaster)
-          grass=blades.depthDraw(pass)
+          if(stones)stoneDraws=stones.depthDraw(pass)
+          if(blades?.stats.active)grass=blades.depthDraw(pass)
         }
-        pass.end();submitted.push({cells:ridgeCaster?null:cells[i].length,ridgeGeometry:Boolean(ridgeCaster),...(Number.isFinite(triangles)?{terrainTriangles:triangles}:null),treeDraws:trees,grassDraws:grass})
+        pass.end();submitted.push({cells:ridgeCaster?null:cells[i].length,ridgeGeometry:Boolean(ridgeCaster),...(Number.isFinite(triangles)?{terrainTriangles:triangles}:null),treeDraws:trees,grassDraws:grass,...(stones?{stoneDraws}:null)})
       }
       // Grass geometry fades using the same point as the colour pass. Use
       // frame.rays' spare first row for the actual pilot eye in depth-only.

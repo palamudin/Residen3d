@@ -1,4 +1,5 @@
 // Both coasts read the same periodic Studio sediment in world metres.
+import {CONTACT_PAGES,STONE_TILE} from './shore-stones.mjs'
 import {fetchAsset} from '../../flight/asset-fetch.mjs'
 export const SAND_SIZE=512
 export function sandPlanes(bytes){
@@ -14,11 +15,14 @@ export async function loadSand(signal){
 
 // Ridge's 1024-square array stores two repeats along each axis. Explicit
 // gradients allow coherent beach-only branches after the derivative calls.
-export function sandShader(arrayLayers=null){
+export function sandShader(arrayLayers=null,contact=false){
+  const period=(CONTACT_PAGES*STONE_TILE).toFixed(1)
+  const mask=arrayLayers?' && abs(p.x+68.)<27. && abs(p.z+271.)<46.':''
   const tap=(name,uv,x,y)=>arrayLayers?
     'textureSampleGrad(ridge0,linearRepeat,'+uv+'*.5,'+arrayLayers[name]+','+x+'*.5,'+y+'*.5)':
     'textureSampleGrad('+name+',linearRepeat,'+uv+','+x+','+y+')'
   return `
+${contact?'@group(1) @binding('+(arrayLayers?3:9)+') var stoneContact:texture_2d<f32>;':''}
 struct Sand { base:vec3f, slope:vec2f, rough:f32, cavity:f32, film:f32 }
 fn shoreSand(p:vec3f,dx:vec2f,dy:vec2f,span:f32,adaptive:bool)->Sand {
   let metre=p.xz;
@@ -79,7 +83,13 @@ fn shoreSand(p:vec3f,dx:vec2f,dy:vec2f,span:f32,adaptive:bool)->Sand {
   let bed=pow((max(vec3f(0.),pigment)+.055)/1.055,vec3f(2.4));
   let iron=mix(vec3f(1.045,1.062,1.10),vec3f(.76,.70,.65),sorting*sorting);
   let stain=mix(vec3f(1.),vec3f(.47,.405,.34),wet);
-  let energy=(.85+.14*drift.g+.19*wind.b+.11*fan.b)*(1.-.115*belt);
+  var energy=(.85+.14*drift.g+.19*wind.b+.11*fan.b)*(1.-.115*belt);
+  ${contact?`let eyeRange=distance(frame.eye.xyz,p);
+  if eyeRange<14.${mask} {
+    let contact=textureSampleLevel(stoneContact,linearRepeat,metre/${period},0.).r*(1.-smoothstep(10.,14.,eyeRange));
+    cavity*=1.-.72*contact;
+    energy*=1.-.27*contact;
+  }`:''}
   return Sand(bed*iron*stain*energy,slope*(1.-.76*film),mix(rough,.17,film),cavity,film);
 }
 fn sandLight(s:Sand,viewDir:vec3f,n:vec3f,sunDir:vec3f,skyLight:vec3f,visibility:f32)->vec3f {

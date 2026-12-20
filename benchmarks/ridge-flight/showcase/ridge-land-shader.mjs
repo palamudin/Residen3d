@@ -34,7 +34,7 @@ function arraySamples(code,name,group,layer){
   }
   return code
 }
-function ridgeSand(source){
+function ridgeSand(source,contact){
   // Replace only the authored low, gently sloping beach. Paths and boats
   // also use the gravel texture, so never replace that layer wholesale.
   source=requireOne(source,`  let sandGrain = textureSample(sandMap,linearRepeat,plan*1.13).rgb;
@@ -52,14 +52,14 @@ function ridgeSand(source){
     return i
   }
   const seam='@fragment fn pixel('
-  return requireOne(source,seam,sandShader({sandColour:layer('silt'),sandDetail:layer('silt-relief')})+seam)
+  return requireOne(source,seam,sandShader({sandColour:layer('silt'),sandDetail:layer('silt-relief')},contact)+seam)
 }
-export function relightRidgeLand(original,{detail=false,matter=null}={}){
+export function relightRidgeLand(original,{detail=false,matter=null,contact=false}={}){
   let source=original.replace(/\r\n/g,'\n')
   let count=0
   source=source.replace(/@group\(1\) @binding\(\d+\) var [A-Za-z]+: texture_2d<f32>;/g,()=>{count++;return ''})
   if(count!==15)throw Error('The original Ridge terrain texture catalogue changed')
-  if(matter)source=ridgeSand(source)
+  if(matter)source=ridgeSand(source,contact)
   for(const [name,file] of Object.entries(aliases)){
     if(matter&&(name==='sandMap'||name==='sandDetail'))continue
     const family=RIDGE_MATERIALS.findIndex(x=>x.names.includes(file)),layer=RIDGE_MATERIALS[family].names.indexOf(file)

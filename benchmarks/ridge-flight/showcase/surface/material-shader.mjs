@@ -75,7 +75,7 @@ struct RegionVertex {`],
 
 // Keep the vertex contract and the entire wet/dry lighting path in one
 // place. Only the texture bindings and material evaluation differ here.
-export function matterTerrain(source,material,adaptive){
+export function matterTerrain(source,material,adaptive,contact=false){
   const original=terrainProfile(source,'adaptiveLayers')
   const section=key=>{
     const i=original.indexOf(key)
@@ -84,7 +84,7 @@ export function matterTerrain(source,material,adaptive){
   }
   const vertex=original.slice(section('struct RegionVertex {'),section('fn surfaceTex('))
   const linear=original.slice(section('fn surfaceLinear('),section('@fragment fn pixel('))
-  material=material.replace('// SAND_FUNCTIONS',()=>sandShader())
+  material=material.replace('// SAND_FUNCTIONS',()=>sandShader(null,contact))
   const lighting=original.slice(section('  var micro='))
     .replace('var micro=bump*.23+emboss*.36;', 'var micro=mix(bump*.23+emboss*.36,sand.slope,beach);')
     .replace('let base=surfaceLinear(albedo)*(.90+.16*grain.r);',
