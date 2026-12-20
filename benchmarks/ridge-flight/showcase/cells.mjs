@@ -375,10 +375,15 @@ function createResidentPlanner(region,levels){
 
 // Shared slot semantics for either renderer: plan once in absolute metres,
 // generate only requested pages, never pin an out-of-view high-detail page.
-export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728,vertexBudget=Infinity,tileReuse=false,performance120=false}={}){
+export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728,vertexBudget=Infinity,tileReuse=false,performance120=false,turnCache=false}={}){
   if(typeof upload!=='function'||typeof release!=='function'||!Number.isInteger(maxPages)||maxPages<WORLD.side**2||
     !Number.isInteger(uploadsPerFrame)||uploadsPerFrame<5||!(vertexBudget>0))throw Error('Bad terrain pager configuration')
-  const samples=tileReuse?createTerrainSamples(region,undefined,performance120):null
+  if(turnCache&&!(performance120&&tileReuse))throw Error('Turn staging requires predictive terrain samples')
+  // Free look can rotate across the whole map in one display interval.
+  // Keep one stitched page per tile at its current LOD. A seam upgrade
+  // replaces its predecessor, even when the pilot is facing away.
+  const samples=tileReuse?createTerrainSamples(region,turnCache?48*1024*1024:undefined,performance120):null
+  let current=null
   const cache=new Map(),highest=LODS.length-1,levels=new Uint8Array(WORLD.side**2)
   const planner=performance120?createResidentPlanner(region,levels):null
   levels.fill(highest)
@@ -402,10 +407,39 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
     const geometry=samples?samples.mesh(tile.i,tile.j,tile.lod,tile.mask):cellMesh(region,tile.i,tile.j,tile.lod,tile.mask)
     const entry={address:tile.address,bytes:geometry.float.byteLength,lod:tile.lod,last:counter,resource:upload(geometry)}
     cache.set(tile.address,entry);created++;bytes+=entry.bytes
+    if(current){
+      const previous=current[tile.id]
+      if(previous)retire(previous.address,previous)
+      current[tile.id]=entry
+    }
     return entry
   }
   function retire(address,entry){cache.delete(address);release(entry.resource);dropped++;bytes-=entry.bytes}
   return Object.freeze({
+    async primeTurns(x,z,yieldTask,progress){
+      if(!turnCache)return
+      const tiles=planCells(x,z,null,0,region),next=new Array(tiles.length)
+      const active=new Set()
+      current=null
+      let vertices=0,ready=0
+      for(const t of tiles){
+        const address=addr(t.id,t.lod,t.mask)
+        active.add(address)
+        next[t.id]=ensure({...t,address})
+        vertices+=(LODS[t.lod]+1)**2
+        if(++ready%100===0)progress?.('Preparing all viewing directions · '+ready+' / '+tiles.length)
+        if(vertices>=4000){vertices=0;await yieldTask()}
+      }
+      for(const [address,entry] of cache)if(!active.has(address))retire(address,entry)
+      current=next
+      for(const t of tiles)levels[t.id]=t.lod
+      planner.descriptions.fill(undefined)
+      // Preload approach samples outside the frame callback, including
+      // when a title view has already drawn using this pager.
+      planner.prepare(x,z,null,0,true)
+      for(let i=0;i<24&&samples.prefetch(planner.tiles,true);i++)await yieldTask()
+      return {pages:cache.size,bytes}
+    },
     plan(x,z,clips=null,{warm=false,viewCount=0}={}){
       counter++
       // The first viewCount frusta also select view + reflection draws.
@@ -432,7 +466,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
           const affected=[id,...edgeNeighbors.flatMap(([di,dj])=>validCell(i+di,j+dj)?[key(i+di,j+dj)]:[])]
           const packets=affected.map(k=>describe(k,id,next))
           if(packets.some(p=>p===null))continue
-          const work=packets.filter(p=>visible.has(p.id)&&!cache.has(p.address))
+          const work=packets.filter(p=>(current||visible.has(p.id))&&!cache.has(p.address))
           if(upgrades+work.length>uploadsPerFrame)continue
           const vertices=work.reduce((n,p)=>n+(LODS[p.lod]+1)**2,0)
           // Budget the expensive vertices, not just upload calls. An
@@ -467,7 +501,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
       if(planner&&samples){
         // Only initial world staging can prime whole grids. Camera cuts,
         // subsequent settles and every live frame get at most 96 vertices.
-        const launch=counter===1&&warm
+        const launch=!current&&counter===1&&warm
         for(let i=0;i<(launch?24:1);i++)if(!samples.prefetch(desired,launch))break
       }
       return {ready:missing===0,missing,upgrades,draws,...(viewDraws?{viewDraws}:null),stats:{
@@ -476,6 +510,6 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
         lods}}
     },
     sampleStats:samples?.stats,prefetchStats:samples?.prefetchStats,
-    dispose(){samples?.dispose();for(const [address,entry] of cache)retire(address,entry)}
+    dispose(){current=null;samples?.dispose();for(const [address,entry] of cache)retire(address,entry)}
   })
 }

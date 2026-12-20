@@ -315,6 +315,7 @@ async function buildScene(view,signal,options,{demoTelemetry=false,progress=stat
     const {expandedBackend}=await launchStage('Coast renderer module',()=>import('../showcase/native.mjs'))
     backend=await launchStage('Coast WebGPU initialization',()=>expandedBackend(view,{...common,
       region:options.region,site:options.site,workerCount:options.workers,heat:true,smoothStream,tileReuse:options.tileReuse,
+      turnCache:options.performance120&&options.tileReuse&&value.get('turncache')!=='0',
       matter:options.region.rock?options.matter:null}))
   }else{
     progress('Preparing authored Ridge with Cloudsurf lighting…')
@@ -496,7 +497,7 @@ async function runLive(job,record,span=null){
     const saved=record??recorder.export()
     if(saved.ticks>0){
       report={kind:'resident-wingsuit-review/1',scope:record?'Input replay diagnostics':'Live input diagnostics',recording:saved,
-        graphics:{performance120:backend.performance120,cloudSDF:!!backend.clouds?.cloudSDF,headroom:backend.headroom,sharedSea:backend.sharedSea,seaBytes:backend.seaBytes,tileReuse:!!backend.tileSampleStats,matter:backend.matter??null,sunTaps:backend.pairedSun?4:9},
+        graphics:{performance120:backend.performance120,cloudSDF:!!backend.clouds?.cloudSDF,headroom:backend.headroom,sharedSea:backend.sharedSea,seaBytes:backend.seaBytes,tileReuse:!!backend.tileSampleStats,turnCache:!!backend.turnCache,matter:backend.matter??null,sunTaps:backend.pairedSun?4:9},
         tileSamples:backend.tileSampleStats?.(),bookmarkReplay:span,opening,playbackThroughTick:pilot.tick,final:pilot.snapshot(),environment:saved.environment,clouds:backend.clouds??null,ocean:backend.ocean??null,adapter:backend.adapter,browser:navigator.userAgent,
         diagnostics:trace.export(pilot.tick),performance:livePerf.export(gpuMeter?.status())}
       const found=selectBookmark(report,saved)

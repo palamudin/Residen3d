@@ -358,6 +358,22 @@ new motion contributes one observation. Multiple events can contribute to
 one pose. GPU pass times are listed separately when available. The input
 timings exclude physical device polling, GPU completion and display scanout.
 
+In the expanded coast's **120 FPS target** Free Flight, the loader prepares
+one stitched terrain page per tile at the launch detail level, including the
+directions behind the pilot. A turn reuses those pages. Level changes replace
+old pages as the pilot moves. This uses a 48 MiB cap for the CPU grid cache
+plus the existing prediction scratch. Use `&turncache=0` to compare the
+previous on-demand path. The two timed routes use their own unchanged
+paging policy.
+
+Run `node showcase/turn-check.mjs` for the repeatable 720-pose turn.
+On this Windows host, staging used 34.34 MiB of GPU vertex data and
+32.0 MiB of cached CPU samples. The launch plus checksum work took
+2.07 s versus 1.48 s. Compulsory builds during the pan fell from 549 to
+zero. The 99th percentile of CPU terrain work fell from 13.49 to 0.41 ms
+with identical ordered geometry in all views. These CPU measurements
+exclude GPU uploads and drawing.
+
 The live viewport stays covered until the exact launch pose has been
 submitted once at the launch tick, with terrain, lighting and configured
 water ready. Woodland mode also checks the seven saved tree roles, local

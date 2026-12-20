@@ -39,3 +39,38 @@ for(const tileReuse of [false,true])test('Pager parity over cuts and budgeted se
   a.pager.dispose();b.pager.dispose()
   assert.deepEqual(a.releases,b.releases)
 })
+
+test('360° free look retains current stitched tiles across turns and replaces old seams without leaks',async()=>{
+  const active=new Set()
+  let uploads=0,yields=0
+  const pager=createTerrainPager(region,{performance120:true,tileReuse:true,turnCache:true,
+    upload(g){uploads++;active.add(g);return g},
+    release(g){assert.ok(active.delete(g))}})
+  try{
+    // A staged title can already own some terrain before Free Flight.
+    pager.plan(50,25,[box(0,5000)],{warm:true})
+    const launch=await pager.primeTurns(0,0,async()=>{yields++})
+    assert.equal(launch.pages,1600)
+    assert.ok(yields>10)
+    const loaded=uploads
+    for(let i=0;i<36;i++){
+      const x=6000*Math.sin(i),z=6000*Math.cos(i)
+      const stage=pager.plan(0,0,[box(x,z)],{viewCount:1,warm:i===0})
+      assert.equal(stage.stats.compulsoryBuilds,0)
+      assert.equal(stage.stats.upgradeVertices,0)
+      assert.ok(stage.draws.every(g=>active.has(g)))
+    }
+    assert.equal(uploads,loaded)
+    const {cellMesh}=await import('./cells.mjs')
+    for(let i=0;i<34;i++){
+      const p=pager.plan(40*i,250,[box(6000*Math.sin(i),6000*Math.cos(i))],{viewCount:1})
+      assert.equal(active.size,1600)
+      assert.equal(p.stats.compulsoryBuilds,0)
+      assert.ok(p.draws.every(g=>active.has(g)))
+      for(const g of p.draws.slice(0,2))assert.deepEqual(g,cellMesh(region,g.i,g.j,g.lod,g.mask))
+    }
+    assert.ok(uploads>loaded)
+    assert.ok(pager.sampleStats().peak<=48*1024**2)
+  }finally{pager.dispose()}
+  assert.equal(active.size,0)
+})
