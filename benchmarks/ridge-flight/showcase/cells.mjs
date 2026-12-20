@@ -143,6 +143,40 @@ export function indices(lod){
   indexCache.set(lod,data)
   return data
 }
+// An odd edge vertex has just two possible values. Keep both on the GPU,
+// then switch one of 16 shared index buffers. Neighbour seams change as a
+// unit without regenerating attributes or uploading a second copy of a page.
+const stitched=new Map()
+function edgeOffsets(n,visit){
+  const line=n+1
+  let alternate=line*line
+  for(let k=1;k<n;k+=2){
+    visit(EDGE.west,k*line,line,alternate++)
+    visit(EDGE.east,k*line+n,line,alternate++)
+    visit(EDGE.south,k,1,alternate++)
+    visit(EDGE.north,n*line+k,1,alternate++)
+  }
+}
+export function seamIndices(lod,mask){
+  if(!mask)return indices(lod)
+  const id=lod*16+mask
+  if(!stitched.has(id)){
+    const n=LODS[lod],remap=new Uint16Array((n+1)**2)
+    edgeOffsets(n,(edge,k,_,alt)=>{if(mask&edge)remap[k]=alt})
+    stitched.set(id,indices(lod).map(k=>remap[k]||k))
+  }
+  return stitched.get(id)
+}
+export function seamGrid(g){
+  if(g.mask)throw Error('Seams require an unstitched terrain page')
+  const n=LODS[g.lod],s=g.stride,source=g.float
+  const float=new Float32Array(source.length+2*n*s)
+  float.set(source)
+  edgeOffsets(n,(_,k,step,alt)=>{
+    for(let c=0;c<s;c++)float[alt*s+c]=mix(source[(k-step)*s+c],source[(k+step)*s+c],.5)
+  })
+  return {...g,float}
+}
 export function cellMesh(region,i,j,lod,mask=0){
   if(!validCell(i,j)||!LODS[lod]||!Number.isInteger(mask)||mask<0||mask>15)throw Error('Invalid terrain tile')
   const stride=region.watershed?16:VERTEX_FLOATS
@@ -299,7 +333,9 @@ function createResidentPlanner(region,levels){
     // To reach LOD0, each coarser level must either be closer than
     // its threshold or exceed its screen-space error limit.
     const radius=errors?Math.min(...distances.map((d,k)=>Math.max(d,errors[id][k+1]*1080/1.25))):distances[0]
-    return {id,i,j,x,z,d:0,lod:0,radius}
+    const boundaries=errors?distances.map((d,k)=>Math.max(d,errors[id][k+1]*1080/1.25)):distances
+    if(errors)for(let k=boundaries.length-2;k>=0;k--)boundaries[k]=Math.min(boundaries[k],boundaries[k+1])
+    return {id,i,j,x,z,d:0,lod:0,radius,boundaries}
   })
   const wanted=[],pending=[],seen=new Uint8Array(count),descriptions=new Array(count)
   const visible={has:id=>seen[id]!==0},byDistance=(a,b)=>a.d-b.d||a.id-b.id
@@ -375,9 +411,10 @@ function createResidentPlanner(region,levels){
 
 // Shared slot semantics for either renderer: plan once in absolute metres,
 // generate only requested pages, never pin an out-of-view high-detail page.
-export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728,vertexBudget=Infinity,tileReuse=false,performance120=false,turnCache=false}={}){
+export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728,vertexBudget=Infinity,tileReuse=false,performance120=false,turnCache=false,selectMask=null}={}){
   if(typeof upload!=='function'||typeof release!=='function'||!Number.isInteger(maxPages)||maxPages<WORLD.side**2||
     !Number.isInteger(uploadsPerFrame)||uploadsPerFrame<5||!(vertexBudget>0))throw Error('Bad terrain pager configuration')
+  if(selectMask&&(!turnCache||typeof selectMask!=='function'))throw Error('Dynamic seam indices require resident turn pages')
   if(turnCache&&!(performance120&&tileReuse))throw Error('Turn staging requires predictive terrain samples')
   // Free look can rotate across the whole map in one display interval.
   // Keep one stitched page per tile at its current LOD. A seam upgrade
@@ -388,7 +425,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
   const planner=performance120?createResidentPlanner(region,levels):null
   levels.fill(highest)
   let counter=0,created=0,dropped=0,bytes=0
-  const addr=(id,lod,mask)=>id+':'+lod+':'+mask
+  const addr=(id,lod,mask)=>id+':'+lod+':'+(selectMask?0:mask)
   function describe(id,nextId=-1,nextLod=0){
     const i=id%WORLD.side,j=Math.floor(id/WORLD.side)
     const lod=id===nextId?nextLod:levels[id]
@@ -402,22 +439,91 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
     }
     return {id,i,j,lod,mask,address:addr(id,lod,mask)}
   }
+  // Predict transitions in all directions. The coarser thresholds also
+  // depend on the finer level of each neighbour (the 2:1 limit).
+  const ahead=new Map(),margins=selectMask?new Float64Array(levels.length*highest):null
+  let streaming=false,aheadBytes=0,peakAhead=0,hits=0,reversals=0,delayed=0,replan=false,interest=null,firstLate=null
+  const aheadLimit=40*1024*1024
+  const entryFor=(p,g)=>({address:p.address,bytes:g.float.byteLength,lod:p.lod,mask:g.mask,last:counter,resource:upload(g)})
+  function forget(address,entry){
+    ahead.delete(address);aheadBytes-=entry.bytes;release(entry.resource)
+  }
+  function forecast(pose,list){
+    if(!current||!selectMask)return
+    streaming=true;replan=false
+    const needed=[],count=levels.length,side=WORLD.side
+    for(let k=0;k<highest;k++)for(let id=0;id<count;id++){
+      const t=planner.tiles[id],a=k*count+id,b=a-count
+      let d=t.d-t.boundaries[k]
+      if(k){
+        if(t.i)d=Math.min(d,margins[b-1])
+        if(t.i<side-1)d=Math.min(d,margins[b+1])
+        if(t.j)d=Math.min(d,margins[b-side])
+        if(t.j<side-1)d=Math.min(d,margins[b+side])
+      }
+      margins[a]=d
+      // Relief can collapse consecutive thresholds. Stage every crossed
+      // level inside the margin, including the destination of a double jump.
+      const lod=levels[id]<=k?k+1:k
+      const margin=lod===k?d:-d
+      if(margin>=120)continue
+      needed.push({id,i:t.i,j:t.j,lod,mask:0,address:addr(id,lod,0),margin})
+    }
+    // Cap the speculative GPU working set. Mandatory seams sort first.
+    let reserved=0
+    const keep=new Set()
+    for(const p of needed.sort((a,b)=>a.margin-b.margin)){
+      const n=LODS[p.lod],size=((n+1)**2+2*n)*(region.watershed?64:48)
+      if(reserved+size>aheadLimit)continue
+      reserved+=size;keep.add(p.address)
+      if(ahead.has(p.address))continue
+      const {i,j,lod,mask}=p
+      list.push({key:'tile:'+p.address,margin:p.margin,payload:{kind:'tile',i,j,lod,mask},
+        ready:()=>ahead.has(p.address)||cache.has(p.address),
+        install:({float,low,high})=>{
+          if(float.byteLength!==size)throw Error('Invalid streamed terrain page')
+          const entry=entryFor(p,{...p,float,low,high,index:indices(lod),stride:region.watershed?16:12})
+          ahead.set(p.address,entry);aheadBytes+=entry.bytes;peakAhead=Math.max(peakAhead,aheadBytes)
+        }})
+    }
+    interest=keep
+    for(const [address,entry] of ahead)if(!keep.has(address))forget(address,entry)
+  }
   function ensure(tile){
     if(cache.has(tile.address))return cache.get(tile.address)
-    const geometry=samples?samples.mesh(tile.i,tile.j,tile.lod,tile.mask):cellMesh(region,tile.i,tile.j,tile.lod,tile.mask)
-    const entry={address:tile.address,bytes:geometry.float.byteLength,lod:tile.lod,last:counter,resource:upload(geometry)}
+    let entry=ahead.get(tile.address)
+    if(entry){
+      ahead.delete(tile.address);aheadBytes-=entry.bytes;hits++
+      if(entry.reverse)reversals++
+    }else{
+      const g=samples?samples.mesh(tile.i,tile.j,tile.lod,selectMask?0:tile.mask):cellMesh(region,tile.i,tile.j,tile.lod,tile.mask)
+      entry=entryFor(tile,selectMask?seamGrid(g):g)
+    }
     cache.set(tile.address,entry);created++;bytes+=entry.bytes
     if(current){
       const previous=current[tile.id]
-      if(previous)retire(previous.address,previous)
+      if(previous){
+        // A grazing trajectory can cross back before a worker round trip.
+        // Keep the page we just left until the next distance plan expires it.
+        if(streaming&&aheadBytes+previous.bytes<=aheadLimit){
+          cache.delete(previous.address);bytes-=previous.bytes
+          previous.reverse=true;ahead.set(previous.address,previous)
+          aheadBytes+=previous.bytes;peakAhead=Math.max(peakAhead,aheadBytes)
+        }else retire(previous.address,previous)
+      }
       current[tile.id]=entry
     }
     return entry
   }
   function retire(address,entry){cache.delete(address);release(entry.resource);dropped++;bytes-=entry.bytes}
   return Object.freeze({
-    async primeTurns(x,z,yieldTask,progress){
+    forecast,
+    get replan(){return replan},
+    forecastStats:()=>({aheadPages:ahead.size,aheadBytes,peakAhead,aheadLimit,hits,reversals,delayed,firstLate}),
+    async primeTurns(x,z,yieldTask,progress,{stream=false}={}){
       if(!turnCache)return
+      streaming=false
+      for(const [address,entry] of ahead)forget(address,entry)
       const tiles=planCells(x,z,null,0,region),next=new Array(tiles.length)
       const active=new Set()
       current=null
@@ -437,7 +543,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
       // Preload approach samples outside the frame callback, including
       // when a title view has already drawn using this pager.
       planner.prepare(x,z,null,0,true)
-      for(let i=0;i<24&&samples.prefetch(planner.tiles,true);i++)await yieldTask()
+      if(!stream)for(let i=0;i<24&&samples.prefetch(planner.tiles,true);i++)await yieldTask()
       return {pages:cache.size,bytes}
     },
     plan(x,z,clips=null,{warm=false,viewCount=0}={}){
@@ -457,6 +563,23 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
         // base LOD. Each transition is atomic across affected visible edges.
         // The far mesh stays complete; no whole-world low-quality flash.
         const pending=planner?.pending??desired.filter(t=>t.lod!==levels[t.id])
+        // Adjacent boundaries can cross together. Once every destination
+        // is ready the full target is already a valid 2:1 mesh. Commit it
+        // without intermediate LOD states or order-dependent deferrals.
+        if(streaming&&pending.length&&pending.length<=uploadsPerFrame&&
+           pending.every(t=>ahead.has(addr(t.id,t.lod,0)))){
+          for(const t of pending){
+            levels[t.id]=t.lod
+            planner.descriptions[t.id]=undefined
+            for(const [dx,dz] of edgeNeighbors)if(validCell(t.i+dx,t.j+dz))
+              planner.descriptions[key(t.i+dx,t.j+dz)]=undefined
+          }
+          for(const t of pending){
+            ensure(describe(t.id))
+            upgradeVertices+=(LODS[t.lod]+1)**2
+          }
+          upgrades=pending.length;pending.length=0;replan=true
+        }
         pending.sort((a,b)=>Number(visible.has(b.id))-Number(visible.has(a.id))||
           Number(older(a))-Number(older(b))||(older(a)?b.d-a.d:a.d-b.d)||a.id-b.id)
         function older(t){return levels[t.id]<t.lod}
@@ -473,7 +596,14 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
           // indivisible seam update may be bigger: let it run alone instead
           // of showing mismatched edges or starving that tile indefinitely.
           if(vertices&&upgradeVertices&&upgradeVertices+vertices>vertexBudget){vertexBudgetDeferred++;continue}
+          if(streaming&&work.some(p=>!ahead.has(p.address))){
+            if(work.some(p=>!interest.has(p.address)))replan=true
+            firstLate??={frame:counter,id,lod:next,x,z}
+            delayed++
+            continue
+          }
           work.forEach(ensure)
+          if(streaming)replan=true
           // Only these descriptions depend on the changed LOD. Cache the
           // address, never the GPU resource, which may be evicted separately.
           if(planner)for(const p of packets)planner.descriptions[p.id]=p
@@ -489,6 +619,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
         if(!p)throw Error('Visible terrain is not stitched')
         if(!cache.has(p.address)){compulsoryBuilds++;compulsoryVertices+=(LODS[p.lod]+1)**2}
         const a=ensure(p);a.last=counter
+        if(selectMask&&a.mask!==p.mask){selectMask(a.resource,p.mask);a.mask=p.mask}
         draws.push(a.resource);lods[a.lod]++
         if(viewDraws&&(planner?planner.inView(t.id):shaded.has(t.id)))viewDraws.push(a.resource)
         if(levels[t.id]!==t.lod)missing++
@@ -498,7 +629,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
         for(const entry of oldest){if(cache.size<=maxPages)break;retire(entry.address,entry)}
       }
       if(cache.size>maxPages)throw Error('Configured page cache is smaller than the minimum visible tile set')
-      if(planner&&samples){
+      if(planner&&samples&&!streaming){
         // Only initial world staging can prime whole grids. Camera cuts,
         // subsequent settles and every live frame get at most 96 vertices.
         const launch=!current&&counter===1&&warm
@@ -510,6 +641,10 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
         lods}}
     },
     sampleStats:samples?.stats,prefetchStats:samples?.prefetchStats,
-    dispose(){current=null;samples?.dispose();for(const [address,entry] of cache)retire(address,entry)}
+    dispose(){
+      current=null;samples?.dispose()
+      for(const [address,entry] of ahead)forget(address,entry)
+      for(const [address,entry] of cache)retire(address,entry)
+    }
   })
 }
