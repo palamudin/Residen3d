@@ -1,9 +1,10 @@
 import {CLOUD,prepareCloudTextures,cloudRatio,cloudSun} from './cloud-field.mjs'
+import {SUPPORT_SIZE,prepareCloudSupport} from './cloud-support.mjs'
 import shader from './cloud-kernel.wgsl?raw'
 import {cloudBaseProfile} from './cloud-underbase.mjs'
 import {cooperate} from '../flight/load-tasks.mjs'
 
-export async function createCloudLayer(device,region,width,height,preset,{baseline=false,fullResolution=false,separateSkyHistory=false,baseVariant=null,headroom=false,signal}={}){
+export async function createCloudLayer(device,region,width,height,preset,{baseline=false,fullResolution=false,separateSkyHistory=false,baseVariant=null,headroom=false,cloudSDF=false,signal}={}){
   const mode=cloudRatio(preset,baseline),sun=cloudSun(),baseProfile=cloudBaseProfile(baseVariant)
   const sh=device.createShaderModule({label:'Tarmac optical cloud transport',code:shader})
   const info=await sh.getCompilationInfo()
@@ -11,7 +12,8 @@ export async function createCloudLayer(device,region,width,height,preset,{baseli
   if(invalid)throw Error('Tarmac cloud port line '+invalid.lineNum+': '+invalid.message)
   const [ray,sunPass]=await Promise.all(['rayField','sunMap'].map(entryPoint=>{
     const special=baseProfile.pipeline(entryPoint)
-    const compute=headroom?{module:sh,entryPoint,constants:{...special.constants,CLOUD_SKIP_EMPTY_SUPPORT:1}}:
+    const compute=headroom||cloudSDF?{module:sh,entryPoint,constants:{...special.constants,CLOUD_SKIP_EMPTY_SUPPORT:1,
+      ...(cloudSDF?{CLOUD_SUPPORT_SDF:1}:null)}}:
       {module:sh,entryPoint,...special}
     return device.createComputePipelineAsync({
       label:entryPoint==='rayField'?'Tarmac supported volume ray and water reflection':'Tarmac cloud-to-ground transmission',
@@ -19,14 +21,17 @@ export async function createCloudLayer(device,region,width,height,preset,{baseli
     })
   }))
   const source=await prepareCloudTextures(cooperate,signal)
+  const support=cloudSDF?await prepareCloudSupport(source,preset,{baseline,fold:baseProfile.description.baseRelief},cooperate,signal):null
   const create=(label,w,h=1,d=1,kind='2d',format='rgba8unorm',levels=1,storage=false)=>
     device.createTexture({label,dimension:kind,size:[w,h,d],format,mipLevelCount:levels,
       usage:GPUTextureUsage.TEXTURE_BINDING|(storage?GPUTextureUsage.STORAGE_BINDING:GPUTextureUsage.COPY_DST)})
   const v=create('Tarmac 3D billow & pore density',CLOUD.volumeSize,CLOUD.volumeSize,CLOUD.volumeSize,'3d','rgba8unorm',source.volume.length)
-  const w=create('Tarmac 2D weather dispersion',CLOUD.weatherSize,CLOUD.weatherSize)
+  const weatherSize=support?SUPPORT_SIZE:CLOUD.weatherSize
+  const w=create('Tarmac 2D weather dispersion',weatherSize,weatherSize,1,'2d','rgba8unorm',support?2:1)
   for(const [m,level] of source.volume.entries())device.queue.writeTexture({texture:v,mipLevel:m},level.data,
     {bytesPerRow:level.size*4,rowsPerImage:level.size},[level.size,level.size,level.size])
-  device.queue.writeTexture({texture:w},source.weather,{bytesPerRow:CLOUD.weatherSize*4},[CLOUD.weatherSize,CLOUD.weatherSize])
+  if(support)device.queue.writeTexture({texture:w},support,{bytesPerRow:SUPPORT_SIZE*4},[SUPPORT_SIZE,SUPPORT_SIZE])
+  device.queue.writeTexture(support?{texture:w,mipLevel:1}:{texture:w},source.weather,{bytesPerRow:CLOUD.weatherSize*4},[CLOUD.weatherSize,CLOUD.weatherSize])
   const target=(label,w,h)=>create(label,w,h,1,'2d','rgba16float',1,true)
   const div=fullResolution?1:2,dw=Math.ceil(width/div),dh=Math.ceil(height/div),sn=CLOUD.shadowSize
   const sky=target('Cloud radiance + transmission to geometry',dw,dh)
@@ -58,7 +63,8 @@ export async function createCloudLayer(device,region,width,height,preset,{baseli
   let last=-1,rayGroup=null
   return {
     description:{id:(baseline?CLOUD.id+'/uniform-march':CLOUD.id)+baseProfile.suffix,preset:mode.name,lowBaseMeters:CLOUD.min,
-      ...baseProfile.description,...(headroom?{emptySupportEarlyOut:true}:null),coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
+      ...baseProfile.description,...(headroom||cloudSDF?{emptySupportEarlyOut:true}:null),
+      ...(support?{cloudSDF:true,cloudSupportBytes:support.byteLength}:null),coverage:mode.cover,erosion:CLOUD.erosion,opticalAmbient:true,
       screen:[dw,dh],sunSteps:CLOUD.sunSteps,viewSteps:CLOUD.primarySteps,ambientSource:'Tarmac optical depth',shadowSteps:CLOUD.shadowSteps,
       integration:baseline?'uniform aligned midpoint':'fixed metre cells + footprint LOD',skyHistory:!separateSkyHistory},
     sky:skyView,sea:seaView,shadow:shadowView,stop:stopView,

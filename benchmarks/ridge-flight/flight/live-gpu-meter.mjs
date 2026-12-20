@@ -20,7 +20,7 @@ export function createLiveGpuMeter(device,{timestamps=false,reason=null,cap=CAP,
   const stride=align(cap*16),slots=[],undo=[],cmds=new WeakMap(),pending=new Set()
   let available=timestamps,why=reason??(available?null:'timestamp-query not exposed'),installed=false,closed=false
   let current=null,fill=null,submission=0,lastFrame=-1,resolve=null,readbacks=0,saturated=0,paired=0
-  const recentPairs=new Set(),pairRing=[]
+  const recentPairs=new Set(),pairRing=new Array(8192)
   function remember(view,item,row){
     for(const p of row.passes){
       if(p.status!=='pending')continue
@@ -32,8 +32,9 @@ export function createLiveGpuMeter(device,{timestamps=false,reason=null,cap=CAP,
         const key=a+':'+b
         if(recentPairs.has(key)){result.status='repeated';result.nanos=null}
         else{
-          recentPairs.add(key);pairRing.push(key);paired++
-          if(pairRing.length>8192)recentPairs.delete(pairRing.shift())
+          const index=paired%pairRing.length
+          if(paired>=pairRing.length)recentPairs.delete(pairRing[index])
+          recentPairs.add(key);pairRing[index]=key;paired++
         }
       }
       Object.assign(p,result)

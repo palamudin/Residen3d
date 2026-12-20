@@ -59,6 +59,7 @@ export async function initializeOpenOcean(device,preset,artifacts,runtimeFactory
       batch.submit()
     }
     return {
+      get surfaceTick(){return ready?tick:null},
       profile,params,surface:surface.gpuBuffer,foam:foam.map(b=>b.gpuBuffer),caustics:caustics.gpuBuffer,
       async advance(target,x,z,{signal,progress}={}){
         if(closed)throw Error('Ocean FFT session closed')

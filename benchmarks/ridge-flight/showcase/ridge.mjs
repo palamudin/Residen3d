@@ -37,7 +37,7 @@ async function wasm(name,signal){
   return r.arrayBuffer()
 }
 export async function ridgeShowcase(canvas,{
-  residentGraph,headroom=false,sharedSea=false,pairedSun=false,detail=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
+  residentGraph,performance120=false,cloudSDF=performance120,headroom=false,sharedSea=false,pairedSun=false,detail=false,cloudPreset=0,cloudQA=null,flora=true,signal,onProgress,
   oceanFactory=defaultOceanFactory,createLiveMeter=null,wantProof=false,
   makeLand=buildLand,makeMaterials=ridgeMaterialArrays,makeRegion=createRidgeRegion,
   forestFactory,plantAssetFactory,meadowFactory=meadow,giPage=null
@@ -75,11 +75,11 @@ export async function ridgeShowcase(canvas,{
       pass.setPipeline(terrainCaster.program);pass.setBindGroup(1,terrainCaster.bindingen)
       return land.geometry(pass,headroom?ridgeCullPlanes(light):null)
     })
-    clouds=await createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,headroom,signal})
+    clouds=await createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,headroom,cloudSDF,signal})
     clouds.bindDepth(opaqueDepth)
     land.bindCloud(clouds.shadow)
     contactStage=await createContact(gpu,canvas.width,canvas.height,opaqueDepth)
-    if(sharedSea&&gpu.ocean)sea=await createSeaVisibility(gpu,canvas,contactStage,opaqueDepth)
+    if(sharedSea&&gpu.ocean)sea=await createSeaVisibility(gpu,canvas,contactStage,opaqueDepth,performance120)
     lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:typeof giPage==='function'?giPage(region):giPage})
     let authorMeadow=null
     if(flora){
@@ -100,7 +100,7 @@ export async function ridgeShowcase(canvas,{
         if(!flyerStage)flyerStage=await (await import('../flight/flyer/first-person-gpu.mjs')).createFlyerStage(gpu,signal)
       },
       name:'Ridge — Cloudsurf',domain,clouds:clouds.description,adapter:gpu.adapterInfo,
-      sharedSea:!!sea,seaBytes:sea?.bytes??0,
+      performance120,sharedSea:!!sea,seaBytes:sea?.bytes??0,
       headroom,pairedSun,groveFill:region.growth??0,surfaceProfile:RIDGE_SURFACE,ocean:gpu.ocean?.profile??null,heightAt:region.heightAt,groundStart:()=>ridgeGroundStart(region.heightAt,domain),
       lightReceipt:lighting.workerReceipt,liveMeter:gpu.liveMeter,interactiveSupported:gpu.interactiveSupported,
       setRenderLane:gpu.setRenderLane,reset:gpu.resetHistory,dispose:stop,
@@ -174,6 +174,7 @@ export async function ridgeShowcase(canvas,{
           pass.setPipeline(weather.program);pass.setBindGroup(1,weatherMat);pass.draw(3)
         }],{...flags,afterPresent,...(reflectionList?{reflectionLandscape:reflectionList}:null),cpuStarted:begin,reportSubmit:Boolean(perf)||Boolean(flags.startup)}))
         if(fatal)throw fatal
+        if(result?.submitted)sea?.submitted()
         const counters={geometry:{viewTriangles,reflectionTriangles,sunTriangles:shadow.submitted.map(x=>x.terrainTriangles??land.triangles)},terrain:{cells:land.batches,authored:true,triangles:land.triangles,batches:land.batches},foliage:crowns?.stats??null,grass:receipt?.grass??null}
         return {...result,queueDepth,perfCounters:counters,water,lighting:light,shadow,heat,
           cloudReady:clouds.description.id,flora:counter(crowns),grass:receipt?.grass??null,

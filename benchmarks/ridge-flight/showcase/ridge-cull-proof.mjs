@@ -1,5 +1,5 @@
 // CPU-only proof against the pinned Ridge GLB, mesh assembler and real 93s
-// route. Run after asset setup: node showcase/ridge-cull-proof.mjs
+// route. Run after asset setup: node showcase/ridge-cull-proof.mjs [60|120]
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -8,7 +8,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {assemble} from '../vendor/ridge/src/coast/scene.js'
 import {createStockCamera} from '../graph/camera-stock.mjs'
 import {terrainHeight} from '../flight/terrain.mjs'
-import {ridgeBenchmarkSchedule} from '../flight/ridge-benchmark.mjs'
+import {RIDGE_BENCH,benchmarkProfile,ridgeBenchmarkSchedule} from '../flight/ridge-benchmark.mjs'
 import {replayer} from '../flight/tape.mjs'
 import {sunFrames} from './lighting/sun-frame.mjs'
 import {prepareRidgeBatch,ridgeCullPlanes,ridgeInstanceRuns} from './ridge-cull.mjs'
@@ -89,7 +89,9 @@ for(const {p,records,count,kind,packets} of batches){
 }
 const snapshot=()=>({triangles:0,vertexInputs:0,draws:0,peakTriangles:0,peakDraws:0})
 const results=Object.fromEntries(options.map(n=>[n,{view:snapshot(),reflection:snapshot(),sunNear:snapshot(),sunFar:snapshot()}]))
-const keys=Object.keys(results[8]),frames=ridgeBenchmarkSchedule(93,record)
+const hz=Number(process.argv[2]??RIDGE_BENCH.hz)
+const keys=Object.keys(results[8]),frames=ridgeBenchmarkSchedule(93,record,benchmarkProfile(RIDGE_BENCH,hz))
+assert.equal(frames.length,93*hz)
 const base={triangles:batches.reduce((n,b)=>n+b.tri*b.count,0),vertexInputs:batches.reduce((n,b)=>n+b.vertices*b.count,0),draws:batches.length}
 assert.equal(base.triangles,19644162)
 const stage=(pose,t)=>{
@@ -128,5 +130,5 @@ for(const blocks of Object.values(results))for(const r of Object.values(blocks))
   r.draws=medianLike(r.draws/frames.length)
 }
 assert(Object.values(results[64]).every(r=>r.triangles<base.triangles&&r.peakTriangles<=base.triangles))
-console.log(JSON.stringify({kind:'ridge-cull CPU-only geometry receipt',frames:frames.length,assets:batches.length,
+console.log(JSON.stringify({kind:'ridge-cull CPU-only geometry receipt',hz,frames:frames.length,assets:batches.length,
   testedVertices:testedPositions,baselinePerPass:base,averageByBlockSize:results,elapsedHostProofMs:Math.round(performance.now()-begin)},null,2))

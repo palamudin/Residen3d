@@ -4,6 +4,10 @@ const stopped=()=>new DOMException('Stopped','AbortError')
 // accrual of fixed simulation intervals after the scene has been staged.
 export function flightGate({step=1/120,budget=12,request=fn=>requestAnimationFrame(fn),cancel=id=>cancelAnimationFrame(id)}={}){
   let loaded=false,paused=false,hidden=false,last=null,debt=0,epoch=0,waiting=null
+  // Rounded callback timestamps (8.3, 16.7, 25.0 ms) otherwise turn
+  // steady 120 Hz delivery into 0, 2, 1 pilot steps. Allow at most 0.2 ms
+  // of lead at a boundary. Keep negative debt so this never adds time.
+  const tolerance=Math.min(.0002,step/40)
   const running=()=>loaded&&!paused&&!hidden
   function invalidate(){
     last=null;debt=0;epoch++
@@ -48,10 +52,15 @@ export function flightGate({step=1/120,budget=12,request=fn=>requestAnimationFra
     },
     ticks(frame,remaining){
       if(!this.permit(frame.version))return 0
-      const now=frame.timestamp
-      if(last!==null)debt+=Math.max(0,now-last)/1000
+      const now=frame.timestamp,elapsed=last===null?0:Math.max(0,now-last)/1000
+      debt+=elapsed
       last=now
-      const n=Math.max(0,Math.min(budget,remaining,Math.floor(debt/step)))
+      // Only borrow toward this callback's normal step count. At 119.88 Hz
+      // an occasional second tick is due, but taking it early can cause a
+      // duplicate pose on the very next callback.
+      const normal=Math.ceil((elapsed-tolerance)/step)
+      const allowance=debt<normal*step?tolerance:0
+      const n=Math.max(0,Math.min(budget,remaining,Math.floor((debt+allowance)/step)))
       debt-=n*step
       return n
     }

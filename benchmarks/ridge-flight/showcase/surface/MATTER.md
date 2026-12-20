@@ -4,7 +4,8 @@ Run `node run.mjs --showcase-fft` from `benchmarks/ridge-flight`. Open [Rocky Co
 
 | URL option | Rocky Coast |
 | --- | --- |
-| Omit `matter` | Original terrain and lighting |
+| Omit `matter` | Original terrain and lighting in Standard, adaptive Matter with `profile=120` |
+| `&matter=0` | Force original terrain and lighting in either profile |
 | `&matter=full` | Matter rocks with all material layers evaluated |
 | `&matter=1` | Same Matter rocks, skipping layers with zero contribution |
 | `&sunfilter=4` | Independent four-sample sunlight filter, also available on Ridge |
@@ -15,7 +16,7 @@ The original lighting filter uses nine comparison samples per active band. The f
 
 Open [Rocky Coast benchmark](http://127.0.0.1:8765/wingsuit.html?menu=benchmark&showcase=1&terrain=rocky&matter=1) and select **Run Rocky coast · 90 s**. Keep the tab visible. Asset staging and 60 warmup frames precede the 90 seconds of simulated flight. The benchmark retries submissions under load, so it may run longer.
 
-The result shows **PASS** or lists the failed checks. **Save benchmark JSON** includes the observations under `functionality.checks` (under `coast.functionality.checks` in the combined run). Ten checks cover the requested renderer and material, the ordered 5,400 poses, boost and thermal response, terrain, reflected terrain, both shadow bands, irradiance readiness, woodland and meadow draws, and FFT steps. The checks use the completed submission journal. GPU timestamps and visual fidelity are evaluated separately.
+The result shows **PASS** or lists the failed checks. **Save benchmark JSON** includes the observations under `functionality.checks` (under `coast.functionality.checks` in the combined run). The checks cover the requested renderer and material, all 5,400 poses at 60 Hz or 10,800 at 120 Hz, boost and thermal response, terrain, reflected terrain, both shadow bands, irradiance readiness, woodland and meadow draws, and FFT steps. The checks use the completed submission journal. GPU timestamps and visual fidelity are evaluated separately.
 
 For an additional keyboard and replay test, leave the FFT server running and use `node flight/live-check.mjs` from `benchmarks/ridge-flight`. It needs Chrome and Playwright locally or on `NODE_PATH`. Optional arguments are `--port 8765` and `--out <existing-directory>`. This short test disables vegetation, checks the rock asset requests, boosts, pauses, resumes, exports the flight, imports it and compares the replay's final pilot state with the live recording.
 
@@ -38,6 +39,31 @@ The file is headerless and row-major, with 1,024 bytes per row. Basalt occupies 
 
 In a renderer that decodes sRGB on sample, avoid a second conversion. To reproduce Cloudsurf's blend exactly, keep the conversion after blending. Filter each rock separately or clamp the footprint within its tile. Mip 7 is the single-texel average of a rock. Mip 8 of the combined atlas would mix unrelated materials.
 
+## Measuring layer skips
+
+Both Matter profiles now look up the horizontal blend weight once per fragment when needed. Sward, soil and the horizontal scrub projection use that same world coordinate. The other scrub projections retain their own weights. Adaptive also follows the pigment mix backwards through water, road, sediment and shoreline. Fully wet pixels still sample rock and asphalt roughness where they affect gloss. Dry pixels skip ripple and water tint. A weight must be exactly zero or one to suppress its unused input. Intermediate and extrapolated masks keep contributing layers.
+
+After the normal Ridge setup, run the optional check below from `benchmarks/ridge-flight` using Python with NumPy and wgpu. Pass `--baseline` with a trusted copy of the preceding `showcase/surface` directory to compare both shader generations. The script imports its shader composer and reads its WGSL. Omit the argument to compare the current full and adaptive variants.
+
+```sh
+python showcase/surface/matter-sample-check.py --baseline path/to/old/showcase/surface
+```
+
+The test draws five 512 × 512 orthographic views of Rocky's finest terrain cells with 4× MSAA, the baked Matter atlas and synthetic lighting and auxiliary textures. A separate stress sheet mixes masks in 4,096 squares. It compares linear RGBA16F and ambient RGBA8 against the reference within one representable step per channel. A second draw counts material texture calls in WGSL, including field lookups. Instrumentation must leave both output targets unchanged.
+
+The following run used the `5ae57b6` baseline, NumPy 2.5.4, wgpu 0.31.1 and Mesa llvmpipe. Values are mean logical calls per resolved pixel. Hardware may merge calls, execute neighboring lanes or spend time on branches. Use the browser comparison below to measure GPU time.
+
+| Fixture | Earlier adaptive | New adaptive | Linear pixels changed from earlier adaptive |
+| --- | ---: | ---: | ---: |
+| Rock | 11.624 | 10.861 | 0 |
+| Road | 12.765 | 11.924 | 0 |
+| Lake | 8.531 | 7.769 | 2 |
+| Uplands | 18.697 | 17.461 | 0 |
+| Sea | 6.301 | 6.163 | 0 |
+| Synthetic stress sheet | 15.956 | 11.286 | 0 |
+
+Across the five real terrain cells, mean material calls fell from 11.584 to 10.836 (6.46%). The two changed pixels each moved by one half-float step. Against the current full reference, 35 of 1,310,720 pixels changed by at most one step. Ambient outputs matched throughout. Full references matched across revisions and went from 26 to 24 calls per pixel.
+
 ## Terrain measurements
 
 Run `node run.mjs --setup-only` first. The optional hardware check uses Chrome and Playwright available locally or on `NODE_PATH`. It starts its own loopback server. Choose `rock`, `road`, `lake`, `sea` or `uplands`.
@@ -49,7 +75,7 @@ node showcase/surface/matter-check.mjs --route rock --timing
 
 The first command compares raw RGB values with the preceding variant at each checkpoint. Omit `--shots` to skip PNG output. It checks triangle counts and flags adaptive versus full Matter differences above one 8-bit channel level. The second command takes GPU timestamps without image readback. It emits JSON lines with samples in the order `[tick, viewMs, reflectionMs]`.
 
-On an RTX 4090 with Chrome 159.0.8154.59, Residen3d C/Wasm, Cloudy, 1920 × 1080, the mean **sum of view and reflection opaque pass times** was as follows. These focused runs enabled live irradiance and disabled vegetation and the FFT ocean. Each cell averages two 63-frame sequences with 16 warmup frames per run. The second round reverses the variant order.
+The following RTX 4090 results predate the layer changes above. With Chrome 159.0.8154.59, Residen3d C/Wasm, Cloudy, 1920 × 1080, the mean **sum of view and reflection opaque pass times** was as follows. These focused runs enabled live irradiance and disabled vegetation and the FFT ocean. Each cell averages two 63-frame sequences with 16 warmup frames per run. The second round reverses the variant order.
 
 | Route | Original | Full Matter | Adaptive Matter | Adaptive with four-sample sun |
 | --- | ---: | ---: | ---: | ---: |

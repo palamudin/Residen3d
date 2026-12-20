@@ -777,3 +777,51 @@ test('cloud-base pipeline shares densities with direct sunlight and changes no l
   }
   outcomes.slice(1).forEach(rows=>assert.deepEqual(rows,outcomes[0]))
 })
+
+test('120 Rocky flight keeps all camera passes and repacks shared FFT heights only on changed ocean ticks',async()=>{
+  const {flightProfile}=await import('../flight/target-120.mjs')
+  const settings=flightProfile(new URLSearchParams('profile=120'),true)
+  globalThis.GPUTextureUsage={TEXTURE_BINDING:1,COPY_DST:2,RENDER_ATTACHMENT:4,STORAGE_BINDING:8,COPY_SRC:16}
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,VERTEX:4,INDEX:8,UNIFORM:16}
+  globalThis.GPUShaderStage={VERTEX:1}
+  globalThis.createImageBitmap=async blob=>({width:64,height:64,bytes:bytes(await blob.arrayBuffer()),close(){}})
+  globalThis.fetch=async url=>new Response(await readFile(typeof url==='string'?
+    new URL(url.startsWith('./coast')?'../vendor/ridge/public/'+url.slice(2):url,import.meta.url):url))
+  const {canvas,device,commands}=fake()
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{gpu:{
+    requestAdapter:async()=>({info:{isFallbackAdapter:false},requestDevice:async()=>device}),
+    getPreferredCanvasFormat:()=> 'bgra8unorm'
+  }}})
+  const region=createRegion(undefined,'rocky'),giPage=buildTerrainTransport(region,lightOrigin(3180,7750))
+  const residentGraph=await createResidentGraph(await readFile(new URL('../graph/graph.wasm',import.meta.url)))
+  const oceanFactory=async gpu=>{
+    const buffer=()=>gpu.createBuffer({size:16})
+    return {profile:{name:'fixture'},params:buffer(),surface:gpu.createBuffer({size:6*65536*16}),foam:[buffer(),buffer()],caustics:buffer(),
+      release(){},surfaceTick:null,async advance(tick){this.surfaceTick=tick;return {tick}}}
+  }
+  const backend=await expandedBackend(canvas,{...settings,region,cloudPreset:1,giPage,residentGraph,oceanFactory})
+  try{
+    const pilot=createPilot({domain:backend.domain,heightAt:backend.heightAt})
+    assert.equal(backend.clouds.cloudSDF,true)
+    assert.equal(backend.performance120,true)
+    assert.equal(backend.matter,'adaptive')
+    assert.equal(backend.sharedSea,true)
+    assert.ok(backend.tilePrefetchStats)
+    for(let tick=0;tick<4;tick++){
+      if(tick)pilot.step(IDLE)
+      commands.length=0
+      const frame=await backend.frame(pilot.pose(),tick/120,{interactive:true,worldTick:tick})
+      assert.equal(frame.submitted,true)
+      assert.equal(frame.shadow.submitted.length,2)
+      assert.equal(frame.water.tick,Math.floor(tick/2))
+      assert.ok(frame.stream.active>0&&frame.lighting.ready)
+      const ops=commands.at(-1)[0]
+      const labels=ops.filter(x=>x[0]==='compute command descriptor').map(x=>x[1].label)
+      assert.deepEqual(labels,[seaPass,'Contact ambient horizon','Cloud view and sea radiation'])
+      const sea=ops.findIndex(x=>x[1]?.label===seaPass)
+      const end=ops.findIndex(x=>x[1]?.label==='Contact ambient horizon')
+      const calls=ops.slice(sea,end).filter(x=>x[0]==='dispatch')
+      assert.deepEqual(calls,tick%2?[['dispatch',240,135]]:[['dispatch',256,undefined],['dispatch',240,135]])
+    }
+  }finally{backend.dispose()}
+})

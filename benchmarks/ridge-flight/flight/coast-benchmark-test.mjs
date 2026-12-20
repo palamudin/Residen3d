@@ -60,9 +60,9 @@ function fixture(){
       if(reject){reject=false;return {submitted:false,backpressure:true,queueDepth:2}}
       const id=++nextId,tick=opts.worldTick,n=coastLeg(tick)
       tag.submissions.push({id,at:clock+.2,label:'Main draw encode + submit',commandBuffers:1,passIds:[],foreign:0})
-      return {submitted:true,submitAt:clock+.2,queueDepth:1,cloudReady:CLOUD.id,water:{tick:tick/2},
+      return {submitted:true,submitAt:clock+.2,queueDepth:1,cloudReady:CLOUD.id,water:{tick:Math.floor(tick/2)},
         shadow:{submitted:[{},{}]},grass:{workers:4},flora:{missing:0},stream:{ready:n!==2,active:34},
-        perfWork:{giReady:true,waterSteps:1,terrainPending:n===2?5:0,foliagePending:0,meadowPending:n===2},
+        perfWork:{giReady:true,waterSteps:1-tick%2,terrainPending:n===2?5:0,foliagePending:0,meadowPending:n===2},
         perfCounters:{terrain:{cells:34,triangles:93000},grass:{draws:n===2?2:0,primaryBlades:n===2?4800:0},
           foliage:{primaryImpostors:100},geometry:{viewTriangles:93000,reflectionTriangles:93000,sunTriangles:[2000,16000]}}}
     }
@@ -72,7 +72,7 @@ function fixture(){
 }
 
 test('FFT comparison pairs full GPU frames and separates changed stream work',async()=>{
-  async function record(sharedSea){
+  async function record(sharedSea,hz=60){
     const f=fixture(),{liveMeter,frame}=f.backend
     Object.assign(f.backend,{sharedSea,seaBytes:sharedSea?11440132:0})
     liveMeter.status=()=>({timestamps:true})
@@ -93,7 +93,7 @@ test('FFT comparison pairs full GPU frames and separates changed stream work',as
       measure('Sky + sea color (shared)',sharedSea?500000:1000000)
       return result
     }
-    return runCoastBenchmark({...f.options,expectedGraphics:{matter:null,sunTaps:9,sharedSea}})
+    return runCoastBenchmark({...f.options,hz,expectedGraphics:{matter:null,sunTaps:9,sharedSea}})
   }
   const a=await record(false),b=await record(true)
   const [r]=compareFlights(a,b).routes
@@ -107,6 +107,48 @@ test('FFT comparison pairs full GPU frames and separates changed stream work',as
   assert.throws(()=>compareFlights(a,b),/Different graphics/)
   b.route.poseSha256='0'.repeat(64)
   assert.throws(()=>compareFlights(a,b),/Different pose/)
+  const c=await record(false,120),d=await record(true,120)
+  const [both]=compareFlights(c,d).routes
+  assert.equal(both.hz,120)
+  assert.equal(both.submitted,10800)
+  assert.equal(both.commonTimings.views,10799)
+  assert.equal(both.matchingWork.views,10798)
+  assert.throws(()=>compareFlights(a,d),/Different protocol/)
+})
+
+test('120 Hz Rocky follows 10,800 ticks while keeping 5,400 FFT updates and the original 60 Hz trajectory',async()=>{
+  const f=fixture(),baseline=await runCoastBenchmark(fixture().options)
+  const expectedGraphics={matter:'adaptive',sunTaps:9,performance120:true,cloudSDF:true}
+  Object.assign(f.backend,{performance120:true,matter:'adaptive'})
+  f.backend.clouds.cloudSDF=true
+  f.backend.tilePrefetchStats=()=>({completed:7})
+  const r=await runCoastBenchmark({...f.options,hz:120,expectedGraphics})
+  assert.equal(r.functionality.passed,true)
+  assert.equal(r.graphics.performance120,true)
+  assert.deepEqual(r.tilePrefetch,{completed:7})
+  assert.ok(!('tilePrefetch' in baseline))
+  assert.ok(r.graphics.optimization.includes('cloud-sdf/1'))
+  assert.equal(checkCoastFunctionality(r,{...expectedGraphics,performance120:false}).passed,false)
+  assert.equal(checkCoastFunctionality(r,{...expectedGraphics,cloudSDF:false}).passed,false)
+  assert.equal(r.route.pinnedScene.hz,120)
+  assert.equal(r.route.pinnedScene.id,r.protocol)
+  assert.notEqual(r.protocol,COAST_BENCH.id)
+  assert.equal(r.route.reference60PoseSha256,baseline.route.poseSha256)
+  assert.deepEqual(r.route.final,baseline.route.final)
+  assert.deepEqual(r.route.legs.map(q=>q.submitted),[2700,2700,2700,2700])
+  assert.equal(r.route.legs[0].queueRejected,1)
+  assert.equal(r.route.legs[2].meadowPendingFrames,2700)
+  assert.equal(r.route.submitted,10800)
+  assert.equal(r.summary.submitted.count,10799)
+  assert.ok(Math.abs(r.summary.submitted.fps-120)<1e-6)
+  assert.equal(r.timing.gpuFrameTotalsComplete,false)
+  assert.equal(r.timing.gpuSampleCoverage,0)
+  const fft=r.journal.columns.frames.indexOf('FFT-steps')
+  assert.ok(r.journal.frames.slice(1).every((row,i)=>row[1]===i+1&&row[fft]===i%2))
+  assert.equal(r.functionality.checks.find(c=>c.name==='FFT ocean').observed.activeFrames,5400)
+  // A shifted series with the correct number of FFT updates still fails.
+  r.journal.frames[1][fft]=1;r.journal.frames[2][fft]=0
+  assert.deepEqual(checkCoastFunctionality(r,expectedGraphics).checks.filter(c=>!c.passed).map(c=>c.name),['FFT ocean'])
 })
 
 test('streamed receipt keeps ordered poses, partial page upgrades, worker waits, and backpressure separate',async()=>{

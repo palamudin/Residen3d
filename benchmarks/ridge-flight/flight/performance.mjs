@@ -1,3 +1,4 @@
+import {budgetStats} from './target-120.mjs'
 export const PERF_WINDOW=2048
 export const PERF_CAPTURE_LIMIT=32768
 export const PERF_DEFINITION=Object.freeze({
@@ -12,9 +13,9 @@ export const PERF_DEFINITION=Object.freeze({
 })
 const mean=v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null
 function stats(values){
-  const sorted=values.filter(x=>Number.isFinite(x)&&x>=0).sort((a,b)=>a-b)
+  const valid=values.filter(x=>Number.isFinite(x)&&x>=0),budget=budgetStats(valid),sorted=valid.sort((a,b)=>a-b)
   const p=q=>sorted.length?sorted[Math.max(0,Math.ceil(q*sorted.length)-1)]:null
-  return {count:sorted.length,mean:mean(sorted),p50:p(.5),p95:p(.95),p99:p(.99),p999:p(.999)}
+  return {...budget,count:sorted.length,mean:mean(sorted),p50:p(.5),p95:p(.95),p99:p(.99),p999:p(.999)}
 }
 export function cadence(values){
   const intervals=values.filter(x=>Number.isFinite(x)&&x>0),s=stats(intervals),n=intervals.length
@@ -86,19 +87,23 @@ export function createFlightPerformance({now=()=>performance.now(),capacity=PERF
         }
       }
     },
-    snapshot(status,filterSegment=segment){
+    snapshot(status,filterSegment=segment,detailLimit=Infinity){
       const frames=rows().filter(r=>r.segment===filterSegment),same=frames.slice(1),callbacks=cadence(same.map(x=>x.rafInterval))
       const sends=frames.filter(x=>x.submitAt!==null)
       const submitted=cadence(sends.slice(1).map((r,i)=>r.submitAt-sends[i].submitAt))
       const phase=new Map(),gpuPasses=new Map(),workerRows=new Map(),gpuFrames=[],worker=[],workerWalls=[],queue=[]
       let gpuSum=0,queueFull=0,accepted=0,rejected=0,skipped=0,gpuMissing=0,gpuComplete=0,gpuMixed=0,onlyZero=0,foreign=0
+      // Per-pass sorting of thousands of samples in the live HUD caused
+      // periodic main-thread spikes. Only limit the on-screen breakdown.
+      // Exports and aggregate percentiles keep the entire window.
+      const detailAfter=frames.at(-1)?.id-detailLimit
       const gpuStatus={}
       for(const r of frames){
         if(r.outcome==='submitted')accepted++
         else if(r.backpressure)rejected++
         else skipped++
         if(r.queue!==null){queue.push(r.queue);queueFull+=Number(r.queue>=2)}
-        for(const c of r.cpu)append(phase,c.scope+'/'+c.name,c.ms)
+        if(r.id>detailAfter)for(const c of r.cpu)append(phase,c.scope+'/'+c.name,c.ms)
         const w=r.worker
         if(w?.cpuWallMs>0&&w.rows?.length&&w.rows.every(x=>Number.isFinite(x.computeMs)&&x.computeMs>=0)){
           worker.push(w.rows.reduce((sum,x)=>sum+x.computeMs,0)/(w.cpuWallMs*w.rows.length));workerWalls.push(w.cpuWallMs)
@@ -112,9 +117,9 @@ export function createFlightPerformance({now=()=>performance.now(),capacity=PERF
         let total=0,count=0
         for(const p of passes)if(usable(p)){
           const key=/cuda|unclassified|unnamed/i.test(p.name)&&p.phase!==p.name?p.phase+' / '+p.name:p.name
-          append(gpuPasses,key,p.nanos/1e6);total+=p.nanos/1e6;count++
+          if(r.id>detailAfter){append(gpuPasses,key,p.nanos/1e6);gpuSum+=p.nanos/1e6}
+          total+=p.nanos/1e6;count++
         }
-        gpuSum+=total
         if(!count&&r.submitAt!==null)gpuMissing++
         else if((unknown||count!==passes.length)&&count)gpuMixed++
         else if(r.submitAt!==null&&count&&total>0){gpuComplete++;gpuFrames.push(total)}

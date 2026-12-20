@@ -1,6 +1,7 @@
 override CLOUD_BASE_SHAPE:bool=false;
 override CLOUD_BASE_LIGHT:bool=false;
 override CLOUD_SKIP_EMPTY_SUPPORT:bool=false;
+override CLOUD_SUPPORT_SDF:bool=false;
 const LOW_CLOUD_BASE_M:f32=600.;
 const LOW_CLOUD_BASE_KM:f32=LOW_CLOUD_BASE_M*.001;
 
@@ -23,7 +24,25 @@ struct CloudInput {
 @group(1) @binding(1) var<storage,read> groundHeight:array<f32>;
 
 fn sat(x:f32)->f32 { return clamp(x,0.,1.); }
-fn map(p:vec2f)->vec4f { return textureSampleLevel(weatherMap,repeatSampler,p,0.); }
+// The optional unfiltered support atlas occupies level 0. The original
+// repeat-filtered 192² weather remains intact, one mip higher in that case.
+fn map(p:vec2f)->vec4f {
+  return textureSampleLevel(weatherMap,repeatSampler,p,select(0.,1.,CLOUD_SUPPORT_SDF));
+}
+fn outsideCloudSupport(p:vec3f)->bool {
+  // Dense overcast rarely misses on the lower deck. Skip the extra load.
+  if cfg.sunCover.w>=.7 && p.y<3.54 { return false; }
+  let uv=p.xz/32.;
+  // Beyond the bake's f32 coordinate guard take the exact density path.
+  if any(abs(uv)>vec2f(64.)) { return false; }
+  let size=vec2i(textureDimensions(weatherMap,0));
+  let tile=min(vec2i(fract(uv)*vec2f(size)),size-1);
+  let slabKm=textureLoad(weatherMap,tile,0)*5.10;
+  // Signed vertical distance inside a single advected column. Inverted
+  // intervals are empty. Never step across a tile or move a sample.
+  let sd=max(slabKm.xz-p.y,p.y-slabKm.yw);
+  return min(sd.x,sd.y)>.0001;
+}
 fn weather(p:vec2f)->vec2f {
   let uv=p/32.;
   let offset=vec2f(.361,.217);
@@ -63,6 +82,7 @@ fn cloudDensityAt(world:vec3f,eye:vec3f,clock:f32,stableLod:f32,footprint:f32)->
   let speedScale=1.+.24*smoothstep(3.54,3.80,h);
   let p=vec3f(world.x*.001,h,-world.z*.001)+vec3f(4.7,0.,10.8)+
     vec3f(cfg.wind.x,0.,-cfg.wind.y)*(clock*.001*speedScale);
+  if CLOUD_SUPPORT_SDF && outsideCloudSupport(p) { return 0.; }
   let w=weather(p.xz);
   let flatness=cfg.controls.x;
   // Broken middle deck: holes are coherent down the depth of a weather

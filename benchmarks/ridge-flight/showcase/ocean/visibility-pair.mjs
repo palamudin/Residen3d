@@ -7,11 +7,12 @@ import {pathToFileURL} from 'node:url'
 
 const weather='Sky + sea color (shared)',visibility='FFT wave packing and visibility'
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
-const lengths=new Map([['cloudsurf-integrated-ridge-performance/1',5580],['cloudsurf-rocky-performance/1',5400]])
+const seconds=new Map([['cloudsurf-integrated-ridge-performance/1',93],['cloudsurf-rocky-performance/1',90]])
 
 function poses(data,shared){
   const {route,graphics,journal,summary,timing,kind}=data
-  const n=lengths.get(kind)
+  assert.ok(route.hz===60||route.hz===120,'Unknown flight sample rate')
+  const n=seconds.get(kind)*route.hz,step=120/route.hz
   assert.ok(n&&timing.fullWorkload&&timing.gpuPassTimingsAvailable,'Need a full hardware run with GPU timestamps')
   assert.equal(data.adapter.isFallbackAdapter,false)
   assert.equal(graphics.sharedSea,shared,'Supply per-sample first, shared second')
@@ -25,7 +26,7 @@ function poses(data,shared){
   const {frames,submissions,gpuPasses,names}=journal
   const rows=new Map()
   for(const f of frames)if(names[f[7]]==='submitted'){
-    assert.equal(f[1],(rows.size+1)*2,'Out of sequence physics tick')
+    assert.equal(f[1],(rows.size+1)*step,'Out of sequence physics tick')
     rows.set(f[0],{work:[f[1],...f.slice(8)],valid:true,total:0,weather:null,visibility:shared?null:0})
   }
   assert.equal(rows.size,n)
@@ -69,6 +70,7 @@ function compare(a,b){
   assert.match(a.sourceSha256,/^[0-9a-f]{64}$/)
   for(const key of ['kind','protocol','sourceSha256','adapter','browser'])
     assert.deepEqual(a[key],b[key],'Different '+key)
+  assert.equal(a.route.hz,b.route.hz,'Different flight sample rates')
   for(const key of ['controlsSha256','scheduleSha256','poseSha256']){
     assert.match(a.route[key],/^[0-9a-f]{64}$/)
     assert.equal(a.route[key],b.route[key],'Different '+key)
@@ -89,7 +91,7 @@ function compare(a,b){
   }
   assert.ok(timed.length,'No common complete GPU timings')
   const {controlsSha256,scheduleSha256,poseSha256}=a.route
-  return {kind:a.kind,sourceSha256:a.sourceSha256,controlsSha256,scheduleSha256,poseSha256,
+  return {kind:a.kind,hz:a.route.hz,sourceSha256:a.sourceSha256,controlsSha256,scheduleSha256,poseSha256,
     adapter:a.adapter,browser:a.browser,viewport:a.viewport,submitted:reference.length,
     settings:[a,b].map(r=>r.graphics.optimization),
     observedWorkSha256:[a,b].map(r=>r.route.observedWorkSha256),equalWorkViews:equal,

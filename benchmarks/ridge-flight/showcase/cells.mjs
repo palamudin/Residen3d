@@ -170,10 +170,57 @@ export function cellMesh(region,i,j,lod,mask=0){
 // grids nest at exact powers of two. A seam change never changes the
 // underlying samples, and a finer grid only needs its missing points.
 // The owner is one immutable region. Edits require a new cache.
-export function createTerrainSamples(region,limit=16*1024*1024){
+export function createTerrainSamples(region,limit=16*1024*1024,predict=false){
   if(!Number.isSafeInteger(limit)||limit<0)throw Error('Invalid terrain sample budget')
   const entries=new Map(),stride=region.watershed?16:VERTEX_FLOATS
   let bytes=0,peak=0,reused=0,generated=0,evicted=0
+  // Separate scratch for unstitched, upcoming LOD0 samples. Planning,
+  // upload order, sample LRU and the vertex budget are not speculative.
+  // The largest layout costs at most 48 × 65² × 64 B = 12.38 MiB.
+  const future=new Map(),slots=48
+  let made=0,used=0,peakSlots=0
+  function prefetch(tiles,launch){
+    // Prioritize the next 110 m outside the LOD0 boundary before
+    // preparing hidden fine grids that a rapid turn could expose.
+    let best=null,nearest=Infinity
+    for(const t of tiles){
+      const offset=t.d-t.radius
+      const margin=offset>=0?offset:110+t.d*.01
+      if(offset>110||entries.get(t.id)?.n===LODS[0]){
+        future.delete(t.id)
+        continue
+      }
+      const job=future.get(t.id)
+      if(job)job.margin=margin
+      if(margin<nearest&&!job?.done){nearest=margin;best=t}
+    }
+    if(!best)return
+    let job=future.get(best.id)
+    const n=LODS[0],line=n+1,count=line*line,step=WORLD.cell/n
+    if(!job){
+      if(future.size===slots){
+        let far=nearest,victim=null
+        for(const [id,item] of future)if(item.margin>far){victim=id;far=item.margin}
+        if(victim===null)return
+        future.delete(victim)
+      }
+      job={at:0,margin:nearest,grid:new Float32Array(count*stride),done:false}
+      future.set(best.id,job);peakSlots=Math.max(peakSlots,future.size)
+    }
+    const prev=entries.get(best.id),end=Math.min(count,job.at+(launch?count:96))
+    for(;job.at<end;job.at++){
+      const x=job.at%line,z=Math.floor(job.at/line),k=job.at*stride
+      const jump=prev?n/prev.n:0
+      if(prev&&x%jump===0&&z%jump===0){
+        const src=((z/jump)*(prev.n+1)+x/jump)*stride
+        for(let c=0;c<stride;c++)job.grid[k+c]=prev.grid[src+c]
+      }else{
+        job.grid.set(attributes(region,best.x+x*step,best.z+z*step),k);made++
+      }
+    }
+    job.done=job.at===count
+    return true
+  }
   function mesh(i,j,lod,mask=0){
     if(!validCell(i,j)||!LODS[lod]||!Number.isInteger(mask)||mask<0||mask>15)throw Error('Invalid terrain tile')
     const id=key(i,j),n=LODS[lod],line=n+1,count=line*line
@@ -184,7 +231,14 @@ export function createTerrainSamples(region,limit=16*1024*1024){
     }
     const prev=entries.get(id)
     let grid
-    if(!prev){
+    const ready=predict&&lod===0?future.get(id):null
+    if(ready?.done){
+      future.delete(id)
+      grid=ready.grid
+      const common=prev?(prev.n+1)**2:0
+      reused+=common;generated+=count-common;used+=count-common
+      if(prev){entries.delete(id);bytes-=prev.grid.byteLength}
+    }else if(!prev){
       grid=cellMesh(region,i,j,lod).float
       generated+=count
     }else{
@@ -228,16 +282,105 @@ export function createTerrainSamples(region,limit=16*1024*1024){
     }
     return {id,i,j,lod,mask,float,index:indices(lod),low,high,stride}
   }
-  return {mesh,stats:()=>({bytes,peak,limit,reused,generated,evicted}),dispose(){entries.clear();bytes=0}}
+  return {mesh,stats:()=>({bytes,peak,limit,reused,generated,evicted}),
+    prefetch:predict?prefetch:null,prefetchStats:predict?()=>({generatedAhead:made,servedAhead:used,
+      peakSlots,slots,maxBytes:slots*(LODS[0]+1)**2*stride*4}):null,
+    dispose(){entries.clear();future.clear();bytes=0}}
+}
+
+// Keep world-space addresses and scratch data for one immutable region.
+// The renderer only needs sorted visible tiles. Pending transitions have
+// their own total order, including the tile id as the final tie breaker.
+function createResidentPlanner(region,levels){
+  const side=WORLD.side,count=side*side
+  const errors=region.watershed?geometricError(region):null
+  const tiles=Array.from({length:count},(_,id)=>{
+    const i=id%side,j=Math.floor(id/side),[x,z]=origin(i,j)
+    // To reach LOD0, each coarser level must either be closer than
+    // its threshold or exceed its screen-space error limit.
+    const radius=errors?Math.min(...distances.map((d,k)=>Math.max(d,errors[id][k+1]*1080/1.25))):distances[0]
+    return {id,i,j,x,z,d:0,lod:0,radius}
+  })
+  const wanted=[],pending=[],seen=new Uint8Array(count),descriptions=new Array(count)
+  const visible={has:id=>seen[id]!==0},byDistance=(a,b)=>a.d-b.d||a.id-b.id
+  function prepare(x,z,clips,viewCount,warm){
+    if(!Number.isFinite(x)||!Number.isFinite(z))throw Error('Bad world cell plan')
+    // Match Math.hypot, the strict distance thresholds and error arithmetic
+    // of planCells exactly, including equal-distance page tie breaks.
+    for(let id=0;id<count;id++){
+      const t=tiles[id]
+      const d=Math.hypot(x-clamp(t.x,t.x+WORLD.cell,x),z-clamp(t.z,t.z+WORLD.cell,z))
+      let lod=0
+      while(lod<distances.length&&d>=distances[lod])lod++
+      if(errors)while(lod>0&&errors[id][lod]*1080/Math.max(1,d)>1.25)lod--
+      t.d=d;t.lod=lod
+    }
+    if(errors){
+      // The two-to-one constraint propagates each LOD as lod + Manhattan
+      // distance. Every shortest path can take its right/down steps first
+      // and left/up steps last, so two sweeps reach the same fixed point.
+      for(let id=0;id<count;id++){
+        const t=tiles[id]
+        if(t.i)t.lod=Math.min(t.lod,tiles[id-1].lod+1)
+        if(t.j)t.lod=Math.min(t.lod,tiles[id-side].lod+1)
+      }
+      for(let id=count-1;id>=0;id--){
+        const t=tiles[id]
+        if(t.i<side-1)t.lod=Math.min(t.lod,tiles[id+1].lod+1)
+        if(t.j<side-1)t.lod=Math.min(t.lod,tiles[id+side].lod+1)
+      }
+    }
+
+    // Same conservative [-2000,2000] slab as visibleCellIds. A tile in a
+    // view never needs another test for shadow-only residency. Duplicate
+    // reflected slabs have identical support, including the sign flip on Y.
+    seen.fill(clips?0:1)
+    const planes=clips?.map(frustum)??[]
+    for(let k=0;k<planes.length;k++){
+      const band=planes[k]
+      if(k&&band.every(([a,b,c,d],i)=>{
+        const previous=planes[k-1][i]
+        return a===previous[0]&&Math.abs(b)===Math.abs(previous[1])&&c===previous[2]&&d===previous[3]
+      }))continue
+      nextTile:for(let id=0;id<count;id++){
+        if(seen[id])continue
+        const t=tiles[id]
+        for(let n=0;n<6;n++){
+          const p=band[n],a=p[0],b=p[1],c=p[2]
+          if(!(a*(a>0?t.x+WORLD.cell:t.x)+b*(b>0?2000:-2000)+c*(c>0?t.z+WORLD.cell:t.z)+p[3]>=0))continue nextTile
+        }
+        seen[id]=k<viewCount?1:2
+      }
+    }
+
+    // Preserve the preceding frame's order for Timsort. Mark retained tiles
+    // with a transient bit until newly visible tiles have been appended.
+    let keep=0
+    for(let i=0;i<wanted.length;i++){
+      const t=wanted[i]
+      if(seen[t.id]){wanted[keep++]=t;seen[t.id]|=4}
+    }
+    wanted.length=keep;pending.length=0
+    if(warm)descriptions.fill(undefined)
+    for(let id=0;id<count;id++){
+      const t=tiles[id]
+      if(seen[id]&&seen[id]<4)wanted.push(t)
+      seen[id]&=3
+      if(t.lod!==levels[id])pending.push(t)
+    }
+    wanted.sort(byDistance)
+  }
+  return {prepare,tiles,wanted,pending,visible,descriptions,inView:id=>seen[id]===1}
 }
 
 // Shared slot semantics for either renderer: plan once in absolute metres,
 // generate only requested pages, never pin an out-of-view high-detail page.
-export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728,vertexBudget=Infinity,tileReuse=false}={}){
+export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxPages=1728,vertexBudget=Infinity,tileReuse=false,performance120=false}={}){
   if(typeof upload!=='function'||typeof release!=='function'||!Number.isInteger(maxPages)||maxPages<WORLD.side**2||
     !Number.isInteger(uploadsPerFrame)||uploadsPerFrame<5||!(vertexBudget>0))throw Error('Bad terrain pager configuration')
-  const samples=tileReuse?createTerrainSamples(region):null
+  const samples=tileReuse?createTerrainSamples(region,undefined,performance120):null
   const cache=new Map(),highest=LODS.length-1,levels=new Uint8Array(WORLD.side**2)
+  const planner=performance120?createResidentPlanner(region,levels):null
   levels.fill(highest)
   let counter=0,created=0,dropped=0,bytes=0
   const addr=(id,lod,mask)=>id+':'+lod+':'+mask
@@ -263,9 +406,15 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
   }
   function retire(address,entry){cache.delete(address);release(entry.resource);dropped++;bytes-=entry.bytes}
   return Object.freeze({
-    plan(x,z,clips=null,{warm=false}={}){
+    plan(x,z,clips=null,{warm=false,viewCount=0}={}){
       counter++
-      const desired=planCells(x,z,null,0,region),visible=clips?visibleCellIds(x,z,clips):new Set(desired.map(t=>t.id))
+      // The first viewCount frusta also select view + reflection draws.
+      // The remaining frusta affect residency for shadow casters only.
+      if(!Number.isInteger(viewCount)||viewCount<0||viewCount>(clips?.length??0))throw Error('Invalid view count')
+      planner?.prepare(x,z,clips,viewCount,warm)
+      const desired=planner?.tiles??planCells(x,z,null,0,region)
+      const visible=planner?.visible??(clips?visibleCellIds(x,z,clips):new Set(desired.map(t=>t.id)))
+      const shaded=viewCount&&!planner?visibleCellIds(x,z,clips.slice(0,viewCount)):null
       let upgrades=0,upgradeVertices=0,vertexBudgetDeferred=0
       if(warm){
         for(const tile of desired)levels[tile.id]=tile.lod
@@ -273,7 +422,7 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
         // Upgrade near tiles first and release distant pages back to the
         // base LOD. Each transition is atomic across affected visible edges.
         // The far mesh stays complete; no whole-world low-quality flash.
-        const pending=desired.filter(t=>t.lod!==levels[t.id])
+        const pending=planner?.pending??desired.filter(t=>t.lod!==levels[t.id])
         pending.sort((a,b)=>Number(visible.has(b.id))-Number(visible.has(a.id))||
           Number(older(a))-Number(older(b))||(older(a)?b.d-a.d:a.d-b.d)||a.id-b.id)
         function older(t){return levels[t.id]<t.lod}
@@ -291,29 +440,42 @@ export function createTerrainPager(region,{upload,release,uploadsPerFrame=8,maxP
           // of showing mismatched edges or starving that tile indefinitely.
           if(vertices&&upgradeVertices&&upgradeVertices+vertices>vertexBudget){vertexBudgetDeferred++;continue}
           work.forEach(ensure)
+          // Only these descriptions depend on the changed LOD. Cache the
+          // address, never the GPU resource, which may be evicted separately.
+          if(planner)for(const p of packets)planner.descriptions[p.id]=p
           upgradeVertices+=vertices;upgrades+=work.length;levels[id]=next
         }
       }
       let compulsoryBuilds=0,compulsoryVertices=0
-      const active=desired.filter(t=>visible.has(t.id)).map(t=>{
-        const p=describe(t.id)
+      const wanted=planner?.wanted??desired.filter(t=>visible.has(t.id))
+      const draws=[],viewDraws=viewCount?[]:null,lods=LODS.map(()=>0)
+      let missing=0
+      for(const t of wanted){
+        const p=planner?(planner.descriptions[t.id]??=describe(t.id)):describe(t.id)
         if(!p)throw Error('Visible terrain is not stitched')
         if(!cache.has(p.address)){compulsoryBuilds++;compulsoryVertices+=(LODS[p.lod]+1)**2}
         const a=ensure(p);a.last=counter
-        return a
-      })
+        draws.push(a.resource);lods[a.lod]++
+        if(viewDraws&&(planner?planner.inView(t.id):shaded.has(t.id)))viewDraws.push(a.resource)
+        if(levels[t.id]!==t.lod)missing++
+      }
       if(cache.size>maxPages){
         const oldest=[...cache.values()].filter(x=>x.last!==counter).sort((a,b)=>a.last-b.last||a.address.localeCompare(b.address))
         for(const entry of oldest){if(cache.size<=maxPages)break;retire(entry.address,entry)}
       }
       if(cache.size>maxPages)throw Error('Configured page cache is smaller than the minimum visible tile set')
-      const missing=desired.filter(t=>visible.has(t.id)&&levels[t.id]!==t.lod).length
-      return {ready:missing===0,missing,upgrades,draws:active.map(e=>e.resource),stats:{
+      if(planner&&samples){
+        // Only initial world staging can prime whole grids. Camera cuts,
+        // subsequent settles and every live frame get at most 96 vertices.
+        const launch=counter===1&&warm
+        for(let i=0;i<(launch?24:1);i++)if(!samples.prefetch(desired,launch))break
+      }
+      return {ready:missing===0,missing,upgrades,draws,...(viewDraws?{viewDraws}:null),stats:{
         created,dropped,pages:cache.size,bytes,upgradeVertices,vertexBudgetDeferred,compulsoryBuilds,compulsoryVertices,
         vertexBudget:Number.isFinite(vertexBudget)?vertexBudget:null,
-        lods:LODS.map((_,level)=>active.filter(e=>e.lod===level).length)}}
+        lods}}
     },
-    sampleStats:samples?.stats,
+    sampleStats:samples?.stats,prefetchStats:samples?.prefetchStats,
     dispose(){samples?.dispose();for(const [address,entry] of cache)retire(address,entry)}
   })
 }

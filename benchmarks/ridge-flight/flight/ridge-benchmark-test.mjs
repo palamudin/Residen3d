@@ -34,9 +34,9 @@ function fixture(){
       pass.submissions.push({id,at:clock+.3,label:'Main draw encode + submit',commandBuffers:1,passIds:[pid],foreign:0})
       pass.passes.push({id:pid,submissionId:id,name:'Temporal resolve + grade',phase:'Main draw encode + submit',
         kind:'raster',status:'valid',nanos:33000,query:[1,Math.floor(id/12),id%12*2]})
-      return {submitted:true,submitAt:clock+.3,queueDepth:1,water:{tick:flags.worldTick/2},cloudReady:true,
+      return {submitted:true,submitAt:clock+.3,queueDepth:1,water:{tick:Math.floor(flags.worldTick/2)},cloudReady:true,
         shadow:{submitted:[{},{}]},flora:{missing:0},grass:{draws:2},
-        perfWork:{giReady:true,giAge:9,waterSteps:1},perfCounters:{terrain:{batches:17,triangles:777,upgradeVertices:77,vertexBudgetDeferred:2},
+        perfWork:{giReady:true,giAge:9,waterSteps:1-flags.worldTick%2},perfCounters:{terrain:{batches:17,triangles:777,upgradeVertices:77,vertexBudgetDeferred:2},
           geometry:{viewTriangles:333,reflectionTriangles:99,sunTriangles:[44,55]},
           foliage:{crownVisits:12,instanceUploadBytes:0,instanceReusedBytes:66}}}
     },
@@ -84,6 +84,74 @@ test('full Ridge benchmark records 5,580 real pilot poses with no skips, owned s
   const again=fixture(),r2=await runRidgeBenchmark(again.options)
   assert.equal(r.route.poseSha256,r2.route.poseSha256)
   assert.equal(r.sourceSha256,r2.sourceSha256)
+})
+test('120 Hz Ridge measures every pilot step, retains the 60 Hz poses and counts queue stalls in actual cadence',async()=>{
+  const f=fixture(),baseline=await runRidgeBenchmark(fixture().options)
+  const frame=f.backend.frame
+  let previous
+  f.backend.frame=async(pose,time,flags)=>{
+    const result=await frame(pose,time,flags)
+    if(result.submitted){
+      assert.notDeepEqual(pose,previous)
+      previous=pose
+    }
+    return result
+  }
+  const r=await runRidgeBenchmark({...f.options,hz:120})
+  assert.notEqual(r.protocol,baseline.protocol)
+  assert.equal(baseline.budget120,undefined)
+  assert.equal(r.budget120.verdict,'over budget')
+  const gap=r.budget120.largestSubmissionGaps[0]
+  assert.equal(gap.tick,4)
+  assert.equal(gap.retries,1)
+  assert.equal(gap.intervalMs,13.889)
+  assert.deepEqual(gap.gpuPass,{name:'Temporal resolve + grade',ms:.033})
+  assert.equal(r.route.hz,120)
+  assert.equal(r.route.expected,11160)
+  assert.equal(r.route.submitted,11160)
+  assert.deepEqual(r.route.final,baseline.route.final)
+  assert.equal(r.route.reference60PoseSha256,baseline.route.poseSha256)
+  assert.equal(r.route.controlsSha256,baseline.route.controlsSha256)
+  assert.notEqual(r.route.poseSha256,baseline.route.poseSha256)
+  assert.notEqual(r.route.scheduleSha256,baseline.route.scheduleSha256)
+  assert.equal(r.pacer.callbackCapHz,null)
+  assert.equal(r.pacer.skippedAnimationCallbacksForPacing,0)
+  assert.equal(r.summary.submitted.count,11159)
+  assert.equal(r.summary.rejected,1)
+  assert.equal(r.summary.gpu.complete,11160)
+  assert.equal(r.timing.gpuSampleCoverage,1)
+  assert.equal(r.timing.gpuFrameTotalsComplete,true)
+  assert.ok(Math.abs(r.summary.submitted.fps-144*11159/11160)<1e-6)
+  const {frames,columns,names}=r.journal,fft=columns.frames.indexOf('FFT-steps')
+  const submitted=frames.filter(row=>names[row[7]]==='submitted')
+  assert.ok(submitted.every((row,i)=>row[1]===i+1&&row[fft]===i%2))
+  assert.deepEqual(frames.slice(0,6).map(row=>row[1]),[1,2,3,4,4,5])
+  assert.equal(submitted[3][6]-submitted[2][6],13889)
+})
+test('120 Hz diagnostic reports slower callbacks faithfully, rejects bad FFT receipts and unsupported rates',async()=>{
+  const slow=fixture()
+  // Deliver one of every two fixture callbacks (72 Hz).
+  const next=slow.options.frame
+  const r=await runRidgeBenchmark({...slow.options,hz:120,seconds:30,frame:async s=>{await next(s);return next(s)}})
+  assert.equal(r.route.submitted,3600)
+  assert.equal(r.timing.fullWorkload,false)
+  assert.ok(r.summary.submitted.fps>71&&r.summary.submitted.fps<72)
+  for(const field of ['tick','steps']){
+    const f=fixture(),frame=f.backend.frame
+    f.backend.frame=async(...args)=>{
+      const result=await frame(...args)
+      if(result.submitted){
+        if(field==='tick')result.water.tick++
+        else result.perfWork.waterSteps++
+      }
+      return result
+    }
+    await assert.rejects(runRidgeBenchmark({...f.options,hz:120}),/FFT receipt at world tick 1/)
+    assert.equal(f.done.at(-1),'disposed')
+  }
+  const bad=fixture()
+  for(const hz of [0,30,90,144,'120',NaN])await assert.rejects(runRidgeBenchmark({...bad.options,hz}),/Unsupported/)
+  assert.deepEqual(bad.done,[])
 })
 test('benchmark rejects hidden timing and incomplete opening work; background can still prepare',async()=>{
   const f=fixture()

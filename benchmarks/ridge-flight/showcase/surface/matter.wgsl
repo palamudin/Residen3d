@@ -20,12 +20,16 @@ fn mineral(role:u32,uv:vec2f,span:f32)->Layer {
   return Layer(c,(a.xy-.5)*2.,a.z,a.w);
 }
 
-// Derivatives must be calculated before a pixel chooses its layers.
-fn coverTex(tex:texture_2d<f32>,p:vec2f,dx:vec2f,dy:vec2f,s:f32)->vec3f {
+// Grass, horizontal scrub and soil use this exact world-space mask. Their
+// UV scales differ, but the scale is applied after the blend lookup.
+fn coverBlend(p:vec2f)->f32 {
+  return smoothstep(.16,.82,field(p*.00231).g);
+}
+fn coverTex(tex:texture_2d<f32>,p:vec2f,dx:vec2f,dy:vec2f,s:f32,weight:f32)->vec3f {
   let rot=mat2x2f(vec2f(.809,.588),vec2f(-.588,.809));
   let a=textureSampleGrad(tex,linearRepeat,(p+vec2f(.174,.692))*s,dx*s,dy*s).rgb;
   let b=textureSampleGrad(tex,linearRepeat,(rot*p+vec2f(.123,.786))*s*.61,rot*dx*s*.61,rot*dy*s*.61).rgb;
-  return mix(a,b,smoothstep(.16,.82,field(p*.00231).g));
+  return mix(a,b,weight);
 }
 
 @fragment fn pixel(s:RegionVertex)->ContactColor {
@@ -55,24 +59,32 @@ fn coverTex(tex:texture_2d<f32>,p:vec2f,dx:vec2f,dy:vec2f,s:f32)->vec3f {
   let spanA=max(length(dpdx(tiltA)),length(dpdy(tiltA)));
   let spanB=max(length(dpdx(tiltB)),length(dpdy(tiltB)));
 
-  // The full and adaptive pipelines differ only in these zero-weight skips.
-  // Test equality. With MSAA a pixel centre may lie just outside the
-  // covered triangle, so interpolated vertex masks can extrapolate.
+  // Walk the colour mix backwards. No epsilon: MSAA pixel centres may
+  // extrapolate outside a covered triangle. Normals, AO and roughness
+  // have different paths below, so these masks govern only cover pigment.
+  let baseVisible=water!=1. && road!=1. && sediment!=1.;
+  let seeCover=baseVisible && land!=0. && coast!=1. && cover!=0.;
+  let useGrass=!adaptiveLayers || (seeCover && green!=0. && woods!=1.);
+  let useForest=!adaptiveLayers || (seeCover && green!=0. && woods!=0.);
+  let useSoil=!adaptiveLayers || (baseVisible && (land!=1. || coast!=0. || (cover!=0. && green!=1.)));
+  let useRelief=!adaptiveLayers || (water!=1. && cover!=0. && opticsDistance<280.);
+  var blendXZ=0.;
+  if useGrass || useForest || useSoil { blendXZ=coverBlend(p.xz); }
   var grass=vec3f(0.);
   var forest=vec3f(0.);
   var soil=vec3f(0.);
-  if !adaptiveLayers || (cover!=0. && green!=0. && woods!=1.) {
-    grass=coverTex(sward,p.xz,dx.xz,dy.xz,1.03)*mix(vec3f(.87,.94,.76),vec3f(1.17,1.09,.89),s.e.y);
+  if useGrass {
+    grass=coverTex(sward,p.xz,dx.xz,dy.xz,1.03,blendXZ)*mix(vec3f(.87,.94,.76),vec3f(1.17,1.09,.89),s.e.y);
   }
-  if !adaptiveLayers || (cover!=0. && green!=0. && woods!=0.) {
+  if useForest {
     let wp=pow(abs(n)+.0001,vec3f(4.));
     let w=wp/dot(wp,vec3f(1.));
-    forest=(coverTex(scrub,p.zy,dx.zy,dy.zy,.094)*w.x+
-      coverTex(scrub,p.xz,dx.xz,dy.xz,.094)*w.y+
-      coverTex(scrub,p.xy,dx.xy,dy.xy,.094)*w.z)*vec3f(.67,.88,.67);
+    forest=(coverTex(scrub,p.zy,dx.zy,dy.zy,.094,coverBlend(p.zy))*w.x+
+      coverTex(scrub,p.xz,dx.xz,dy.xz,.094,blendXZ)*w.y+
+      coverTex(scrub,p.xy,dx.xy,dy.xy,.094,coverBlend(p.xy))*w.z)*vec3f(.67,.88,.67);
   }
-  if !adaptiveLayers || (cover!=0. && green!=1.) || coast!=0. || land!=1. {
-    soil=coverTex(silt,p.xz,dx.xz,dy.xz,.82)*mix(vec3f(.69,.55,.43),vec3f(.99,.91,.75),groundMacro.r);
+  if useSoil {
+    soil=coverTex(silt,p.xz,dx.xz,dy.xz,.82,blendXZ)*mix(vec3f(.69,.55,.43),vec3f(.99,.91,.75),groundMacro.r);
   }
   var stone=Layer(vec3f(0.),vec2f(0.),.88,1.);
   if !adaptiveLayers || cover!=1. {
@@ -90,7 +102,9 @@ fn coverTex(tex:texture_2d<f32>,p:vec2f,dx:vec2f,dy:vec2f,s:f32)->vec3f {
   }
   var bank=Layer(vec3f(0.),vec2f(0.),.72,1.);
   var asphalt=Layer(vec3f(0.),vec2f(0.),.91,1.);
-  if !adaptiveLayers || sediment!=0. {bank=mineral(2u,p.xz*.95,span*.95);}
+  // Water consumes roughness even at full coverage. Bank roughness is
+  // never used, while both the rock and asphalt samples can affect gloss.
+  if !adaptiveLayers || (water!=1. && sediment!=0.) {bank=mineral(2u,p.xz*.95,span*.95);}
   if !adaptiveLayers || road!=0. {asphalt=mineral(3u,p.xz*.83,span*.83);}
   let groundCover=mix(soil,mix(grass,forest,woods),green);
   let shore=mix(mix(stone.pigment,groundCover,cover),soil,coast);
@@ -100,7 +114,7 @@ fn coverTex(tex:texture_2d<f32>,p:vec2f,dx:vec2f,dy:vec2f,s:f32)->vec3f {
   let cavity=mix(mix(stone.ao,1.,cover),bank.ao,sediment);
   let emboss=mix(mix(stone.normal*(1.-cover),bank.normal,sediment),asphalt.normal,road)*nearTone*dry;
   var bump=vec2f(0.);
-  if !adaptiveLayers || (opticsDistance<280. && cover!=0.) {
+  if useRelief {
     let turf=textureSampleGrad(swardRelief,linearRepeat,p.xz*1.03,dx.xz*1.03,dy.xz*1.03).rg-.5;
     bump=turf*cover*(1.-smoothstep(50.,280.,opticsDistance));
   }

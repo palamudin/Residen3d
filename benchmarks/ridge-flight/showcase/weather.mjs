@@ -20,7 +20,7 @@ export function bindWeather(weather,gpu,scene,reflection,clouds,contact,depth,se
     ...(gpu.ocean?[clouds.shadow]:[]),...(sea?[sea.view]:[]),contact.view,gpu.ambientFractions(),depth])
 }
 
-export async function createSeaVisibility(gpu,canvas,contact,depth){
+export async function createSeaVisibility(gpu,canvas,contact,depth,reuseWaves=false){
   const {device,ocean}=gpu,{width,height}=canvas
   const count=3*256*256
   if(!(ocean?.surface?.size>=count*16))throw Error('Expected three 256² FFT cascades')
@@ -42,11 +42,21 @@ export async function createSeaVisibility(gpu,canvas,contact,depth){
     const fields=bind(pack,[buffer(3,peak),buffer(5,cells),buffer(7,ocean.surface)])
     const rays=bind(classify,[buffer(0,contact.cameraBuffer),{binding:1,resource:depth},
       {binding:2,resource:view},buffer(4,peak),buffer(6,cells)])
+    // A 60 Hz wave surface often feeds two different camera poses. The
+    // packed heights and max are immutable until the next ocean dispatch.
+    // Never reuse the camera/depth classification or skip a visibility pass.
+    let packedTick=null,pendingTick=null
     return {view,dispose,bytes:count*16+4+width*height*4,
+      submitted(){packedTick=pendingTick},
       encode(encoder){
-        encoder.clearBuffer(peak)
+        const tick=ocean.surfaceTick
+        pendingTick=reuseWaves&&Number.isSafeInteger(tick)&&tick>=0?tick:null
+        const rebuild=pendingTick===null||pendingTick!==packedTick
+        if(rebuild)encoder.clearBuffer(peak)
         const pass=encoder.beginComputePass({label:seaPass})
-        pass.setPipeline(pack);pass.setBindGroup(0,fields);pass.dispatchWorkgroups(256)
+        if(rebuild){
+          pass.setPipeline(pack);pass.setBindGroup(0,fields);pass.dispatchWorkgroups(256)
+        }
         pass.setPipeline(classify);pass.setBindGroup(0,rays)
         pass.dispatchWorkgroups(Math.ceil(width/8),Math.ceil(height/8))
         pass.end()

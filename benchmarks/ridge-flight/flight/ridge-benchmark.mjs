@@ -1,3 +1,4 @@
+import {check120} from './target-120.mjs'
 import {SIM_HZ,RIDGE_DOMAIN} from './controller.mjs'
 import {replayer} from './tape.mjs'
 import {awaitPreparation,waitForVisible,yieldToMenuPaint} from './load-tasks.mjs'
@@ -6,6 +7,20 @@ export const RIDGE_BENCH=Object.freeze({
   id:'cloudsurf-integrated-ridge/1',duration:[30,93],warmupFrames:60,hz:60,width:1920,height:1080,
   cloudPreset:1,flora:true,fft:true,mode:'resident',audio:false
 })
+// Playback can render every pilot step. The exact ocean simulation still
+// advances only on even ticks, as it does in interactive flight.
+const FFT_HZ=60
+export function benchmarkProfile(settings,hz=settings.hz){
+  if(hz!==RIDGE_BENCH.hz&&hz!==SIM_HZ)throw Error('Unsupported Cloudsurf benchmark rate')
+  return hz===settings.hz?settings:{...settings,hz,id:settings.id.replace('/','-'+hz+'hz/')}
+}
+// Compute after timing so the new run can be checked against a 60 Hz export.
+// Pair records by world tick. Each record contains the tick and eight f64s.
+function referencePoses(bytes){
+  const pairs=new Uint8Array(bytes),even=new Uint8Array(bytes.byteLength/2)
+  for(let dst=0;dst<even.length;dst+=72)even.set(pairs.subarray(2*dst+72,2*dst+144),dst)
+  return hash(even)
+}
 const RIDGE_COURSE=Object.freeze({
   title:'Ridge',kind:'cloudsurf-integrated-ridge-performance/1',
   source:'authored Ridge input replay, not camera rails',
@@ -114,12 +129,17 @@ export function decideRidgeRun({summary,renderer,adapter,goal,submitted,poseOrde
     gpuSampleCoverage:submitted?summary.gpu.complete/submitted:null,
     scope:'This is a same-scene single Residen3d run, not an A/B score, screenshot proof, display FPS claim, or hardware occupancy measurement.'}
 }
-export const runRidgeBenchmark=options=>runFlightBenchmark({...options,course:RIDGE_COURSE})
+export async function runRidgeBenchmark(options){
+  const report=await runFlightBenchmark({...options,course:RIDGE_COURSE})
+  if(report.route.hz===SIM_HZ)report.budget120=check120(report)
+  return report
+}
 export async function runFlightBenchmark({
   makeBackend,record,manifest,seconds,signal,page=document,frame=benchmarkFrame,
-  progress=()=>{},onWarming=()=>{},onReady=()=>{},onSample=()=>{},settings=RIDGE_BENCH,course=RIDGE_COURSE,
+  progress=()=>{},onWarming=()=>{},onReady=()=>{},onSample=()=>{},settings:baseProfile=RIDGE_BENCH,hz=baseProfile.hz,course=RIDGE_COURSE,
   viewport=[RIDGE_BENCH.width,RIDGE_BENCH.height],browser=globalThis.navigator?.userAgent??null
 }){
+  const settings=benchmarkProfile(baseProfile,hz),everyTick=hz===SIM_HZ
   if(viewport[0]!==settings.width||viewport[1]!==settings.height)
     throw Error('The timed profile has an unexpected internal extent')
   const goal=ridgeBenchmarkSchedule(seconds,record,settings)
@@ -168,7 +188,7 @@ export async function runFlightBenchmark({
       presentPermit:()=>!timingSignal.aborted&&!page.hidden}
     const warmTiles=backend.tileSampleStats?.()
     const warmWorkerIds=new Set((backend.lightReceipt?.()??[]).map(x=>x.id))
-    let nextAt=null,attempts=0,accepted=0,firstRaf=null,lastRaf=null,lastUpdate=-1,prepared=null
+    let nextAt=null,attempts=0,accepted=0,firstRaf=null,lastRaf=null,lastUpdate=-1,prepared=null,lastOceanTick=0
     onReady({backend,opening})
     perf.enable(true,0)
     while(accepted<goal.length){
@@ -191,15 +211,21 @@ export async function runFlightBenchmark({
         if(!result.backpressure)throw Error('A workload frame did not submit outside of the declared GPU queue backpressure.')
         continue
       }
-      if(!Number.isFinite(result.submitAt)||result.water?.tick!==tick/2||!result.cloudReady||
+      const oceanTick=Math.floor(tick*FFT_HZ/SIM_HZ)
+      if(!Number.isFinite(result.submitAt)||result.water?.tick!==oceanTick||
+        result.perfWork?.waterSteps!==oceanTick-lastOceanTick||!result.cloudReady||
         !result.perfWork?.giReady||result.flora?.missing!==0||!result.grass||result.shadow?.submitted?.length!==2)
         throw Error('Missing required '+course.title+' draw/lighting/FFT receipt at world tick '+tick)
       course.checkFrame?.(result,tick)
+      lastOceanTick=oceanTick
       const base=accepted*72
       posed.setFloat64(base,tick,true)
       prepared.forEach((value,i)=>posed.setFloat64(base+8+i*8,value,true))
       if(firstRaf===null)firstRaf=raf
-      lastRaf=raf;nextAt=nextAt===null?raf+1000/settings.hz:Math.max(raf+.101,nextAt+1000/settings.hz)
+      lastRaf=raf
+      // The original protocol stays paced. Full-rate playback uses every
+      // available callback, avoiding a forced long frame on 144 Hz displays.
+      if(!everyTick)nextAt=nextAt===null?raf+1000/settings.hz:Math.max(raf+.101,nextAt+1000/settings.hz)
       submittedTicks.push(tick);accepted++;prepared=null
       const step=Math.floor(tick/SIM_HZ)
       if(step!==lastUpdate){
@@ -224,26 +250,32 @@ export async function runFlightBenchmark({
       }
     }
     const submittedWork=stats.frames.filter(r=>r.outcome==='submitted').map(r=>[r.endTick,...compactWork(r,Boolean(course.streamed))])
-    const [scheduleSha256,controlsSha256,poseSha256,sourceSha256,observedWorkSha256]=await Promise.all([
-      jsonHash(goal),jsonHash(flight.record),hash(poseBytes),jsonHash(manifest),jsonHash(submittedWork)
+    const [scheduleSha256,controlsSha256,poseSha256,sourceSha256,observedWorkSha256,reference60PoseSha256]=await Promise.all([
+      jsonHash(goal),jsonHash(flight.record),hash(poseBytes),jsonHash(manifest),jsonHash(submittedWork),
+      everyTick?referencePoses(poseBytes):undefined
     ])
     timingSignal.throwIfAborted()
     const final=flight.pilot.snapshot()
-    const routeEvidence=course.routeEvidence?.({start,backend,final,ticks:submittedTicks,posed,samples:stats.frames})
+    const routeEvidence=course.routeEvidence?.({start,backend,final,ticks:submittedTicks,posed,samples:stats.frames,settings})
     return {kind:course.kind,protocol:settings.id,build:manifest,sourceSha256,
       viewport,adapter,browser,graphics:{renderer:settings.mode,scene:backend.domain.id,terrain:backend.surfaceProfile,
         clouds:backend.clouds,ocean:backend.ocean,matter:backend.matter??null,sunTaps:backend.pairedSun?4:9,
         sharedSea:!!backend.sharedSea,seaBytes:backend.seaBytes??0,tileReuse:!!warmTiles,
-        optimization:[backend.headroom&&'headroom/1',backend.sharedSea&&'fft-visibility/1',
+        performance120:!!backend.performance120,
+        optimization:[backend.performance120&&'performance120/1',backend.clouds?.cloudSDF&&'cloud-sdf/1',
+          backend.headroom&&'headroom/1',backend.sharedSea&&'fft-visibility/1',
           warmTiles&&'terrain-samples/1',backend.matter&&('matter-'+backend.matter+'/1'),
           backend.pairedSun&&'paired-sun/1'].filter(Boolean).join('+')||'reference',
         contactComposition:backend.headroom?'branch-and-range/1':'original',flora:true,contact:true,reflections:true,temporalAA:true,audio:false},
       route:{seconds,hz:settings.hz,controller:flight.record.profile,realControls:flight.record,controlSource:course.source,
-        scheduleSha256,controlsSha256,poseSha256,observedWorkSha256,expected:goal.length,submitted:accepted,nextTick:null,
+        scheduleSha256,controlsSha256,poseSha256,reference60PoseSha256,observedWorkSha256,expected:goal.length,submitted:accepted,nextTick:null,
         warmupFrames:settings.warmupFrames,final,...routeEvidence},
       ...(warmTiles?{tileSamples:{warm:warmTiles,final:backend.tileSampleStats()}}:{}),
-      opening,timing,summary,definition:stats.definition,journal,workers:{GI:notes},
-      pacer:{scheduledPosesPerSecond:settings.hz,pacing:'Up to one scheduled pose per animation callback; slower runs never drop a pose. The intentional rate cap is not display FPS.',
+      ...(backend.tilePrefetchStats?{tilePrefetch:backend.tilePrefetchStats()}:{}),
+      opening,timing,summary,definition:{...stats.definition,window:'Every measured callback in this run, including queue retries. Warmup is excluded.'},journal,workers:{GI:notes},
+      pacer:{scheduledPosesPerSecond:settings.hz,callbackCapHz:everyTick?null:settings.hz,
+        pacing:everyTick?'One pilot tick per available callback, retrying rejected submissions. 120 poses per simulated second. Actual submission rate depends on hardware and browser refresh.':
+          'Up to one scheduled pose per animation callback; slower runs never drop a pose. The intentional rate cap is not display FPS.',
         skippedAnimationCallbacksForPacing:counts.cappedAttempts,measuredSceneCallbackSpanMs:lastRaf-firstRaf}}
   }finally{
     if(watched){page.removeEventListener('visibilitychange',hidden);signal.removeEventListener('abort',stop)}

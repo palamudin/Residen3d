@@ -13,6 +13,48 @@ function frozenRaf(){
     assert.equal(jobs.size,1);const [i,fn]=jobs.entries().next().value;jobs.delete(i);fn(t)
   }}
 }
+function runningClock(){
+  const raf=frozenRaf(),gate=flightGate(raf),job=new AbortController()
+  gate.ready()
+  return async(timestamp,remaining=36000)=>{
+    const frame=gate.next(job.signal)
+    raf.deliver(timestamp)
+    return gate.ticks(await frame,remaining)
+  }
+}
+test('rounded 120 Hz callbacks deliver one fixed step each for a minute, and 60 Hz delivers two',async()=>{
+  for(const hz of [120,60]){
+    const at=runningClock()
+    assert.equal(await at(0),0)
+    for(let i=1;i<=60*hz;i++)assert.equal(await at(Math.round(i*10000/hz)/10),120/hz)
+  }
+})
+test('callback rounding never accumulates extra time across other refresh rates or genuine stalls',async()=>{
+  for(const hz of [59.94,75,90,119.88,120.05,144,240]){
+    const at=runningClock()
+    let ticks=0
+    for(let i=0;i<=3600;i++){
+      const ms=Math.round(i*10000/hz)/10
+      const steps=await at(ms)
+      if(i)assert.ok(steps>=Math.floor(120/hz)&&steps<=Math.ceil(120/hz))
+      ticks+=steps
+      const lead=ticks*1000/120-ms
+      assert.ok(lead<=.200001&&lead> -1000/120)
+    }
+    // Integer refresh rates should end exactly on the due tick here.
+    if(Number.isInteger(hz))assert.equal(ticks,3600*120/hz)
+  }
+  const early=runningClock()
+  assert.equal(await early(0),0)
+  assert.equal(await early(8),0)
+  const at=runningClock()
+  assert.equal(await at(0),0)
+  assert.equal(await at(8.2),1)
+  assert.equal(await at(16.4),0) // the 0.133 ms lead was carried
+  assert.equal(await at(16.7),1)
+  assert.equal(await at(216.7),12) // catch-up budget
+  assert.equal(await at(216.7,3),3) // end of replay
+})
 test('resource preparation completes while a hidden page never releases a single animation frame',async()=>{
   const raf=frozenRaf(),gate=flightGate(raf),job=new AbortController(),progress=[]
   gate.setHidden(true)

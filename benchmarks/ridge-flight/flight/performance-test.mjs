@@ -167,3 +167,25 @@ test('rejected callbacks differ from submits, world/renderer changes cut interva
   assert.equal(r.export().frames.length,12);assert.equal(r.snapshot().submitted.count,0)
   assert.equal(r.export().summary.submitted.count,11)
 })
+
+test('timestamp duplicate tracking evicts exactly the oldest valid pair at circular wrap',async()=>{
+  let n=0
+  const f=mockGPU({nextPair(){
+    const k=++n===8193?8192:n===8194?8193:n===8195?1:n===8196?8192:n
+    return [BigInt(k*10),BigInt(k*10+1)]
+  }})
+  const m=createLiveGpuMeter(f.device,{timestamps:true,cap:128,batch:8,banks:2})
+  for(let i=0;i<64;i++){
+    m.open(i)
+    for(let j=0;j<128;j++)issue(f.device)
+    m.end()
+    if(i%8===7)await m.drain()
+  }
+  m.open(64)
+  for(let j=0;j<4;j++)issue(f.device)
+  const r=m.end()
+  await m.drain()
+  assert.deepEqual(r.passes.map(p=>p.status),['repeated','valid','valid','repeated'])
+  assert.equal(m.status().positivePairs,8194)
+  m.close()
+})

@@ -58,6 +58,50 @@ benchmark timings below applies to this integrated workload.
 
 The [FFT visibility comparison](showcase/ocean/VISIBILITY.md) covers paired pixels and GPU timings for two water paths on one machine. The pinned author reference and earlier matched frame-graph tool at **`/ridge-bench.html`** remain historical and separate from the Cloudsurf menu.
 
+## Target 120 FPS at 1080p
+
+Run `node benchmarks/ridge-flight/run.mjs --target-120` from the repo root.
+Add `--benchmark` to open the timed menu. The same profile is available
+under **Flight renderer** in Free Flight and Benchmark. Standard remains
+the default on an unqualified URL. Use **Run Ridge → Coast** and **Save
+benchmark JSON**. Keep the tab visible on a display running at 120 Hz or
+faster. A 75 Hz browser callback cap prevents measuring 120 submissions/s.
+
+Compare the same two routes at the same sampling rate on the same device.
+
+- Standard at every pilot tick — `/wingsuit.html?menu=benchmark&benchhz=120`
+- Optimized at every pilot tick — `/wingsuit.html?menu=benchmark&profile=120`
+
+The profile retains 1920×1080, MSAA, vegetation, two-bounce lighting,
+shadows and FFT water. A conservative vertical signed distance to each
+advected cloud layer's occupied interval rejects empty samples. The
+remaining ray positions are unchanged. Rocky uses adaptive MatterLab
+materials and bounded grid prefetch for terrain changes. Both routes reuse
+packed waves within the same simulation step and solve visibility again
+for each camera. Existing visibility culling and shared ocean rays are on.
+Isolate features by appending one of `&cloudsdf=0`, `&renderopt=0`,
+`&seavis=0`, `&tilereuse=0`, `&matter=0` or `&matter=full`.
+
+At 120 Hz each complete route exports `budget120`. A pass requires zero
+retries or skips and no submission interval, CPU frame wall time or GPU
+pass sum above 1000/120 ms. Incomplete hardware or timestamp coverage cannot
+pass. The eight longest submission intervals include the pilot tick and
+nearby work. Intervals of at least 12.5 ms are counted separately to help
+distinguish large gaps from small clock variations. CPU and GPU overlap.
+Submission timing does not measure display presentation.
+
+From this directory after FFT setup, run `npm test` and `npm run test:showcase`.
+Use `node showcase/ridge-cull-proof.mjs 120` for the CPU visibility check
+across 11,160 Ridge poses. Run `node showcase/terrain-120-check.mjs 120`
+to compare both CPU terrain planners with sample reuse on, check draw order
+and compare generated geometry across all 10,800 Rocky poses. Prefetch trades
+up to 12.38 MiB of extra CPU storage and more initial preparation for
+shorter typical in-flight stalls. The optional WebGPU checks
+`python showcase/cloud-support-check.py` and
+`python showcase/surface/matter-sample-check.py` use NumPy and wgpu.
+Pass `--baseline` and the prior checkout's `showcase/surface` directory
+to the material check for the earlier shader comparison.
+
 ## Benchmark the integrated game
 
 Use the same `--showcase-fft` launch above. Open **Settings → Benchmark** or
@@ -83,11 +127,12 @@ a high ridge survey, a low valley crossing and a second high pass. The route
 flies part of the 20 × 20 km world, not every tile. Evidence includes actual
 clearance, travel distance, native meadow draws and streaming counters per run.
 
-Input tapes drive the real 120 Hz pilot and supply one pose per two physics
-ticks. Ridge must submit 5,580 poses and Rocky 5,400 for full reports.
+Input tapes drive the real 120 Hz pilot. Standard 60 Hz sampling supplies
+one pose per two ticks, giving 5,580 poses for Ridge and 5,400 for Rocky.
+Every-tick sampling submits 11,160 and 10,800 respectively.
 Timing uses the interactive two-slot queue rather than waiting on GPU
 completion each frame. Slower browsers take longer than the simulated
-flight duration. The deliberate cap and browser callbacks are not display FPS.
+flight duration. Only the original 60 Hz schedule adds a deliberate cap.
 
 The compact export ties each submission to the actual render callback, pose
 tick, per-pass GPU query and app phase. It includes source/asset/route hashes,
@@ -439,5 +484,5 @@ work was skipped, not because meshes or LOD rules were lowered.
 The target is 2.78 ms for 3× headroom at 120 Hz, **not 360 presented
 FPS**. A pass sum above 2.78 ms identifies a miss for that sample; a lower
 sum is not proof of end-to-end headroom. The pass sums exclude copies,
-uploads, gaps, and presentation. The benchmark itself schedules 60
-poses/s and reports timestamp coverage rather than estimating missing work.
+uploads, gaps, and presentation. The benchmark defaults to 60 poses/s.
+Select 120 Hz to submit every pilot tick. Both report timestamp coverage.

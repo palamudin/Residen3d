@@ -53,6 +53,7 @@
       <div class="sky-setting" id="camera-options" hidden><span>Flight camera</span><select id="camera-mode"><option value="auto">Auto</option><option value="dynamic">Dynamic</option><option value="steady">Steady</option><option value="horizon">Horizon lock</option></select></div>
     <section class="menu-page" id="pane-flight" aria-label="Flight setup">
       <div id="setup" class="flight-settings">
+        <div class="sky-setting"><span>Flight renderer</span><select id="flight-profile"><option value="standard">Standard</option><option value="120">120 FPS target · SDF + Matter</option></select></div>
         <div class="sky-setting"><span>World</span><select id="world"><option value="ridge">Ridge · Cloudsurf</option><option value="range">20 km coast · previous</option><option value="watershed">20 km coast · watershed terrain</option><option value="rocky">20 km coast · channel-cut rock relief</option></select></div>
         <div class="sky-setting" id="terrain-stations" hidden><span>Launch station</span><select id="terrain-site"><option value="ridge">Upland skyline</option><option value="rock" hidden disabled>Incised ridge and tributary</option><option value="thermal">Thermal ride near cloud base</option><option value="lake">Basin lake and tributary</option><option value="road">Dry corridor and grading</option></select></div>
         <div class="sky-setting" id="launch-options" hidden><span>Launch mode</span><select id="launch-mode"><option value="air">Air launch · selected station</option><option value="ground">Ground launch · dry staging area</option></select></div>
@@ -77,6 +78,8 @@
         <p id="fft-needed" hidden>Start the Cloudsurf launcher with <kbd>--showcase-fft</kbd> to time these routes.</p>
         <button class="sky-choice" id="bench-from-pause" type="button" hidden><span>End flight and open benchmarks</span></button>
         <div id="bench-settings" class="flight-settings">
+          <div class="sky-setting"><span>Flight renderer</span><select id="bench-profile"><option value="standard">Standard</option><option value="120">120 FPS target · SDF + Matter</option></select></div>
+          <div class="sky-setting"><span>Replay sampling</span><select id="bench-hz"><option value="60">60 Hz · original</option><option value="120">120 Hz · every pilot tick</option></select></div>
           <div class="sky-setting"><span>Route length</span><select id="bench-duration"><option value="93" selected>93 s · full Ridge route</option><option value="30">30 s · first section, diagnostics</option></select></div>
           <div class="sky-setting" id="sea-setting"><span>FFT water</span><select id="sea-rays"><option value="reference">Per sample · reference</option><option value="shared">Shared ray per pixel</option></select></div>
           <div class="sky-setting"><span>Coast terrain</span><select id="tile-samples"><option value="reference">Rebuild · reference</option><option value="reuse">Reuse samples · 16 MiB</option></select></div>
@@ -86,7 +89,7 @@
           <button class="sky-choice" id="coast-benchmark" type="button"><span>Run Rocky coast · 90 s</span></button>
           <button class="sky-choice" id="suite-benchmark" data-selected="true" type="button"><span>Run Ridge → Coast</span></button>
         </div>
-        <p>Rocky checks flight controls, terrain, reflections, shadows, vegetation, lighting and ocean across 5,400 poses. Save the JSON for individual results.</p>
+        <p>Rocky checks flight controls, terrain, reflections, shadows, vegetation, lighting and ocean across <span id="bench-poses">5,400</span> poses. The 120 Hz test checks submission intervals, CPU time and GPU passes against 8.33 ms.</p>
         <output id="bench-report" class="bench-report" hidden aria-live="polite"></output>
         <button id="pair" type="button" hidden disabled>Archived Ridge run</button><span id="pair-route" hidden></span>
         <button id="review" type="button" hidden disabled>Archived coast review</button>

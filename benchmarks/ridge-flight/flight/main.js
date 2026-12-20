@@ -6,6 +6,7 @@ import {pitchMenus} from './pitch-mode.mjs'
 import {cameraMenus} from './camera-mode.mjs'
 import {textPickers} from './text-picker.mjs'
 import {jetpackInstrument} from './jetpack-instrument.mjs'
+import {flightProfile} from './target-120.mjs'
 import {frameTrace} from './trace.mjs'
 import {createFlightPerformance} from './performance.mjs'
 import benchIdentity from '../upstream-pin.generated.json' with {type:'json'}
@@ -29,7 +30,7 @@ let screen='welcome',menuPage='home',showTelemetry=false,telemetryRows=null
 let currentRelease=null,currentRetire=Promise.resolve(),selectedTitle='free'
 const status=message=>{$('status').textContent=message}
 const timedActions=['benchmark','coast-benchmark','suite-benchmark']
-const buttons=['free','replay',...timedActions,'bench-duration','sea-rays','tile-samples','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
+const buttons=['free','replay',...timedActions,'flight-profile','bench-profile','bench-hz','bench-duration','sea-rays','tile-samples','pair','load','world','cloud','flora','review','engine','meadow-workers','terrain-site','launch-mode']
 let originalRegion=null,watershedRegion=null,rockyRegion=null,richRegion=null
 const rock=()=>$('world').value==='rocky'
 const watershed=()=>rock()||$('world').value==='watershed'
@@ -55,24 +56,31 @@ $('flora').value=value.get('flora')==='0'?'off':'on'
 const detailPreview=value.get('mapdetail')==='1'
 const smoothStream=value.get('smoothstream')==='1'
 const pairedSun=value.get('sunfilter')==='4'
-const matter=value.get('matter')==='1'?'adaptive':value.get('matter')==='full'?'full':null
-const headroom=value.get('renderopt')==='1'
-let tileReuse=value.get('tilereuse')==='1'
-$('tile-samples').value=tileReuse?'reuse':'reference'
-let sharedSea=__RESIDENT_FFT__&&value.get('seavis')==='1'
-$('sea-setting').hidden=!__RESIDENT_FFT__
-$('sea-rays').value=sharedSea?'shared':'reference'
+let performance120,headroom,cloudSDF,matter,tileReuse,sharedSea
+function selectProfile(optimized){
+  const settings=flightProfile(value,__RESIDENT_FFT__,optimized)
+  ;({performance120,headroom,cloudSDF,matter,tileReuse,sharedSea}=settings)
+  $('flight-profile').value=$('bench-profile').value=performance120?'120':'standard'
+  $('bench-hz').value=String(settings.hz)
+  $('tile-samples').value=tileReuse?'reuse':'reference'
+  $('sea-setting').hidden=!__RESIDENT_FFT__
+  $('sea-rays').value=sharedSea?'shared':'reference'
+  showExperiments()
+}
+$('flight-profile').onchange=$('bench-profile').onchange=e=>selectProfile(e.target.value==='120')
+const benchHz=()=>Number($('bench-hz').value)
 function showExperiments(){
-  const experiments=[headroom&&'Headroom',sharedSea&&'Shared FFT rays',tileReuse&&'Coast sample reuse',matter&&('Rocky Matter '+matter),pairedSun&&'4-tap sun'].filter(Boolean)
+  $('bench-poses').textContent=(90*benchHz()).toLocaleString()
+  const experiments=[cloudSDF&&'Cloud SDF',headroom&&'Headroom',sharedSea&&'Shared FFT rays',tileReuse&&'Coast sample reuse',matter&&('Rocky Matter '+matter),pairedSun&&'4-tap sun'].filter(Boolean)
   $('bench-headroom').hidden=!experiments.length
   $('bench-headroom').textContent=experiments.length?' · '+experiments.join(' · '):''
 }
-$('tile-samples').onchange=$('sea-rays').onchange=()=>{
+$('bench-hz').onchange=$('tile-samples').onchange=$('sea-rays').onchange=()=>{
   tileReuse=$('tile-samples').value==='reuse'
   sharedSea=__RESIDENT_FFT__&&$('sea-rays').value==='shared'
   showExperiments()
 }
-showExperiments()
+selectProfile()
 const cloudOpts=cloudDiagnostics(value),cloudQA=Object.values(cloudOpts).some(Boolean)?cloudOpts:null
 const baseReview=cloudBaseReview(value)
 if(baseReview)$('cloud').value=String(baseReview.preset)
@@ -206,6 +214,7 @@ function renderTelemetry({renderer,backend,view,live}){
   const fifo=live.latest?.outcome
   const known=[['Frame graph',renderer==='resident'?'Residen3d C/Wasm':'JavaScript'],['Adapter',name?mode+' · '+name:mode],
     ['Render extent',view.width+' × '+view.height+' internal pixels'],
+    ['120 Hz target',num(submitted.overBudget)+' / '+num(submitted.count)+' over 8.33 ms · '+num(submitted.gaps)+' ≥12.5 ms'],
     ['Submitted cadence',fps(submitted.fps)+' · '+rowStat(submitted)],
     ['P99 / P99.9 submit frame times',ms(submitted.p99)+' / '+ms(submitted.p999)],
     ['1% / 0.1% lows',(submitted.low1===null?'need 100 intervals':fps(submitted.low1))+' / '+(submitted.low01===null?'need 1,000 intervals':fps(submitted.low01))],
@@ -213,7 +222,8 @@ function renderTelemetry({renderer,backend,view,live}){
     ['Observed callbacks',live.accepted+' submitted · '+live.rejected+' queue rejected · '+live.skipped+' other skips'+(fifo?' · latest: '+fifo:'')],
     ['Queue slot use (proxy)',queue?pct(queue.slotFraction)+' of 2 slots · '+queue.fullChecks+'/'+queue.checks+' checks full':'No native interactive queue counter'],
     ['GPU SM occupancy','Unavailable in WebGPU · use vendor profiler for hardware occupancy'],
-    ['CPU frame wall (incl. awaits)',rowStat(live.frameWall)]]
+    ['CPU frame wall (incl. awaits)',rowStat(live.frameWall)],
+    ['Per-phase detail','Last 120 callbacks · full window in JSON']]
   for(const p of live.cpu)known.push([(p.scope==='elapsed'?'Elapsed · ':'CPU · ')+p.name,rowStat(p)])
   if(terrain)known.push(['Terrain submission',num(terrain.cells)+(terrain.authored?' authored batches · ':' cells · ')+num(terrain.triangles)+' triangles'])
   else if(!backend.domain)known.push(['Terrain submission','Authored Ridge terrain draw in shared opaque pass'])
@@ -274,8 +284,8 @@ function canvas(){
 function sceneOptions(){
   const world=$('world').value,coast=expanded()
   const site=terrainSite(),weather=cloudPreset(),trees=flora(),workers=meadowWorkers(),renderer=$('system').value
-  return {key:JSON.stringify([world,coast?site:'ridge-assets',weather,trees,workers,renderer,detailPreview,sharedSea,coast&&tileReuse]),
-    detail:detailPreview,sharedSea,tileReuse,
+  return {key:JSON.stringify([world,coast?site:'ridge-assets',weather,trees,workers,renderer,detailPreview,sharedSea,performance120,cloudSDF,headroom,coast&&matter,coast&&tileReuse]),
+    detail:detailPreview,sharedSea,tileReuse,performance120,cloudSDF,headroom,matter,
     coast,region:coast?region():null,site,weather,trees,workers,renderer}
 }
 function releaseCurrent(){
@@ -292,14 +302,14 @@ function adoptCurrent(backend,release=()=>backend.dispose()){
 async function buildScene(view,signal,options,{demoTelemetry=false,progress=status}={}){
   const graph=await createResidentGraph(await wasm(signal))
   const telemetry=demoTelemetry?{createLiveMeter:createLiveGpuMeter}:null
-  const common={residentGraph:graph,pairedSun,sharedSea:options.sharedSea,headroom:headroom||options.detail,...telemetry,cloudPreset:options.weather,cloudQA,flora:options.trees,signal,onProgress:progress}
+  const common={residentGraph:graph,pairedSun,performance120:options.performance120,cloudSDF:options.cloudSDF,sharedSea:options.sharedSea,headroom:options.headroom||options.detail,...telemetry,cloudPreset:options.weather,cloudQA,flora:options.trees,signal,onProgress:progress}
   let backend
   if(options.coast){
     progress('Preparing the 20 × 20 km coastal terrain…')
     const {expandedBackend}=await launchStage('Coast renderer module',()=>import('../showcase/native.mjs'))
     backend=await launchStage('Coast WebGPU initialization',()=>expandedBackend(view,{...common,
       region:options.region,site:options.site,workerCount:options.workers,heat:true,smoothStream,tileReuse:options.tileReuse,
-      matter:options.region.rock?matter:null}))
+      matter:options.region.rock?options.matter:null}))
   }else{
     progress('Preparing authored Ridge with Cloudsurf lighting…')
     const {ridgeShowcase}=await launchStage('Ridge renderer module',()=>import('../showcase/ridge.mjs'))
@@ -374,7 +384,7 @@ async function runLive(job,record,span=null){
   legend.textContent='4 red · 14 orange · 28 amber · 43 yellow · 55+ white (m/s)'
   heatReadout.append(heatValue,legend);$('render-surface').append(heatReadout)
   const limit=span?.toTick??record?.ticks??MAX_TICKS
-  const sampleSnapshot=()=>livePerf.snapshot(gpuMeter?.status())
+  const sampleSnapshot=()=>livePerf.snapshot(gpuMeter?.status(),undefined,120)
   const drawer=()=>renderTelemetry({renderer,backend,view,live:sampleSnapshot()})
   job.toggleProfile=visible=>{
     livePerf.enable(visible,pilot.tick);lastHud=-Infinity
@@ -382,7 +392,7 @@ async function runLive(job,record,span=null){
     else gpuMeter?.disable()
   }
   $('capture-perf').onclick=()=>downloadJSON({...livePerf.export(gpuMeter?.status()),adapter:backend.adapter,
-    renderer,worldRevision:backend.domain?.id??'original Ridge',pilotTick:pilot.tick,
+    renderer,performance120:backend.performance120,worldRevision:backend.domain?.id??'original Ridge',pilotTick:pilot.tick,
     clouds:backend.clouds??null,cloudBaseReview:cloudLaunch?{...baseReview,opening:pilot.start}:null},'cloudsurf-live-performance.json')
   const unlock=pauseControls({gate,document,canvas:view,controls,onPause(){
     trace.discontinuity('manual pause',pilot.tick);prevPaint=null
@@ -476,7 +486,7 @@ async function runLive(job,record,span=null){
     const saved=record??recorder.export()
     if(saved.ticks>0){
       report={kind:'resident-wingsuit-review/1',scope:record?'Input replay diagnostics':'Live input diagnostics',recording:saved,
-        graphics:{headroom:backend.headroom,sharedSea:backend.sharedSea,seaBytes:backend.seaBytes,tileReuse:!!backend.tileSampleStats,matter:backend.matter??null,sunTaps:backend.pairedSun?4:9},
+        graphics:{performance120:backend.performance120,cloudSDF:!!backend.clouds?.cloudSDF,headroom:backend.headroom,sharedSea:backend.sharedSea,seaBytes:backend.seaBytes,tileReuse:!!backend.tileSampleStats,matter:backend.matter??null,sunTaps:backend.pairedSun?4:9},
         tileSamples:backend.tileSampleStats?.(),bookmarkReplay:span,opening,playbackThroughTick:pilot.tick,final:pilot.snapshot(),environment:saved.environment,clouds:backend.clouds??null,ocean:backend.ocean??null,adapter:backend.adapter,browser:navigator.userAgent,
         diagnostics:trace.export(pilot.tick),performance:livePerf.export(gpuMeter?.status())}
       const found=selectBookmark(report,saved)
@@ -513,7 +523,7 @@ async function benchRidge(job,{full=false}={}){
   job.watch.note('Loading the Ridge route and benchmark controller…')
   const {runRidgeBenchmark,RIDGE_BENCH}=await awaitPreparation(signal,()=>launchStage('Integrated benchmark module',()=>import('./ridge-benchmark.mjs')))
   const seconds=full?Math.max(...RIDGE_BENCH.duration):Number($('bench-duration').value)
-  return runRidgeBenchmark({
+  return runRidgeBenchmark({hz:benchHz(),
     record:authored,manifest:benchIdentity,seconds,signal,viewport:[view.width,view.height],progress:job.note,
     makeBackend:async()=>{
       job.watch.note('Loading the fresh Ridge renderer and Residen3d WebAssembly…')
@@ -523,7 +533,7 @@ async function benchRidge(job,{full=false}={}){
       signal.throwIfAborted()
       job.watch.note('Opening the Ridge WebGPU device and FFT ocean…')
       return launchStage('Ridge timed renderer initialization',()=>ridgeShowcase(view,{
-        residentGraph,headroom,pairedSun,sharedSea,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
+        residentGraph,performance120,cloudSDF,headroom,pairedSun,sharedSea,cloudPreset:RIDGE_BENCH.cloudPreset,flora:true,signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
       }))
     },...benchmarkUI(job,'Ridge',seconds)
   })
@@ -534,8 +544,8 @@ async function benchCoast(job){
   job.watch.note('Loading the Rocky route and benchmark controller…')
   const {runCoastBenchmark,COAST_BENCH,COAST_SECONDS,COAST_LEGS,coastLeg}=await awaitPreparation(signal,()=>launchStage('Rocky benchmark module',()=>import('./coast-benchmark.mjs')))
   const ui=benchmarkUI(job,'Rocky coast',COAST_SECONDS)
-  return runCoastBenchmark({
-    expectedGraphics:{matter,sharedSea,tileReuse,sunTaps:pairedSun?4:9},
+  return runCoastBenchmark({hz:benchHz(),
+    expectedGraphics:{performance120,cloudSDF,matter,sharedSea,tileReuse,sunTaps:pairedSun?4:9},
     manifest:benchIdentity,signal,viewport:[view.width,view.height],progress:job.note,
     makeBackend:async()=>{
       job.watch.note('Loading the Rocky terrain renderer and Residen3d WebAssembly…')
@@ -545,7 +555,7 @@ async function benchCoast(job){
       signal.throwIfAborted()
       job.watch.note('Opening the Rocky WebGPU device and FFT ocean…')
       return launchStage('Rocky timed renderer initialization',()=>expandedBackend(view,{
-        residentGraph,headroom,pairedSun,sharedSea,tileReuse,matter,region:rockyRegion??=createRegion(COAST_BENCH.seed,'rocky'),site:'ridge',
+        residentGraph,performance120,cloudSDF,headroom,pairedSun,sharedSea,tileReuse,matter,region:rockyRegion??=createRegion(COAST_BENCH.seed,'rocky'),site:'ridge',
         cloudPreset:COAST_BENCH.cloudPreset,flora:true,workerCount:COAST_BENCH.workers,coastBenchmark:true,
         signal,onProgress:job.note,createLiveMeter:createLiveGpuMeter
       }))
@@ -559,11 +569,16 @@ function showBenchmarkReport(parts){
     const checks=result.functionality?.checks??[],failed=checks.filter(c=>!c.passed)
     const verdict=checks.length?' · '+(failed.length?'FAIL · '+failed.map(c=>c.name).join(', '):
       'PASS · '+checks.length+'/'+checks.length+' functional checks')+'\n':' · '
-    const variant=[result.graphics.sharedSea&&'Shared FFT rays',result.graphics.tileReuse&&'Terrain reuse',result.graphics.matter&&('Matter '+result.graphics.matter),result.graphics.sunTaps===4&&'4-tap sun'].filter(Boolean)
+    const target=result.budget120
+    const budget=target?'\n120 Hz · '+target.verdict+' · '+fps(s.submitted.fps)+' submitted · '+s.submitted.overBudget+'/'+s.submitted.count+
+      ' over 8.33 ms · '+s.submitted.gaps+' ≥12.5 ms · '+s.rejected+' queue retries'+
+      '\nP99 submit '+ms(s.submitted.p99)+' · CPU '+ms(s.frameWall.p99)+' · GPU '+(result.timing.gpuPassTimingsAvailable?ms(g.frame.p99):'unavailable')+
+      ' · worst submit '+ms(s.submitted.max):''
+    const variant=[result.route.hz+' Hz',result.graphics.clouds?.cloudSDF&&'Cloud SDF',result.graphics.sharedSea&&'Shared FFT rays',result.graphics.tileReuse&&'Terrain reuse',result.graphics.matter&&('Matter '+result.graphics.matter),result.graphics.sunTaps===4&&'4-tap sun'].filter(Boolean)
     return [name,...variant].join(' · ')+verdict+s.accepted.toLocaleString()+' submissions · '+ms(s.submitted.mean)+' mean submit interval'+
       ' · 1% / 0.1% lows '+fps(s.submitted.low1)+' / '+fps(s.submitted.low01)+
       ' · '+(result.timing.gpuPassTimingsAvailable?ms(g.frame.mean)+' measured GPU pass sum ('+g.complete.toLocaleString()+' complete frames)':
-        g.status?.reason??'No qualified GPU timestamps')
+        g.status?.reason??'No qualified GPU timestamps')+budget
   }).join('\n')
   $('bench-report').hidden=false
 }

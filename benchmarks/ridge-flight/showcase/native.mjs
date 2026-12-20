@@ -3,7 +3,7 @@ import {openGPU} from '../vendor/ridge/src/coast/gpu.js?resident-bench'
 import {createStockCamera} from '../graph/camera-stock.mjs'
 import {createResidentCamera} from '../graph/camera-bridge.mjs'
 import {createRegion,WORLD} from './region.mjs'
-import {createTerrainPager,cellCaster,visibleCellIds} from './cells.mjs'
+import {createTerrainPager,cellCaster} from './cells.mjs'
 import {createWorldIrradiance,worldIrradianceOptions} from './lighting/solver-gpu.mjs'
 import {createSceneSun,worldSunOptionsFor} from './lighting/sun-gpu.mjs'
 import {createContact} from './lighting/contact-gpu.mjs'
@@ -35,7 +35,7 @@ async function waitWorker(work,signal){
   })
   try{await (stopped?Promise.race([work,stopped]):work)}finally{if(stop)signal.removeEventListener('abort',stop)}
 }
-export async function expandedBackend(canvas,{residentGraph,headroom=false,sharedSea=false,pairedSun=false,matter=null,smoothStream=false,tileReuse=false,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
+export async function expandedBackend(canvas,{residentGraph,performance120=false,cloudSDF=performance120,headroom=false,sharedSea=false,pairedSun=false,matter=null,smoothStream=false,tileReuse=false,region=createRegion(),wantProof=false,cloudPreset=0,cloudQA=null,flora=false,signal,onProgress,giPage=null,liveGI=true,workerCount=4,site='ridge',meadowPool,threeOpaque=false,threeFactory=null,coreMatch=false,oceanFactory=defaultOceanFactory,forestFactory,plantAssetFactory,heat=false,coastBenchmark=false,createLiveMeter=null}={}){
   if(coastBenchmark&&(!residentGraph||!flora||!liveGI||cloudQA||heat||threeOpaque||workerCount!==4))
     throw Error('Rocky timing requires the fixed Residen3d scene, live GI, full vegetation, four meadow workers and no diagnostic effects')
   if(wantProof&&cloudQA)throw Error('Cloud diagnostics are separate from matched visual proof and timing')
@@ -60,7 +60,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,share
       weatherPipeline(gpu,headroom,sharedSea&&!!gpu.ocean),
       Promise.all(mats.map(name=>gpu.texture(name+'.webp'))),
       fetchAsset(new URL('../graph/camera.wasm',import.meta.url),{signal}).then(res=>res.arrayBuffer()),
-      createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,headroom,signal}),
+      createCloudLayer(gpu.device,region,canvas.width,canvas.height,cloudPreset,{...cloudQA,headroom,cloudSDF,signal}),
       matter?fetchAsset(new URL('./surface/matter-rocks.bin',import.meta.url),{signal})
         .then(res=>res.arrayBuffer()).then(buffer=>new Uint8Array(buffer)):null
     ])
@@ -84,7 +84,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,share
     const opaqueDepth=gpu.terrainDepth().createView()
     clouds.bindDepth(opaqueDepth)
     contactStage=await createContact(gpu,canvas.width,canvas.height,opaqueDepth)
-    if(sharedSea&&gpu.ocean)sea=await createSeaVisibility(gpu,canvas,contactStage,opaqueDepth)
+    if(sharedSea&&gpu.ocean)sea=await createSeaVisibility(gpu,canvas,contactStage,opaqueDepth,performance120)
     if(liveGI||giPage)lighting=await createWorldIrradiance(gpu,region,clouds,flora,{prebuilt:giPage})
     if(flora){
       plants=await createWorldPlants(gpu,region,clouds,{signal,onProgress,reuseUploads:headroom,makeForest:forestFactory,makeAsset:plantAssetFactory&&((role,pipes)=>plantAssetFactory(role,gpu,pipes))})
@@ -92,7 +92,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,share
     }
     const wet=bindWeather(weather,gpu,scenery,reflection,clouds,contactStage,opaqueDepth,sea)
     const index=new Map()
-    pager=createTerrainPager(region,{tileReuse,...(smoothStream?{vertexBudget:6000}:null),upload(geometry){
+    pager=createTerrainPager(region,{performance120,tileReuse,...(smoothStream?{vertexBudget:6000}:null),upload(geometry){
       let inds=index.get(geometry.lod)
       if(!inds){inds=gpu.buffer(geometry.index,GPUBufferUsage.INDEX);index.set(geometry.lod,inds)}
       return {id:geometry.id,lod:geometry.lod,mask:geometry.mask,x:WORLD.x0+geometry.i*WORLD.cell,z:WORLD.z0+geometry.j*WORLD.cell,low:geometry.low,high:geometry.high,vertices:gpu.buffer(geometry.float),inds,count:geometry.index.length}
@@ -104,15 +104,15 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,share
       const primary=clip.elements,mirror=Array.from(primary)
       for(let i=4;i<8;i++)mirror[i]*=-1
       const contact=sun.prepare(pose,uniforms),bands=contact.frames.map(q=>q.light)
-      const viewers=[primary,mirror],all=[...viewers,...bands]
-      return {viewers,all,bands,contact}
+      const all=[primary,mirror,...bands]
+      return {all,bands,contact}
     }
     return {
       async prepareFlyer(signal){
         if(!flyerStage)flyerStage=await (await import('../flight/flyer/first-person-gpu.mjs')).createFlyerStage(gpu,signal)
       },
       domain:flightDomain(region,cloudPreset,flora,Boolean(gpu.ocean),site),engine:threeStage?.profile??null,ocean:gpu.ocean?.profile??null,clouds:clouds.description,heightAt:fieldHeight,reset:gpu.resetHistory,
-      sharedSea:!!sea,seaBytes:sea?.bytes??0,tileSampleStats:pager.sampleStats,
+      performance120,sharedSea:!!sea,seaBytes:sea?.bytes??0,tileSampleStats:pager.sampleStats,tilePrefetchStats:pager.prefetchStats,
       headroom,pairedSun,matter,surfaceProfile:region.id,
       adapter:Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,gpu.adapterInfo?.[k]??null])),
       interactiveSupported:gpu.interactiveSupported,liveMeter:gpu.liveMeter,
@@ -163,11 +163,10 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,share
         if(interactive&&!gpu.canPresentInteractive())return {submitted:false,backpressure:true,queueDepth:gpu.inFlightDepth(),cpuEncodeMs:null,gpuMs:null}
         const mark=(name,fn)=>perf?perf.span(name,fn):fn()
         const begin=performance.now(),{clip,uniforms}=mark('Camera uniforms',()=>(mode==='resident'?c:csr).prepare(pose,time))
-        const {viewers,all,bands,contact}=mark('View and shadow frusta',()=>viewGeometry(clip,uniforms,pose))
+        const {all,bands,contact}=mark('View and shadow frusta',()=>viewGeometry(clip,uniforms,pose))
         const {paging,drawn,occluders}=mark('Terrain paging and uploads',()=>{
-          const shading=visibleCellIds(pose[0],pose[2],viewers)
-          const paging=pager.plan(pose[0],pose[2],all,{warm:last===null||Boolean(flags.warm)||Boolean(flags.settle)})
-          return {paging,drawn:paging.draws.filter(v=>shading.has(v.id)),occluders:bands.map(m=>paging.draws.filter(cellCaster(m)))}
+          const paging=pager.plan(pose[0],pose[2],all,{viewCount:2,warm:last===null||Boolean(flags.warm)||Boolean(flags.settle)})
+          return {paging,drawn:paging.viewDraws,occluders:bands.map(m=>paging.draws.filter(cellCaster(m)))}
         })
         last=paging.stats
         let crowns=plants?mark('Woodland cull, LOD and uploads',()=>plants.prepare(pose,all,uniforms[39])):null
@@ -232,6 +231,7 @@ export async function expandedBackend(canvas,{residentGraph,headroom=false,share
         const afterPresent=flags.flyer&&flyerStage?mark('Flyer pose and membrane upload',()=>flyerStage.frame(pose,uniforms,flags.flyer)):null
         const outcome=await mark('Main draw encode + submit',()=>gpu.draw(uniforms,landscape,[pass=>{pass.setPipeline(weather.program);pass.setBindGroup(1,wet);pass.draw(3)}],{...flags,afterPresent,reflectionLandscape,cpuStarted:begin,reportSubmit:Boolean(perf)}))
         if(fatal)throw fatal
+        if(outcome?.submitted)sea?.submitted()
         if(flags.semanticOpaque){
           const {exactOpaqueWork,blendOpaqueTrace}=await import('./engine-three/packets.mjs')
           const opaque=await exactOpaqueWork(landscape,gpu.opaqueInfo())
