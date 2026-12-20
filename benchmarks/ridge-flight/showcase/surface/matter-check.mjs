@@ -24,7 +24,7 @@ try{
   await page.goto(new URL('licenses.txt',server.resolvedUrls.local[0]).href)
   const lanes=['original','full','adaptive','paired']
   if(timing)lanes.push(...lanes.slice().reverse())
-  let baseline
+  let baseline,stoneCounts
   for(const lane of lanes){
     const result=await page.evaluate(async({lane,route,timing,shots})=>{
       const {createResidentGraph}=await import('/graph/bridge.mjs')
@@ -86,7 +86,7 @@ try{
             if(delta>0)changed++
           }
           saved.set(f.tick,pixels)
-          const item={tick:f.tick,triangles:r.stream.triangles}
+          const item={tick:f.tick,triangles:r.stream.triangles,stoneInstances:r.stoneInstances??0}
           if(prev)Object.assign(item,{changed,max,meanAbs:sum/(width*height*3)})
           if(shots){
             const out=Object.assign(document.createElement('canvas'),{width,height})
@@ -125,6 +125,12 @@ try{
       const geometry=JSON.stringify(result.captures.map(c=>[c.tick,c.triangles]))
       baseline??=geometry
       if(!result.captures.length||geometry!==baseline)throw Error('Missing or mismatched capture geometry in '+lane)
+      if((route==='beach'||route==='cove')&&lane!=='original'){
+        const counts=result.captures.map(c=>c.stoneInstances)
+        stoneCounts??=counts
+        if(!counts.some(n=>n>0)||counts.some((n,i)=>n!==stoneCounts[i]))
+          throw Error('Missing or mismatched shoreline stones in '+lane)
+      }
       if(lane==='adaptive'&&result.captures.some(c=>c.max>1))
         throw Error('Adaptive material changed a colour channel by more than one level')
     }

@@ -140,6 +140,20 @@ export function checkCoastFunctionality(report,expected){
   const fft=index('FFT-steps'),ocean=count('FFT-steps')
   check('FFT ocean',graphics.ocean.name==='clearwater-fft/1'&&ocean===COAST_SECONDS*60&&
     frames.every((row,i)=>row[fft]===Number(((i+1)*step)%2===0)),{activeFrames:ocean})
+  if(graphics.trickle||report.distanceStream){
+    const s=report.distanceStream
+    check('Preflight residency',opening.preflight?.stable>=2&&opening.stream?.pending===0&&
+      opening.resident?.pages===WORLD.side**2&&opening.preflight?.directions===6,
+      {pages:opening.resident?.pages,pending:opening.stream?.pending,stable:opening.preflight?.stable})
+    check('Distance streaming',s?.plants?.misses===0&&s?.terrain?.delayed===0&&
+      !s?.stones?.misses&&count('compulsory-terrain-builds')===0&&count('terrain-pending')===0,
+      {terrainLate:s?.terrain?.delayed,plantMisses:s?.plants?.misses,stoneMisses:s?.stones?.misses,
+        pendingFrames:count('terrain-pending'),compulsory:count('compulsory-terrain-builds')})
+    const low=route.legs.reduce((sum,leg)=>sum+leg.meadowAltitudePoses,0)
+    check('Meadow coverage',low>0&&grass===low&&count('meadow-pending')===0&&
+      s?.meadow?.late===0&&s?.meadow?.uncovered===0,
+      {low,drawn:grass,pending:count('meadow-pending'),late:s?.meadow?.late,uncovered:s?.meadow?.uncovered})
+  }
   return {kind:'cloudsurf-rocky-functionality/1',passed:checks.every(c=>c.passed),checks}
 }
 export async function runCoastBenchmark({expectedGraphics={matter:null,sunTaps:9},...options}){

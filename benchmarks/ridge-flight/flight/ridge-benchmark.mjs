@@ -1,3 +1,4 @@
+import {settleCamera} from './preflight.mjs'
 import {check120} from './target-120.mjs'
 import {SIM_HZ,RIDGE_DOMAIN} from './controller.mjs'
 import {replayer} from './tape.mjs'
@@ -143,6 +144,7 @@ export async function runFlightBenchmark({
   if(viewport[0]!==settings.width||viewport[1]!==settings.height)
     throw Error('The timed profile has an unexpected internal extent')
   const goal=ridgeBenchmarkSchedule(seconds,record,settings)
+  const launchAt=performance.now()
   const backend=await awaitPreparation(signal,makeBackend,b=>b.dispose()),raw=backend.adapter
   const adapter=raw?Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter','subgroupMinSize','subgroupMaxSize'].filter(k=>k in raw).map(k=>[k,raw[k]])):null
   const meter=backend.liveMeter
@@ -160,9 +162,12 @@ export async function runFlightBenchmark({
     const flight=replayer(record,backend.heightAt,course.domain(backend))
     const pose=flight.pilot.pose(),start={pose,worldTick:0,clock:flight.pilot.environment.skyStart}
     progress('Staging '+course.title+' assets and initial GPU work…')
+    if(backend.preflight)Object.assign(start,{preflight:true,onProgress:progress})
     await awaitPreparation(signal,()=>backend.prepareFlight(start))
+    const warm=backend.preflight?await awaitPreparation(signal,()=>settleCamera(backend,start,signal)):null
     progress('Submitting the first complete '+course.title+' frame…')
     const opening=await awaitPreparation(signal,()=>backend.prepareOpeningView(start))
+    if(warm)opening.preflight={...warm,readyMs:performance.now()-launchAt,reusedTitle:false}
     course.checkOpening(opening)
     if(page.hidden)progress(course.title+' is ready. Return to this tab to start timing.',{waitingForFocus:true})
     await waitForVisible(page,signal)
@@ -201,7 +206,7 @@ export async function runFlightBenchmark({
       let result=null
       try{
         if(!prepared)prepared=sample.span('Recorded input + pilot fixed-step pose',()=>flight.advance(tick))
-        result=await backend.frame(prepared,start.clock+tick/SIM_HZ,{...options,worldTick:tick,perf:sample})
+        result=await backend.frame(prepared,start.clock+tick/SIM_HZ,{...options,frameStamp:raf,worldTick:tick,perf:sample})
       }finally{
         const valid=!!result&&!timingSignal.aborted&&!page.hidden
         sample.finish({...result,tick},valid?'complete':'discarded')
@@ -259,13 +264,13 @@ export async function runFlightBenchmark({
     const routeEvidence=course.routeEvidence?.({start,backend,final,ticks:submittedTicks,posed,samples:stats.frames,settings})
     return {kind:course.kind,protocol:settings.id,build:manifest,sourceSha256,
       viewport,adapter,browser,graphics:{renderer:settings.mode,scene:backend.domain.id,terrain:backend.surfaceProfile,
-        clouds:backend.clouds,ocean:backend.ocean,matter:backend.matter??null,sand:backend.sandProfile??null,sunTaps:backend.pairedSun?4:9,
+        clouds:backend.clouds,ocean:backend.ocean,matter:backend.matter??null,sand:backend.sandProfile??null,stoneSDF:!!backend.stoneSDF,sunTaps:backend.pairedSun?4:9,
         sharedSea:!!backend.sharedSea,seaBytes:backend.seaBytes??0,tileReuse:!!warmTiles,
-        performance120:!!backend.performance120,crownSDF:!!backend.crownSDF,packedCrowns:!!backend.packedCrowns,
-        optimization:[backend.performance120&&'performance120/1',backend.clouds?.cloudSDF&&'cloud-sdf/1',
-          backend.crownSDF&&'crown-distance/1',backend.packedCrowns&&'crown-depth/1',
+        performance120:!!backend.performance120,trickle:!!backend.trickle,ridgeLOD:!!backend.ridgeLOD,crownSDF:!!backend.crownSDF,packedCrowns:!!backend.packedCrowns,
+        optimization:[backend.performance120&&'performance120/1',warm&&'preflight/1',backend.trickle&&'distance-stream/1',backend.clouds?.cloudSDF&&'cloud-sdf/1',
+          backend.ridgeLOD&&'ridge-detail/1',backend.crownSDF&&'crown-distance/1',backend.packedCrowns&&'crown-depth/1',
           backend.headroom&&'headroom/1',backend.sharedSea&&'fft-visibility/1',
-          warmTiles&&'terrain-samples/1',backend.matter&&('matter-'+backend.matter+'/1'),backend.sandProfile,
+          warmTiles&&'terrain-samples/1',backend.matter&&('matter-'+backend.matter+'/1'),backend.sandProfile,backend.stoneSDF&&'shore-stones/1',
           backend.pairedSun&&'paired-sun/1'].filter(Boolean).join('+')||'reference',
         contactComposition:backend.headroom?'branch-and-range/1':'original',flora:true,contact:true,reflections:true,temporalAA:true,audio:false},
       route:{seconds,hz:settings.hz,controller:flight.record.profile,realControls:flight.record,controlSource:course.source,
@@ -273,6 +278,7 @@ export async function runFlightBenchmark({
         warmupFrames:settings.warmupFrames,final,...routeEvidence},
       ...(warmTiles?{tileSamples:{warm:warmTiles,final:backend.tileSampleStats()}}:{}),
       ...(backend.tilePrefetchStats?{tilePrefetch:backend.tilePrefetchStats()}:{}),
+      ...(backend.trickle?{distanceStream:backend.streamStats()}:{}),
       opening,timing,summary,definition:{...stats.definition,window:'Every measured callback in this run, including queue retries. Warmup is excluded.'},journal,workers:{GI:notes},
       pacer:{scheduledPosesPerSecond:settings.hz,callbackCapHz:everyTick?null:settings.hz,
         pacing:everyTick?'One pilot tick per available callback, retrying rejected submissions. 120 poses per simulated second. Actual submission rate depends on hardware and browser refresh.':

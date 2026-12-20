@@ -158,6 +158,14 @@ test('streamed receipt keeps ordered poses, partial page upgrades, worker waits,
   const r=await runCoastBenchmark({...f.options,expectedGraphics})
   assert.equal(r.functionality.passed,true)
   assert.equal(r.functionality.checks.length,10)
+  const streamed={...r,graphics:{...r.graphics,trickle:true},opening:{...r.opening,
+    preflight:{directions:6,stable:2},resident:{pages:1600},stream:{pending:0}},
+    distanceStream:{terrain:{delayed:1},plants:{misses:0},meadow:{late:1,uncovered:1}}}
+  const failure=checkCoastFunctionality(streamed,expectedGraphics)
+  assert.deepEqual(failure.checks.filter(c=>!c.passed).map(c=>c.name),['Distance streaming','Meadow coverage'])
+  assert.equal(failure.checks.find(c=>c.name==='Meadow coverage').observed.uncovered,1)
+  streamed.opening.stream.pending=1
+  assert.ok(!checkCoastFunctionality(streamed,expectedGraphics).checks.find(c=>c.name==='Preflight residency').passed)
   assert.equal(checkCoastFunctionality(r,{matter:null,sunTaps:9}).passed,false)
   assert.equal(checkCoastFunctionality(r,{...expectedGraphics,sharedSea:true}).passed,false)
   assert.equal(checkCoastFunctionality(r,{...expectedGraphics,tileReuse:true}).passed,false)

@@ -1,3 +1,4 @@
+import {settleCamera} from './preflight.mjs'
 import {SIM_HZ} from './controller.mjs'
 // A cooperative browser task, not an animation frame or a timer. Fetch,
 // workers and GPU completion remain independent of tab visibility. The
@@ -33,9 +34,12 @@ export async function prepareLive(scene,makePilot,signal,onProgress){
   const start={pose:flight.openingPose??pilot.pose(),clock:pilot.environment.skyStart+pilot.tick/SIM_HZ,worldTick:pilot.tick,onProgress}
   await backend.prepareFlyer?.(signal)
   signal.throwIfAborted()
+  if(backend.preflight)start.preflight=true
   await backend.prepareFlight?.(start)
   signal.throwIfAborted()
+  const warm=backend.preflight?await settleCamera(backend,start,signal,pilot.flyerState?.()):null
   const opening=await backend.prepareOpeningView?.(start)
+  if(warm&&opening)opening.preflight=warm
   signal.throwIfAborted()
   return {backend,...flight,opening:opening??null}
 }

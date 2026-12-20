@@ -42,7 +42,7 @@ try{
   }
   try{
     // The separate 90-second UI benchmark exercises full woodland and meadow.
-    const url='http://127.0.0.1:'+port+'/wingsuit.html?menu=flight&showcase=1&terrain=rocky&matter=1&flora=0'
+    const url='http://127.0.0.1:'+port+'/wingsuit.html?menu=flight&profile=120&showcase=1&terrain=rocky&matter=1&flora=0'
     await page.goto(url)
     const steer=page.locator('#mouse-sensitivity'),look=page.locator('#view-sensitivity')
     assert.equal(await steer.inputValue(),'1')
@@ -94,6 +94,17 @@ try{
     assert.equal(replay.data.scope,'Input replay diagnostics')
     assert.deepEqual(replay.data.recording,live.data.recording)
     assert.deepEqual(replay.data.final,live.data.final,'The input replay changed the final pilot state')
+    for(const {data} of [live,replay]){
+      assert.ok(data.graphics.performance120&&data.graphics.turnCache)
+      assert.equal(data.opening.preflight.directions,6)
+      assert.equal(data.opening.preflight.stable,2)
+      assert.ok(data.opening.preflight.readyMs>=data.opening.preflight.renderMs)
+      assert.equal(typeof data.opening.preflight.reusedTitle,'boolean')
+      assert.equal(data.opening.resident.pages,1600)
+      assert.equal(data.opening.stream.pending,0)
+      assert.ok(data.distanceStream.cpu.submissions>0)
+      assert.equal(data.distanceStream.terrain.delayed,0)
+    }
     assert.ok(rocks.length>0,'Matter rock data was never loaded')
     assert.ok(sediment.length>0,'Matter sand data was never loaded')
     assert.deepEqual(errors,[])
