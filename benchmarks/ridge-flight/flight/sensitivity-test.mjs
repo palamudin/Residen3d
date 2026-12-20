@@ -160,6 +160,25 @@ test('direct view replays exactly on Ridge, over the coast and on foot without a
     assert.deepEqual(run.pilot.snapshot(),p.snapshot())
   }
 })
+test('motion rate counts multiple samples per frame, rejected frames and quiet time',()=>{
+  const perf=createFlightPerformance()
+  perf.enable(true,0)
+  const frame=(t,samples,submitted=true)=>{
+    const timing=perf.start(t,0,'resident')
+    timing.finish({pointer:{stream:'pointerrawupdate',samples,lastEventAt:t-3,lastHandledAt:t-2.8,poseAt:t-1},
+      submitAt:submitted?t:null,backpressure:!submitted})
+  }
+  frame(10,0);frame(110,800)
+  assert.equal(perf.snapshot().pointer.samplesPerSecond,null)
+  frame(210,1600,false);frame(310,2400)
+  assert.equal(perf.snapshot().pointer.samplesPerSecond,8000)
+  assert.equal(perf.snapshot().pointer.peakSamples,1600)
+  frame(810,2400);frame(1310,2400)
+  assert.equal(perf.snapshot().pointer.samplesPerSecond,0)
+  assert.equal(perf.snapshot().pointer.windowMs,1000)
+  assert.equal(perf.snapshot().pointer.samples,2400)
+})
+
 test('input receipts exclude repeat poses and measure through the next successful submission',()=>{
   const perf=createFlightPerformance()
   perf.enable(true,0)

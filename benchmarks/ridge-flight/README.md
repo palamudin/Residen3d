@@ -375,6 +375,10 @@ and scene submission. Each interval between consecutive submissions with
 new motion contributes one observation. Multiple events can contribute to
 one pose. GPU pass times are listed separately when available. The input
 timings exclude physical device polling, GPU completion and display scanout.
+**Delivered motion** counts nonzero motion samples per second over the
+latest second of pose timestamps, including idle time. The peak shows
+how many samples contributed between two scene submissions. The browser
+may group samples or limit delivery. This measures what reached the game.
 
 In the expanded coast's **120 FPS target** Free Flight, the loader prepares
 one stitched terrain page per tile at the launch detail level, including the

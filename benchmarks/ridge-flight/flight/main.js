@@ -231,6 +231,7 @@ function renderTelemetry({renderer,backend,view,live}){
     ['CPU frame wall (incl. awaits)',rowStat(live.frameWall)],
     ['Per-phase detail','Last 120 callbacks · full window in JSON']]
   if(live.pointer)known.push(['Mouse motion',live.pointer.stream+' · '+num(live.pointer.samples)+' samples'],
+    ['Delivered motion', (live.pointer.samplesPerSecond===null?'Measuring…':num(Math.round(live.pointer.samplesPerSecond))+' samples/s')+' · peak '+num(live.pointer.peakSamples)+' per frame'],
     ['Latest event → input handler',rowStat(live.pointer.dispatch)],['Event → camera pose',rowStat(live.pointer.eventToPose)],
     ['Event → scene submission',rowStat(live.pointer.eventToSubmit)])
   for(const p of live.cpu)known.push([(p.scope==='elapsed'?'Elapsed · ':'CPU · ')+p.name,rowStat(p)])

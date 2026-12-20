@@ -33,18 +33,30 @@ function pointerStats(sends){
   const last=sends.at(-1)?.pointer
   if(!last)return null
   const dispatch=[],pose=[],submit=[],encode=[]
-  let samples=0
+  let samples=0,peakSamples=0,first=last
+  // Measure the nonzero motion delivered during the last second of the
+  // current segment. Using pose timestamps includes input through rejected
+  // submissions and counts idle gaps. A mouse's advertised rate is unknown.
+  for(let i=sends.length-2;i>=0;i--){
+    const p=sends[i].pointer
+    if(!p||p.samples>last.samples||!Number.isFinite(p.poseAt))break
+    first=p
+    if(last.poseAt-first.poseAt>=1000)break
+  }
+  const windowMs=last.poseAt-first.poseAt
+  const samplesPerSecond=windowMs>=250?(last.samples-first.samples)*1000/windowMs:null
   for(let i=1;i<sends.length;i++){
     const a=sends[i-1].pointer,b=sends[i].pointer
     if(!a||!b||b.samples<=a.samples||!Number.isFinite(b.lastEventAt)||
        !(b.lastEventAt<=b.lastHandledAt&&b.lastHandledAt<=b.poseAt&&b.poseAt<=sends[i].submitAt))continue
     samples+=b.samples-a.samples
+    peakSamples=Math.max(peakSamples,b.samples-a.samples)
     dispatch.push(b.lastHandledAt-b.lastEventAt)
     pose.push(b.poseAt-b.lastEventAt)
     submit.push(sends[i].submitAt-b.lastEventAt)
     encode.push(sends[i].submitAt-b.poseAt)
   }
-  return {stream:last.stream,samples,dispatch:stats(dispatch),eventToPose:stats(pose),
+  return {stream:last.stream,samples,samplesPerSecond,windowMs,peakSamples,dispatch:stats(dispatch),eventToPose:stats(pose),
     eventToSubmit:stats(submit),poseToSubmit:stats(encode)}
 }
 export function createFlightPerformance({now=()=>performance.now(),capacity=PERF_WINDOW}={}){
