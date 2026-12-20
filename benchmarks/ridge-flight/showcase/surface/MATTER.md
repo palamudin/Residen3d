@@ -8,6 +8,7 @@ Run `node run.mjs --showcase-fft` from `benchmarks/ridge-flight`. Open [Rocky Co
 | `&matter=0` | Force original terrain and lighting in either profile |
 | `&matter=full` | Full sand detail and, on Rocky Coast, all rock and ground layers |
 | `&matter=1` | Adaptive sand and, on Rocky Coast, adaptive rock and ground layers |
+| `&stones=0` | Keep the sand and water, disable the shoreline stones and their contact map |
 | `&sunfilter=4` | Independent four-sample sunlight filter, also available on Ridge |
 
 The original lighting filter uses nine comparison samples per active band. The four-sample version pairs their bilinear weights. Both use the same casters, cascades, depth bias and distant terrain horizon. A surface normal tells us how strongly sunlight can illuminate a face. We still need visibility to tell us whether a different object blocks that light.
@@ -16,11 +17,19 @@ The original lighting filter uses nine comparison samples per active band. The f
 
 Open [Rocky Coast benchmark](http://127.0.0.1:8765/wingsuit.html?menu=benchmark&showcase=1&terrain=rocky&matter=1) and select **Run Rocky coast · 90 s**. Keep the tab visible. Asset staging and 60 warmup frames precede the 90 seconds of simulated flight. The benchmark retries submissions under load, so it may run longer.
 
-The result shows **PASS** or lists the failed checks. **Save benchmark JSON** includes the observations under `functionality.checks` (under `coast.functionality.checks` in the combined run). The checks cover the requested renderer and material, all 5,400 poses at 60 Hz or 10,800 at 120 Hz, boost and thermal response, terrain, reflected terrain, both shadow bands, irradiance readiness, woodland and meadow draws, and FFT steps. The checks use the completed submission journal. GPU timestamps and visual fidelity are evaluated separately.
+The result shows **PASS** or lists the failed checks. **Save benchmark JSON** includes the observations under `functionality.checks` (under `coast.functionality.checks` in the combined run). The checks cover the requested renderer and material, all 5,400 poses at 60 Hz or 10,800 at 120 Hz, boost and thermal response, terrain, reflected terrain, both shadow bands, irradiance readiness, woodland and meadow draws, and FFT steps. With distance streaming enabled, the three additional checks require a settled launch, no delayed terrain or plant requests and complete grass coverage during the low pass. The checks use the completed submission journal and the renderer’s streaming counters. GPU timestamps and visual fidelity are evaluated separately.
 
 For an additional keyboard and replay test, leave the FFT server running and use `node flight/live-check.mjs` from `benchmarks/ridge-flight`. It needs Chrome and Playwright locally or on `NODE_PATH`. Optional arguments are `--port 8765` and `--out <existing-directory>`. This short test disables vegetation, checks both rock and sand requests and the two sensitivity controls, boosts, pauses, resumes, exports the flight, imports it and compares the replay's final pilot state with the live recording.
 
 ## Beach materials and water
+
+| Rocky Coast at the waterline | Ridge cove from above |
+| --- | --- |
+| [![Ripples, sand and pebbles on Rocky Coast](../../art/rocky-beach.jpg)](../../art/rocky-beach.jpg) | [![Foam and shallow water below the Ridge cliff](../../art/ridge-cove.jpg)](../../art/ridge-cove.jpg) |
+
+These 1280 × 720 WebGPU captures show adaptive sand and FFT water with
+vegetation disabled. The game does not load either JPEG. The separate
+[streaming checks](../../PREFLIGHT.md) include a run with full vegetation.
 
 Open the [Ridge cove](http://127.0.0.1:8765/wingsuit.html?profile=120&site=beach&start=ground&menu=flight) or the [generated beach](http://127.0.0.1:8765/wingsuit.html?profile=120&site=beach&start=ground&menu=flight&showcase=1&terrain=rocky) and choose **Free Flight**. Use the port printed by the FFT launcher. Both sites support walking, looking around and launching. The earlier watershed and original terrain profiles retain their old materials.
 
@@ -35,6 +44,22 @@ Ridge replaces its two silt array layers, storing two repeats per axis. Rocky ad
 
 The FFT and flight terrain remain authoritative. The optical treatment estimates foam from the resolved gap between water and bed. Reflections exclude submerged land. A 192 × 192 signed distance field from Ridge's authored heights extends colour past the visible end of the cove bed. Its R8 texture takes 36 KiB and is generated once per scene. This is a visual estimate of shallows, without breaking-wave physics, erosion or changing collision heights.
 
+### Shoreline stones
+
+A seeded 16 m tile contains clusters drawn from the local terrain height and
+shore distance. Two triangles bound each stone. The fragment shader finds the
+overlap of three sphere intervals in local space, computes the surface normal
+and writes hit depth for the view, reflection and near sun. This is a closed
+form intersection with the implicit surface. There is no per-pixel marching
+loop. Radius sets the fade distance, capped at 40 m.
+
+A 6 × 6 circular map of R8 tiles provides soft contact on the sand within
+14 m of the camera. It costs 5.06 MiB at 4.17 cm per texel. A cluster can
+stamp adjacent tiles across a seam. The authored cove fits in the map. The
+expanded coast prepares pages in a worker when distance streaming is active.
+The chips are decorative, up to 14.3 cm in vertical radius. Aircraft and foot
+collisions keep using the original terrain.
+
 To check the two beaches with native FFT water, first run `node run.mjs --showcase-fft --setup-only`. With Chrome and Playwright installed, run these two commands.
 
 ```sh
@@ -42,7 +67,7 @@ node showcase/surface/matter-check.mjs --route beach
 node showcase/surface/matter-check.mjs --route cove
 ```
 
-Each command compares four fixed 1080p views from ground level to overhead with vegetation disabled. The test checks the triangle counts and rejects any final adaptive channel more than one 8-bit level away from full. The optional `--timing` flag measures opaque passes. Use the two complete timed routes for frame delivery.
+Each command compares four fixed 1080p views from ground level to overhead with vegetation disabled. The test checks terrain triangle counts, requires matching stone counts with at least one populated view in the Matter variants and rejects any final adaptive channel more than one 8-bit level away from full. The optional `--timing` flag measures opaque passes. Use the two complete timed routes for frame delivery.
 
 ## Rock materials
 

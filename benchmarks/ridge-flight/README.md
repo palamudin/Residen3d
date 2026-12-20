@@ -79,16 +79,22 @@ remaining ray positions are unchanged. Both coastlines use adaptive [Matter Lab 
 packed waves within the same simulation step and solve visibility again
 for each camera. Existing visibility culling and shared ocean rays are on.
 Isolate features by appending one of `&cloudsdf=0`, `&renderopt=0`,
-`&seavis=0`, `&tilereuse=0`, `&crownsdf=0`, `&crownpack=0`, `&matter=0` or `&matter=full`.
+`&seavis=0`, `&tilereuse=0`, `&crownsdf=0`, `&crownpack=0`, `&ridgelod=0`,
+`&stones=0`, `&matter=0` or `&matter=full`. See [preflight and streaming](PREFLIGHT.md)
+for launch options, memory use and measured frame times.
 
 The `crownsdf` option uses signed distances from each block of trees to
 the camera, reflection and sunlight planes. Only planes crossing the block
 need individual sphere tests. Nearby pages retain their transform views
 and identities, with idle pages released after 120 to 150 prepared frames.
-The far sunlight pass skips colour LOD work. `crownpack` puts premultiplied
+For animated meshes, the renderer bounds lean, twist, sway and flutter once per level and tests each transformed instance against both cameras. Adjacent visible instances use the same buffer. The far sunlight pass skips colour LOD work. `crownpack` puts premultiplied
 depth in the spare blue channel of the tree material texture. The depth pass
 then needs two texture samples per parallax tap instead of four.
-The stages retain all three angular samples and the original coverage test.
+The colour pass checks coverage first, so uncovered fragments skip pigment
+and normal lookups. Both passes retain the three angular samples and the
+original coverage test. `ridgelod` simplifies distant Ridge props by projected
+size in the main view and its reflection. It leaves near detail and shadow
+geometry intact.
 
 To compare tree packets run
 `node --experimental-loader ./graph/wgsl-loader.mjs showcase/crown-check.mjs`
@@ -224,13 +230,13 @@ Cloud source/texture data, host command parity and coverage math are checked wit
 
 ## Author-grown woodland development mode
 
-The expanded biome profile uses actual ProcThreeTree 2.14.0 species and Mesh LOD rules. Original Ridge is not changed. Global candidate placement separates native coastal, wet forest and upland species, shrubs and flowers, while the close grass band gets one packed blade submission and one seed-head submission per landscape pass. Root height uses the same triangulation as close terrain. The original Ridge blade bending, flutter and pigment shader runs with adapted cloud illumination and a wider close fade. The distant trees use the author’s default 5×5 hemisphere bake (192 pixels per view, 2× supersampled), premultiplied colour/coverage and relightable normal/depth/roughness with triangle interpolation and one parallax correction. A missing atlas is reported as pending, not claimed as loaded. The original author WebGL bake is run on the player’s machine by the feature when explicitly selected; later launches can reuse the completed local IndexedDB atlas. The expanded JS and Residen3d schedulers run the same shared shader, atlas, geometry and stream.
+The expanded biome profile uses the ProcThreeTree 2.14.0 species and mesh LOD rules. The original Ridge reference is unchanged. Global candidate placement separates native coastal, wet forest and upland species, shrubs and flowers. Standard submits one packed blade batch and one seed-head batch per landscape pass. The 120 FPS target reuses nearby grass tiles across frames. Root height uses the same triangulation as close terrain. The original Ridge blade bending, flutter and pigment shader runs with adapted cloud illumination and a wider close fade. The distant trees use the author’s default 5×5 hemisphere bake (192 pixels per view, 2× supersampled), premultiplied colour/coverage and relightable normal/depth/roughness with triangle interpolation and one parallax correction. A missing atlas is reported as pending, not claimed as loaded. The original author WebGL bake is run on the player’s machine by the feature when explicitly selected; later launches can reuse the completed local IndexedDB atlas. The expanded JS and Residen3d schedulers run the same shared shader, atlas, geometry and stream.
 
 Tree identity now extends across the actual world instead of ending at a camera-centred 1.4 km circle. The planting stays the same: the whole index is the existing seeded planting lattice and seven author-grown tree roles, partitioned into immutable 1 km culling pages. Near crowns pick their original screen-height mesh LOD; the same transform falls back to its depth impostor. The far camera/reflection sees the same atlas objects wherever the populated page intersects a frustum. Neither sun map submits whole offscreen colour pages; its caster subsets are tested against the actual cascade. The 510 m cascade uses the same reconstructed depth impostors, while the 44 m cascade keeps up to 1.6 M real mesh triangles for its closest useful silhouettes, falling back to reconstructed depth for the rest without dropping their casters. Colour impostors use tile-aligned coverage/normal/depth mips for distant footprints; mip 0 and the dedicated shadow sample are untouched.
 
 The first Start stages the whole tree index plus all seven author atlases before starting the flight clock. This trades a longer first load for no advancing loading edge; exact authored 4K inputs can take time. Atlas captures remain cached in the launched browser, and no private textures are bundled. The original coast reference uses 792,209 tree records over 214 populated pages and 825 static role batches (48.35 MiB of tree-instance GPU buffers, not total VRAM). The watershed profile uses 751,684 records over 209 populated pages and 810 batches (45.88 MiB of instance buffers). Crown placement, flowers and grass use the same water/road/parcel exclusions as their terrain source. Run `npm run test:forest` from this directory for the CPU-only low/high/rapid pan submission receipts. It does not measure browser/GPU frame cost, appearance or complete occlusion.
 
-CPU checks verify four full geometry hashes, exact author LOD triangle counts and all 25 atlas view directions, seven distinct tree recipes placed in the region, stable overlap of dense grass and true planting heights. The actual shader modules and production bundle pass CPU-only validation/build. Atlas generation, WebGPU bridge, authored foliage motion and combined pixel/performance parity have not been qualified on the target hardware. No renderer performance claim from this mode.
+CPU checks verify four full geometry hashes, exact author LOD triangle counts and all 25 atlas view directions, seven distinct tree recipes placed in the region, stable overlap of dense grass and true planting heights. The [hardware comparison](PREFLIGHT.md) covers the integrated Cloudsurf benchmark and selected forest views. The standalone author reference and the separate frame-graph parity tool have their own validation requirements.
 
 ## Shared showcase lighting
 
@@ -242,7 +248,7 @@ The design review used [BakedVoxelLighting](https://github.com/SamG-Coder/BakedV
 
 ## Expanded meadow workers
 
-In **20 km coast** with **Author-grown woodland**, **Meadow prep** selects four or eight persistent workers for the actual grass you fly past. The workers split the same globally seeded 48 m patches and update the same two GPU instance batches. They do not divide blade count or change the shader/geometry. The local launcher supplies COOP and COEP for shared-buffer access. The free-flight JSON includes per-patch worker ownership, row ranges, real candidate/blade counts and CPU preparation time; this is not GPU time, and other scene systems remain separately scheduled. The untimed visual proof locks one selected count in both frame-graph lanes.
+In **20 km coast** with **Author-grown woodland**, **Meadow prep** selects four or eight persistent workers for the actual grass you fly past. Standard splits the globally seeded 48 m patches across the workers. The 120 FPS target instead prepares 16 m tiles from the same seed and keeps them until the pilot leaves the area. Each worker owns a distinct row range. Changing worker count preserves placement, blade density and the grass shader. The local launcher supplies COOP and COEP for shared-buffer access. The free-flight JSON includes worker ownership, row ranges, candidate and blade counts and CPU preparation time. GPU timing is recorded separately. The untimed visual proof locks one selected count in both frame-graph lanes.
 
 No comparison result comes from empty ocean. Run `node --test showcase/meadow-pool-test.mjs` to verify exact serial/4/8 blade and seed-head bytes at four actual close woodland flight positions. This test uses real Node workers and no graphics. Live browser pacing and full-scene scaling still need a matched flight on the review machine.
 
@@ -380,28 +386,30 @@ latest second of pose timestamps, including idle time. The peak shows
 how many samples contributed between two scene submissions. The browser
 may group samples or limit delivery. This measures what reached the game.
 
-In the expanded coast's **120 FPS target** Free Flight, the loader prepares
-one stitched terrain page per tile at the launch detail level, including the
-directions behind the pilot. A turn reuses those pages. Level changes replace
-old pages as the pilot moves. This uses a 48 MiB cap for the CPU grid cache
-plus the existing prediction scratch. Use `&turncache=0` to compare the
-previous on-demand path. The two timed routes use their own unchanged
-paging policy.
+Free Flight and the **120 FPS target** benchmarks render six views at the
+launch tick, then require two settled draws at the opening pose. The pilot
+clock stays still until the opening checks pass. The **120 FPS target**
+also schedules uploads after scene submission. On the expanded coast it
+loads all 1,600 terrain pages at the launch detail levels, including those
+behind the pilot. Turning in place reuses the same pages. Moving prepares
+the next detail levels in a worker. Press **H** or save the JSON to inspect
+the opening and distance counters. See [preflight and streaming](PREFLIGHT.md)
+for the switches and the full route comparison.
 
 Run `node showcase/turn-check.mjs` for the repeatable 720-pose turn.
-On this Windows host, staging used 34.34 MiB of GPU vertex data and
+On this Windows host, staging prepared 34.34 MiB of vertex data and
 32.0 MiB of cached CPU samples. The launch plus checksum work took
-2.07 s versus 1.48 s. Compulsory builds during the pan fell from 549 to
-zero. The 99th percentile of CPU terrain work fell from 13.49 to 0.41 ms
+2.27 s versus 1.61 s. Compulsory builds during the pan fell from 549 to
+zero. The 99th percentile of CPU terrain work fell from 14.84 to 0.405 ms
 with identical ordered geometry in all views. These CPU measurements
 exclude GPU uploads and drawing.
 
-The live viewport stays covered until the exact launch pose has been
-submitted once at the launch tick, with terrain, lighting and configured
-water ready. Woodland mode also checks the seven saved tree roles, local
+The live viewport stays covered until the GPU finishes the final opening
+view at the launch tick with terrain, lighting and configured water ready.
+On Rocky, woodland mode also checks the seven saved tree roles, local
 vegetation jobs, visible near/far crown batches, and the meadow draw commands.
-The optional terrain-only launch does not wait for vegetation. This receipt
-records submitted scene work, not a hardware screenshot or present time.
+A terrain-only launch skips vegetation. The receipt records completed scene
+work. Browser presentation time is outside its scope.
 
 ### Take off on foot
 

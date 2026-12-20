@@ -1,0 +1,1052 @@
+{
+  "scope": "One archive run and two update runs. The two updated builds have identical benchmark files. All runs used the 120 Hz combined Ridge and Rocky schedule. Timings measure application submission and timestamped GPU work.",
+  "platform": "Windows, Chrome 159.0.8154.110, NVIDIA RTX 4090 (Lovelace), hardware WebGPU, Residen3d C/Wasm, native 1920×1080, Cloudy, full vegetation and FFT ocean",
+  "archive": "dd2f66a35f32d6c83768d265bbad5a2b48fd339e",
+  "candidate": "ab014e15b7df93c050974d32469e6f5cbb62a08b",
+  "verification": "The first candidate build was made from the working tree. Its Git revision label predates the commit. The second was rebuilt at the recorded candidate commit. The per-file manifests match.",
+  "measuredRevisions": [
+    "d3032d7b879d0ef70146bc3ae254de7932c47f58",
+    "ab014e15b7df93c050974d32469e6f5cbb62a08b"
+  ],
+  "measurements": [
+    "archive",
+    "candidate-1",
+    "candidate-2"
+  ],
+  "ridge": {
+    "controlsSha256": "32befead15f1c87495f0c62c26dc8bf2cd7c74ff20385dcc6439132508dd2a63",
+    "poseSha256": "61d1a76722fe02440c61539658185d2bc6d4f9470b85d676789b7db90123b096",
+    "scheduleSha256": "09ba8e420948d93c0eb4362ca6e2bbb2c1880f8bc908a395540b02cdba9fe3de",
+    "runs": [
+      {
+        "name": "archive",
+        "poses": 11160,
+        "completeGpuFrames": 11160,
+        "submittedFps": 119.94068,
+        "low1": 102.63333,
+        "retries": 3,
+        "skipped": 0,
+        "gapsAtLeast12_5Ms": 4,
+        "submitMs": {
+          "mean": 8.33745,
+          "p50": 8.335,
+          "p95": 8.605,
+          "p99": 8.765,
+          "max": 32.5
+        },
+        "cpuWallMs": {
+          "mean": 0.52141,
+          "p50": 0.485,
+          "p95": 0.82,
+          "p99": 1.225,
+          "max": 4.745
+        },
+        "gpuPassSumMs": {
+          "mean": 3.49726,
+          "p50": 3.08019,
+          "p95": 7.20896,
+          "p99": 7.73325,
+          "max": 8.51968
+        },
+        "budget120": "over budget",
+        "workSha256": "5ffc77359670ec1d3df6014d6ee6146b5aaef2bfc897c9922dded37b12e222fc",
+        "viewTerrainTriangles": 54939907636,
+        "mirrorTerrainTriangles": 56654999180,
+        "terrainBuildFrames": 0,
+        "terrainPendingFrames": null,
+        "meadowPendingFrames": null,
+        "cpuOverBudget": 0,
+        "gpuOverBudget": 6,
+        "submissionOverBudget": 5635,
+        "slowest": {
+          "worldTick": 138,
+          "intervalMs": 32.5,
+          "retries": 0
+        },
+        "opaquePasses": [
+          {
+            "name": "Reflection opaque (terrain + vegetation)",
+            "meanMs": 0.76082,
+            "p99Ms": 2.03162
+          },
+          {
+            "name": "View opaque (terrain + vegetation)",
+            "meanMs": 1.04817,
+            "p99Ms": 3.21126
+          }
+        ]
+      },
+      {
+        "name": "candidate-1",
+        "poses": 11160,
+        "completeGpuFrames": 11160,
+        "submittedFps": 119.95166,
+        "low1": 103.25966,
+        "retries": 3,
+        "skipped": 0,
+        "gapsAtLeast12_5Ms": 3,
+        "submitMs": {
+          "mean": 8.33669,
+          "p50": 8.335,
+          "p95": 8.555,
+          "p99": 8.68,
+          "max": 29.085
+        },
+        "cpuWallMs": {
+          "mean": 0.44008,
+          "p50": 0.42,
+          "p95": 0.63,
+          "p99": 1.035,
+          "max": 4.41
+        },
+        "gpuPassSumMs": {
+          "mean": 3.27383,
+          "p50": 3.01466,
+          "p95": 6.16038,
+          "p99": 6.48806,
+          "max": 7.34003
+        },
+        "budget120": "over budget",
+        "workSha256": "74dd39b056d998640d471f30014d7bcb71d403df481ee0363f61fee924b9516e",
+        "preflight": {
+          "directions": 6,
+          "completedDraws": 9,
+          "stable": 2,
+          "worldTick": 0,
+          "flyer": false,
+          "peakVisible": 331,
+          "instanceUploadBytes": 25728,
+          "renderMs": 66.435,
+          "readyMs": 43663.71,
+          "reusedTitle": false
+        },
+        "stream": {
+          "afterSubmit": {
+            "submissions": 11160,
+            "skipped": 1,
+            "slices": 11159,
+            "steps": 124,
+            "overruns": 4,
+            "totalMs": 24.42,
+            "maxMs": 0.54,
+            "meanMs": 0.00219
+          },
+          "lighting": {
+            "bytes": 31368000,
+            "chunks": 93,
+            "pages": 31,
+            "discarded": 0,
+            "maxOffset": 115.88926
+          }
+        },
+        "viewTerrainTriangles": 36676495236,
+        "mirrorTerrainTriangles": 26668637884,
+        "terrainBuildFrames": 0,
+        "terrainPendingFrames": null,
+        "meadowPendingFrames": null,
+        "cpuOverBudget": 0,
+        "gpuOverBudget": 0,
+        "submissionOverBudget": 5665,
+        "slowest": {
+          "worldTick": 378,
+          "intervalMs": 29.085,
+          "retries": 0
+        },
+        "opaquePasses": [
+          {
+            "name": "Reflection opaque (terrain + vegetation)",
+            "meanMs": 0.5846,
+            "p99Ms": 1.37626
+          },
+          {
+            "name": "View opaque (terrain + vegetation)",
+            "meanMs": 0.94273,
+            "p99Ms": 2.62144
+          }
+        ],
+        "buildManifestSha256": "d4560a90609d3e56bb3a9628d82c29547a1a1950450ce3654c6ad8eec3f810a7",
+        "gaps": [
+          {
+            "tick": 378,
+            "intervalMs": 29.085,
+            "retries": 0,
+            "compulsoryVertices": null,
+            "upgradeVertices": null
+          },
+          {
+            "tick": 3088,
+            "intervalMs": 16.66,
+            "retries": 1,
+            "compulsoryVertices": null,
+            "upgradeVertices": null
+          },
+          {
+            "tick": 8846,
+            "intervalMs": 16.46,
+            "retries": 1,
+            "compulsoryVertices": null,
+            "upgradeVertices": null
+          }
+        ]
+      },
+      {
+        "name": "candidate-2",
+        "poses": 11160,
+        "completeGpuFrames": 11160,
+        "submittedFps": 119.97305,
+        "low1": 105.13355,
+        "retries": 1,
+        "skipped": 0,
+        "gapsAtLeast12_5Ms": 3,
+        "submitMs": {
+          "mean": 8.33521,
+          "p50": 8.335,
+          "p95": 8.54,
+          "p99": 8.65,
+          "max": 24.28
+        },
+        "cpuWallMs": {
+          "mean": 0.42242,
+          "p50": 0.395,
+          "p95": 0.635,
+          "p99": 1.265,
+          "max": 4.72
+        },
+        "gpuPassSumMs": {
+          "mean": 3.15294,
+          "p50": 2.88358,
+          "p95": 6.22592,
+          "p99": 6.61914,
+          "max": 9.63379
+        },
+        "budget120": "over budget",
+        "workSha256": "17374671ee74abd31185bb749224a6af7c7ed916bff7066a4583aee535860620",
+        "preflight": {
+          "directions": 6,
+          "completedDraws": 9,
+          "stable": 2,
+          "worldTick": 0,
+          "flyer": false,
+          "peakVisible": 331,
+          "instanceUploadBytes": 25728,
+          "renderMs": 73.83,
+          "readyMs": 43248.26,
+          "reusedTitle": false
+        },
+        "stream": {
+          "afterSubmit": {
+            "submissions": 11160,
+            "skipped": 1,
+            "slices": 11159,
+            "steps": 124,
+            "overruns": 6,
+            "totalMs": 23.9,
+            "maxMs": 0.6,
+            "meanMs": 0.00214
+          },
+          "lighting": {
+            "bytes": 31368000,
+            "chunks": 93,
+            "pages": 31,
+            "discarded": 0,
+            "maxOffset": 115.88926
+          }
+        },
+        "viewTerrainTriangles": 36676495236,
+        "mirrorTerrainTriangles": 26668637884,
+        "terrainBuildFrames": 0,
+        "terrainPendingFrames": null,
+        "meadowPendingFrames": null,
+        "cpuOverBudget": 0,
+        "gpuOverBudget": 2,
+        "submissionOverBudget": 5655,
+        "slowest": {
+          "worldTick": 505,
+          "intervalMs": 24.28,
+          "retries": 0
+        },
+        "opaquePasses": [
+          {
+            "name": "Reflection opaque (terrain + vegetation)",
+            "meanMs": 0.56408,
+            "p99Ms": 1.37626
+          },
+          {
+            "name": "View opaque (terrain + vegetation)",
+            "meanMs": 0.89778,
+            "p99Ms": 2.62144
+          }
+        ],
+        "buildManifestSha256": "4345aa966766125cba288a771c48f78c566cc3de38bf1d9af860052130303cbd",
+        "gaps": [
+          {
+            "tick": 505,
+            "intervalMs": 24.28,
+            "retries": 0,
+            "compulsoryVertices": null,
+            "upgradeVertices": null
+          },
+          {
+            "tick": 507,
+            "intervalMs": 15.565,
+            "retries": 1,
+            "compulsoryVertices": null,
+            "upgradeVertices": null
+          },
+          {
+            "tick": 10763,
+            "intervalMs": 14.64,
+            "retries": 0,
+            "compulsoryVertices": null,
+            "upgradeVertices": null
+          }
+        ]
+      }
+    ]
+  },
+  "coast": {
+    "controlsSha256": "c46de79ebdd9c4c38294f92e5ee33d9617e4049e8c9fd7bbfced3a4546fcbbcd",
+    "poseSha256": "5abab21a9e3858aa1f5ac3c91ac0032bba643b88f47c939146bcb4459ed11597",
+    "scheduleSha256": "1efd5dab564217d5f86b440d7f4f88d216f89dcaad9c275ba877d1099657f704",
+    "runs": [
+      {
+        "name": "archive",
+        "poses": 10800,
+        "completeGpuFrames": 10800,
+        "submittedFps": 115.4077,
+        "low1": 55.12353,
+        "retries": 412,
+        "skipped": 0,
+        "gapsAtLeast12_5Ms": 430,
+        "submitMs": {
+          "mean": 8.66493,
+          "p50": 8.34,
+          "p95": 11.545,
+          "p99": 17.015,
+          "max": 27.705
+        },
+        "cpuWallMs": {
+          "mean": 5.23688,
+          "p50": 5.085,
+          "p95": 7.23,
+          "p99": 9.3,
+          "max": 19.085
+        },
+        "gpuPassSumMs": {
+          "mean": 4.35959,
+          "p50": 3.67002,
+          "p95": 7.73325,
+          "p99": 9.30611,
+          "max": 10.7479
+        },
+        "budget120": "over budget",
+        "workSha256": "808ab7d20ab34817ae800ea3dfedfbed46a470f848baa8be0c8b62e42da6b598",
+        "grassFrames": 127,
+        "checks": [
+          [
+            "Renderer",
+            true
+          ],
+          [
+            "Route",
+            true
+          ],
+          [
+            "Flight controls",
+            true
+          ],
+          [
+            "Terrain",
+            true
+          ],
+          [
+            "Reflections",
+            true
+          ],
+          [
+            "Near shadows",
+            true
+          ],
+          [
+            "Far shadows",
+            true
+          ],
+          [
+            "Irradiance",
+            true
+          ],
+          [
+            "Vegetation",
+            true
+          ],
+          [
+            "FFT ocean",
+            true
+          ]
+        ],
+        "viewTerrainTriangles": 1511735584,
+        "mirrorTerrainTriangles": 1231410496,
+        "terrainBuildFrames": 19,
+        "terrainPendingFrames": 11,
+        "meadowPendingFrames": 53,
+        "cpuOverBudget": 219,
+        "gpuOverBudget": 403,
+        "submissionOverBudget": 5496,
+        "slowest": {
+          "worldTick": 7276,
+          "intervalMs": 27.705,
+          "retries": 1
+        },
+        "opaquePasses": [
+          {
+            "name": "Reflection opaque (terrain + vegetation)",
+            "meanMs": 0.4416,
+            "p99Ms": 1.57286
+          },
+          {
+            "name": "View opaque (terrain + vegetation)",
+            "meanMs": 1.4637,
+            "p99Ms": 4.32538
+          }
+        ]
+      },
+      {
+        "name": "candidate-1",
+        "poses": 10800,
+        "completeGpuFrames": 10800,
+        "submittedFps": 119.91462,
+        "low1": 99.1218,
+        "retries": 7,
+        "skipped": 0,
+        "gapsAtLeast12_5Ms": 8,
+        "submitMs": {
+          "mean": 8.33927,
+          "p50": 8.33,
+          "p95": 8.99,
+          "p99": 9.31,
+          "max": 25.52
+        },
+        "cpuWallMs": {
+          "mean": 2.38407,
+          "p50": 2.265,
+          "p95": 3.805,
+          "p99": 4.375,
+          "max": 5.755
+        },
+        "gpuPassSumMs": {
+          "mean": 3.45171,
+          "p50": 3.21126,
+          "p95": 5.70163,
+          "p99": 7.2745,
+          "max": 11.20666
+        },
+        "budget120": "over budget",
+        "workSha256": "0e8ee0b17f6ac7f2890d0424568324127b5af073932f0a0074398f148427fcd5",
+        "preflight": {
+          "directions": 6,
+          "completedDraws": 9,
+          "stable": 2,
+          "worldTick": 0,
+          "flyer": false,
+          "peakVisible": 421873,
+          "instanceUploadBytes": 3134784,
+          "renderMs": 96.035,
+          "readyMs": 63501.11,
+          "reusedTitle": false
+        },
+        "terrainAtLaunch": {
+          "pages": 1600,
+          "bytes": 39456768
+        },
+        "stream": {
+          "afterSubmit": {
+            "submissions": 10800,
+            "skipped": 4,
+            "slices": 10796,
+            "steps": 3360,
+            "overruns": 6,
+            "totalMs": 191.99,
+            "maxMs": 0.965,
+            "meanMs": 0.01778
+          },
+          "readyAtLaunch": 124,
+          "installed": 1199,
+          "terrain": {
+            "aheadPages": 63,
+            "aheadBytes": 2828224,
+            "peakAhead": 5418624,
+            "aheadLimit": 41943040,
+            "hits": 570,
+            "reversals": 11,
+            "delayed": 0,
+            "firstLate": null
+          },
+          "plants": {
+            "plots": 574,
+            "misses": 0
+          },
+          "meadow": {
+            "requests": 108,
+            "prepared": 108,
+            "bytes": 172429856,
+            "chunks": 864,
+            "late": 0,
+            "uncovered": 0,
+            "evicted": 72,
+            "activeBytes": 45075136,
+            "peakBytes": 65947200,
+            "preflight": 1,
+            "pages": 36,
+            "pending": 0
+          },
+          "lighting": {
+            "bytes": 60612480,
+            "chunks": 142,
+            "pages": 26,
+            "discarded": 0,
+            "maxOffset": 127.58199
+          },
+          "stones": {
+            "pages": 0,
+            "uploads": 0,
+            "misses": 0,
+            "contacts": 0
+          }
+        },
+        "grassFrames": 136,
+        "checks": [
+          [
+            "Renderer",
+            true
+          ],
+          [
+            "Route",
+            true
+          ],
+          [
+            "Flight controls",
+            true
+          ],
+          [
+            "Terrain",
+            true
+          ],
+          [
+            "Reflections",
+            true
+          ],
+          [
+            "Near shadows",
+            true
+          ],
+          [
+            "Far shadows",
+            true
+          ],
+          [
+            "Irradiance",
+            true
+          ],
+          [
+            "Vegetation",
+            true
+          ],
+          [
+            "FFT ocean",
+            true
+          ],
+          [
+            "Preflight residency",
+            true
+          ],
+          [
+            "Distance streaming",
+            true
+          ],
+          [
+            "Meadow coverage",
+            true
+          ]
+        ],
+        "viewTerrainTriangles": 1511772064,
+        "mirrorTerrainTriangles": 1231446976,
+        "terrainBuildFrames": 0,
+        "terrainPendingFrames": 0,
+        "meadowPendingFrames": 0,
+        "cpuOverBudget": 0,
+        "gpuOverBudget": 6,
+        "submissionOverBudget": 5342,
+        "slowest": {
+          "worldTick": 7217,
+          "intervalMs": 25.52,
+          "retries": 2
+        },
+        "opaquePasses": [
+          {
+            "name": "Reflection opaque (terrain + vegetation)",
+            "meanMs": 0.3597,
+            "p99Ms": 0.58982
+          },
+          {
+            "name": "View opaque (terrain + vegetation)",
+            "meanMs": 1.24935,
+            "p99Ms": 4.25984
+          }
+        ],
+        "buildManifestSha256": "d4560a90609d3e56bb3a9628d82c29547a1a1950450ce3654c6ad8eec3f810a7",
+        "gaps": [
+          {
+            "tick": 7217,
+            "intervalMs": 25.52,
+            "retries": 2,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 10320,
+            "intervalMs": 16.84,
+            "retries": 1,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 10322,
+            "intervalMs": 16.06,
+            "retries": 1,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 7215,
+            "intervalMs": 15.62,
+            "retries": 1,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 5468,
+            "intervalMs": 14.475,
+            "retries": 1,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 694,
+            "intervalMs": 13.5,
+            "retries": 1,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 692,
+            "intervalMs": 13.325,
+            "retries": 0,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 691,
+            "intervalMs": 13.09,
+            "retries": 0,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          }
+        ]
+      },
+      {
+        "name": "candidate-2",
+        "poses": 10800,
+        "completeGpuFrames": 10800,
+        "submittedFps": 119.91453,
+        "low1": 95.4999,
+        "retries": 7,
+        "skipped": 0,
+        "gapsAtLeast12_5Ms": 6,
+        "submitMs": {
+          "mean": 8.33927,
+          "p50": 8.33,
+          "p95": 9.035,
+          "p99": 9.59,
+          "max": 26.9
+        },
+        "cpuWallMs": {
+          "mean": 2.4144,
+          "p50": 2.23,
+          "p95": 3.91,
+          "p99": 4.82,
+          "max": 7.79
+        },
+        "gpuPassSumMs": {
+          "mean": 3.47625,
+          "p50": 3.21126,
+          "p95": 5.6361,
+          "p99": 7.20896,
+          "max": 10.87898
+        },
+        "budget120": "over budget",
+        "workSha256": "32865949b49319282d15212677b71ce7703ba1f6b450741f9e62b1bca25eaa5d",
+        "preflight": {
+          "directions": 6,
+          "completedDraws": 9,
+          "stable": 2,
+          "worldTick": 0,
+          "flyer": false,
+          "peakVisible": 421873,
+          "instanceUploadBytes": 3134784,
+          "renderMs": 95.92,
+          "readyMs": 61500.23,
+          "reusedTitle": false
+        },
+        "terrainAtLaunch": {
+          "pages": 1600,
+          "bytes": 39456768
+        },
+        "stream": {
+          "afterSubmit": {
+            "submissions": 10800,
+            "skipped": 13,
+            "slices": 10787,
+            "steps": 3360,
+            "overruns": 6,
+            "totalMs": 193.36,
+            "maxMs": 0.635,
+            "meanMs": 0.01793
+          },
+          "readyAtLaunch": 124,
+          "installed": 1199,
+          "terrain": {
+            "aheadPages": 63,
+            "aheadBytes": 2828224,
+            "peakAhead": 5418624,
+            "aheadLimit": 41943040,
+            "hits": 570,
+            "reversals": 11,
+            "delayed": 0,
+            "firstLate": null
+          },
+          "plants": {
+            "plots": 574,
+            "misses": 0
+          },
+          "meadow": {
+            "requests": 108,
+            "prepared": 108,
+            "bytes": 172429856,
+            "chunks": 864,
+            "late": 0,
+            "uncovered": 0,
+            "evicted": 72,
+            "activeBytes": 45075136,
+            "peakBytes": 65947200,
+            "preflight": 1,
+            "pages": 36,
+            "pending": 0
+          },
+          "lighting": {
+            "bytes": 60612480,
+            "chunks": 142,
+            "pages": 26,
+            "discarded": 0,
+            "maxOffset": 127.53659
+          },
+          "stones": {
+            "pages": 0,
+            "uploads": 0,
+            "misses": 0,
+            "contacts": 0
+          }
+        },
+        "grassFrames": 136,
+        "checks": [
+          [
+            "Renderer",
+            true
+          ],
+          [
+            "Route",
+            true
+          ],
+          [
+            "Flight controls",
+            true
+          ],
+          [
+            "Terrain",
+            true
+          ],
+          [
+            "Reflections",
+            true
+          ],
+          [
+            "Near shadows",
+            true
+          ],
+          [
+            "Far shadows",
+            true
+          ],
+          [
+            "Irradiance",
+            true
+          ],
+          [
+            "Vegetation",
+            true
+          ],
+          [
+            "FFT ocean",
+            true
+          ],
+          [
+            "Preflight residency",
+            true
+          ],
+          [
+            "Distance streaming",
+            true
+          ],
+          [
+            "Meadow coverage",
+            true
+          ]
+        ],
+        "viewTerrainTriangles": 1511772064,
+        "mirrorTerrainTriangles": 1231446976,
+        "terrainBuildFrames": 0,
+        "terrainPendingFrames": 0,
+        "meadowPendingFrames": 0,
+        "cpuOverBudget": 0,
+        "gpuOverBudget": 4,
+        "submissionOverBudget": 5347,
+        "slowest": {
+          "worldTick": 7338,
+          "intervalMs": 26.9,
+          "retries": 2
+        },
+        "opaquePasses": [
+          {
+            "name": "Reflection opaque (terrain + vegetation)",
+            "meanMs": 0.34743,
+            "p99Ms": 0.58982
+          },
+          {
+            "name": "View opaque (terrain + vegetation)",
+            "meanMs": 1.25132,
+            "p99Ms": 4.65306
+          }
+        ],
+        "buildManifestSha256": "4345aa966766125cba288a771c48f78c566cc3de38bf1d9af860052130303cbd",
+        "gaps": [
+          {
+            "tick": 7338,
+            "intervalMs": 26.9,
+            "retries": 2,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 7716,
+            "intervalMs": 17.675,
+            "retries": 1,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 5075,
+            "intervalMs": 14.625,
+            "retries": 1,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 7336,
+            "intervalMs": 14.6,
+            "retries": 1,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 5072,
+            "intervalMs": 12.975,
+            "retries": 0,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          },
+          {
+            "tick": 10249,
+            "intervalMs": 12.915,
+            "retries": 1,
+            "compulsoryVertices": 0,
+            "upgradeVertices": 0
+          }
+        ]
+      }
+    ]
+  },
+  "shoreline": {
+    "reference": {
+      "submitted": 1060,
+      "retries": 0,
+      "compulsory": 0,
+      "pending": 4,
+      "swaps": 530,
+      "stoneFrames": 1060,
+      "terrainMs": {
+        "p50": 0.28,
+        "p99": 3.065,
+        "max": 5.27
+      },
+      "cpuMs": {
+        "p50": 0.635,
+        "p99": 3.415,
+        "max": 5.695
+      },
+      "submitMs": {
+        "p50": 8.32,
+        "p99": 10.235,
+        "max": 12.445
+      }
+    },
+    "stream": {
+      "submitted": 1060,
+      "retries": 0,
+      "compulsory": 0,
+      "pending": 0,
+      "swaps": 182,
+      "stoneFrames": 1060,
+      "terrainMs": {
+        "p50": 0.23,
+        "p99": 0.415,
+        "max": 0.895
+      },
+      "cpuMs": {
+        "p50": 0.56,
+        "p99": 0.955,
+        "max": 1.275
+      },
+      "submitMs": {
+        "p50": 8.345,
+        "p99": 8.705,
+        "max": 9.75
+      },
+      "postSubmission": {
+        "submissions": 1060,
+        "skipped": 0,
+        "slices": 1059,
+        "steps": 1926,
+        "overruns": 2,
+        "totalMs": 48.23,
+        "maxMs": 0.595
+      },
+      "late": 0,
+      "stoneMisses": 0
+    },
+    "woodland": {
+      "submitted": 1060,
+      "retries": 0,
+      "compulsory": 0,
+      "pending": 0,
+      "swaps": 182,
+      "stoneFrames": 1060,
+      "terrainMs": {
+        "p50": 0.215,
+        "p99": 0.37,
+        "max": 0.645
+      },
+      "cpuMs": {
+        "p50": 1,
+        "p99": 1.69,
+        "max": 1.875
+      },
+      "submitMs": {
+        "p50": 8.32,
+        "p99": 8.765,
+        "max": 8.89
+      },
+      "postSubmission": {
+        "submissions": 1060,
+        "skipped": 0,
+        "slices": 1059,
+        "steps": 3655,
+        "overruns": 1,
+        "totalMs": 65.39,
+        "maxMs": 0.64
+      },
+      "late": 0,
+      "stoneMisses": 0,
+      "plants": {
+        "plots": 195,
+        "misses": 0
+      },
+      "meadow": {
+        "requests": 286,
+        "prepared": 286,
+        "bytes": 5398176,
+        "chunks": 1073,
+        "late": 0,
+        "uncovered": 0,
+        "evicted": 250,
+        "activeBytes": 546912,
+        "peakBytes": 818976,
+        "preflight": 23,
+        "pages": 36,
+        "pending": 0
+      }
+    }
+  },
+  "matter": {
+    "beach": [
+      {
+        "tick": 120,
+        "stoneInstances": 6670,
+        "changedPixelsVsFull": 0,
+        "max8BitDifference": 0
+      },
+      {
+        "tick": 136,
+        "stoneInstances": 6670,
+        "changedPixelsVsFull": 1,
+        "max8BitDifference": 1
+      },
+      {
+        "tick": 152,
+        "stoneInstances": 7577,
+        "changedPixelsVsFull": 1,
+        "max8BitDifference": 1
+      },
+      {
+        "tick": 168,
+        "stoneInstances": 0,
+        "changedPixelsVsFull": 0,
+        "max8BitDifference": 0
+      }
+    ],
+    "cove": [
+      {
+        "tick": 120,
+        "stoneInstances": 837,
+        "changedPixelsVsFull": 0,
+        "max8BitDifference": 0
+      },
+      {
+        "tick": 136,
+        "stoneInstances": 837,
+        "changedPixelsVsFull": 0,
+        "max8BitDifference": 0
+      },
+      {
+        "tick": 152,
+        "stoneInstances": 837,
+        "changedPixelsVsFull": 0,
+        "max8BitDifference": 0
+      },
+      {
+        "tick": 168,
+        "stoneInstances": 837,
+        "changedPixelsVsFull": 0,
+        "max8BitDifference": 0
+      }
+    ]
+  }
+}
