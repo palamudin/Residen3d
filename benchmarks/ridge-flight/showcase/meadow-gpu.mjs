@@ -1,3 +1,4 @@
+import {meadowTiles} from './meadow-tiles.mjs'
 import {grassAnchor,MEADOW_MAX_AGL} from './grass-patch.mjs'
 import {createMeadowPool} from './meadow-pool.mjs'
 import {meadowShading} from './shader-sources.mjs'
@@ -20,6 +21,12 @@ export async function createMeadowCover(gpu,region,cloud,{workerCount=4,makePool
   return {
     get workers(){return pool.count},
     wait(){return ready},
+    async startTiles(){
+      if(ready)await ready
+      if(error)throw error
+      blades?.destroy();heads?.destroy();latest=null
+      return meadowTiles(gpu.device,region,pool,pipe,sun,group)
+    },
     prepare(pose){
       if(error)throw error
       const [x,y,z]=pose

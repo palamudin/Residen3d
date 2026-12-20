@@ -1,3 +1,4 @@
+import {pageUpload} from '../page-upload.mjs'
 import {GI_AXIS,GI_SKY,GI_SUN,LIGHT_GRID,lightOrigin} from './transport.mjs'
 import shader from './solver.wgsl?raw'
 import sampling from './sample.wgsl?raw'
@@ -43,10 +44,11 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
     }
     worker.onerror=e=>{err=Error(e.message);underway=null;notify()}
   }
-  function upload(p){
+  function upload(p,transfer=null){
     if(p.side!==LIGHT_GRID.side||p.maxLinks!==LIGHT_GRID.maxLinks||p.count<p.base||
       p.site.length!==p.count*12||p.links.length!==p.count*LIGHT_GRID.maxLinks*2)throw Error('Incomplete two-bounce lighting page')
-    const sites=gpu.buffer(p.site,GPUBufferUsage.STORAGE),links=gpu.buffer(p.links,GPUBufferUsage.STORAGE)
+    const sites=transfer?.sites.buffer??gpu.buffer(p.site,GPUBufferUsage.STORAGE)
+    const links=transfer?.links.buffer??gpu.buffer(p.links,GPUBufferUsage.STORAGE)
     const a=device.createBuffer({size:p.count*16,usage:GPUBufferUsage.STORAGE}),b=device.createBuffer({size:p.count*16,usage:GPUBufferUsage.STORAGE})
     const cfg={buffer:props},bs={buffer:sites},bl={buffer:links},oa={buffer:a},ob={buffer:b}
     const bindings=[
@@ -61,8 +63,29 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
       dispose(){[sites,links,a,b].forEach(v=>v.destroy())}}
     last=-1
   }
+  let transfer=null,lastX=0,lastZ=0
+  const stats={bytes:0,chunks:0,pages:0,discarded:0,maxOffset:0}
+  const away=p=>Math.max(Math.abs(lastX-p[0]-LIGHT_GRID.span/2),Math.abs(lastZ-p[1]-LIGHT_GRID.span/2))
+  function cancelTransfer(){
+    transfer?.sites.buffer?.destroy();transfer?.links.buffer?.destroy();transfer=null
+  }
+  function pump(){
+    if(err)throw err
+    if(!inbox)return false
+    if(away(inbox.origin)>=200){
+      cancelTransfer();inbox=null;stats.discarded++;return true
+    }
+    transfer??={sites:pageUpload(device,[inbox.site],GPUBufferUsage.STORAGE),
+      links:pageUpload(device,[inbox.links],GPUBufferUsage.STORAGE)}
+    const next=transfer.sites.done?transfer.links:transfer.sites
+    if(!next.done){stats.bytes+=next.step();stats.chunks++;return true}
+    upload(inbox,transfer);transfer=null;inbox=null;stats.pages++
+    return true
+  }
   return {
+    pump,streamStats:()=>({...stats}),
     waitFor(pose){
+      cancelTransfer()
       if(err)throw err
       if(!worker)return null
       const target=lightOrigin(pose[0],pose[2]),same=v=>v?.origin[0]===target[0]&&v?.origin[1]===target[1]
@@ -71,18 +94,20 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
       if(!underway)request(target)
       return waiting
     },
-    step(pose,t){
+    step(pose,t,stream=false){
       if(err)throw err
       const [x,,z]=pose,want=lightOrigin(x,z)
-      const away=p=>Math.max(Math.abs(x-p[0]-LIGHT_GRID.span/2),Math.abs(z-p[1]-LIGHT_GRID.span/2))
-      if(inbox){
+      lastX=x;lastZ=z
+      if(inbox&&(!stream||!ready)){
+        cancelTransfer()
         if(away(inbox.origin)<200)upload(inbox)
         inbox=null
       }
-      if(worker&&!underway&&(!ready||away(ready.origin)>112)){
+      if(worker&&!underway&&!inbox&&(!ready||away(ready.origin)>112)){
         request(want)
       }
       if(!ready)return {ready:false,profile:LIGHT_GRID.id}
+      if(stream)stats.maxOffset=Math.max(stats.maxOffset,away(ready.origin))
       ready.firstTick??=Math.floor(t*120+1e-5)
       const tag=Math.floor(t*8)
       if(last!==tag){
@@ -101,6 +126,6 @@ export async function createWorldIrradiance(gpu,region,cloud,flora,{prebuilt=nul
       return {ready:true,origin:ready.origin,siteCount:ready.siteCount,profile:LIGHT_GRID.id,ageTicks:Math.floor(t*120+1e-5)-ready.firstTick}
     },
     workerReceipt:()=>journal.slice(),
-    dispose(){worker?.terminate();notify();ready?.dispose();props.destroy()}
+    dispose(){cancelTransfer();worker?.terminate();notify();ready?.dispose();props.destroy()}
   }
 }

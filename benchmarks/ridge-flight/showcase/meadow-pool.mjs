@@ -39,9 +39,9 @@ export async function createMeadowPool(count,{makeWorker=browserRowsWorker,requi
   }catch(e){close();throw e}
   return {
     count,bytes:share.byteLength+mem.byteLength,close,
-    async prepare(seed,anchor,profile='original'){
+    async prepare(seed,anchor,profile='original',tiled=false){
       if(closed||active)throw Error('Expanded grass pool is busy or closed')
-      const {rowStart,rowStop,columns}=meadowRows(...anchor),rows=rowStop-rowStart
+      const {rowStart,rowStop,columns}=meadowRows(...anchor,tiled),rows=rowStop-rowStart
       const job=++sequence,started=performance.now()
       const stats=await new Promise((resolve,reject)=>{
         const received=new Array(count)
@@ -64,18 +64,28 @@ export async function createMeadowPool(count,{makeWorker=browserRowsWorker,requi
               const floats=Atomics.load(control,base+F.floats),candidates=Atomics.load(control,base+F.candidates)
               if(floats<0||floats%8||floats>slot||candidates!==(b-a)*columns||!(q.heads instanceof Float32Array)||q.heads.length%8)
                 throw Error('Malformed expanded grass packet')
-              received[id]={id:id+1,first:a,last:b,floats,candidates,heads:q.heads,computeMs:q.computeMs}
+              if(tiled&&(q.blocks?.length!==4||q.blocks.reduce((s,b)=>s+b.n,0)*8!==floats||
+                 q.blocks.reduce((s,b)=>s+b.m,0)*8!==q.heads.length))throw Error('Incomplete grass blocks')
+              received[id]={blocks:q.blocks,id:id+1,first:a,last:b,floats,candidates,heads:q.heads,computeMs:q.computeMs}
               if(--pending===0){clearTimeout(watchdog);active=null;resolve(received)}
             }catch(e){failed(e)}
           })
-          w.send({kind:'run',job,seed,profile,anchor,rowStart:a,rowStop:b})
+          w.send({kind:'run',job,seed,profile,anchor,tiled,rowStart:a,rowStop:b})
         })
       })
       const parts=stats.map((v,id)=>new Float32Array(share,id*slot*4,v.floats))
-      return {anchor,parts,heads:stats.map(v=>v.heads),workerCount:count,sharedArrayBuffer:true,
+      const blocks=[]
+      if(tiled){
+        let blades=0,heads=0
+        for(const v of stats){
+          for(const b of v.blocks)blocks.push({...b,first:b.first+blades,head:b.head+heads})
+          blades+=v.floats/8;heads+=v.heads.length/8
+        }
+      }
+      return {anchor,parts,...(tiled?{blocks}:null),heads:stats.map(v=>v.heads),workerCount:count,sharedArrayBuffer:true,
         candidates:stats.reduce((n,v)=>n+v.candidates,0),blades:stats.reduce((n,v)=>n+v.floats/8,0),
         readUntilNextJob:true,cpuWallMs:performance.now()-started,
-        rows:stats.map(({heads,computeMs,...v})=>({...v,heads:heads.length/8,computeMs}))}
+        rows:stats.map(({heads,computeMs,blocks,...v})=>({...v,heads:heads.length/8,computeMs}))}
     }
   }
 }

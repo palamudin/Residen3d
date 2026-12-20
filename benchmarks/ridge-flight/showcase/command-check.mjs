@@ -825,3 +825,55 @@ test('120 Rocky flight keeps all camera passes and repacks shared FFT heights on
     }
   }finally{backend.dispose()}
 })
+
+test('streamed meadow publishes complete tiles together and reuses them through a reversal',async t=>{
+  const {createMeadowCover}=await import('./meadow-gpu.mjs')
+  const previous=globalThis.GPUBufferUsage
+  globalThis.GPUBufferUsage={VERTEX:4,COPY_DST:2}
+  t.after(()=>{globalThis.GPUBufferUsage=previous})
+  let id=0,writes=0,started=0
+  const disposed=[]
+  const buffer=()=>({id:++id,destroy(){disposed.push(this.id)}})
+  const pipe={program:{},bind:()=>({})}
+  const gpu={pipeline:async()=>pipe,depthPipeline:async()=>pipe,bufferParts:buffer,
+    device:{createBuffer:buffer,queue:{writeBuffer(_,offset,src,start,size){assert.ok(size<=512*1024);writes++}}}}
+  const old=await createMeadowCover(gpu,{heightAt:()=>0,seed:1,profile:'rocky'},{shadow:{}},{
+    makePool:async()=>({count:4,close(){},async prepare(seed,anchor,profile,tiled){
+      started++;assert.ok(tiled)
+      const [x,z]=anchor,parts=[new Float32Array(32768*8)],heads=[new Float32Array(8)]
+      const blocks=[{x0:x-8,x1:x+8,z0:z-8,z1:z+8,first:0,n:32768,head:0,m:1}]
+      return {anchor,blades:32768,parts,heads,blocks}
+    }})})
+  const meadow=await old.startTiles()
+  const getBuffers=draw=>{
+    const ids=[]
+    draw({setPipeline(){},setBindGroup(){},setVertexBuffer(slot,b){ids.push(b.id)},draw(){}})
+    return ids
+  }
+  const pose=x=>[x,1,0]
+  await meadow.prime(pose(0))
+  const launch=started,shown=getBuffers(meadow.prepare(pose(0)).draw)
+  assert.ok(launch>10&&shown.length>=8)
+  assert.equal(writes,3*launch)
+  assert.equal(meadow.streamStats().pending,0)
+  const atEdge=meadow.prepare(pose(15))
+  assert.equal(atEdge.stats.waiting,false)
+  const stable=getBuffers(atEdge.draw)
+  assert.equal(meadow.pump(),true)
+  assert.equal(meadow.pump(),true)
+  await new Promise(r=>setImmediate(r))
+  assert.equal(started,launch+1)
+  meadow.pump()
+  assert.equal(writes,3*launch+1)
+  assert.deepEqual(getBuffers(meadow.prepare(pose(15)).draw),stable)
+  meadow.pump();meadow.pump()
+  assert.equal(writes,3*launch+3)
+  assert.deepEqual(getBuffers(meadow.prepare(pose(0)).draw),shown)
+  assert.equal(meadow.streamStats().late,0)
+  assert.deepEqual(disposed,[])
+  assert.ok(meadow.prepare(pose(1000)).stats.waiting)
+  assert.equal(meadow.streamStats().uncovered,1)
+  meadow.dispose()
+  assert.equal(disposed.length,id)
+  assert.equal(new Set(disposed).size,id)
+})
