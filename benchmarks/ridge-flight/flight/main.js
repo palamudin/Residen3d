@@ -1,6 +1,6 @@
 import {createResidentGraph} from '../graph/bridge.mjs'
 import {width,height} from '../route.js'
-import {createPilot,projectAim,MAX_TICKS,SIM_HZ,PACK_PROFILE,RIDGE_PACK_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
+import {createPilot,projectAim,MAX_TICKS,SIM_HZ,POINTER_PROFILE,RIDGE_POINTER_PROFILE,RIDGE_DOMAIN,thermalProfile} from './controller.mjs'
 import {createRecorder,replayer,validateTape,selectBookmark} from './tape.mjs'
 import {pitchMenus} from './pitch-mode.mjs'
 import {cameraMenus} from './camera-mode.mjs'
@@ -13,6 +13,7 @@ import benchIdentity from '../upstream-pin.generated.json' with {type:'json'}
 import {ridgeWorldDomain,ridgeThermalStart} from '../showcase/ridge-region.mjs'
 import {fetchAsset,launchStage} from './asset-fetch.mjs'
 import {createLiveGpuMeter} from './live-gpu-meter.mjs'
+import {sensitivityMenus} from './sensitivity.mjs'
 import {liveControls} from './live-input.mjs'
 import {buildFlightPath,pairedFlight} from './paired.mjs'
 import {awaitPreparation,prepareLive,watchPreparation,yieldToMenuPaint} from './load-tasks.mjs'
@@ -90,10 +91,11 @@ const pageTitle={flight:'Flight',benchmark:'Benchmark',tech:'Tech',credits:'Cred
 const dialog=$('flight-menu'),viewport=$('viewport'),surface=$('render-surface')
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const canAnimateTitle=()=>['title','welcome'].includes(screen)&&!document.hidden&&!reducedMotion.matches
+const sensitivity=sensitivityMenus($)
 const selectedPitch=pitchMenus([$('pitch-welcome'),$('pitch-mode')])
 const selectedCamera=cameraMenus([$('camera-welcome'),$('camera-mode')])
 const steadyCamera=()=>selectedCamera.steady(reducedMotion.matches)
-const livePose=pilot=>pilot.pose(steadyCamera(),true,selectedCamera.followsTricks)
+const livePose=(pilot,preview)=>pilot.pose(steadyCamera(),true,selectedCamera.followsTricks,preview)
 const pickers=textPickers(dialog)
 function styleRows(rows,selected){
   for(const row of rows)row.dataset.selected=String(row===selected)
@@ -108,6 +110,7 @@ const pickPage=(page,{focus=false}={})=>{
   $('cloud-title').textContent=loading?'Preparing the airspace':home?(paused?'Flight paused':'Settings'):pageTitle[page]
   $('pitch-options').hidden=!paused||!home
   $('camera-options').hidden=!paused||!home
+  $('pointer-settings').hidden=loading||screen==='title'||!(page==='flight'||paused&&home)
   $('menu-nav').hidden=loading||!home
   $('flight-actions').hidden=!loading&&(!paused||!home)
   $('back-title').hidden=loading||paused&&home
@@ -224,6 +227,9 @@ function renderTelemetry({renderer,backend,view,live}){
     ['GPU SM occupancy','Unavailable in WebGPU · use vendor profiler for hardware occupancy'],
     ['CPU frame wall (incl. awaits)',rowStat(live.frameWall)],
     ['Per-phase detail','Last 120 callbacks · full window in JSON']]
+  if(live.pointer)known.push(['Mouse motion',live.pointer.stream+' · '+num(live.pointer.samples)+' samples'],
+    ['Latest event → input handler',rowStat(live.pointer.dispatch)],['Event → camera pose',rowStat(live.pointer.eventToPose)],
+    ['Event → scene submission',rowStat(live.pointer.eventToSubmit)])
   for(const p of live.cpu)known.push([(p.scope==='elapsed'?'Elapsed · ':'CPU · ')+p.name,rowStat(p)])
   if(terrain)known.push(['Terrain submission',num(terrain.cells)+(terrain.authored?' authored batches · ':' cells · ')+num(terrain.triangles)+' triangles'])
   else if(!backend.domain)known.push(['Terrain submission','Authored Ridge terrain draw in shared opaque pass'])
@@ -369,7 +375,7 @@ async function runLive(job,record,span=null){
     const start=useGround?(backend.groundStart?.()??{...backend.domain.start,x,z,y:backend.heightAt(x,z)+backend.domain.environment.groundClearance,yaw:.1,pitch:0,bank:0,speed:0}):
       !replay&&!options.coast&&options.site==='thermal'?ridgeThermalStart(backend.heightAt,backend.domain):
       cloudLaunch?underbaseStart(backend.domain,backend.heightAt,options.coast):undefined
-    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?PACK_PROFILE:RIDGE_PACK_PROFILE})
+    const pilot=replay?.pilot??createPilot({heightAt:backend.heightAt,domain:backend.domain,start,profile:backend.domain.convective?POINTER_PROFILE:RIDGE_POINTER_PROFILE})
     if(span)replay.advance(span.fromTick)
     return {replay,pilot,openingPose:livePose(pilot)}
   },signal,status)
@@ -378,7 +384,7 @@ async function runLive(job,record,span=null){
   const recorder=replay?null:createRecorder({start:pilot.start,environment:pilot.environment,domain:backend.domain,profile:pilot.profile})
   const marker=document.createElement('i');marker.className='flight-aim';marker.hidden=true
   marker.setAttribute('aria-hidden','true');$('render-surface').append(marker)
-  const controls=record?null:liveControls(view,{profile:pilot.profile,pitchMode:()=>selectedPitch.value,onGround:()=>pilot.grounded})
+  const controls=record?null:liveControls(view,{profile:pilot.profile,readPointer:pilot.readPointer,sensitivity,pitchMode:()=>selectedPitch.value,onGround:()=>pilot.grounded})
   const heatReadout=document.createElement('aside');heatReadout.className='heat-readout';heatReadout.hidden=true
   const legend=document.createElement('small'),heatValue=document.createElement('strong')
   legend.textContent='4 red · 14 orange · 28 amber · 43 yellow · 55+ white (m/s)'
@@ -434,7 +440,7 @@ async function runLive(job,record,span=null){
         livePerf.cut('renderer switch',pilot.tick);prevPaint=null;lastHud=-Infinity}
       pendingMode=null
       const timing=livePerf.start(frame.timestamp,pilot.tick,renderer,gpuMeter)
-      let render,pose,clock,heatWind
+      let render,pose,clock,heatWind,pointerSample
       try{
         const step=gate.ticks(frame,limit-pilot.tick)
         const stepPilot=()=>{
@@ -442,14 +448,16 @@ async function runLive(job,record,span=null){
           else for(let i=0;i<step;i++){const input=controls.packet();pilot.step(input);recorder.record(input)}
         }
         timing?timing.span(replay?'Replay input + pilot fixed steps':'Live input + pilot fixed steps',stepPilot):stepPilot()
-        pose=timing?timing.span('Pose reconstruction',()=>livePose(pilot)):livePose(pilot)
+        if(timing&&controls)pointerSample=controls.sample()
+        const preview=controls?.preview
+        pose=timing?timing.span('Pose reconstruction',()=>livePose(pilot,preview)):livePose(pilot,preview)
         clock=pilot.environment.skyStart+pilot.tick/SIM_HZ
-        const flyer=pilot.showFlyer()?pilot.flyerState(steadyCamera()):null
+        const flyer=controls?.looking||pilot.showFlyer()?pilot.flyerState(steadyCamera()):null
         heatWind=controls?.heat&&thermalProfile(pilot.profile)?pilot.wind:undefined
         render=await backend.frame(pose,clock,{worldTick:pilot.tick,heatWind,flyer,perf:timing,presentPermit:()=>gate.permit(frame.version),...(backend.interactiveSupported?{interactive:true}:{})})
       }finally{
         const usable=render&&gate.permit(frame.version)&&!signal.aborted
-        timing?.finish({...render,tick:pilot.tick},usable?'complete':'discarded')
+        timing?.finish({...render,tick:pilot.tick,pointer:pointerSample},usable?'complete':'discarded')
         if(!livePerf.active||!usable)gpuMeter?.disable()
       }
       if(!gate.permit(frame.version)||signal.aborted)continue
@@ -459,7 +467,9 @@ async function runLive(job,record,span=null){
         heatValue.textContent='THERMAL VISION  /  '+wind.toFixed(1)+' m/s here'+(render?.heat?.refilling?' · mapping nearby air':'')
       }
       const {submitted=true,backpressure=false,cpuEncodeMs=null}=render??{}
-      const p=pilot.snapshot(),aim=p.rightLook||p.grounded||['spin','unwind'].includes(p.aerobatics?.phase)?null:projectAim(pose,p.aimYaw,p.aimPitch,view.width/view.height)
+      const p=pilot.snapshot(),target=controls?.preview
+      const aim=(controls?.looking??p.rightLook)||p.grounded||['spin','unwind'].includes(p.aerobatics?.phase)?null:
+        projectAim(pose,target?.yaw??p.aimYaw,target?.pitch??p.aimPitch,view.width/view.height)
       marker.hidden=!aim
       if(aim){const fit=coveredAim(aim,view.width,view.height,$('render-surface').clientWidth,$('render-surface').clientHeight)
         marker.style.left=fit.x*100+'%';marker.style.top=fit.y*100+'%';marker.classList.toggle('at-edge',fit.edge)}

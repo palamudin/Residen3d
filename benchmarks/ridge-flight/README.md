@@ -305,7 +305,7 @@ there. Mouse remains steering and **right mouse** remains independent look.
 Boost is still a short pulse with finite charge: tap **Shift**, release it and
 only then tap it again. Three full pulses are available.
 
-Coastal Free Flight uses the versioned v5 gameplay profile. The lift is a
+The original coastal thermal controls use the v5 gameplay profile. The lift is a
 seeded play-tuned field that tapers above the cloud base, not a real weather
 solver. The same field drives the flight dynamics, view aid and local m/s
 readout. Ctrl does not enter the flight recording or change forces. Terrain
@@ -326,13 +326,37 @@ suit, sky or ocean when you return.
 
 Press **Escape** to freeze time and open the menu. If your browser handles
 Escape by dropping pointer lock, that also pauses flight. **Resume flight**
-is explicit; click the sky again to lock the mouse. Press **H** for in-view
-rendering data. Browser callback interval, CPU preparation and queue
-backpressure are separate from GPU timestamps. Free Flight does not measure
-GPU time. The **Benchmark** menu runs the existing hardware-gated **Original
-Ridge** benchmark or the **untimed** coast visual comparison. The integrated
-coast timed benchmark is not enabled here. **Tech** contains the frame-graph
-selector, original Ridge explorer and the separate worker scaling test.
+is explicit. Click the sky again to lock the mouse. **Benchmark** offers
+the timed Ridge and Rocky Coast routes separately or together. **Tech**
+contains the frame-graph selector, original Ridge explorer and the worker scaling test.
+
+**Settings → Flight** and the pause menu share two sliders. **Mouse sensitivity**
+steers on foot or moves the target bearing and pitch in flight. **View sensitivity**
+rotates the head while you hold the right mouse button. The defaults are 1×
+and 2× respectively. Both go from 0.25× to 4× and persist locally when browser
+storage is available. **Reset both** restores these defaults.
+
+The input handler rotates the target by the distance moved on each event.
+It selects [raw pointer updates](https://www.w3.org/TR/pointerevents3/#the-pointerrawupdate-event)
+where available, then pointer or mouse motion as fallbacks. Coalesced samples
+are consumed in order. A left click requests [unadjusted pointer lock](https://www.w3.org/TR/pointerlock-2/#pointerlockoptions-dictionary).
+Browsers can fall back to ordinary lock or dragging. At 2×, 100 horizontal
+movement units turn the view by 0.315 radians (about 18°). Actual device units
+depend on the browser, mouse and platform.
+
+Free look, the on-foot camera and the aim marker can respond on a display
+frame between solver updates. The aerodynamic model still runs at 120 Hz.
+New coast v13 and Ridge ridge-pitch-v6 recordings snapshot absolute targets in
+radians in control slots 4–7 (steering yaw and pitch, head yaw and pitch).
+A null slot means no new target. Replays ignore local sensitivity settings.
+Older recordings, including both timed routes, keep their original axis math.
+
+Press **H** to profile live frames. When you move the mouse, the panel
+and JSON show the age of the latest motion event at handling, pose selection
+and scene submission. Each interval between consecutive submissions with
+new motion contributes one observation. Multiple events can contribute to
+one pose. GPU pass times are listed separately when available. The input
+timings exclude physical device polling, GPU completion and display scanout.
 
 The live viewport stays covered until the exact launch pose has been
 submitted once at the launch tick, with terrain, lighting and configured

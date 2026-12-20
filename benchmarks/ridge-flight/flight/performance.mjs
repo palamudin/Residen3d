@@ -9,6 +9,7 @@ export const PERF_DEFINITION=Object.freeze({
   cpu:'Main-thread synchronous app phases are wall-clock markers, not OS process or hardware counters. Nested phases are not additive. Explicit waits are reported separately.',
   workers:'Job compute ms summed across workers / (the elapsed wall time × workers with validated results); a task-duty proxy, not CPU hardware occupancy.',
   gpu:'Pass shares use sum of strictly valid nonnegative pass samples. Fully timed GPU frame totals exclude missing, capped, foreign and disjoint data; zero-quantized passes are kept but counted.',
+  pointer:'Latest motion sample included at pose selection on each submitted frame with new input. Event timestamps use the browser clock. The end is the main scene queue submission. Device polling, GPU completion and display scanout are outside this interval.',
   window:'Up to 2,048 recent profiled callbacks. HUD statistics reset on toggles, pause/hidden transitions and renderer changes. Exports retain recent prior segments.'
 })
 const mean=v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null
@@ -28,6 +29,24 @@ function append(m,k,x){
   m.get(k).push(x)
 }
 
+function pointerStats(sends){
+  const last=sends.at(-1)?.pointer
+  if(!last)return null
+  const dispatch=[],pose=[],submit=[],encode=[]
+  let samples=0
+  for(let i=1;i<sends.length;i++){
+    const a=sends[i-1].pointer,b=sends[i].pointer
+    if(!a||!b||b.samples<=a.samples||!Number.isFinite(b.lastEventAt)||
+       !(b.lastEventAt<=b.lastHandledAt&&b.lastHandledAt<=b.poseAt&&b.poseAt<=sends[i].submitAt))continue
+    samples+=b.samples-a.samples
+    dispatch.push(b.lastHandledAt-b.lastEventAt)
+    pose.push(b.poseAt-b.lastEventAt)
+    submit.push(sends[i].submitAt-b.lastEventAt)
+    encode.push(sends[i].submitAt-b.poseAt)
+  }
+  return {stream:last.stream,samples,dispatch:stats(dispatch),eventToPose:stats(pose),
+    eventToSubmit:stats(submit),poseToSubmit:stats(encode)}
+}
 export function createFlightPerformance({now=()=>performance.now(),capacity=PERF_WINDOW}={}){
   if(!Number.isInteger(capacity)||capacity<12||capacity>PERF_CAPTURE_LIMIT)throw Error('Invalid live stats window')
   const ring=Array(capacity),markers=[]
@@ -71,6 +90,7 @@ export function createFlightPerformance({now=()=>performance.now(),capacity=PERF
           if(!active||row.segment!==segment||disposition!=='complete')return null
           row.queue=Number.isInteger(result.queueDepth)?result.queueDepth:null
           row.submitAt=Number.isFinite(result.submitAt)?result.submitAt:null
+          if(result.pointer)row.pointer=result.pointer
           row.endTick=result.tick??row.tick
           row.work=result.perfWork??null
           row.counters=result.perfCounters??null
@@ -125,7 +145,7 @@ export function createFlightPerformance({now=()=>performance.now(),capacity=PERF
         else if(r.submitAt!==null&&count&&total>0){gpuComplete++;gpuFrames.push(total)}
         else if(r.submitAt!==null&&count)onlyZero++
       }
-      return {segment:filterSegment,callbacks,submitted,accepted,rejected,skipped,
+      return {segment:filterSegment,callbacks,submitted,accepted,rejected,skipped,pointer:pointerStats(sends),
         frameWall:stats(frames.map(r=>r.end-r.start)),latest:frames.at(-1)??null,latestWork:frames.findLast(x=>x.outcome==='submitted')??null,
         queue:queue.length?{slotFraction:mean(queue)/2,fullChecks:queueFull,checks:queue.length}:null,
         cpu:[...phase].map(([key,values])=>{const [scope,...name]=key.split('/');return {scope,name:name.join('/'),...stats(values)}}),

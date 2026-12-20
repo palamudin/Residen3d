@@ -51,6 +51,19 @@
         <small id="pitch-help">Flight only affects steering. All also inverts vertical look.</small>
       </div>
       <div class="sky-setting" id="camera-options" hidden><span>Flight camera</span><select id="camera-mode"><option value="auto">Auto</option><option value="dynamic">Dynamic</option><option value="steady">Steady</option><option value="horizon">Horizon lock</option></select></div>
+      <div id="pointer-settings" role="group" aria-label="Mouse controls" hidden>
+        <div class="sky-setting">
+          <label for="mouse-sensitivity">Mouse sensitivity</label>
+          <input id="mouse-sensitivity" type="range" min="0.25" max="4" step="0.05" value="1" aria-describedby="pointer-help">
+          <output id="mouse-sensitivity-value" for="mouse-sensitivity">1.00×</output>
+        </div>
+        <div class="sky-setting">
+          <label for="view-sensitivity">View sensitivity</label>
+          <input id="view-sensitivity" type="range" min="0.25" max="4" step="0.05" value="2" aria-describedby="pointer-help">
+          <output id="view-sensitivity-value" for="view-sensitivity">2.00×</output>
+        </div>
+        <div class="pointer-note"><small id="pointer-help">Mouse steers. Hold the right button to look around.</small><button id="sensitivity-reset" type="button">Reset both</button></div>
+      </div>
     <section class="menu-page" id="pane-flight" aria-label="Flight setup">
       <div id="setup" class="flight-settings">
         <div class="sky-setting"><span>Flight renderer</span><select id="flight-profile"><option value="standard">Standard</option><option value="120">120 FPS target · SDF + Matter</option></select></div>

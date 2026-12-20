@@ -138,6 +138,21 @@ kbd{font:700 .71rem ui-monospace,monospace;border:1px solid var(--sky-line);padd
 }
 .sky-setting select{font:inherit;font-weight:560;padding:.3rem .25rem;text-align:end}
 .sky-setting small{grid-column:1/-1;font-size:.71rem}
+#pointer-settings{margin-bottom:.35rem;border-bottom:1px solid #ecf2e943}
+#pointer-settings .sky-setting{grid-template-columns:minmax(8.4rem,1.2fr) minmax(4rem,1.55fr) 3.55em;gap:.5rem}
+#pointer-settings label{font:inherit;color:inherit}
+#pointer-settings input{margin:0;accent-color:var(--title-amber);cursor:pointer}
+#pointer-settings input:focus-visible{outline:2px solid var(--title-amber);outline-offset:-2px;border-radius:.3rem}
+#pointer-settings output{color:#fff0d6;text-align:end;font-weight:600;font-variant-numeric:tabular-nums}
+.pointer-note{display:flex;align-items:center;justify-content:space-between;gap:.65rem}
+.pointer-note small,#sensitivity-reset{font:500 .78rem/1.35 var(--sky-face);color:#f7faf8}
+#sensitivity-reset{flex:none;min-height:40px;padding:0 .1rem;border:0;background:none;color:#ffdfae;text-shadow:inherit;
+  text-decoration:underline;text-underline-offset:.24em}
+#sensitivity-reset:is(:hover,:focus-visible){color:var(--title-amber)}
+@media(max-width:360px){
+  #pointer-settings .sky-setting{grid-template-columns:minmax(0,1fr) 3.55em}
+  #pointer-settings input{grid-column:1/-1;grid-row:2}
+}
 .sky-setting input[type=file]{font:inherit;font-size:.78rem;padding:.45rem 0}
 .sky-setting input::file-selector-button{border:0;background:transparent;color:#fff0d6;font:inherit;font-weight:600;padding:.25rem .3rem}
 .flight-menu .tech-links{margin-top:.75rem;font-size:.85rem}

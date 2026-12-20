@@ -23,12 +23,17 @@ export const FLOW_PROFILE='ridge-wing-flight/v11'
 export const RIDGE_FLOW_PROFILE='ridge-wing-flight/ridge-pitch-v4'
 export const PACK_PROFILE='ridge-wing-flight/v12'
 export const RIDGE_PACK_PROFILE='ridge-wing-flight/ridge-pitch-v5'
-const packProfile=p=>p===PACK_PROFILE||p===RIDGE_PACK_PROFILE
+// Direct pointer profiles store angles in radians. Older recordings retain
+// their signed axis values, original integration and validation rules.
+export const POINTER_PROFILE='ridge-wing-flight/v13'
+export const RIDGE_POINTER_PROFILE='ridge-wing-flight/ridge-pitch-v6'
+export const pointerProfile=p=>p===POINTER_PROFILE||p===RIDGE_POINTER_PROFILE
+const packProfile=p=>p===PACK_PROFILE||p===RIDGE_PACK_PROFILE||pointerProfile(p)
 const flowProfile=p=>p===FLOW_PROFILE||p===RIDGE_FLOW_PROFILE||packProfile(p)
 export const directionalProfile=p=>p===BOOST_PROFILE||p===RIDGE_BOOST_PROFILE||flowProfile(p)
 export const stuntProfile=p=>p===STUNT_PROFILE||p===RIDGE_STUNT_PROFILE||directionalProfile(p)
 export const pitchProfile=p=>p===PITCH_PROFILE||p===RIDGE_PITCH_PROFILE||stuntProfile(p)
-export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE||p===STUNT_PROFILE||p===BOOST_PROFILE||p===FLOW_PROFILE||p===PACK_PROFILE
+export const surfaceProfile=p=>p===GROUND_PROFILE||p===AIR_RECHARGE_PROFILE||p===PITCH_PROFILE||p===STUNT_PROFILE||p===BOOST_PROFILE||p===FLOW_PROFILE||p===PACK_PROFILE||p===POINTER_PROFILE
 export const thermalProfile=p=>p===SURF_PROFILE||surfaceProfile(p)
 export const validProfile=p=>p===PROFILE||p===LEGACY_PROFILE||pitchProfile(p)||thermalProfile(p)
 export const packetLength=p=>stuntProfile(p)?12:pitchProfile(p)?11:surfaceProfile(p)?10:9
@@ -47,6 +52,7 @@ export const IDLE=Object.freeze([0,0,0,0,0,0,0,0,0])
 export const GROUND_IDLE=Object.freeze([...IDLE,0])
 export const PITCH_IDLE=Object.freeze([...GROUND_IDLE,0])
 export const STUNT_IDLE=Object.freeze([...PITCH_IDLE,0])
+export const POINTER_IDLE=Object.freeze([0,0,0,0,null,null,null,null,0,0,0,0])
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 const mix=(a,b,t)=>a+(b-a)*t
 const mod=(x,n)=>((x%n)+n)%n
@@ -72,8 +78,15 @@ export function validateStart(input,domain=RIDGE_DOMAIN,profile=PROFILE){
 export function inputPacket(input,profile=PROFILE){
   if(!input||input.length!==packetLength(profile)||surfaceProfile(profile)&&!flag(input[9],1)||pitchProfile(profile)&&(!flag(input[9],1)||![0,1,2].includes(input[10]))||!flag(input[2],1)||!flag(input[8],1)||!Number.isInteger(input[3])||input[3]<0||input[3]>3)throw Error('Invalid boost, camera or airbrake command')
   if(stuntProfile(profile)&&!validStuntWord(input[11]))throw Error('Invalid aerobatic command')
-  if(input[8]&&(input[4]||input[5])||!input[8]&&(input[6]||input[7]))throw Error('Aim and right-drag view inputs cannot both control an aircraft tick')
-  for(const i of [0,1,4,5,6,7])if(!Number.isInteger(input[i])||Math.abs(input[i])>127)throw Error('Invalid flight command axis')
+  if(pointerProfile(profile)){
+    const target=(v,lo,hi)=>v===null||Number.isFinite(v)&&v>=lo&&v<=hi
+    if(!target(input[4],-Math.PI,Math.PI)||!target(input[5],-1.09,.72)||
+       !target(input[6],-2.74,2.74)||!target(input[7],-1.44,.86))throw Error('Invalid pointer angle')
+  }else{
+    if(input[8]&&(input[4]||input[5])||!input[8]&&(input[6]||input[7]))throw Error('Aim and right-drag view inputs cannot both control an aircraft tick')
+    for(const i of [4,5,6,7])if(!Number.isInteger(input[i])||Math.abs(input[i])>127)throw Error('Invalid flight command axis')
+  }
+  for(const i of [0,1])if(!Number.isInteger(input[i])||Math.abs(input[i])>127)throw Error('Invalid flight command axis')
   return input
 }
 export function quaternion(yaw,pitch,roll){
@@ -98,7 +111,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
   const upper=(x,z)=>{const y=heightAt(x,z);return Number.isFinite(y)?Math.max(0,y):0}
   const wind=createWind(env,upper,domain.thermal,surf?domain.convective:null)
   const groundField=(x,z)=>upper(x,z)+env.groundClearance
-  const directional=directionalProfile(profile),carryMomentum=flowProfile(profile),heldPack=packProfile(profile),booster=surf?domain.convective.boostThrust:24.5
+  const pointer=pointerProfile(profile),directional=directionalProfile(profile),carryMomentum=flowProfile(profile),heldPack=packProfile(profile),booster=surf?domain.convective.boostThrust:24.5
   const gust=walk?flightTurbulence(env.seed):null
   let airX=wind.x,airZ=wind.z
   let tick=0,x=origin.x,y=Math.max(origin.y,upper(origin.x,origin.z)+env.groundClearance),z=origin.z
@@ -177,9 +190,25 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
     start:origin,environment:env,profile,wind,
     get tick(){return tick},
     get grounded(){return grounded},
+    readPointer(out){
+      out.grounded=grounded;out.yaw=yaw;out.aimYaw=aimYaw
+      out.aimPitch=grounded?groundPitch:aimPitch;out.headYaw=headYaw;out.headPitch=headPitch
+    },
     step(input){
-      const [elevate,lean,boost,brakeBits,aimX,aimY,lookX,lookY,look,space=0,mode=0,gesture=0]=inputPacket(input,profile)
+      const [elevate,lean,boost,brakeBits,ax,ay,lx,ly,look,space=0,mode=0,gesture=0]=inputPacket(input,profile)
+      const aimX=pointer?0:ax,aimY=pointer?0:ay,lookX=pointer?0:lx,lookY=pointer?0:ly
       rightLook=Boolean(look)
+      if(pointer){
+        if(grounded){
+          if(ax!==null)yaw=ax
+          if(ay!==null)groundPitch=clamp(ay,-.78,.72)
+        }else{
+          if(ax!==null){aimYaw=ax;aimEngaged=true}
+          if(ay!==null)aimPitch=ay
+        }
+        if(lx!==null)headYaw=grounded?clamp(lx,-1.65,1.65):lx
+        if(ly!==null)headPitch=grounded?clamp(ly,-.86,.86):ly
+      }
       if(heldPack&&!boost){packBlocked=false;groundJet=false}
       if(directional){strideInput=mix(strideInput,lean/127,.16);pitchInput=mix(pitchInput,elevate/127,.16)}
       const fromGround=grounded,lookSign=mode===2?-1:1
@@ -274,7 +303,7 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       if(carve){
         const target=angle(yaw+Math.sign(carve)*(0.25+0.75*Math.abs(carve)))
         aimYaw=angle(aimYaw+angle(target-aimYaw)*Math.abs(carve)*.25)
-      }else if(wasCarving&&!aimX){
+      }else if(wasCarving&&(pointer?ax===null:!aimX)){
         // Holding A/D aims the bank. On release retain the new actual
         // heading; do not keep steering toward a synthetic yaw target.
         aimYaw=airTrack
@@ -425,13 +454,17 @@ export function createPilot({heightAt,domain=RIDGE_DOMAIN,environment=domain.env
       updateHeadMotion(grounded||contact)
       tick++
     },
-    pose(steady=false,liveView=false,followTrick=!steady){
-      const head=(liveView?mountedView:quaternion)(headYaw,headPitch,0)
+    pose(steady=false,liveView=false,followTrick=!steady,preview=null){
+      // The display may refresh between solver steps. Use any newer input
+      // immediately without committing a pose or advancing the recorder.
+      const neckYaw=preview?.headYaw??headYaw,neckPitch=preview?.headPitch??headPitch
+      const head=(liveView?mountedView:quaternion)(neckYaw,neckPitch,0)
       if(grounded){
         const bob=liveView&&steady?{x:0,z:0,height:0,roll:0}:strideCamera(stride,Math.hypot(v.x,v.z),yaw),poise=stunts?.cameraTilt??0
-        const groundView=poise?mix(groundPitch,Math.sign(poise)*(steady?.73:1.49),Math.abs(poise)):groundPitch
-        const body=(liveView?mountedView:quaternion)(yaw,groundView,bob.roll)
-        const orientation=liveView&&!stunts?.active?mountedView(yaw+headYaw,clamp(groundView+headPitch,-1.,1.05),bob.roll):rotationProduct(stuntView(body,!followTrick),head)
+        const heading=preview?.yaw??yaw,tilt=preview?.pitch??groundPitch
+        const groundView=poise?mix(tilt,Math.sign(poise)*(steady?.73:1.49),Math.abs(poise)):tilt
+        const body=(liveView?mountedView:quaternion)(heading,groundView,bob.roll)
+        const orientation=liveView&&!stunts?.active?mountedView(heading+neckYaw,clamp(groundView+neckPitch,-1.,1.05),bob.roll):rotationProduct(stuntView(body,!followTrick),head)
         const reference=[x+bob.x,y+eyeLift+bob.height,z+bob.z]
         if(!liveView)return [...reference,...orientation,53.13010419938223]
         const mount=pilotMount(steady)
