@@ -6,6 +6,10 @@ Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node se
 
 [Surface Shift 14](pikes-peak/) is the driving experiment. [Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html) and choose **Quick Drive**, or use **Course** to pick a start on the map. The Virek 218 HT15 responds to wheel load, slip and loose material with synthesized sound and embedded recordings. Ctrl switches between tarmac and persistent gravel. Press Z for the cockpit, hold X for the dust plume and press I to inspect damage. Trunks, yielding guardrails, breakaway posts, movable rocks and concrete blocks all respond to impacts. The optional [Apex preset](pikes-peak/#apex) adds procedural meadows, detailed pines, cloud shadows and two-bounce lighting. The benchmark compares Ultra, Ultra with dense grass and full Apex at three render scales. Select **Benchmark → Run benchmark** for four alternating five-second legs and a single CSV. To build from source, use [Start-Pikes-Peak.cmd](pikes-peak/Start-Pikes-Peak.cmd) on Windows or run `python build.py` in that folder and open `dist/index.html`. The first build uses Python 3.9+. Rebuild when upgrading an existing checkout.
 
+## Dalmatian ground
+
+[Ground 01](ground-01/) generates packed earth, pine litter, gravel and karst for Camp Mlaska. The reusable WebGPU sampler blends material projections in world space. The shadow comparison corrects the receiver depth at each filter tap to suppress stripes under oblique sunlight. The directory includes the bake, shader, upload helper and checks.
+
 ## Surface relief
 
 [Relief 01](relief/) renders eight Ground materials directly from solver heights. Use [Start-Relief.cmd](relief/Start-Relief.cmd) or open [the standalone WebGPU lab](relief/index.html). Try the depth probe, compare a single screen triangle with the 74,490-triangle reference and [check the replay results](relief/qa/press.csv).
