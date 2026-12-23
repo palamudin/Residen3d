@@ -371,14 +371,18 @@ async function makePines(d,module,bindings,groups){
  }
  const test={center:{x:0,y:0,z:0},radius:0};
  const fade=u=>u<=0?1:u>=1?0:1-u*u*(3-2*u);
- function draw(pass,eye,range,fr,angle=.445,forest=false){
+ function draw(pass,eye,range,fr,angle=.445,forest=false,aerial=false){
   submitted=drawn=0;
   if(!(range>0))return 0;
   const slots=forest?4:1;
   if(lastSlots!==slots||lastRange!==range||(lastX-eye[0])**2+(lastZ-eye[2])**2>=100)gather(eye[0],eye[2],range,slots);
   let n=0;
   for(let j=0;j<near.length;j++){
-   const t=near[j],a=t.center,dx=a.x-eye[0],dz=a.z-eye[2],d2=dx*dx+dz*dz;
+   const t=near[j],a=t.center,dx=a.x-eye[0],dz=a.z-eye[2];
+   // Keep gather() conservative in XZ even while the drone climbs.
+   // The final test matches pineDistance() in both tree shaders.
+   const dy=aerial?Math.max(0,t.y-eye[1],eye[1]-t.y-t.h):0;
+   const d2=dx*dx+dz*dz+dy*dy;
    if(d2>=t.reach*t.reach)continue;
    const partial=fr?.classifySphere?fr.classifySphere(t):fr?(fr.intersectsSphere(t)?63:-1):0;
    if(partial<0)continue;

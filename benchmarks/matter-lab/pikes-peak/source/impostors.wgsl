@@ -126,7 +126,12 @@ fn crownPlane(v:Inst,i:u32,sunPass:bool)->CrownV{
  let root=v.a.xyz;let h=v.a.w;
  var fade=0.;
  if(!sunPass){
-  fade=pineWeight(root,v.b.w);
+  fade=pineWeight(root,h,v.b.w);
+  // Fade individual crowns before the drone retires the entire stand.
+  if(C.extra.z==9.){
+   let distanceM=length(root+vec3f(0.,.5*h,0.)-C.eye.xyz);
+   fade=max(fade,smoothstep(3200.,4600.,distanceM));
+  }
   if(fade>=1.){return out;}
  }
  let center=root+vec3f(0.,.5*h,0.);
@@ -161,7 +166,7 @@ fn crownPlane(v:Inst,i:u32,sunPass:bool)->CrownV{
   let wind=vec3f(.0019,0.,-.00072)*h*(pineGust(phase)+.32*pineGust(2.31*phase+fract(v.b.w)));
   p+=wind*(.5+xy.y)*(.5+xy.y);
  }
- out.clip=select(C.vp*vec4f(p,1.),C.sl*vec4f(p,1.),sunPass);
+ out.clip=select(worldClip(p),C.sl*vec4f(p,1.),sunPass);
  out.p=p;out.origin=v.a;out.tree=v.b;
  out.low=vec4f(low.a,low.b);out.high=vec4f(high.a,high.b);
  out.weight=vec4f(low.f,high.f,level-f32(row),fade);

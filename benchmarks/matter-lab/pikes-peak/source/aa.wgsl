@@ -8,7 +8,7 @@ fn edgeContrast(y:f32)->f32{
  return sqrt(y/(1.+y));
 }
 fn edgeDepth(p:vec2i)->f32{
- return 1.0000123-textureLoad(depth,clamp(p,vec2i(0),vec2i(textureDimensions(depth))-1),0);
+ return viewScale()-textureLoad(depth,clamp(p,vec2i(0),vec2i(textureDimensions(depth))-1),0);
 }
 fn edgeSpan(origin:vec2f,along:vec2f,mid:f32,threshold:f32)->vec2f{
  // March along the boundary between texel rows. Bilinear filtering

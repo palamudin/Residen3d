@@ -23,6 +23,7 @@
   $(items[homeItem]).focus({preventScroll:true})
  }
  function titleScreen(){
+  if(cam.drone)flight(false);
   if(!paused)pause(true);
   gradePrompt(false);home=true;
   $('overlay').classList.add('atHome');
@@ -100,6 +101,7 @@
  }
  function launchFree(){
   if(!selecting)return;
+  if(cam.drone)flight(false);
   leaveCourse();freeDrive=$('courseMode').selectedIndex!==1;
   cam.light=$('light').selectedIndex=$('courseLight').selectedIndex;
   const loose=$('freeRoad').selectedIndex===1;
@@ -170,12 +172,48 @@
  $('fov').oninput=()=>setFov(+$('fov').value);
  $('autoFov').onclick=()=>setFov(0);
  function lensMode(n=(cam.mode+1)%8,silent=false){
+   if(cam.drone)flight(false);
    if(n<5||n===7)returnView=n;
    if(n<5)exterior=n;
    cam.mode=n;cam.orbit=0;cam.raise=0;cam.zoom=1;drag=null;
    $('cameraMode').selectedIndex=n;syncFov();
    lastMeter=-1;redraw=true;
    if(!silent)msg($('cameraMode').value)
+ }
+ // Keep the lens, chase orbit and input state independent of the drone.
+ let lookX=0,lookY=0,guideUntil=0;
+ function flightUI(){
+   const active=!!cam.drone&&!paused;
+   $('hud').hidden=paused||!hud||active;
+   $('touch').hidden=paused||active;
+   $('droneReturn').hidden=$('droneGuide').hidden=!active||!guideUntil;
+   label('droneLabel',cam.drone?'Return to car':'Fly drone');
+   if(active)label('marks',cam.drone.shot?'Playing · 3 stop':
+    '1 '+(cam.drone.marks?.[0]?'start saved':'set start')+' · 2 '+(cam.drone.marks?.[1]?'end saved':'set end')+' · 3 fly shot (10 s)');
+   if(active)label('droneState','Drone · '+Math.round(cam.drone.fov)+'° · '+(cam.drone.lock?'Tracking car':'Free look')+' · '+(pilot?'Demo':'Car paused'))
+ }
+ function flight(on){
+   if(!!cam.drone===on||on&&(!hasGPU||!ready||examining||finished||pace.running))return;
+   controlsOff();pace.reset();carry=0;redraw=true;lastMeter=-1;
+   cam.drone=on?initDrone(car,cam,gravel,sceneTime):null;
+   document.body.classList.toggle('flying',on);
+   guideUntil=on?performance.now()+4000:0;
+   flightUI()
+ }
+ function droneZoom(step){
+   cam.drone.shot=null;cam.drone.fov=lim(cam.drone.fov+step,24,90);redraw=true;
+   flightUI()
+ }
+ function fly(delta){
+   const axis=(pos,neg)=>+held.has(pos)-held.has(neg);
+   const shot=cam.drone.shot;
+   stepDrone(cam.drone,delta,{
+    forward:axis('KeyW','KeyS'),right:axis('KeyD','KeyA'),up:axis('KeyE','KeyQ'),
+    yaw:axis('ArrowRight','ArrowLeft'),pitch:axis('ArrowUp','ArrowDown'),
+    fast:held.has('ShiftLeft')||held.has('ShiftRight'),dx:lookX,dy:lookY,back:lookingBack()
+   });
+   lookX=lookY=0;
+   if(shot&&!cam.drone.shot)flightUI()
  }
  function demo(v=!pilot,silent=false){
    if(v&&car.wrecked)return;
@@ -186,12 +224,20 @@
    $('demo').querySelector('span').textContent=v?'Take over':'Demo drive';
    if(!silent)msg(v?'Demo on  ·  Steer to take over':'Manual control');
    if(v){startDrive();held.clear();touch.clear();auto=true;$('gearing').selectedIndex=0;shift=0}
+   if(cam.drone)flightUI()
  }
  let volumeStep=0;
  function audio(){
    muted=!muted;$('soundSetting').selectedIndex=muted?4:volumeStep;
    if(!muted)wake();
-   $('speaker').setAttribute('href',muted?'#quiet':'#sound');$('audio').setAttribute('aria-pressed',muted);msg(muted?'Sound off':'Sound on');motor.update(car,gravel,.016,paused,muted,cam.mode===7&&!lookingBack())}
+   $('speaker').setAttribute('href',muted?'#quiet':'#sound');$('audio').setAttribute('aria-pressed',muted);msg(muted?'Sound off':'Sound on');updateMotor(.016)}
+ function updateMotor(delta){
+   motor.update(car,gravel,delta,paused||!!cam.drone&&!pilot,muted,!cam.drone&&cam.mode===7&&!lookingBack())
+ }
+ function grassSample(row){
+   if(!Number.isFinite(row?.grassTilesBuilt)||!Number.isFinite(row.grassTilesHit)||!Number.isFinite(row.grassRootsBuilt))return '';
+   return 'Last cache sample · '+row.grassTilesBuilt.toLocaleString('en-US')+' tiles built · '+row.grassTilesHit.toLocaleString('en-US')+' hits · '+row.grassRootsBuilt.toLocaleString('en-US')+' new roots'+(row.grassUncached?' · '+row.grassUncached.toLocaleString('en-US')+' uncached tiles':'')
+ }
  function readPacing(){
    const a=pace.report(),fixed=(n,d=2)=>Number.isFinite(n)?n.toFixed(d):'—';
    label('runWindow',a.count?(a.done?'Test   ·   ':'')+fixed(a.seconds,1)+' s   ·   '+a.count.toLocaleString('en-US')+(a.count===1?' frame':' frames'):'No samples');
@@ -203,15 +249,15 @@
    if(hasGPU){
     const {scores,id,saved}=pace.compare(a,matched);
     for(const scale of [100,150,200]){
-     for(const preset of ['Ultra','Apex','Field']){
+     for(const preset of ['Ultra','Field','Apex','Resident']){
       const slot=preset+scale,r=scores[slot];
       $('link'+slot).classList.toggle('lastRun',slot===id);
       label('score'+slot,r?r.w+'×'+r.h+' · '+fixed(r.fps,1)+' FPS · '+fixed(r.raf,1)+' RAF/s\n'+
        (r.timed?'GPU P95 '+fixed(r.p95)+' ms'+(r.timed<r.count?' · partial':''):'GPU timing unavailable'):'')
      }
-     const u=scores['Ultra'+scale],diffs=[];
-     for(const [prefix,name] of [['Apex','Apex'],['Field','Grass only']]){
-      const p=scores[prefix+scale];
+     const diffs=[];
+     for(const [prefix,base,name] of [['Apex','Ultra','Apex'],['Field','Ultra','Grass only'],['Resident','Apex','Resident vs Rebuild']]){
+      const p=scores[prefix+scale],u=scores[base+scale];
       if(!u||!p)continue;
       if(u.w!==p.w||u.h!==p.h){diffs.push(name+' · size mismatch');continue}
       if(Number.isFinite(u.p95)&&Number.isFinite(p.p95)){
@@ -221,7 +267,7 @@
      }
      label('delta'+scale,diffs.join('\n'))
     }
-    label('compareNote','Forest · 688 m · 56° FOV · Morning. Each run uses fresh gravel and preserves your saved tracks. Deltas are relative to Ultra. Save CSV before switching runs. '+
+    label('compareNote','Forest · 688 m · 56° FOV · Morning. Runs use fresh gravel and preserve saved tracks. Resident compares against Apex Rebuild. Other deltas use Ultra. Save CSV before switching runs. '+
      (saved?'Latest results stay in this tab.':'Tab storage unavailable.'))
    }
    $('gpuBudget').hidden=!a.gpu;
@@ -262,6 +308,10 @@
    if(Number.isFinite(plants?.blades)&&Number.isFinite(plants.shrubs)){
     extra.push('Last grass sample · '+plants.blades.toLocaleString('en-US')+' blades · '+(plants.blooms||0).toLocaleString('en-US')+' blooms · '+plants.shrubs.toLocaleString('en-US')+' shrubs and saplings'+(plants.grassOverflow?' · '+plants.grassOverflow+' culled at limit':''))
    }
+   if(a.settings.resident){
+    extra.push('Grass draw list reused · '+a.list.reduce((n,r)=>n+r.grassReused,0)+' of '+a.count+' frames');
+    const sample=grassSample(plants);if(sample)extra.push(sample)
+   }
    label('renderNumbers',extra.join('\n'));
    if(stamps){
      const names={span:'Frame span',scene:'Scene',probe:'Canopy probe',bounce:'GI and shafts',meadow:'Grass cull',shadows:'Shadows',mirror:'Mirrors',road:'Road relief',volume:'Dust field',march:'Ray march',post:'Post'+(a.settings.reflections?' + SSR':'')+(a.settings.aa?' + AA':''),sky:'Sky bake',deform:'Car damage'};
@@ -283,6 +333,7 @@
  }
  function sampleRun(mixed=false){
    if(!ready)return;
+   if(cam.drone)flight(false);
    $('benchCompare').open=params.has('compare');
    if(paused)pause(false);
    freeDrive=true;
@@ -304,7 +355,7 @@
  };
  $('exportRun').onclick=()=>{
    const url=URL.createObjectURL(new Blob([pace.csv()],{type:'text/csv'})),a=document.createElement('a');
-   a.href=url;a.download='Pikes-Peak-15-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+   a.href=url;a.download='Pikes-Peak-16-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
  };
  // Menu changes are event-driven. Driving frames never build tables or charts.
  const menuTabs=['tabDrive','tabSetup','tabGraphics','tele','tabTelemetry'];
@@ -379,9 +430,10 @@
    label('demoText',pilot?'Take over':'Demo drive');
    label('soundText',muted?'Unmute':'Mute sound');
    $('pauseDemo').disabled=finished||car.wrecked;
+   $('droneButton').disabled=finished;
    if(!$('telemetry').hidden)readTelemetry()
  }
- function controlsOff(){held.clear();pad.rear=false;touch.clear();shift=0;drag=null;document.querySelectorAll('#touch button').forEach(b=>b.classList.remove('active'))}
+ function controlsOff(){held.clear();pad.rear=false;touch.clear();shift=0;drag=null;lookX=lookY=0;document.querySelectorAll('#touch button').forEach(b=>b.classList.remove('active'))}
  function gradePrompt(ask){
    $('confirmGrade').hidden=!ask;$('grade').hidden=ask;
    if(ask)$('cancelGrade').focus()
@@ -437,9 +489,9 @@
    if(v&&!pace.running)pace.pause();else pace.stop();
    if(v)finishComparison();
    paused=v;if(v)syncFov();controlsOff();gradePrompt(false);carry=0;last=0;redraw=true;
-   $('overlay').hidden=!v;$('hud').hidden=!hud||v;$('touch').hidden=v;showPage(0);
+   $('overlay').hidden=!v;flightUI();showPage(0);
    $('notice').style.opacity=0;
-   motor.update(car,gravel,.016,v,muted,cam.mode===7&&!lookingBack());
+   updateMotor(.016);
    if(!v)return;
    memory.flush();
    label('title',finished?(car.s===0?'Base reached':'Summit reached'):car.wrecked?'Car overturned':freeDrive?'Free Drive paused':'Stage paused');
@@ -474,7 +526,7 @@
    car.wheels.forEach((a,i)=>{a.set=wheels[i].set;a.pressure=wheels[i].pressure});
    settleRoad();msg(car.direction===1?'Facing uphill':'Facing downhill')
  }
- function toggleHUD(){hud=!hud;$('hudSetting').selectedIndex=+!hud;$('hud').hidden=paused||!hud;document.body.classList.toggle('hudOff',!hud);lastMeter=-1;redraw=true}
+ function toggleHUD(){hud=!hud;$('hudSetting').selectedIndex=+!hud;flightUI();document.body.classList.toggle('hudOff',!hud);lastMeter=-1;redraw=true}
  function drawMap(t){
    const dir=car.direction;
    if(!driving){
@@ -508,7 +560,7 @@
    g.beginPath();g.moveTo(0,-37);g.lineTo(26,25);g.lineTo(0,15);g.lineTo(-26,25);g.closePath();g.lineWidth=7;g.strokeStyle='#fff';g.stroke();g.fillStyle='#fe4b14';g.fill();g.restore()
  }
  function display(now){
-   if(!hud||paused)return;
+   if(!hud||paused||cam.drone)return;
    label('speed',Math.round(Math.abs(car.speed)*3.6));label('gear',car.gear===-1?'R':car.gear||'N');
    if(lastMeter<0||now-lastMeter>52){lastMeter=now;drawMap(road(car.s))}
  }
@@ -536,6 +588,7 @@
     row('Air kPa',w=>Math.round(w.pressure)),
     (stats.trees||0).toLocaleString('en-US')+' trees  ·  '+(hasGPU?(stats.nearTrees||0)+' SDF  ·  ':'')+(stats.calls||0)+(hasGPU?' draws':' items'),
     ...(hasGPU&&stats.grassDraws?[stats.grassDraws+' vegetation draws'+(Number.isFinite(stats.blades)?'  ·  '+stats.blades.toLocaleString('en-US')+' blades  ·  '+stats.blooms.toLocaleString('en-US')+' blooms  ·  '+stats.shrubs.toLocaleString('en-US')+' woody plants (sample)':'')]:[]),
+    ...(hasGPU&&cam.graphics.resident&&stats.grassDraws?['Grass draw list · '+(stats.grassReused?'Reused':'Updated'),grassSample(stats)].filter(Boolean):[]),
     ...(hasGPU&&Number.isFinite(stats.pineParts)?[stats.pineParts.toLocaleString('en-US')+' pine parts submitted']:[]),
     ...(hasGPU&&Number.isFinite(stats.shadowArea)?['Static shadows  ·  '+['Reused','Rebuilt',(100*stats.shadowArea).toFixed(2)+'% updated','Uncached'][stats.shadowUpdate]]:[])
    ].join('\n'))
@@ -592,7 +645,7 @@
   }
   if(pressed(9))pause();
   if(pressed(8)&&!examining&&$('confirmGrade').hidden)openCourse();
-  if(!paused){
+  if(!paused&&!cam.drone){
    if(pressed(13))flip();if(pressed(3))surface();if(pressed(15))lensMode();if(pressed(1))recover();
    if(!auto)shift=pressed(5)?1:pressed(4)?-1:shift;
    pad.gas=p.buttons[7]?.value||0;pad.brake=p.buttons[6]?.value||0;
@@ -647,6 +700,39 @@
     }
     return
    }
+   if(!e.ctrlKey&&hasGPU&&e.code==='KeyN'){
+    e.preventDefault();if(!e.repeat)flight(!cam.drone);return
+   }
+   if(cam.drone&&!e.ctrlKey){
+    if(/^Digit[123]$/.test(e.code)){
+     e.preventDefault();if(e.repeat)return;
+     const d=cam.drone;
+     if(e.code==='Digit3'){
+      controlsOff();lookX=lookY=0;
+      if(playDrone(d))guideUntil=0;
+      else guideUntil=performance.now()+4000
+     }else{
+      markDrone(d,+e.code.slice(-1)-1);
+      if(guideUntil!==Infinity)guideUntil=performance.now()+1700
+     }
+     redraw=true;flightUI();return
+    }
+    if(e.code==='KeyH'||e.code==='KeyL'){
+     e.preventDefault();
+     if(!e.repeat){
+      if(e.code==='KeyH')guideUntil=guideUntil?0:Infinity;
+      else cam.drone.lock=!cam.drone.lock;
+      flightUI()
+     }
+     return
+    }
+    if(e.code==='BracketLeft'||e.code==='BracketRight'){
+     e.preventDefault();droneZoom(e.code==='BracketLeft'?-1:1);return
+    }
+    if(driveKeys.includes(e.code)||e.code==='KeyQ'||e.code==='KeyE'){
+     e.preventDefault();if(!e.repeat)held.add(e.code);return
+    }
+   }
    if(!e.ctrlKey&&(e.code==='BracketLeft'||e.code==='BracketRight')){
     e.preventDefault();syncFov();setFov(+$('fov').value+(e.code==='BracketLeft'?-1:1));return
    }
@@ -654,6 +740,8 @@
     e.preventDefault();if(!e.repeat){held.add(e.code);redraw=true}return
    }
    if(e.ctrlKey&&!e.code.startsWith('Control'))return;
+   // Held flight controls may continue to auto-repeat after returning to the car.
+   if(e.repeat&&driveKeys.includes(e.code)&&!held.has(e.code))return;
    wake();if(driveKeys.includes(e.code)){
     e.preventDefault();held.add(e.code);if(pilot)demo(false)
    }else if(Object.hasOwn(functions,e.code)){
@@ -661,9 +749,9 @@
    }
  });
  window.addEventListener('keyup',e=>{if(held.delete(e.code)&&e.code==='KeyX')redraw=true});
- window.addEventListener('blur',()=>{controlsOff();if(ready&&started&&!paused)pause(true)});
+ window.addEventListener('blur',()=>{controlsOff();if(ready&&(started||cam.drone)&&!paused)pause(true)});
  document.addEventListener('visibilitychange',()=>{
-   if(document.hidden){if(ready&&!paused&&started)pause(true);memory.flush(true)}
+   if(document.hidden){if(ready&&!paused&&(started||cam.drone))pause(true);memory.flush(true)}
    last=0;redraw=true
  });
  window.addEventListener('pagehide',()=>memory.flush(true));
@@ -673,20 +761,35 @@
   const driveCam=cam;
   const orbitView=()=>!lookingBack()&&(cam.mode===0||cam.mode===3||cam.mode===4);
   screen.onpointerdown=e=>{
-   if(!ready||(!examining&&(paused||!orbitView())))return;
+   if(!ready||(!examining&&(paused||!driveCam.drone&&!orbitView())))return;
+   if(!examining&&driveCam.drone&&e.pointerType==='touch'){guideUntil=performance.now()+4000;flightUI()}
    const cam=examining?inspection:driveCam;
    screen.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,orbit:cam.orbit,raise:cam.raise}
   };
-  screen.onpointermove=e=>{if(drag&&drag.id===e.pointerId&&!lookingBack()){const cam=examining?inspection:driveCam;cam.orbit=drag.orbit+(drag.x-e.clientX)*.009;cam.raise=examining?lim(drag.raise+(e.clientY-drag.y)*.006,-.64,1.48):lim(drag.raise+(e.clientY-drag.y)*.016,-1.3,5);redraw=true}};
+  screen.onpointermove=e=>{
+   if(!drag||drag.id!==e.pointerId)return;
+   if(driveCam.drone&&!examining){
+    if(!lookingBack()){lookX+=e.clientX-drag.x;lookY+=e.clientY-drag.y}
+    drag.x=e.clientX;drag.y=e.clientY;return
+   }
+   if(lookingBack())return;
+   const cam=examining?inspection:driveCam;
+   cam.orbit=drag.orbit+(drag.x-e.clientX)*.009;
+   cam.raise=examining?lim(drag.raise+(e.clientY-drag.y)*.006,-.64,1.48):lim(drag.raise+(e.clientY-drag.y)*.016,-1.3,5);redraw=true
+  };
   screen.onpointerup=screen.onpointercancel=()=>{drag=null};
   screen.oncontextmenu=e=>e.preventDefault();
-  screen.onwheel=e=>{if(examining||!paused&&orbitView()){e.preventDefault();const c=examining?inspection:cam;c.zoom=lim(c.zoom*Math.exp(e.deltaY*.00065),examining?.52:.78,1.83);redraw=true}}
+  screen.onwheel=e=>{
+   if(!paused&&cam.drone){e.preventDefault();droneZoom(e.deltaY*(e.deltaMode?1:.025));return}
+   if(examining||!paused&&orbitView()){e.preventDefault();const c=examining?inspection:cam;c.zoom=lim(c.zoom*Math.exp(e.deltaY*.00065),examining?.52:.78,1.83);redraw=true}
+  }
  }
  document.querySelectorAll('[data-key]').forEach(el=>{
   el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);touch.set(e.pointerId,el.dataset.key);el.classList.add('active');if(pilot)demo(false)};
   el.onlostpointercapture=el.onpointercancel=el.onpointerup=e=>{touch.delete(e.pointerId);el.classList.remove('active')}
  });
  for(const [id,action] of Object.entries({surface,cam:lensMode,demo,audio,menu:pause,tapPause:()=>pause(true),repair:recover,
+  droneButton:()=>{flight(!cam.drone);pause(false)},droneReturn:()=>flight(false),
   inspectCar:inspect,leaveInspection:exitInspection,inspectionResume:()=>pause(false),pristine:original,
   outer:()=>layer(0),inside:()=>layer(2),bare:()=>layer(1),
   pauseSurface:()=>{surface(!gravel,true);pauseActions()},pauseAudio:()=>{audio();pauseActions()},
@@ -702,10 +805,10 @@
  // Presets keep output scale independent for comparisons at the same resolution.
  const choices={shadow:'shadowSize',trees:'treeDetail',sky:'skySize',road:'roadDetail',light:'lightSamples',
    post:'postSamples',fog:'fogSteps',mirror:'mirrorSize',air:'airQuality',scale:'quality',cache:'shadowCache',rich:'richDetail'};
- choices.grade='colourGrade';choices.sss='leafLight';
+ choices.grade='colourGrade';choices.sss='leafLight';choices.resident='grassUpdate';
  const effects={meadow:'groundDensity',forest:'branchDensity',material:'mineralDetail',weather:'skyLighting',indirect:'horizonLight',reflections:'reflectionMode',multibounce:'bounceCount',aa:'edgeMode'};
  Object.assign(choices,effects);
- const tiers=[0,1,2,3],allowed={shadow:[1024,2048,4096,8192],air:[0,1,2],scale:[67,83,100,125,150,175,200],cache:[0,1],rich:[0,1],grade:[0,1],sss:[0,1]};
+ const tiers=[0,1,2,3],allowed={shadow:[1024,2048,4096,8192],air:[0,1,2],scale:[67,83,100,125,150,175,200],cache:[0,1],rich:[0,1],grade:[0,1],sss:[0,1],resident:[0,1]};
  for(const key in effects)allowed[key]=key==='meadow'?tiers:[0,1];
  const modes=['Low','07','High','Ultra'].map((name,i)=>({
   name,values:{shadow:allowed.shadow[i],trees:i===1?0:i,sky:i,road:i,light:i,post:i,fog:i,mirror:i,air:i===3?2:1,cache:1,rich:+(i>=2),grade:1,sss:1}
@@ -724,7 +827,7 @@
    const maxSize=device?.limits?.maxTextureDimension2D??8192;
    for(const [key,id] of Object.entries(choices)){
     const options=allowed[key]||tiers;
-    let n=options.includes(config?.[key])?config[key]:key==='scale'?100:modes[2].values[key];
+    let n=options.includes(config?.[key])?config[key]:key==='scale'?100:key==='resident'?+(hasGPU&&!params.has('compare')&&(config?.light??2)>=2):modes[2].values[key];
     if(key==='shadow')n=options.filter(v=>v<=maxSize&&v<=n).at(-1)||1024;
     if(key==='air'&&!hasGPU)n=Math.min(1,n);
     $(id).value=String(n);values[key]=n
@@ -744,11 +847,11 @@
    $('branchDensity').disabled=!detail.trees;
    label('graphicsName',cam.preset+' · '+percent+'%'+(hasGPU?' · '+detail.shadow+'²':''));
    label('graphicsNote',hasGPU?
-    'Presets keep your render scale. Enhanced lighting enables Horizon GI. Double bounces apply to Horizon GI and screen reflections. Grass uses individual blades. Growth thins over roots and exposed rock.'+
+    'Presets keep render scale and grass update mode. Resident reuses grass roots across frames. Rebuild generates them every frame. Enhanced lighting enables Horizon GI. Double bounces apply to Horizon GI and screen reflections.'+
      (detail.shadow===8192?' The 8K shadow map uses 256 MiB.':''):
     'Lite uses adaptive resolution. WebGPU enables the shadow map, procedural pines, volumetric dust and shader controls.');
    if(save){
-    try{localStorage.setItem(hasGPU?'peak-graphics-15':'peak-lite-11',JSON.stringify(values))}catch{}
+    try{localStorage.setItem(hasGPU?'peak-graphics-16':'peak-lite-11',JSON.stringify(values))}catch{}
     refreshSettings()
    }
  }
@@ -756,7 +859,7 @@
    let stored;
    try{
     const key=hasGPU?'peak-graphics-':'peak-lite-';
-    const current=hasGPU?localStorage.getItem(key+'15'):null;
+    const current=hasGPU?localStorage.getItem(key+'16')??localStorage.getItem(key+'15'):null;
     stored=JSON.parse(current??localStorage.getItem(key+'11')??localStorage.getItem(key+'10')??localStorage.getItem(key+'09')??localStorage.getItem(key+'08'));
     // Old clump-only profiles map by quality instead of forcing the
     // lightest setting on an existing High or Ultra installation.
@@ -776,7 +879,7 @@
    else if(params.has('fullDust'))values.air=2;
    graphics(values,false)
  }
- for(const mode of modes)$('preset'+mode.name).onclick=()=>graphics({...mode.values,scale:cam.scale},true);
+ for(const mode of modes)$('preset'+mode.name).onclick=()=>graphics({...mode.values,scale:cam.scale,resident:cam.graphics.resident},true);
  $('graphics').ontoggle=()=>{if($('graphics').open)redraw=true};
  for(const [key,id] of Object.entries(choices))$(id).onchange=()=>{
   graphics({...cam.graphics,scale:cam.scale,air:cam.air,[key]:+$(id).value},true)
@@ -831,20 +934,23 @@
      if(slowFrames>7&&liteCap>800){liteCap=Math.max(800,Math.floor(liteCap*.72));slowFrames=0}
    }
    if(now>noticeUntil)$('notice').style.opacity=0;
+   if(guideUntil&&now>guideUntil){guideUntil=0;flightUI()}
    readPad();
    if(!paused){
     const nextRoad=pace.mixedSurface(now);
     if(nextRoad!==null&&nextRoad!==gravel)surface(nextRoad,true);
-    const cmd=sample();
+    if(cam.drone)fly(delta);
+    const cmd=cam.drone?{}:sample();
     if(cmd.throttle>.04||cmd.brake>.04||cmd.shift||cmd.handbrake)startDrive();
     sceneTime+=delta;drawTime+=delta;
-    if(started)carry+=delta;
+    if(cam.drone&&!pilot)carry=0;
+    else if(started)carry+=delta;
     else if(car.structure.fractures?.[7]){
      // The car stays parked while a test strike travels through the laminate.
      const cage=car.structure;
      if(cage.time<cage.fractures[7].end){cage.time+=delta;redraw=true}
     }
-    while(carry>=dt){
+    while(carry>=dt&&(!cam.drone||pilot)){
      ticks++;
      let input=pilot?autopilot(car,road,gravel,dt):cmd;
      if(freeDrive&&pilot)input=approachRoadEnd(car,road,gravel,input);
@@ -858,13 +964,13 @@
      elapsed+=dt;carry-=dt;
      if(!freeDrive&&!car.wrecked&&((prev<END&&car.s>=END&&car.direction>0)||(prev>0&&car.s<=0&&car.direction<0))){finished=true;pause(true);break}
     }
-    if(!drag&&!lookingBack()){cam.orbit*=Math.exp(-delta*5.4);cam.raise*=Math.exp(-delta*5.4)}
-    motor.update(car,gravel,delta,paused,muted,cam.mode===7&&!lookingBack())
+    if(!cam.drone&&!drag&&!lookingBack()){cam.orbit*=Math.exp(-delta*5.4);cam.raise*=Math.exp(-delta*5.4)}
+    updateMotor(delta)
    }
    memory.tick(now);
-   const cadence=started||drag||Math.abs(cam.orbit)>.004?0:(hasGPU?40:230);
+   const cadence=started||cam.drone||drag||Math.abs(cam.orbit)>.004?0:(hasGPU?40:230);
    const busy=renderer.busy;
-   const row=started&&!paused?pace.next(now,performance.now()-frameBegin,ticks,busy):null;
+   const row=(started||cam.drone)&&!paused?pace.next(now,performance.now()-frameBegin,ticks,busy):null;
    if(row)row.rafOffset=frameBegin-now;
    if(!busy&&(redraw||(!paused&&now-prevDraw>=cadence))){
     const submitStart=performance.now();
@@ -874,7 +980,7 @@
     const w=Math.max(2,Math.floor(innerWidth*factor)),h=Math.max(2,Math.floor(innerHeight*factor));
     if(screen.width!==w||screen.height!==h){screen.width=w;screen.height=h}
     if(paused&&$('graphics').open){label('menuRenderer',(hasGPU?'WebGPU':'Lite')+'  /  '+(hasGPU?cam.preset+'  /  ':'')+w+' × '+h);label('outputSize',w+' × '+h+' px'+(factor<ratio?' · '+(hasGPU?'output limit':'adaptive limit'):''));}
-    const lens=examining?{...inspection,zoom:inspection.zoom*Math.max(1,1.4*h/w)}:lookingBack()?{...cam,mode:2,rear:true}:cam;
+    const lens=examining?{...inspection,zoom:inspection.zoom*Math.max(1,1.4*h/w)}:!cam.drone&&lookingBack()?{...cam,mode:2,rear:true}:cam;
     const model=examining&&compare?Object.assign(Object.create(car),{structure:stock,damage:0,
       wheels:car.wheels.map(a=>({...a,set:0,steer:a.steer-a.set}))}):car;
     try{stats=renderer.render(context?.getCurrentTexture().createView(),w,h,model,lens,gravel,sceneTime,paused?0:Math.min(drawTime,.15),row)}
@@ -894,6 +1000,7 @@
  }
  function describe(){
   label('backendReason',hasGPU?'':reason);$('backendReason').hidden=hasGPU;
+  $('droneButton').hidden=$('droneHelp').hidden=!hasGPU;
 
   restoreGraphics();
   $('liteTag').textContent=hasGPU?'':'  ·  Lite';
@@ -902,6 +1009,7 @@
  async function fallback(e){
   if(failed)return;
   failed=true;reason='WebGPU runtime failure · '+diagnostic(e);pace.reset();console.warn(e);
+  if(cam.drone)flight(false);
   if(ready&&!paused)pause(true);ready=false;hasGPU=false;context=null;
   screen.replaceWith(screen=Object.assign(document.createElement('canvas'),{id:'scene'}));
   renderer=await makeLite(screen,assets,liteURL);bindScreen();describe();ready=true;failed=false;redraw=true;msg('Switched to Lite rendering');requestAnimationFrame(frame)
@@ -954,6 +1062,7 @@
   if(params.has('demo'))demo(true,true);
   else if(freeDrive)startDrive();
   ready=true;$('hud').hidden=false;
+  if(params.has('drone')&&!params.has('bench')&&!params.has('inspect')&&!params.has('menu'))flight(true);
   if(params.has('bench')&&!params.has('inspect')){
    matched=hasGPU&&params.has('mixed')&&params.has('compare');
    if(matched)memory.beginComparison();

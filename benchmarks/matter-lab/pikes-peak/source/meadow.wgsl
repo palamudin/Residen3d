@@ -137,10 +137,50 @@ fn reserve(n:u32)->u32{
  }
  return begin;
 }
+// The two paths share one root sequence. A zero height marks a rejected
+// candidate. Keep the holes in the sequence so that distance always
+// selects the same prefix, even next to a small boulder or tree root.
+fn bladeRecord(cell:vec2f,shift:vec2f,key:u32,i:u32,stature:f32,dry:f32,boundary:bool)->vec4u{
+ let seed=fieldHash(key+i*2137u+61u);
+ let jitter=vec2f(f32(seed&255u),f32((seed>>8u)&255u))*(.048/255.);
+ let offset=fract(shift+vec2f(.754877666,.569840296)*f32(i)+jitter);
+ let xz=cell+offset*.25;
+ let b=bedAt(xz);
+ if(boundary){
+  if(b.span<5.48||dot(b.slope,b.slope)>2.75){return vec4u(0);}
+  let nearby=pressureAt(xz);
+  if(nearby.x>.999||nearby.y>.55){return vec4u(0);}
+ }
+ let height=stature*(.59+.71*f32(seed>>16u)/65536.);
+ let bits=pack4x8unorm(vec4f(height,dry,f32(seed&255u)/255.,f32((seed>>8u)&255u)/255.));
+ return vec4u(bitcast<vec3u>(vec3f(xz.x,b.y-.016,xz.y)),bits);
+}
+fn flowerRecord(cell:vec2f,key:u32,site:Growth,stature:f32)->PlantRoot{
+ let xz=cell+vec2f(fieldRnd(key+41u),fieldRnd(key+42u))*.25;
+ let b=bedAt(xz);let foot=pressureAt(xz);
+ if(b.span<5.56||foot.x>.77||foot.y>.1){return PlantRoot();}
+ let h=stature*(1.26+.64*fieldRnd(key+44u));
+ let colony=noise((cell+vec2f(.125))*.28+vec2f(4.69,17.1));
+ return PlantRoot(vec4f(xz.x,b.y-.019,xz.y,h),vec4f(-.01-fieldRnd(key+45u),site.dry,7.,colony));
+}
+fn flowerChance(climate:vec2f,site:Growth)->f32{
+ if(site.roots>.54||site.alpine>.91){return 0.;}
+ let colony=noise(climate*.28+vec2f(4.69,17.1));
+ return (.069+.548*smoothstep(.45,.83,colony))*smoothstep(.18,.52,site.moisture)*site.density;
+}
+fn plantHeight(climate:vec2f,bed:BedSample,site:Growth)->f32{
+ let fringe=smoothstep(5.48,6.34,bed.span);
+ return (.142+.303*site.moisture+.111*(noise(climate*1.19)-.5))
+           *(.47+.53*fringe)*(1.-.48*site.alpine)*(.56+.44*site.density);
+}
+fn fringeCell(site:Growth,bed:BedSample,grade:f32)->bool{
+ return site.nearRock||bed.span<5.85||site.roots>.3||grade>.91||site.density<.63;
+}
+struct Plot{
+ id:vec2i, key:u32, u:f32, bed:BedSample, d:f32, population:f32
+}
 var<workgroup> tileActive:u32;
-@compute @workgroup_size(8,8)
-fn sow(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_id) v:vec3u,
-      @builtin(num_workgroups) grid:vec3u){
+fn findPlot(g:vec3u,v:vec3u,grid:vec3u)->Plot{
  let center=(floor(C.eye.xz*.5)+vec2f(g.xy)-vec2f(grid.xy)*.5)*2.+1.;
  let reach=fieldReach();
  if(v.x+v.y==0u){
@@ -149,64 +189,152 @@ fn sow(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_id) v:vec3u,
   tileActive=select(0u,1u,bed.y<4220.&&bed.span>3.42&&inLens(mid,5.,reach+5.));
  }
  workgroupBarrier();
- if(tileActive==0u){return;}
+ if(tileActive==0u){return Plot();}
  let id=vec2i(center*4.)-4+vec2i(v.xy);
  let key=fieldHash((u32(id.x)*1836311903u)^(u32(id.y)*2971215073u));
  let u=fieldRnd(key);
- let cell=vec2f(id)*.25;
- let climate=cell+vec2f(.125);
+ let climate=vec2f(id)*.25+vec2f(.125);
  let bed=bedAt(climate);
  let p=vec3f(climate.x,bed.y,climate.y);
- if(bed.span<5.33||!inLens(p,1.25,reach)){return;}
+ if(bed.span<5.33||!inLens(p,1.25,reach)){return Plot();}
  let d=length(C.eye.xyz-p);
  let tier=u32(C.optics.z);
  let rate=array<f32,4>(.28,.56,1.,1.52)[tier];
  let fade=1.-smoothstep(reach*.77,reach,d);
  let population=(2200./(1.+pow(d/12.,2.65))+26./(1.+d*d/11664.))*rate*fade/16.;
- if(population<u){return;}
- let grade=dot(bed.slope,bed.slope);
- let site=growthAt(climate,bed.y,bed.span,grade);
- let count=u32(floor(site.density*population+1.-u));
+ if(population<u){return Plot();}
+ return Plot(id,key,u,bed,d,population);
+}
+fn emitBlade(record:vec4u,boundary:bool,index:u32){
+ if(record.w==0u){return;}
+ var j=index;
+ if(boundary){j=reserve(1u);}
+ if(j<arrayLength(&blades)){blades[j]=record;}
+}
+@compute @workgroup_size(8,8)
+fn sow(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_id) v:vec3u,
+      @builtin(num_workgroups) grid:vec3u){
+ let a=findPlot(g,v,grid);
+ if(a.population<=0.){return;}
+ let cell=vec2f(a.id)*.25;let climate=cell+.125;
+ let grade=dot(a.bed.slope,a.bed.slope);
+ let site=growthAt(climate,a.bed.y,a.bed.span,grade);
+ let count=select(0u,u32(floor(site.density*a.population+1.-a.u)),site.density>0.);
  if(count==0u||site.density<=0.){return;}
- let fringe=smoothstep(5.48,6.34,bed.span);
- let stature=(.142+.303*site.moisture+.111*(noise(climate*1.19)-.5))
-           *(.47+.53*fringe)*(1.-.48*site.alpine)*(.56+.44*site.density);
- let shift=vec2f(fieldRnd(key+1u),fieldRnd(key+2u));
- // A low-discrepancy sequence per cell keeps exactly the same individual
- // roots when the lens moves or the density changes. Each root resamples
- // its OWN triangle, including on the steep, raised lip of the road.
- let boundary=site.nearRock||bed.span<5.85||site.roots>.3||grade>.91||site.density<.63;
+ let stature=plantHeight(climate,a.bed,site);
+ let shift=vec2f(fieldRnd(a.key+1u),fieldRnd(a.key+2u));
+ let boundary=fringeCell(site,a.bed,grade);
  var first=0u;
  if(!boundary){first=reserve(count);}
  for(var i=0u;i<count;i++){
-  let seed=fieldHash(key+i*2137u+61u);
-  let jitter=vec2f(f32(seed&255u),f32((seed>>8u)&255u))*(.048/255.);
-  let offset=fract(shift+vec2f(.754877666,.569840296)*f32(i)+jitter);
-  let xz=cell+offset*.25;
-  let b=bedAt(xz);
-  var j=first+i;
-  if(boundary){
-   if(b.span<5.48||dot(b.slope,b.slope)>2.75){continue;}
-   let nearby=pressureAt(xz);
-   if(nearby.x>.999||nearby.y>.55){continue;}
-   j=reserve(1u);
-  }
-  if(j>=arrayLength(&blades)){continue;}
-  let height=stature*(.59+.71*f32(seed>>16u)/65536.);
-  let bits=pack4x8unorm(vec4f(height,site.dry,f32(seed&255u)/255.,f32((seed>>8u)&255u)/255.));
-  blades[j]=vec4u(bitcast<vec3u>(vec3f(xz.x,b.y-.016,xz.y)),bits);
+  emitBlade(bladeRecord(cell,shift,a.key,i,stature,site.dry,boundary),boundary,first+i);
  }
- // Blossom colonies share the soil field but have their own stable seed,
- // footprint, branching, pigment, growing height and seed dispersion.
- if(d>105.||site.roots>.54||site.alpine>.91){return;}
- let colony=noise(climate*.28+vec2f(4.69,17.1));
- let chance=(.069+.548*smoothstep(.45,.83,colony))*smoothstep(.18,.52,site.moisture)*site.density;
- if(fieldRnd(key+40u)<chance*(1.-smoothstep(63.,105.,d))){
-  let xz=cell+vec2f(fieldRnd(key+41u),fieldRnd(key+42u))*.25;
-  let b=bedAt(xz);let foot=pressureAt(xz);
-  if(b.span<5.56||foot.x>.77||foot.y>.1){return;}
-  let h=stature*(1.26+.64*fieldRnd(key+44u));
-  appendPlant(PlantRoot(vec4f(xz.x,b.y-.019,xz.y,h),vec4f(-.01-fieldRnd(key+45u),site.dry,7.,colony)),true);
+ if(a.d<=105.&&fieldRnd(a.key+40u)<flowerChance(climate,site)*(1.-smoothstep(63.,105.,a.d))){
+  let fl=flowerRecord(cell,a.key,site,stature);
+  if(fl.a.w>0.){appendPlant(fl,true);}
+ }
+}
+
+// A world-addressed directory points into two append-only banks. Each
+// plot has a unique slot in this dispatch. A bank can be overwritten
+// only after its generation expires, before the next dispatch begins.
+// A plot owns its span exclusively. No CPU readback decides visibility.
+struct Nursery { used:atomic<u32>, epoch:u32 }
+@group(0) @binding(52) var<storage,read_write> meadowRoots:array<vec4u>;
+@group(0) @binding(53) var<storage,read_write> plots:array<vec2u>;
+@group(0) @binding(54) var<storage,read_write> nursery:Nursery;
+@compute @workgroup_size(1)
+fn turnNursery(){
+ if(nursery.epoch==0u||atomicLoad(&nursery.used)>=arrayLength(&meadowRoots)*3u/8u){
+  nursery.epoch++;
+  atomicStore(&nursery.used,0u);
+ }
+}
+@compute @workgroup_size(8,8)
+fn sowResident(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_id) v:vec3u,
+               @builtin(num_workgroups) grid:vec3u){
+ let a=findPlot(g,v,grid);
+ if(a.population<=0.){return;}
+ let side=grid.x*8u;
+ let ij=vec2u(a.id+vec2i(1048576))%vec2u(side);
+ let slot=ij.x+ij.y*side;
+ let page=plots[slot];
+ let epoch=nursery.epoch;
+ // The mountain spans fewer than 65,536 quarter-metre cells per axis.
+ let tag=(u32(a.id.x)&65535u)|(u32(a.id.y)<<16u);
+ var priorCount=0u;var room=0u;
+ let old=page.x;
+ let drawFlower=fieldRnd(a.key+40u);
+ let fade=1.-smoothstep(63.,105.,a.d);
+ if(page.y!=0u&&epoch-page.y<=1u){
+  let hdr=meadowRoots[old];
+  if(hdr.x==tag){
+   let density=bitcast<f32>(hdr.y);
+   let count=select(0u,u32(floor(density*a.population+1.-a.u)),density>0.);
+   room=hdr.z>>17u;
+   priorCount=hdr.z&65535u;
+   if(count<=priorCount){
+    atomicAdd(&ranges[13],1u);
+    if(count==0u){return;}
+    let holes=(hdr.z&65536u)!=0u;
+    var first=0u;
+    if(!holes){first=reserve(count);}
+    for(var i=0u;i<count;i++){emitBlade(meadowRoots[old+1u+i],holes,first+i);}
+    if(drawFlower<bitcast<f32>(hdr.w)*fade){
+     let f=old+1u+priorCount;
+     appendPlant(PlantRoot(bitcast<vec4f>(meadowRoots[f]),bitcast<vec4f>(meadowRoots[f+1u])),true);
+    }
+    return;
+   }
+  }
+ }
+ let cell=vec2f(a.id)*.25;let climate=cell+.125;
+ let grade=dot(a.bed.slope,a.bed.slope);
+ let site=growthAt(climate,a.bed.y,a.bed.span,grade);
+ let count=select(0u,u32(floor(site.density*a.population+1.-a.u)),site.density>0.);
+ let stature=plantHeight(climate,a.bed,site);
+ let shift=vec2f(fieldRnd(a.key+1u),fieldRnd(a.key+2u));
+ let boundary=fringeCell(site,a.bed,grade);
+ var chance=flowerChance(climate,site);
+ var fl=PlantRoot();
+ if(drawFlower<chance){
+  fl=flowerRecord(cell,a.key,site,stature);
+  if(fl.a.w<=0.){chance=0.;}
+ }else{chance=0.;}
+ let bank=arrayLength(&meadowRoots)/2u;
+ // Leave space for the next few metres of motion. A growing prefix
+ // uses its existing span until that plot needs a larger allocation.
+ let extend=room>0u&&count<=room;
+ var start=old;
+ var save=true;
+ if(!extend){
+  room=count+(count>>2u);
+  let need=1u+room+select(0u,2u,chance>0.);
+  let offset=atomicAdd(&nursery.used,need);
+  save=offset+need<=bank;
+  start=offset+(epoch&1u)*bank;
+ }
+ atomicAdd(&ranges[12],1u);
+ atomicAdd(&ranges[14],count-priorCount);
+ if(save){
+  meadowRoots[start]=vec4u(tag,bitcast<u32>(site.density),count|select(0u,65536u,boundary)|(room<<17u),bitcast<u32>(chance));
+  if(!extend){plots[slot]=vec2u(start,epoch);}
+ }else{atomicAdd(&ranges[15],1u);}
+ // If the lens gets closer, only extend the old population. If the
+ // bank fills, render uncached misses directly with the same seed.
+ var first=0u;
+ if(count>0u&&!boundary){first=reserve(count);}
+ for(var i=0u;i<count;i++){
+  var rec:vec4u;
+  if(i<priorCount){rec=meadowRoots[old+1u+i];}
+  else{rec=bladeRecord(cell,shift,a.key,i,stature,site.dry,boundary);}
+  if(save&&(!extend||i>=priorCount)){meadowRoots[start+1u+i]=rec;}
+  emitBlade(rec,boundary,first+i);
+ }
+ if(chance>0.){
+  let f=start+1u+count;
+  if(save){meadowRoots[f]=bitcast<vec4u>(fl.a);meadowRoots[f+1u]=bitcast<vec4u>(fl.b);}
+  if(count>0u&&drawFlower<chance*fade){appendPlant(fl,true);}
  }
 }
 struct GrassV{
@@ -260,7 +388,7 @@ fn bloom(root:Inst,k:u32,v:u32,s:f32)->GrassV{
    pigment*=.55+.57*s;
   }
  }
- return GrassV(C.vp*vec4f(pos,1.),pos,pigment,normal,vec3f(light,root.b.y,signSide));
+ return GrassV(worldClip(pos),pos,pigment,normal,vec3f(light,root.b.y,signSide));
 }
 // Share topology with flowers for young pines and sage. Opposing layers
 // grow at distinct heights around the main stalk, each with its own bend.
@@ -290,7 +418,7 @@ fn woody(root:Inst,k:u32,v:u32,s:f32)->GrassV{
  let pigment=select(mix(vec3f(.054,.082,.025),vec3f(.195,.224,.079),.45*q+.55*seed),
                     mix(vec3f(.014,.041,.022),vec3f(.088,.144,.039),q),pine);
  let col=select(pigment*(.63+.51*s),vec3f(.069,.041,.017),stem);
- return GrassV(C.vp*vec4f(pos,1.),pos,col,normalize(dir*.6+side*signSide*.76+vec3f(0,.51,0)),vec3f(y,root.b.y,signSide));
+ return GrassV(worldClip(pos),pos,col,normalize(dir*.6+side*signSide*.76+vec3f(0,.51,0)),vec3f(y,root.b.y,signSide));
 }
 @vertex fn botanyVS(root:Inst,@builtin(vertex_index)i:u32)->GrassV{
  let k=i/7u;let v=i%7u;let s=f32(v/2u)/3.;
@@ -339,7 +467,7 @@ fn woody(root:Inst,k:u32,v:u32,s:f32)->GrassV{
  let straw=mix(vec3f(.212,.146,.032),vec3f(.38,.302,.085),seed);
  var tint=mix(green,straw,yellow);
  if(seedHead&&v>=4u){tint=mix(tint,vec3f(.44,.327,.127),.72);}
- return GrassV(C.vp*vec4f(pos,1.),pos,tint,normal,vec3f(h,dry,span));
+ return GrassV(worldClip(pos),pos,tint,normal,vec3f(h,dry,span));
 }
 @fragment fn grassFS(v:GrassV)->@location(0) vec4f{
  let h=v.traits.x;

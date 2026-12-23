@@ -1,5 +1,5 @@
-function lens(pos,forward,right,up,scaleX,scaleY,shadow=false){
- const m=new Float32Array(16),n=.085,far=6900;
+function lens(pos,forward,right,up,scaleX,scaleY,shadow=false,n=.085){
+ const m=new Float32Array(16),far=6900;
  for(let j=0;j<3;j++){
   m[4*j]=right[j]*scaleX;m[4*j+1]=up[j]*scaleY;
   m[4*j+2]=forward[j]*(shadow?1/400:far/(far-n));m[4*j+3]=shadow?0:forward[j]
@@ -23,6 +23,87 @@ function drivingLens(mode,speed){
   default:return .423+v*.052
  }
 }
+// A world-space gimbal. Only the optional subject lock samples the car
+// after takeoff. The sight line and camera position are independent.
+function initDrone(car,cam,gravel,time){
+ const {center,f,x}=rig(car,{mode:2},gravel,time);
+ const eye=Vadd(Vadd(center,Vmul(f,-14)),Vmul(x,4.4));
+ eye[1]=Math.max(center[1]+6.2,ground(eye[0],eye[2])+3.5);
+ const aim=Vnorm(Vsub(Vadd(center,Vmul(f,4.7)),eye));
+ return {eye,aim,fov:60,yaw:Math.atan2(aim[0],-aim[2]),pitch:Math.asin(aim[1]),
+  velocity:[0,0,0],turn:[0,0],lock:false,back:false}
+}
+// Two marks live only for this flight. Lock changes the gimbal, never
+// the dolly path. Use the shorter arc across north and ease both ends.
+function markDrone(dr,index){
+ dr.shot=null;dr.turn.fill(0);dr.velocity.fill(0);
+ if(!dr.marks)dr.marks=[];
+ dr.marks[index]={eye:dr.eye.slice(),yaw:dr.yaw,pitch:dr.pitch,fov:dr.fov}
+}
+function playDrone(dr){
+ if(dr.shot){dr.shot=null;return true}
+ if(!dr.marks?.[0]||!dr.marks[1])return false;
+ const [a,b]=dr.marks,da=b.yaw-a.yaw;
+ dr.shot={a,b,elapsed:0,arc:Math.atan2(Math.sin(da),Math.cos(da))};
+ dr.velocity.fill(0);dr.turn.fill(0);
+ stepDrone(dr,0,{});return true
+}
+function stepDrone(dr,dt,k){
+ const step=lim(dt,0,.1);
+ dr.back=!!k.back;
+ if(k.forward||k.right||k.up||k.yaw||k.pitch||k.dx||k.dy)dr.shot=null;
+ if(dr.shot){
+  const {a,b,arc}=dr.shot;
+  const t=Math.min(1,(dr.shot.elapsed+=step)/10);
+  const w=t*t*t*(10+t*(6*t-15));
+  for(let i=0;i<3;i++)dr.eye[i]=a.eye[i]+(b.eye[i]-a.eye[i])*w;
+  dr.fov=a.fov+(b.fov-a.fov)*w;
+  if(!dr.lock){
+   dr.yaw=a.yaw+arc*w;
+   dr.pitch=a.pitch+(b.pitch-a.pitch)*w
+  }
+  if(t===1)dr.shot=null
+ }
+ // Integrate the continuous damper over the frame. Flight distance
+ // stays consistent across frame rates, including a fast fly-through.
+ function advance(a,i,v,t){
+  const delta=(v-a[i])*(-Math.expm1(-t*step));
+  a[i]+=delta;
+  if(Math.abs(a[i])<.0001&&v===0)a[i]=0;
+  return v*step-delta/t
+ }
+ const turn=dr.fov/60;
+ if(!dr.lock){
+  const yaw=advance(dr.turn,0,(k.yaw||0)*1.24,12);
+  const pitch=advance(dr.turn,1,(k.pitch||0)*.94,12);
+  dr.yaw+=turn*(yaw+.0032*(k.dx||0));
+  dr.pitch=lim(dr.pitch+turn*(pitch-.0032*(k.dy||0)),-1.563,1.563)
+ }else dr.turn.fill(0);
+ const a=dr.yaw,cs=Math.cos(a),sn=Math.sin(a),cp=Math.cos(dr.pitch);
+ dr.aim=[sn*cp,Math.sin(dr.pitch),-cs*cp];
+ const forward=k.forward||0,side=k.right||0,up=k.up||0;
+ const speed=(k.fast?58:8.6)/Math.max(1,Math.hypot(forward,side,up));
+ const direction=[sn*forward+cs*side,up,sn*side-cs*forward];
+ for(let i=0;i<3;i++)dr.eye[i]+=advance(dr.velocity,i,direction[i]*speed,7.8);
+ const floor=ground(dr.eye[0],dr.eye[2])+.49;
+ if(dr.eye[1]<floor){
+  dr.eye[1]=floor;dr.velocity[1]=Math.max(0,dr.velocity[1])
+ }
+}
+function droneRig(dr,center){
+ if(dr.lock){
+  const v=Vsub(center,dr.eye);
+  if(Math.hypot(...v)>.06){
+   if(Math.hypot(v[0],v[2])>.001)dr.yaw=Math.atan2(v[0],-v[2]);
+   dr.pitch=lim(Math.atan2(v[1],Math.hypot(v[0],v[2])),-1.569,1.569);
+   const r=Math.cos(dr.pitch);
+   dr.aim=[Math.sin(dr.yaw)*r,Math.sin(dr.pitch),-Math.cos(dr.yaw)*r]
+  }
+ }
+ const aim=dr.back?Vmul(dr.aim,-1):dr.aim;
+ const right=Vnorm(cross3(aim,[0,1,0]));
+ return {eye:dr.eye.slice(),aim,right,top:cross3(right,aim),angle:Math.tan(dr.fov*Math.PI/360),inCar:false}
+}
 function rig(car,cam,gravel,time){
  const t=road(car.s);
  const up=Vnorm(cross3(t.right,t.d)), fr=Vnorm(Vadd(Vmul(t.d,Math.cos(car.yaw)),Vmul(t.right,Math.sin(car.yaw))));
@@ -36,6 +117,7 @@ function rig(car,cam,gravel,time){
  const base=at(t,car.x,.035-.012*Math.abs(car.x));
  const pivot=car.comHeight??.56,center=Vadd(base,[0,pivot+riseY,0]);
  const p=Vsub(center,Vmul(y,pivot));
+ if(cam.drone)return {...droneRig(cam.drone,center),p,x,y,f,base,center};
  const v=lim(Math.abs(car.speed)/55),w=gravel?.019:.004;
  const wobble=(w*v*Math.sin(time*55)+car.impact*.092*Math.sin(time*72));
  // Project the horizon lead onto the signed road axis. It shortens through
@@ -452,6 +534,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
  const fractureMap=d.createTexture({size:[2048,2048],format:'r8unorm',usage:T.TEXTURE_BINDING|T.COPY_DST});
  const canopy=tex(1152,288,'rgba16float'),canopyZ=tex(1152,288,'depth32float');
  bindings[23]=canopy.createView();
+ const irradiance=tex(32,4,'rgba16float');bindings[55]=irradiance.createView();
  bindings[22]=fractureMap.createView();bindings[28]=carMap.createView();
  const poses=road.damageTransforms;
  bindings[42]={buffer:create(poses.byteLength,U.STORAGE,poses)};
@@ -493,7 +576,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   let group;
   const run=(pass,...size)=>{pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.dispatchWorkgroups(...size)};
   run.link=()=>{group=d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:bindings[binding]}))})};
-  if(!ids.includes(48))run.link();return run
+  if(!ids.includes(48)&&!ids.includes(54))run.link();return run
  }
  const geo={arrayStride:40,attributes:[{shaderLocation:0,format:'float32x3',offset:0},{shaderLocation:1,format:'float32x3',offset:12},{shaderLocation:2,format:'float32x4',offset:24}]};
  const plant={arrayStride:32,stepMode:'instance',attributes:[{shaderLocation:0,format:'float32x4',offset:0},{shaderLocation:1,format:'float32x4',offset:16}]};
@@ -525,11 +608,11 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   make('fullscreen','skyFS',null,'back',[0,1,12]),
   make('shadowGeo',null,geo,'shadow',[0,42]),
   make('treeSilhouette','cutCrown',plant,'shadow',[0,2,29]),
-  make('geo','shade',geo,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,42,50]),
+  make('geo','shade',geo,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,42,50,55]),
   make('distantTree','shadeCrown',plant,'shade',[0,1,2,6,7,12,28,29,30]),
   make('trail','dust',plant,'trail',[0]),
   make('fullscreen','finish',null,'post',[0,2,8,9,20,40]),
-  make('fineRoad','shade',null,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,50]),
+  make('fineRoad','shade',null,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,50,55]),
   make('shadowCar',null,geo,'shadow',[0,1,2,5,13]),
   make('chipsVS','chipsFS',null,'shade',[0,1,2,6,7,12,13,14,15,28]),relief,
   kernel('seedWake',[0,16,17]),kernel('lightWake',[0,1,6,7,12,17,18,28]),
@@ -541,7 +624,9 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   make('botanyVS','grassFS',plant,'shade',[0,1,6,7,12,28]),
   make('fullscreen','finish',null,'post',[0,2,8,9,20,40]),
   make('grassVS','grassFS',{arrayStride:16,stepMode:'instance',attributes:[{shaderLocation:0,format:'uint32x4',offset:0}]},'shade',[0,1,6,7,12,28]),
-  kernel('collectSprigs',[0,45,47,48,49,50]),kernel('sow',[0,44,46,47,48,50])
+  kernel('collectSprigs',[0,45,47,48,49,50]),kernel('sow',[0,44,46,47,48,50]),
+  kernel('turnNursery',[52,54]),kernel('sowResident',[0,44,46,47,48,50,52,53,54]),
+  make('fullscreen','integrateSky',null,'bake',[0,1,12,23])
  ]);
  await report('Building the road and tree cover');
  let env;
@@ -582,7 +667,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
  const terrain=combine(env.meshes,true),forest=combine(env.plants,false),scatter=combine(env.blocks,false);
  await report('Binding the Virek body and wheels');
  const vehicle=await createGpuBody(d,create);
- const [bake,skyg,castG,castP,scene,grove,clouds,post,fine,castCar,chips,refresh,seedWake,lightWake,march,cabin,glass,clearSun,clearWake,probe,groundCover,post2,grass,selectWoody,sowBlades]=await ready;
+ const [bake,skyg,castG,castP,scene,grove,clouds,post,fine,castCar,chips,refresh,seedWake,lightWake,march,cabin,glass,clearSun,clearWake,probe,groundCover,post2,grass,selectWoody,sowBlades,turnBank,sowCached,integrateSky]=await ready;
  // The soil and the population shader read exactly the same tree and
  // granite footprints. The growth index exists independently of the LOD.
  const roots=env.roots[0].buf;env.roots=null;
@@ -598,7 +683,21 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   grassIndex.set([n+(t&1),n+1-(t&1),n+2],15*k+3*t)
  }
  let meadow,grassDraws=0,samplePending=false,grassStats={},grassMode=-1,sampleAfter=0;
- const initArgs=new Uint32Array([15,0,0,0,0,180,0,0,0,0,0,0]);
+ const initArgs=new Uint32Array([15,0,0,0,0,180,0,0,0,0,0,0,0,0,0,0]);
+ let grassReused=0,cacheVersion=0,listSerial=0,sampleSerial=-1;
+ const plantView=new Float32Array(16);
+ function resetNursery(resident,size,capacity){
+  for(let i=52;i<=54;i++){
+   bindings[i]?.buffer.destroy();bindings[i]=null
+  }
+  if(!resident)return;
+  // Allocate only for the requested tier. The two bank offsets are in
+  // 16-byte units. Each plot owns a pointer and a generation stamp.
+  bindings[52]={buffer:create(capacity*16,U.STORAGE)};
+  bindings[53]={buffer:create(size*size*64*8,U.STORAGE)};
+  bindings[54]={buffer:create(8,U.STORAGE)};
+  turnBank.link();sowCached.link()
+ }
  function createField(capacity){
   // Keep the two large append buffers off the GPU until requested.
   const blade=create(capacity*16,U.STORAGE|U.VERTEX);
@@ -612,11 +711,23 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   selectWoody.link();sowBlades.link();
   return {blade,botany,args,jobs,pages,index,stage,capacity}
  }
- function sowField(enc,timing,eye,vp,quality){
+ function sowField(enc,timing,eye,vp,quality,resident){
   grassDraws=0;
-  if(quality!==grassMode){
-   grassMode=quality;grassStats={};sampleAfter=0;
+  const mode=quality+4*resident;
+  const changed=mode!==grassMode;
+  const size=[112,160,224,288][quality];
+  if(changed){
+   grassMode=mode;grassStats={};sampleAfter=0;cacheVersion++
   }
+  // The selection depends only on lens, tier and static ground. Exclude
+  // time and road surface. Gusts and the vehicle wake run in the vertex stage.
+  let same=!!resident&&!changed;
+  if(resident)for(let i=0;i<15;i++){
+   if(i===3)continue;
+   if(plantView[i]!==frame[i+32])same=false;
+   plantView[i]=frame[i+32]
+  }
+  grassReused=+same;
   const capacity=[1048576,2097152,3145728,5242880][quality];
   if(!meadow)meadow=createField(capacity);
   if(capacity>meadow.capacity){
@@ -626,21 +737,27 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
    bindings[46]={buffer:meadow.blade};sowBlades.link()
   }
   const {args,jobs,stage}=meadow;
-  // Retain CPU culling at the level of whole 40 m plant beds. Only batch
-  // ranges cross the bus. The GPU selects individual shrubs and flowers.
-  fr.setFromProjectionMatrix({elements:vp});
-  let n=0;
-  for(const a of scatter.list){
-   const d2=(eye[0]-a.x)**2+(eye[1]-a.y)**2+(eye[2]-a.z)**2;
-   if(d2>(a.r+157)**2||!fr.intersectsSphere({center:a,radius:a.r}))continue;
-   for(let i=0;i<a.n;i+=64){fieldJobs[n++]=a.offset+i;fieldJobs[n++]=Math.min(64,a.n-i)}
-  }
-  q.writeBuffer(args,0,initArgs);
-  if(n)q.writeBuffer(jobs,0,fieldJobs,0,n);
-  const cp=enc.beginComputePass({label:'Meadow selection',timestampWrites:timing?.stamp('meadow')});
-  if(n)selectWoody(cp,n/2,1,1);
-  const size=[112,160,224,288][quality];
-  sowBlades(cp,size,size,1);cp.end();
+  if(changed)resetNursery(resident,size,capacity);
+  if(!same){
+   listSerial++;
+   // Retain CPU culling at the level of whole 40 m plant beds. Only batch
+   // ranges cross the bus. The GPU selects individual shrubs and flowers.
+   fr.setFromProjectionMatrix({elements:vp});
+   let n=0;
+   for(const a of scatter.list){
+    const d2=(eye[0]-a.x)**2+(eye[1]-a.y)**2+(eye[2]-a.z)**2;
+    if(d2>(a.r+157)**2||!fr.intersectsSphere({center:a,radius:a.r}))continue;
+    for(let i=0;i<a.n;i+=64){fieldJobs[n++]=a.offset+i;fieldJobs[n++]=Math.min(64,a.n-i)}
+   }
+   q.writeBuffer(args,0,initArgs);
+   if(n)q.writeBuffer(jobs,0,fieldJobs,0,n);
+   const cp=enc.beginComputePass({label:'Meadow selection',timestampWrites:timing?.stamp('meadow')});
+   if(n)selectWoody(cp,n/2,1,1);
+   if(resident){turnBank(cp,1);sowCached(cp,size,size,1)}
+   else sowBlades(cp,size,size,1);
+   cp.end();
+  }else if(sampleSerial===listSerial)return null;
+  const version=cacheVersion,serial=listSerial;
   // Sparse asynchronous counts for telemetry. No count is required to draw.
   if(samplePending||performance.now()<sampleAfter)return null;
   samplePending=true;sampleAfter=performance.now()+333;
@@ -648,7 +765,9 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   return ()=>{
    stage.mapAsync(GPUMapMode.READ).then(()=>{
     const words=new Uint32Array(stage.getMappedRange());
-    if(quality===grassMode)grassStats={blades:words[1],blooms:words[11],shrubs:words[6]-words[11],cards:0,grassOverflow:words[10]};
+    if(version===cacheVersion){sampleSerial=serial;grassStats={blades:words[1],blooms:words[11],shrubs:words[6]-words[11],cards:0,grassOverflow:words[10],
+     grassTilesBuilt:resident?words[12]:undefined,grassTilesHit:resident?words[13]:undefined,
+     grassRootsBuilt:resident?words[14]:undefined,grassUncached:resident?words[15]:undefined}}
     stage.unmap();samplePending=false
    },()=>{samplePending=false})
   }
@@ -684,7 +803,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
    bindings[13]=cache.createView();refresh.link(bindings[13],scale);changed=true
   }
   if(changed){
-   for(const pass of [skyg,scene,grove,fine,castCar,chips,glass,probe,groundCover,grass])pass.link();
+   for(const pass of [skyg,scene,grove,fine,castCar,chips,glass,probe,groundCover,grass,integrateSky])pass.link();
    if(mirrorView)cabin.link();
    pines.link()
   }
@@ -711,12 +830,22 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   frame.set([g.multibounce??0,g.aa??0,g.meadow??0,g.reflections??0],164);
   const rigCam=rig(car,cam,gravel,time);
   const {eye,aim,right,top,angle,p,x,y,f}=rigCam;
-  const vp=lens(eye,aim,right,top,h/(angle*w),1/angle);
+  // Leave the cockpit near plane unchanged. Above the canopy, recover
+  // depth precision for the 18 cm gap between the road and its substrate.
+  const altitude=cam.drone?Math.max(0,eye[1]-ground(eye[0],eye[2])):0;
+  const near=lim((altitude-22)*.085,.085,34);
+  const vp=lens(eye,aim,right,top,h/(angle*w),1/angle,false,near);
   let L=Vnorm([[.46,.52,-.74],[-.93,.24,-.32],[.55,.85,.27]][cam.light]),warm=cam.light===1;
   const sr=Vnorm(cross3([0,1,0],L)),su=cross3(L,sr);
-  // Shadow residency follows the vehicle rather than the lens. Looking
+  // Driving shadows stay anchored to the vehicle. Looking
   // backwards, going in-car or orbiting does not invalidate the window.
-  const sm=lens(Vadd(p,Vmul(f,12)),Vmul(L,-1),sr,su,1/72,1/72,true);
+  let focus=Vadd(p,Vmul(f,12));
+  if(cam.drone){
+   const height=altitude;
+   focus=Vadd(eye,Vmul(aim,lim(height/Math.max(.22,-aim[1]),12,175)));
+   focus[1]=ground(focus[0],focus[2])+3
+  }
+  const sm=lens(focus,Vmul(L,-1),sr,su,1/72,1/72,true);
   const plan=sunPlan(sm,cam.light,shadowSide,g.cache!==0,updateObstacles());
   // sunOffset.zw are shared by the scene, mirror and finishing pass.
   frame.set([g.rich??+(g.light>=2),plan.u,plan.v,1/shadowSide,plan.fadeX,plan.fadeY,g.grade??1,g.sss??1],148);
@@ -728,7 +857,8 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   frame.set(car.wheels.map(w=>w.road),112);
   for(let i=0;i<4;i++)frame.set(car.structure.hubs.subarray(i*3,i*3+3),116+i*4);
   frame.set([car.impact,cam.exposure??1,...skySize],104);
-  frame.set([car.s,car.speed,cam.mode===7&&!rigCam.inCar?0:cam.mode,car.grit||0],108);
+  if(cam.drone){frame[55]=near;frame[64]=6900/(6900-near)}
+  frame.set([car.s,car.speed,cam.drone?9:cam.mode===7&&!rigCam.inCar?0:cam.mode,car.grit||0],108);
   const showAir=cam.air!==0&&!cam.inspect;
   const count=showAir?dust.air.length:0,dustDiv=cam.air===2?1:2;
   let airRect=null;
@@ -803,7 +933,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   if(skyKey!==epoch){
    const pass=begin(sky.createView(),null,'sky');bake.use(pass);pass.draw(3);pass.end();epoch=skyKey
   }
-  const readGrass=sowField(enc,timing,eye,vp,g.meadow||0);
+  const readGrass=sowField(enc,timing,eye,vp,g.meadow||0,+!!g.resident);
   function visible(a,limit){
    const from=rearPass?rearEye:eye;
    const dx=a.x-from[0],dy=a.y-from[1],dz=a.z-from[2],d2=dx*dx+dy*dy+dz*dz;
@@ -813,13 +943,23 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
    fr.setFromProjectionMatrix({elements:rearPass?rearVP:vp},false);
    scene.use(pass);
    pass.setVertexBuffer(0,terrain.buf);pass.setIndexBuffer(terrain.ind,'uint32');
+   // The drone sees beyond the driving corridor. Keep the coarse ribbon
+   // with its host terrain all the way to the fully fogged horizon.
+   const aerial=!!cam.drone&&!rearPass;
+   const ribbon=aerial?4930:1200,sideObjects=aerial?1100:485,groundRange=aerial?4930:4700;
+   // Clamp the fine mesh by distance to the tile as well as station.
+   // A long lens retains full displacement farther into the shot.
+   const fineReach=aerial?115*Math.max(1,.45/angle):0;
    const tiles=[];
    for(const a of terrain.list){
-    if(!visible(a,rearPass?520:a.cat===1?1200:a.cat===2?485:4700))continue;
-    if(a.cat===1&&Math.abs(a.start+48-car.s)<87){tiles.push(a.start+24);continue}
+    if(!visible(a,rearPass?520:a.cat===1?ribbon:a.cat===2?sideObjects:groundRange))continue;
+    if(a.cat===1&&Math.abs(a.start+48-car.s)<87&&
+       (!aerial||Math.hypot(eye[0]-a.x,eye[1]-a.y,eye[2]-a.z)<fineReach+a.r)){
+     tiles.push(a.start+24);continue
+    }
     pass.drawIndexed(a.n,1,a.offset,a.base);drawCount++
    }
-   if(!rearPass&&!cam.rear&&(cam.inspect||cam.mode!==2)){
+   if(!rearPass&&!cam.rear&&(cam.drone||cam.inspect||cam.mode!==2)){
     if(rigCam.inCar)cabin.use(pass);
     vehicle.draw(pass,cam.section,rigCam.inCar);drawCount++
    }
@@ -828,12 +968,12 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
    if(!rearPass){chips.use(pass);pass.draw(12,128*320);drawCount++}
    // Front-to-back clusters let the depth test reject distant foliage.
    const from=rearPass?rearEye:eye,trees=[];
-   for(const a of forest.list)if(visible(a,rearPass?390:1460)){
+   for(const a of forest.list)if(visible(a,rearPass?390:aerial?4600:1460)){
     a.d2=(from[0]-a.x)**2+(from[2]-a.z)**2;
     trees.push(a)
    }
    trees.sort((a,b)=>a.d2-b.d2);
-   if(!rearPass&&treeDistance)drawCount+=pines.draw(pass,eye,treeDistance,fr,angle,g.forest);
+   if(!rearPass&&treeDistance)drawCount+=pines.draw(pass,eye,treeDistance,fr,angle,g.forest,aerial);
    grove.use(pass);pass.setVertexBuffer(0,forest.buf);
    for(const a of trees){
     pass.draw(6,a.n,0,a.offset);drawCount++;if(!rearPass)covered+=a.n
@@ -873,7 +1013,8 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   }
   let pass=begin(null,carMap,'vehicleShadow');castCar.use(pass);
   vehicle.draw(pass,cam.section);drawCount++;pass.end();
-  if(frame[148]>.5&&!cam.rear&&(rigCam.inCar||cam.mode!==2||cam.inspect)){
+  const gatherSky=frame[148]>.5&&frame[161]>.5;
+  if(gatherSky||(frame[148]>.5&&!cam.rear&&(cam.drone||rigCam.inCar||cam.mode!==2||cam.inspect))){
    // Premultiplied colour, transparent sky. A single panorama covers
    // paint, trim and glass, including trees outside the camera frustum.
    pass=enc.beginRenderPass({label:'Canopy reflection',timestampWrites:timing?.stamp('probe'),
@@ -881,10 +1022,15 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
     depthStencilAttachment:{view:canopyZ.createView(),depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'discard'}});
    probe.use(pass);pass.setVertexBuffer(0,forest.buf);
    for(const a of forest.list){
-    if(Math.abs(a.x-p[0])>249||Math.abs(a.z-p[2])>249)continue;
+    const focus=cam.drone?eye:p;
+    if(Math.abs(a.x-focus[0])>249||Math.abs(a.z-focus[2])>249)continue;
     pass.draw(12,a.n,0,a.offset);drawCount++
    }
    pass.end()
+  }
+  if(gatherSky){
+   pass=begin(bindings[55],null,'probe');
+   integrateSky.use(pass);pass.draw(3);pass.end();drawCount++
   }
   if(rigCam.inCar){
    rearPass=true;pass=begin(mirrorView,mirrorDepth,'mirror');
@@ -918,7 +1064,8 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
    busy--;if(record)record.queueMs=performance.now()-start
   },()=>busy--);
   timing?.read();
-  return {calls:drawCount+2,grassDraws,...grassStats,trees:covered,shadowUpdate:plan.mode,shadowArea:plan.area,pineParts:treeDistance?pines.parts:0,nearTrees:treeDistance?pines.submitted:0,passes,fov:Math.atan(angle)*360/Math.PI}
+  return {calls:drawCount+2,grassDraws,...grassStats,grassReused,
+   ...(grassReused?{grassRootsBuilt:0,grassTilesBuilt:0,grassTilesHit:0,grassUncached:0}:{}),trees:covered,shadowUpdate:plan.mode,shadowArea:plan.area,pineParts:treeDistance?pines.parts:0,nearTrees:treeDistance?pines.submitted:0,passes,fov:Math.atan(angle)*360/Math.PI}
  }
  return {render,dust,get busy(){return busy>=2}}
 }

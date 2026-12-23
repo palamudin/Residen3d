@@ -8,7 +8,7 @@ function bounceCamera(){
   const dx=frame[32]-last[32],dy=frame[33]-last[33],dz=frame[34]-last[34];
   const dt=frame[35]-last[35];
   const facing=frame[36]*last[36]+frame[37]*last[37]+frame[38]*last[38];
-  const next=cam.rear?8:cam.inspect?9:cam.mode;
+  const next=cam.drone?(cam.drone.back?11:10):cam.rear?8:cam.inspect?9:cam.mode;
   let same=true;
   for(let i=0;i<features.length;i++){
    const flag=frame[160+i]??0;

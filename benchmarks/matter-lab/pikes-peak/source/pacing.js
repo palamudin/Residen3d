@@ -105,20 +105,20 @@ function drivePacing(){
      settings.light!==quality?.light||settings.post!==quality?.post||settings.fog!==quality?.fog||settings.mirror!==quality?.mirror||
      settings.material!==quality?.material||settings.indirect!==quality?.indirect||settings.forest!==quality?.forest||
      settings.weather!==quality?.weather||settings.multibounce!==quality?.multibounce||settings.aa!==quality?.aa||
-     settings.meadow!==quality?.meadow||settings.reflections!==quality?.reflections){
+     settings.meadow!==quality?.meadow||settings.reflections!==quality?.reflections||settings.resident!==quality?.resident){
    reset(run,mixed);
    first=requested=gravel;
    // Construct display strings only at a boundary, never on the hot path.
    const route=mixed?'Mixed · '+surface+' → '+(gravel?'Tarmac':'Gravel')+' ×2':surface;
    scenario=backend+'  '+w+'×'+h+'  ·  '+route+'  ·  '+['Dust off','Half-res dust','Full-res dust'][dust]+
     (quality?'  ·  '+preset+'  ·  '+quality.shadow+'² shadows  ·  '+(quality.cache?'Cached':'Redraw all')+
-      '  ·  '+(quality.rich?'Enhanced':'Standard'):'');
+      '  ·  '+(quality.rich?'Enhanced':'Standard')+'  ·  Grass '+(quality.resident?'Resident':'Rebuild'):'');
    settings={backend,surface,w,h,preset,scale:cam.scale,sun:cam.light,dust,...quality,
     start:model.s,direction:model.direction}
   }
   row.cpu+=submit-start;
   row.interval=now-prev;row.submit=submit-submitted;
-  row.station=model.s;row.speed=model.speed;row.camera=cam.rear?8:cam.mode;
+  row.station=model.s;row.speed=model.speed;row.camera=cam.drone?9:cam.rear?8:cam.mode;
   row.roll=((model.roll||0)+(model.tumbleRoll||0))*180/Math.PI;
   row.lateral=(model.ay||0)/9.81;row.rack=(model.steer||0)*180/Math.PI;
   row.grounded=model.grounded;
@@ -127,6 +127,9 @@ function drivePacing(){
   row.fov=stats.fov;row.light=cam.light;row.dust=dust;row.trees=stats.trees;row.nearTrees=stats.nearTrees??0;row.draws=stats.calls;row.air=air;row.passes=stats.passes||0;
   row.pineParts=stats.pineParts;row.shadowUpdate=stats.shadowUpdate;row.shadowArea=stats.shadowArea;
   row.grassDraws=stats.grassDraws;row.blades=stats.blades;row.blooms=stats.blooms;row.shrubs=stats.shrubs;row.cards=stats.cards;row.grassOverflow=stats.grassOverflow;
+  // Reuse is known at submission. Cache counts arrive asynchronously.
+  row.grassReused=gpu?+!!stats.grassReused:undefined;
+  row.grassTilesBuilt=stats.grassTilesBuilt;row.grassTilesHit=stats.grassTilesHit;row.grassRootsBuilt=stats.grassRootsBuilt;row.grassUncached=stats.grassUncached;
   if(warm===null)warm=now;
   if(since!==null){
    row.surface=surface;row.phase=phaseAt(now);
@@ -182,23 +185,26 @@ function drivePacing(){
   const header='frame,renderer,surface,width,height,station_m,speed_mps,camera,light,dust_quality,vertical_fov_deg,raf_time_ms,draw_interval_ms,submit_interval_ms,cpu_ms,physics_ticks,raf_callbacks,queue_busy,trees,draws,air_sources,relief_passes,roll_deg,lateral_g,rack_deg,tyres_grounded,fl_N,fr_N,rl_N,rr_N,query,preset,scale_pct,shadow_size,trees_quality,sky_quality,road_quality,lighting_quality,post_quality,fog_quality,mirror_quality,sdf_pines,'+stages.map(k=>'gpu_'+k+'_ms').join(',');
   const {backend,w,h,preset,scale,shadow,trees,sky,road,light,post,fog,mirror}=settings;
   const quality=[preset,scale,shadow,trees,sky,road,light,post,fog,mirror];
-  const extra=',shadow_cache,rich_detail,shadow_update,shadow_area,sdf_parts,prior_in_flight,completion_callback_ms,raf_start_offset_ms,gpu_vehicle_shadow_ms,phase,alpine_grade,foliage_transmission,'+options.join(',')+',gpu_meadow_ms,grass_draws,blades_delayed,cards,grass_overflow,blooms_delayed,woody_delayed';
+  const extra=',shadow_cache,rich_detail,shadow_update,shadow_area,sdf_parts,prior_in_flight,completion_callback_ms,raf_start_offset_ms,gpu_vehicle_shadow_ms,phase,alpine_grade,foliage_transmission,'+options.join(',')+',gpu_meadow_ms,grass_draws,blades_delayed,cards,grass_overflow,blooms_delayed,woody_delayed'+
+   ',grass_resident,grass_reused,grass_tiles_built_delayed,grass_tiles_hit_delayed,grass_roots_built_delayed,grass_uncached_delayed';
   const values=options.map(k=>settings[k]);
   return [header+extra,...rows().map((r,i)=>[i,backend,r.surface,w,h,r.station,r.speed,r.camera,r.light,r.dust,r.fov,r.now,r.interval,r.submit,r.cpu,r.steps,r.raf,r.queued,r.trees,r.draws,r.air,r.passes,r.roll,r.lateral,r.rack,r.grounded,r.fl,r.fr,r.rl,r.rr,r.query,...quality,r.nearTrees,...stages.map(k=>r.gpu?.[k]??''),
    settings.cache,settings.rich,r.shadowUpdate,r.shadowArea,r.pineParts,r.inFlight,r.queueMs,r.rafOffset,r.gpu?r.vehicleShadow:undefined,r.phase,settings.grade,settings.sss,
-   ...values,r.gpu?.meadow,r.grassDraws,r.blades,r.cards,r.grassOverflow,r.blooms,r.shrubs
+   ...values,r.gpu?.meadow,r.grassDraws,r.blades,r.cards,r.grassOverflow,r.blooms,r.shrubs,
+   settings.resident,r.grassReused,r.grassTilesBuilt,r.grassTilesHit,r.grassRootsBuilt,r.grassUncached
   ].map(v=>typeof v==='number'?Math.round(v*1e5)/1e5:v).join(','))].join('\r\n')
  }
  // Summaries belong to this tab and this copy of the benchmark. Never store
- // a custom run or a camera change in one of the nine fixed-route slots.
+ // a custom run or a camera change in the fixed-route slots.
  const scores={};
  function compare(a,publish=false){
   const s=a.settings;
-  let key='peak-ab-15',saved=false;
+  let key='peak-ab-16',saved=false;
   try{
    key+=':'+location.pathname;
    const prior=JSON.parse(sessionStorage.getItem(key));
-   if(prior)for(const k of ['Ultra100','Apex100','Field100','Ultra150','Apex150','Field150','Ultra200','Apex200','Field200']){
+   if(prior)for(const scale of [100,150,200])for(const prefix of ['Ultra','Field','Apex','Resident']){
+    const k=prefix+scale;
     const old=prior[k];
     if(old&&[old.w,old.h,old.fps,old.raf,old.timed,old.count].every(Number.isFinite))scores[k]??=old
    }
@@ -207,9 +213,9 @@ function drivePacing(){
   let id='';
   if(publish&&a.done&&a.mixed&&s.backend==='WebGPU'&&s.surface==='Tarmac'&&s.direction===1&&
      Math.abs(s.start-688)<.5&&s.sun===0&&['Ultra','Apex','Ultra + grass'].includes(s.preset)&&
-     [100,150,200].includes(s.scale)&&a.list.at(-1)?.phase===4&&
+     (!s.resident||s.preset==='Apex')&&[100,150,200].includes(s.scale)&&a.list.at(-1)?.phase===4&&
      a.list.every(r=>r.camera===0&&Math.abs(r.fov-56)<.01)){
-   id=(s.preset==='Ultra + grass'?'Field':s.preset)+s.scale;
+   id=(s.resident?'Resident':s.preset==='Ultra + grass'?'Field':s.preset)+s.scale;
    scores[id]={w:s.w,h:s.h,fps:a.fps,raf:a.rafHz,timed:a.timed,count:a.count,p95:a.gpu?.span?.[1]??null};
    if(saved)try{sessionStorage.setItem(key,JSON.stringify(scores))}catch{saved=false}
   }

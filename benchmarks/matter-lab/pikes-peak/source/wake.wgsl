@@ -149,7 +149,7 @@ fn wakeAt(p:vec3f,nearO:vec3f,farO:vec3f)->vec4f{
 fn zView(uv:vec2f)->f32{
  let dim=vec2i(textureDimensions(depth));
  let z=textureLoad(depth,clamp(vec2i(uv*vec2f(dim)),vec2i(0),dim-1),0);
- return .085/max(.000001,1.0000123-z);
+ return linearDepth(z);
 }
 // Grav Pong's bounded march, now clipped by the opaque road and car, with
 // the sky volume's advected turbulence, shadowing and coloured in-scattering.
@@ -169,7 +169,7 @@ fn zView(uv:vec2f)->f32{
  let c=(C.wakeDiag.xy-2.-origin)*rev;
  let d=(C.wakeDiag.zw+2.-origin)*rev;
  let entry=min(c,d);let exit=max(c,d);
- let start=max(max(.085,max(max(lo.x,lo.y),lo.z)),max(entry.x,entry.y));
+ let start=max(max(viewNear(),max(max(lo.x,lo.y),lo.z)),max(entry.x,entry.y));
  let end=min(min(min(hi.x,hi.y),hi.z),min(exit.x,exit.y));
  if(end<=start){return vec4f(0);}
  let opaque=zView(v.uv)/max(.01,dot(dir,C.aim.xyz));

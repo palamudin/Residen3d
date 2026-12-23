@@ -1,6 +1,10 @@
-# Pikes Peak · Surface Shift 15
+# Pikes Peak · Surface Shift 16
 
-**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.83 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
+**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.86 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
+
+![The Virek rounds a gravel hairpin high above the valley](views/hairpin-16.jpg)
+
+[Fly the drone](#drone-camera) · [Compare bumper views](#bumper-comparisons) · [Check the grass cache](#resident-grass) · [Run matched benchmarks](#measuring-the-cost)
 
 Open the downloaded file in a WebGPU browser and select **Quick Drive**. To host it yourself, serve this one file over HTTPS. It includes the car, road, renderer and sound. Click or press a key to enable audio.
 
@@ -8,7 +12,51 @@ Drive the Virek 218 HT15 from the start line to the summit or from the summit do
 
 Select **Quick Drive** to start Free Drive immediately at the base. **Course** opens the map. **Settings** collects car setup, camera, sound, HUD, track backups and graphics. **Benchmark** opens the automated run and **Telemetry** shows the car state. Press **Esc** while driving for the pause menu. Choose **Main menu** to return to the title. URLs with test options still open directly. Append `&menu` to open the title with those options applied. The Telemetry tab shows wheel loads and contact patches at the instant you paused.
 
+## Drone camera
+
+Press **N** on WebGPU to leave the car. Try starting at **12.9 km** on gravel. Climb above the bend, swing out over the valley, and use the wheel to frame the guardrail. **P** sends the demo driver through your shot. **L** pans to follow the car while you choose the path. With tracking off, the car can drive right out of frame.
+
+| Control | In flight |
+| --- | --- |
+| N | Take off or restore your driving camera and its lens |
+| WASD and Shift | Fly horizontally and hold Shift for speed |
+| Q and E | Descend and climb |
+| Drag or arrows | Pan and tilt in free look |
+| Wheel or brackets | Zoom from 24° to 90° vertical FOV |
+| L and hold X | Toggle tracking and temporarily reverse the view |
+| 1 and 2 | Save the start and end position, orientation and lens for this flight |
+| 3 | Fly the ten-second shot or stop it. Moving or zooming takes over immediately |
+| P | Toggle the demo driver. Manual driving pauses while the drone is out |
+| H and Esc | Show flight controls and pause the game |
+
+The camera eases in and out, pans by the shorter arc and clears the terrain. Tracking overrides the recorded direction. Trees, bridges and other obstacles can still cross your flight path. Shot markers reset on landing. Timed benchmarks use driving cameras. For a hosted start append `?s=12900&gravel&drone&preset=Apex` and add `&demo` to start the car.
+
+| Over the switchbacks at 13.16 km | Watching the climb at 14.45 km |
+| --- | --- |
+| ![Paved hairpins from 185 metres above the course](views/switchbacks-16.jpg) | ![The car trails dust on exposed gravel](views/plume-16.jpg) |
+
+The drone moves the shadow window and canopy probe with the view. The coarse road follows the terrain to the fog horizon. Nearby tiles around the car retain wheel-scale relief when the camera is close enough. At altitude the depth range follows ground clearance, keeping the road separate from the terrain underneath. The drone can see distant pine stands out to 4.6 km.
+
+## Bumper comparisons
+
+Each pair uses the same route station, approach, lighting, 60° lens and 1,152 × 648 output. We used High with sky level 1, 4,096² shadows and all the Apex effects, including Wild grass. The right column uses Resident. These frames came from the game shaders on software Vulkan, with no retouching. Open a frame to inspect it full size.
+
+| Surface Shift 15 | Surface Shift 16 | What to look for |
+| --- | --- | --- |
+| ![Earlier forest gravel](views/forest-gravel-15.jpg) | ![Rust fines and wheel paths on forest gravel](views/forest-gravel-16.jpg) | **688 m, morning.** Compacted paths expose warmer fines. Loose stone collects at the edges. |
+| ![Earlier alpine gravel](views/alpine-gravel-15.jpg) | ![Pale stone and darker traffic lanes](views/alpine-gravel-16.jpg) | **14,450 m, high sun.** Pale crushed stone separates the dark wheel paths. |
+| ![Earlier shaded tarmac](views/forest-tarmac-15.jpg) | ![Sun and canopy on weathered pavement](views/forest-tarmac-16.jpg) | **688 m, morning.** Compare the light on the crown with the cool shade near the trees. |
+| ![Earlier exposed pavement](views/alpine-tarmac-15.jpg) | ![Worn paint, exposed aggregate and binder](views/alpine-tarmac-16.jpg) | **14,450 m, high sun.** Watch the binder change colour across the road and the paint wear through at the edges. |
+
+The colour references were [Autoweek’s 1988 Peugeot photograph](https://www.autoweek.com/car-life/a1923571/week-1988-pikes-peak-record-set-peugeot-405-turbo-16/), [the race archive’s Ari Vatanen photograph](https://ppihc.org/behind-the-wheel-damien-bradley/1988-kom-ari-vatanen/) and [a daylight view of the paved highway](https://www.roadtrippin.fr/photo/pikes-peak-021). The road materials are procedural. The photographs guide the range of colour and contrast. They do not establish the composition at a specific station.
+
+For the full treatment, choose **Apex**. Microrelief separates mineral colour, roughness, small occluded pockets, abrasion and glints. The material responds to distance and viewing angle. Persistent tracks still come from the tyres. With Enhanced lighting and Horizon GI the GPU integrates the sky and surrounding canopy into 32 bearings, three diffuse tilts and a grazing reflection lobe. Each of the 128 entries samples the hemisphere in 128 directions, independent of output resolution. The canopy timing includes this integration. The screen-space passes add local contact shading and colour transfer. The Alpine grade applies lens falloff, daylight balance and highlight compression after reflections and dust.
+
+![Low roadside view of the gravel version in the forest](views/forest-flight-16.jpg)
+
 ## Hillside comparisons
+
+These are the earlier version 14 and 15 vegetation captures.
 
 **Quick Drive** starts new WebGPU players on High with Dense grass. Open **Settings → Graphics → Grass** to change just the population and range. Select **Apex** for Wild grass and all the lighting effects together. The upper road gives way to bare rock as the course climbs.
 
@@ -44,13 +92,28 @@ The GPU rejects off-camera tiles, then evaluates the terrain in 25 cm cells. Moi
 
 Density falls with distance. The GPU keeps a stable subset of the same roots and widens distant blades to limit subpixel flicker. Flowers taper out by 105 m and woody undergrowth by 144 m. Beyond the grass range the exposed terrain remains visible. Mirrors omit these plants. The blade allocation grows when switching to a higher tier and is reused until reload. Flowers and woody plants share another 4 MiB.
 
-Two indirect draws cover the main view. The first draws one tapered seven-vertex blade per instance. The second draws flowers, shrubs and saplings. The GPU returns a 48-byte diagnostic sample at most three times per second. The renderer can draw before that readback completes. **Grass cull** measures selection and generation. Shading is included in **Scene**. Compare both and the full frame span.
+Two indirect draws cover the main view. The first draws one tapered seven-vertex blade per instance. The second draws flowers, shrubs and saplings. The GPU returns a 64-byte diagnostic sample at most three times per second. The renderer can draw before that readback completes. **Grass cull** measures selection and generation. Shading is included in **Scene**. Compare both and the full frame span.
 
 The design draws on [Inkwell’s WebGPU grass](https://github.com/siliconjungle/inkwell-webgpu-grass), [SamG-Coder’s meadow notes](https://github.com/SamG-Coder/EnglandRPG/blob/main/docs/engineering/holding/meadow.md), the [Hearth and Levy plant generator](https://github.com/SamG-Coder/hearth-and-levy/tree/main/treegen/src/plants) and [GPUOpen’s procedural grass article](https://gpuopen.com/learn/mesh_shaders/mesh_shaders-procedural_grass_rendering/). The WebGPU implementation here uses the existing Matter Lab terrain and ordinary indexed vertex shaders. It requires no mesh shader extension or external plant assets.
 
+### Resident grass
+
+Choose **Settings → Graphics → Grass update**. Fresh WebGPU starts at High, Ultra and Apex use **Resident**. Low and 07 start on **Rebuild**. Changing presets in the menu preserves the chosen update mode and scale. The query options are `resident=1` and `resident=0`.
+
+Resident keeps the root sequence for each quarter-metre plot in two GPU memory banks. Moving closer extends the sequence. Returning to a retained plot reads the same seeds. A full bank rolls over by generation, and a plot that cannot fit generates directly. The visible draw buffers still update as the camera moves. A fixed view reuses the entire list while wind and vehicle wake animate in the vertex shader. Both modes use the same two indirect vegetation draws. Selection culls by frustum, distance and growth. There is no hierarchical depth rejection of hidden meadows.
+
+| Population | Root banks | Plot index | Added memory |
+| --- | ---: | ---: | ---: |
+| Light | 16 MiB | 6.125 MiB | 22.125 MiB |
+| Meadow | 32 MiB | 12.5 MiB | 44.5 MiB |
+| Dense | 48 MiB | 24.5 MiB | 72.5 MiB |
+| Wild | 80 MiB | 40.5 MiB | 120.5 MiB |
+
+In the `meadow-check.mjs` test patch, a cold view generated 429,848 candidates. A 25 cm move needed 11,028 new candidates. The parked and return views needed zero. The test compares every packed blade and flower to Rebuild, including a deliberately undersized bank. These counts measure new work in a synthetic patch. Frame time still depends on visibility, memory traffic, shading and the hardware.
+
 ### Measuring the cost
 
-In **Benchmark → Ultra vs Apex**, use three links at the same scale. **Ultra** is the baseline. **Ultra + grass** switches Dense to Wild while holding the other settings constant. **Apex** turns on the full set. The panel keeps the latest nine results in the current tab when session storage is available. Save a CSV before switching. Results at different output sizes are marked as mismatched.
+In **Benchmark → Ultra vs Apex**, start with **Apex Rebuild** and **Apex Resident** at 100%. Compare the Grass cull, Scene and total GPU P95 columns. Repeat at 150% and 200%. These runs hold the vegetation, view and lighting settings constant. **Ultra** and **Ultra + grass** isolate the cost of switching Dense to Wild on the Rebuild path. The panel retains the latest twelve results in this tab when session storage is available. Save the CSV before switching runs. Results at different output sizes are marked as mismatched.
 
 Each link reloads the forest at 688 m with the same 56° chase camera and morning sun. The demo warms up for 2.5 seconds, then drives four five-second legs alternating tarmac and gravel. The comparison uses a fresh gravel surface, discards the test tracks and restores your road on completion, pause or takeover. Ordinary driving and the regular **Run benchmark** button keep the persistent surface.
 
@@ -60,9 +123,10 @@ For hosted runs, add the query to the HTML URL. Keep the browser size unchanged.
 |---|---|
 | Ultra | `?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=Ultra&scale=100` |
 | Ultra + grass | `?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=Ultra&scale=100&meadow=3` |
-| Apex | `?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=Apex&scale=100` |
+| Apex Rebuild | `?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=Apex&scale=100&resident=0` |
+| Apex Resident | `?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=Apex&scale=100&resident=1` |
 
-At 120 Hz the frame interval is 8.33 ms. At 117 Hz it is 8.55 ms. GPU margin equals that interval minus the 95th percentile of measured GPU spans. Draw FPS counts submitted frames and RAF/s counts browser callbacks. Neither measures display presentation. Without GPU timestamps the GPU results stay blank. The CSV includes `gpu_meadow_ms`, `grass_draws`, `blades_delayed`, `blooms_delayed`, `woody_delayed`, `cards` and `grass_overflow`. The legacy grass `cards` column stays at zero. The vegetation counts refer to the most recent completed diagnostic sample. Overflow counts records dropped at the capacity limit.
+At 120 Hz the frame interval is 8.33 ms. At 117 Hz it is 8.55 ms. GPU margin equals that interval minus the 95th percentile of measured GPU spans. Draw FPS counts submitted frames and RAF/s counts browser callbacks. Neither measures display presentation. Without GPU timestamps the GPU results stay blank. The CSV includes `gpu_meadow_ms`, `grass_draws`, `blades_delayed`, `blooms_delayed`, `woody_delayed`, `cards` and `grass_overflow`. The legacy grass `cards` column stays at zero. The vegetation counts refer to the most recent completed diagnostic sample. Overflow counts records dropped at the capacity limit. The CSV also records `grass_resident`, `grass_reused`, and delayed counts of plots built, plot hits, new root candidates and uncached plots. Uncached plots still draw. Reused frames skip the selection dispatches entirely.
 
 ### Effects and overrides
 
@@ -232,7 +296,7 @@ Select the starting surface or a fixed surface, starting station, direction, cam
 * The graph groups draws into columns and retains the longest interval per column. The line marks 8.33 ms at 120 Hz. The horizontal axis follows draw order. Orange columns exceed 12.5 ms.
 * Frame intervals use browser animation timestamps on callbacks that submitted a frame, including gaps from a busy renderer. No physics-time clamp applies. The monitor's actual presentation schedule is outside this measurement. The average divides frame count by elapsed interval time. The 1% low uses the reciprocal of the mean of the longest 1% of intervals, rounded up to at least one draw.
 * CPU time covers the main thread's game and drawing work, including work on skipped callbacks. Submit interval uses the end of successive draw callbacks. The GPU span runs from the start of the first measured pass through the end of the final pass. CPU and GPU work can overlap. Group medians do not add up to a frame. Optional WebGPU timestamp queries use a six-slot asynchronous ring. Missing measurements remain blank. The Lite renderer supplies no GPU measurements.
-* **Save CSV** writes per-draw timings, station, vehicle speed, view, light, counted callbacks, physics steps, active sources, draw counts, relief passes and GPU stages. Camera 7 is the cockpit and 8 is temporary look-back. The CSV includes actual vertical FOV, body roll, lateral g, rack angle, tyre contact count and all four wheel loads. Mirror time is listed separately when WebGPU pass timing is available. Dust levels 0, 1 and 2 are off, half and full. The CSV includes preset, actual dimensions, quality settings and the per-frame sdf_pines count. Data remains local.
+* **Save CSV** writes per-draw timings, station, vehicle speed, view, light, counted callbacks, physics steps, active sources, draw counts, relief passes and GPU stages. Camera 7 is the cockpit, 8 is temporary look-back and 9 is the drone. The CSV includes actual vertical FOV, body roll, lateral g, rack angle, tyre contact count and all four wheel loads. Mirror time is listed separately when WebGPU pass timing is available. Dust levels 0, 1 and 2 are off, half and full. The CSV includes preset, actual dimensions, quality settings and the per-frame sdf_pines count. Data remains local.
 * `gpu_bounce_ms` measures indirect lighting and forest shafts. `shadow_update` records reuse (0), rebuild (1), partial update (2) or forced full redraw (3). `shadow_area` is the fraction of the static map written. `gpu_shadows_ms` includes the moving car. `gpu_vehicle_shadow_ms` is that subset and `gpu_probe_ms` covers the tree reflection pass. `sdf_parts` counts submitted proxy quads, including padding. `prior_in_flight` counts previous pending submissions. `completion_callback_ms` includes queue and browser scheduling time. A late callback alone cannot establish GPU cost. Use GPU span for the 8.33 ms target at 120 Hz and check frame intervals separately.
 
 ## Build from source
@@ -254,6 +318,7 @@ You can also open **dist/index.html** directly in a current desktop browser, or 
 | Ctrl or the surface button | Switch between tarmac and old gravel |
 | Space | Pull the handbrake |
 | Shift, Q and E | Disengage clutch, shift down and shift up. Select sequential for manual shifts. |
+| N | [Fly the drone](#drone-camera) or restore the car camera on WebGPU |
 | C, drag and wheel | Change camera, orbit and zoom |
 | Z | Toggle cockpit view |
 | G in cockpit | Test a stone strike on the windscreen |
@@ -328,6 +393,8 @@ Run `node sky-test.cjs` to check the camera rays and four dome layouts. A tightl
 Run `node audio-test.cjs` with Playwright and its Chromium installed, or use `CHROME_BIN` to specify a Chrome executable. The offline render checks stereo balance, surface contrast, cockpit damping, glass, peak levels, pause and mute. The menu test runs both surface orders through the actual game clock with a stubbed renderer. It expects 2,400 intervals at simulated 120 Hz, 600 per leg. Hardware performance must be measured in the game.
 
 Run `python build.py` with Python 3.9+ in this directory. The precomputed assets include the full HT15 game mesh and bindings. Run `node structure-test.cjs` to check the panel bindings, impact zones, collision envelope, cutaways and repair. Run `node source/aggregate.cjs` before rebuilding to regenerate the road textures. The older materials script also writes the pavement file. If used to regenerate the load table, follow it with the aggregate script.
+
+Run `node drone-test.cjs` for independent flight, tracking, lens interpolation, terrain clearance and 30/120 Hz motion. Run `node drone-culling-test.cjs` for distant ribbons and geometry selection.
 
 Use `node roadside-test.cjs --mesh` to match the collision anchors to terrain vertices and `node obstacle-impact-test.cjs` to check impacts on both sides. `node menu-test.cjs` exercises the tabs and settings.
 

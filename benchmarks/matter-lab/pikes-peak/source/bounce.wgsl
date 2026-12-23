@@ -64,7 +64,10 @@ fn horizonGather(uv:vec2f,view:vec3f,z:f32,pixel:vec2f,radiance:texture_2d<f32>,
  let base=textureLoad(hdr,pos,0).rgb;
  // Snap samples to the exact projection of the depth texel. Assuming
  // continuous offsets here produces false occlusion on tilted roads.
- let radius=max(5.,min(.16*size.y,2.18/m));
+ // Alternate short contact sectors with wider paths to the opposite
+ // shoulder. This preserves fine shadows near the tyre without charging
+ // a second full neighbourhood search to every pixel.
+ let radius=max(5.,min(.185*size.y,2.52/m));
  let jitter=fract(52.982*fract(dot(pixel,vec2f(.06711056,.00583715))));
  let angle=.62831853*jitter+select(0.,.31415927,second);
  var dir=vec2f(cos(angle),sin(angle));
@@ -74,9 +77,10 @@ fn horizonGather(uv:vec2f,view:vec3f,z:f32,pixel:vec2f,radiance:texture_2d<f32>,
  for(var sector=0;sector<10;sector++){
   var horizon=0.;
   let phase=fract(jitter+.381966*f32(sector));
+  let reach=radius*select(.54,1.,(sector&1)==0||second);
   for(var j=0;j<5;j++){
    let u=(f32(j)+phase+.25)*.2;
-   var tap=pos+vec2i(round(dir*(1.25+radius*u*u*u)));
+   var tap=pos+vec2i(round(dir*(1.25+reach*u*u*u)));
    if(any(tap<vec2i(0))||any(tap>=dim)){break;}
    var emitter=tap;
    if(second){
@@ -86,29 +90,33 @@ fn horizonGather(uv:vec2f,view:vec3f,z:f32,pixel:vec2f,radiance:texture_2d<f32>,
     tap=vec2i((vec2f(emitter)+.5)*size/support);
    }
    let offset=vec2f(tap-pos);
-   let other=.085/max(.000001,1.0000123-textureLoad(depth,tap,0));
+   let other=linearDepth(textureLoad(depth,tap,0));
    let delta=view*(other-z)+vec3f(offset*(2.*C.aim.w*other/size.y),0.);
    let d2=dot(delta,delta);
    let omega=delta*inverseSqrt(max(1.e-8,d2));
    // Attenuate distant, disconnected silhouettes and ignore grazing
    // tangents. Scale the minimum bias with the pixel cone at the receiver.
    let facing=sat(dot(normal,omega)-.036-(.00075+.032*m)*inverseSqrt(max(1.e-8,d2)));
-   let block=facing*(1.-smoothstep(.08,5.29,d2))/(1.+.62*d2);
+   let block=facing*(1.-smoothstep(.11,6.35,d2))/(1.+.54*d2);
    if(block>horizon){
     let segment=block-horizon;
     let skyFacing=sat(.5+.5*dot(worldUp,omega));
     occlusion+=segment*(.66+.68*skyFacing);
     let source=textureLoad(radiance,emitter,0).rgb;
     // Limit direct glints and emission before estimating diffuse exitance.
-    flux+=min(source,vec3f(.96))*segment;
+    let brightest=max(source.x,max(source.y,source.z));
+    // Compress highlights as a triplet. Clipping each channel would
+    // turn bright copper gravel and yellow road paint into white light.
+    let exitant=source/(1.+max(0.,brightest-.79)*.89);
+    flux+=exitant*segment;
     horizon=block;
    }
   }
   dir=turn*dir;
  }
  let reflectance=sqrt(clamp(base,vec3f(.008),vec3f(.68)));
- let bounce=min(flux*reflectance*select(.072,.058,second),vec3f(select(.102,.031,second)));
- return vec4f(bounce,min(.48,occlusion*.066))*(1.-smoothstep(30.,56.,z));
+ let bounce=min(flux*reflectance*select(.084,.066,second),vec3f(select(.116,.037,second)));
+ return vec4f(bounce,min(.49,occlusion*.072))*(1.-smoothstep(30.,56.,z));
 }
 
 // Only the nonnegative diffuse return enters the next transport step.
@@ -192,7 +200,10 @@ fn forestAir(dir:vec3f,z:f32,pixel:vec2f)->vec3f{
   let oldUV=clip.xy*vec2f(.5,-.5)/max(.001,clip.z)+.5;
   if(clip.z>.09&&all(oldUV>vec2f(0.))&&all(oldUV<vec2f(1.))){
    let old=textureSampleLevel(indirectMap,clampSam,oldUV,0.);
-   let error=abs(old.a-min(128.,clip.z))/(.035+z*.028);
+   // Reject light trails when a fast lens reveals road behind a
+   // guardrail. Project the acceptance depth from this pixel's cone.
+   let cone=2.*C.aim.w*z/f32(textureDimensions(indirectMap).y);
+   let error=abs(old.a-min(128.,clip.z))/select(.035+z*.028,.027+z*.011+2.4*cone,deep);
    let trust=prior.sample.x*(1.-smoothstep(.22,1.,error));
    let limit=.005+abs(light)*.62;
    light=mix(light,clamp(old.rgb,light-limit,light+limit),trust);

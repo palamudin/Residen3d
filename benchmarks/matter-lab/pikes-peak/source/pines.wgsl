@@ -1,11 +1,18 @@
 // Near crowns use distance fields. The far pass and this pass test
 // complementary coverage with the same stationary interleaved gradient.
-fn pineWeight(root:vec3f,word:f32)->f32{
+// A drone may fly directly over a distant tree. Measure its separation
+// from the vertical stem, retaining the road-level handoff inside the crown.
+fn pineDistance(local:vec3f,h:f32)->f32{
+ if(C.extra.z!=9.){return length(local.xz);}
+ let dy=max(0.,max(local.y,-local.y-h));
+ return sqrt(dot(local.xz,local.xz)+dy*dy);
+}
+fn pineWeight(root:vec3f,h:f32,word:f32)->f32{
  let r=C.quality.x;let row=floor(word);
  if(r<=0.||row<1.){return 0.;}
  // Match pineReach() exactly, including the seed's binary shift.
  let end=r*(1.-.05*(row-1.)-.109*fract(word*8.));
- return 1.-smoothstep(end-.245*r,end,length(root.xz-C.eye.xz));
+ return 1.-smoothstep(end-.245*r,end,pineDistance(root-C.eye.xyz,h));
 }
 fn pineMask(p:vec2f)->f32{
  return fract(52.982*fract(dot(floor(p),vec2f(.06711056,.00583715))));
@@ -76,7 +83,7 @@ fn crownPigment(seed:f32,altitude:f32,age:f32)->vec3f{
  var endRadius=part.b.w*h;
  var pigment=part.albedo;
  if(C.apex.z>.5&&part.albedo.w>=0.){
-  let range=length(local.xz);
+  let range=pineDistance(local,h);
   let scaled=range*min(1.,C.aim.w/.445)/h;
   let live=(1.-smoothstep(2.37,5.5,scaled))*(1.-smoothstep(.32,.49,range/max(C.quality.x,.01)));
   let age=1.-.55*part.scatter.x-.45*part.scatter.y;
@@ -121,7 +128,7 @@ fn crownPigment(seed:f32,altitude:f32,age:f32)->vec3f{
  // width, shading, and fragment depth are calculated against the field.
  let proxy=mix(a,b,uv.x)+r*1.025*(side*(2.*uv.y-1.)+facing*(2.*uv.x-1.));
  output.clip=C.vp*vec4f(proxy,0.);
- output.clip.z-=.085*6900./(6900.-.085);
+ output.clip.z-=viewNear()*viewScale();
  output.ray=proxy;
  output.a=vec4f(a,r);output.b=vec4f(b,endRadius);
  let height=part.scatter.x;
@@ -176,7 +183,7 @@ struct PineHit{@location(0) color:vec4f,@builtin(frag_depth) depth:f32}
  let depth=sqrt(plane)*scale;
  let surface=ray*(d-depth);
  let viewZ=dot(C.aim.xyz,surface);
- if(viewZ<.085){discard;}
+ if(viewZ<viewNear()){discard;}
  let radial=normalize(offset-ray*depth+vec3f(.000001));
  let L=C.sun.xyz;
  let normal=normalize(radial+axis*((v.a.w-v.b.w)/max(.000001,segment)));
@@ -209,6 +216,6 @@ struct PineHit{@location(0) color:vec4f,@builtin(frag_depth) depth:f32}
    color*=mix(vec3f(1.),mix(flake,vec3f(1.16,1.58,1.31),lichen),1.-smoothstep(18.,32.,viewZ));
   }
  }
- let z=(viewZ-.085)*6900./(6900.-.085);
+ let z=(viewZ-viewNear())*viewScale();
  return PineHit(vec4f(fog(color,d,ray),1.),z/viewZ);
 }

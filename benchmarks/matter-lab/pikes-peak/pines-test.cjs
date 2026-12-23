@@ -194,6 +194,15 @@ async function check(){
  }
  assert.equal(seen[0],1);assert.equal(seen[200],0);
  for(let i=200;i>=0;i--)assert.equal(fadeAt(far-44+i*.25),seen[i]);
+ // The first tree has a root at y=2 and a tip at y=13. Rising directly
+ // above its tip must traverse the same fade as horizontal motion, even
+ // though the drone never forces a new XZ gather.
+ const verticalFade=y=>p.draw(pass,[9,y,3],range,onlyFirst,.445,false,true)?
+   new Float32Array(uploaded.buffer)[1]:0;
+ for(let i=0;i<=200;i++)assert.equal(verticalFade(13+far-44+i*.25),seen[i]);
+ assert.equal(verticalFade(1300),0);
+ assert.equal(verticalFade(8),1);
+ assert.equal(p.draw(pass,[9,1300,3],range,onlyFirst),1);
  console.log('16 variants, 4 rows per side across tiles, 8 needle mips, indexed bounds, exposure, bidirectional fade, frustum and shadow rebind passed.')
 }
 check().catch(e=>{console.error(e);process.exitCode=1})

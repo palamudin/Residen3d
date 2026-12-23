@@ -34,6 +34,21 @@ fn noise(p:vec2f)->f32{
  return mix(mix(hash2(i),hash2(i+vec2f(1,0)),u.x),mix(hash2(i+vec2f(0,1)),hash2(i+1.),u.x),u.y);
 }
 fn rot(p:vec2f,a:f32)->vec2f{return vec2f(cos(a)*p.x-sin(a)*p.y,sin(a)*p.x+cos(a)*p.y);}
+// C.fill.w and C.opts.x are spare in the drone view. Keep the
+// projection and every depth consumer on the same near / far pair.
+fn viewNear()->f32{return select(.085,C.fill.w,C.extra.z==9.);}
+fn viewScale()->f32{return select(1.0000123,C.opts.x,C.extra.z==9.);}
+fn linearDepth(d:f32)->f32{
+ return viewNear()*select(1.,viewScale(),C.extra.z==9.)/max(.000001,viewScale()-d);
+}
+fn worldClip(point:vec3f)->vec4f{
+ if(C.extra.z!=9.){return C.vp*vec4f(point,1.);}
+ // Use one view-space Z to construct both components. Subtracting
+ // kilometre-scale translations twice destroys small height differences.
+ var v=C.vp*vec4f(point-C.eye.xyz,0.);
+ v.z=(v.w-viewNear())*viewScale();
+ return v;
+}
 // ATMOSPHERE
 // GRADE
 // Project both the view and the beam through a common high cloud sheet.
@@ -295,7 +310,7 @@ fn patchVertex(i:u32,tile:u32)->V{
  let bed=mix(-tread(x,s)*C.up.w,reliefAt(vec2f(x,s)).w,closeUp(s)* (1.-smoothstep(4.9,6.25,abs(x))));
  let p=base+vec3f(0.,-.012*abs(x)-.25*smoothstep(4.8,6.6,abs(x))+bed,0.);
  let localS=f32(tile)-24.-roadOrigin()+f32(j)/12.;
- return V(C.vp*vec4f(p,1),p,n,vec4f(x,localS,mix(a.x.y,b.x.y,f),1.));
+ return V(worldClip(p),p,n,vec4f(x,localS,mix(a.x.y,b.x.y,f),1.));
 }
 @vertex fn fineRoad(@builtin(vertex_index) i:u32,@builtin(instance_index) tile:u32)->V{
  return patchVertex(i,tile);
@@ -334,12 +349,13 @@ fn getWorld(i:WIn)->V{
   // transform loses the depth difference between badges, paint and panels.
   let local=basis*p;
   var clip=C.vp*vec4f((C.body.xyz-C.eye.xyz)+local,0.);
-  clip.z-=.085*6900./(6900.-.085);
+  if(C.extra.z==9.){clip.z=(clip.w-viewNear())*viewScale();}
+  else{clip.z-=.085*6900./(6900.-.085);}
   return V(clip,C.body.xyz+local,basis*n,a);
  }else if(a.w==1.&&C.up.w>.5){
   p.y-=tread(a.x,a.y);
  }
- return V(C.vp*vec4f(p,1),p,n,a);
+ return V(worldClip(p),p,n,a);
 }
 // The low bits keep the original surface kind. Both ends of a rail
 // share their joint's transform with the adjacent panel and its fittings.
@@ -354,7 +370,7 @@ fn poseVector(m:RoadPose,p:vec4f)->vec3f{
   let m=roadPoses[id];
   let p=poseVector(m,vec4f(i.p,1.));
   let n=poseVector(m,vec4f(i.n,0.));
-  return V(C.vp*vec4f(p,1.),p,n,vec4f(i.a.xyz,i.a.w-f32(id*64u)));
+  return V(worldClip(p),p,n,vec4f(i.a.xyz,i.a.w-f32(id*64u)));
  }
  var v=getWorld(i);
  // Coarse rows share the metre anchors of the wheel-scale road mesh.
@@ -380,6 +396,42 @@ fn poseVector(m:RoadPose,p:vec4f)->vec3f{
 }
 @vertex fn clearSun(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
  return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,1.,1.);
+}
+// Ambient light from the live sky and the same off-screen canopy seen
+// in the car paint. Tabulate once per view at 32 bearings, 3 surface
+// tilts and one rough grazing lobe. 128 texels at every render scale.
+@group(0) @binding(55) var incidentLight:texture_2d<f32>;
+@fragment fn integrateSky(v:SkyV)->@location(0) vec4f{
+ let az=(v.uv.x-.5)*6.2831853;
+ let row=floor(v.clip.y);
+ let elevation=min(row,2.)*.78539816;
+ let axis=vec3f(sin(az)*cos(elevation),sin(elevation),cos(az)*cos(elevation));
+ var sum=vec4f(0.);
+ var weights=0.;
+ for(var i=0;i<128;i++){
+  // Equal solid angles. Keep nodes fixed in world space as the lens turns.
+  let y=(f32(i)+.5)/128.;
+  let t=2.39996323*f32(i);
+  let r=sqrt(1.-y*y);
+  let d=vec3f(sin(t)*r,y,cos(t)*r);
+  let rough=sat(dot(vec3f(sin(az)*.98,.199,cos(az)*.98),d));
+  let w=select(max(0.,dot(axis,d)),pow(rough,23.),row==3.);
+  if(w<.0001){continue;}
+  let uv=vec2f(.5+t*.15915494,.5-.46*(asin(y)-.45));
+  let forest=textureSampleLevel(canopy,sm,uv,0.)*(1.-smoothstep(.935,.998,y));
+  // The direct solar lobe is already integrated by the shadowed key.
+  let cloud=textureSampleLevel(dome,sm,domeUV(cloudColumn(C.eye.xyz,d),true),0.);
+  let clear=textureSampleLevel(dome,sm,domeUV(d,false),0.).rgb;
+  let air=mix(vec3f(1.),vec3f(.50,.72,.86),smoothstep(2850.,4300.,C.eye.y)*smoothstep(.02,.4,y));
+  let sky=(clear*air*(1.-cloud.a)+cloud.rgb)*(1.-forest.a);
+  sum+=vec4f(sky+forest.rgb,forest.a)*w;
+  weights+=w;
+ }
+ return sum/max(.0001,weights);
+}
+fn tableLight(n:vec3f)->vec4f{
+ let u=.5+.15915494*atan2(n.x,n.z+.0000001);
+ return textureSampleLevel(incidentLight,sm,vec2f(u,.125+.31830989*asin(sat(n.y))),0.);
 }
 fn gradeLight(base:vec3f,n:vec3f,ao:f32,vis:f32)->vec3f{
  let ndl=max(0.,dot(C.sun.xyz,n));
@@ -804,7 +856,7 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
   let raised=smoothstep(.00009,.00195,-height);
   let pu=dpdx(v.a.xy);let pv=dpdy(v.a.xy);
   var across=normalize((dx*pv.y-dy*pu.y)*sign(pu.x*pv.y-pu.y*pv.x)+vec3f(1e-9));
-  if(g>.5&&near>0.){
+  if((minerals||g>.5)&&near>0.){
    // Position derivatives on a wheel camera can be smaller than a world
    // float. Use the mesh's own banked basis to light the fine print.
    let k=u32(max(0.,s+24.));
@@ -817,7 +869,13 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
   let wide=noise(uv*vec2f(.51,.061));
   let lines=noise(uv*vec2f(2.47,.029));
   let wash=wide*.61+lines*.39;
-  let lod=clamp(log2(max(.001,dist*.81))+g*(.44-.21*angle),0.,9.5);
+  let projected=max(length(pu),length(pv));
+  // A low lens covers a long, narrow strip of road per pixel. Resolve
+  // across that strip at the actual render resolution, then integrate
+  // along it at the point where the eye ray meets the mineral surface.
+  let major=select(pv,pu,dot(pu,pu)>dot(pv,pv));
+  let minor=max(.00001,abs(pu.x*pv.y-pu.y*pv.x)/max(.00001,projected));
+  var lod=clamp(log2(max(.001,dist*.81))+g*(.44-.21*angle),0.,9.5);
   let blocks=mosaic(uv*.782+vec2f(.64,.73));
   let irregular=vec2f(noise(uv*.473),noise(uv*.411+67.17))-.5;
   let pebble=textureSampleLevel(material,sm,fract(uv*vec2f(.133,.109)),1,max(0.,lod-2.7)).a;
@@ -826,6 +884,13 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
   let loose=max(g,max(patches,smoothstep(4.31,4.58,side+.31*(pebble-.51))));
   let layer=select(0,1,loose>.44);
   let scale=select(.87,.588+.337*g,layer==1);
+  if(minerals){
+   // Cap anisotropy near the horizon. Keep a little of the original
+   // minification to keep parallax stable under subpixel camera motion.
+   let pixels=scale*1024.*max(minor*.63,projected*.165);
+   let footprintLod=clamp(log2(max(1.,pixels)),0.,9.5);
+   lod=mix(lod,footprintLod,.82*(1.-smoothstep(22.,75.,dist)));
+  }
   var sweptBed=0.;
   var margin=0.;
   var roughBed=0.;
@@ -857,7 +922,18 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
    }
    at=pos;
   }
-  let stone=mixStone(sm,at,blocks,layer,lod);
+  var stone=mixStone(sm,at,blocks,layer,lod);
+  var facetOcclusion=0.;
+  if(minerals&&dist<26.){
+   let spread=scale*major*.305;
+   let left=mixStone(sm,at-spread,blocks,layer,lod);
+   let right=mixStone(sm,at+spread,blocks,layer,lod);
+   let weight=smoothstep(1.08,3.,projected/minor)*(1.-smoothstep(18.,26.,dist));
+   // Only the facets which cover the footprint contribute. Recesses
+   // between them catch dust and receive less hemispherical light.
+   facetOcclusion=weight*sat(2.8*(.5*(left.r+right.r)-stone.r));
+   stone+=(left+right-2.*stone)*(.266*weight);
+  }
   let mixUv=vec2f(uv.x*.51+uv.y*.27,uv.y*.51-uv.x*.27);
   let rock=mixStone(sm,mixUv*.484+irregular*.217,mosaic(uv*.296),1,max(0.,lod-1.6));
   let chips=textureSampleLevel(material,sm,fract(mixUv*3.36+irregular*.52),0,lod+.9);
@@ -872,7 +948,32 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
   var binderFilm=0.;
   var marking=0.;
   var gritCast=0.;
-  let projected=max(length(pu),length(pv));
+  // The shoulder on the downhill side of the crossfall catches more
+  // fines. Drainage fans follow the grade, with no dependency on heading
+  // or player position. Pre-existing wheel wear differs between lanes.
+  var runoff=0.;
+  var ribbon=0.;
+  var hardpan=0.;
+  var mineralTooth=vec2f(0.);
+  if(minerals){
+   let slope=clamp(along.y*6.,-1.,1.);
+   let fall=clamp(-across.y*13.,-1.,1.);
+   let drainage=noise(vec2f(f*.56+s*.039,s*.15+f*slope*.34)+.58*irregular);
+   let fan=noise(vec2f(.17*f+1.24*drainage,s*.064+.14*f*fall));
+   runoff=sat(.50*fan+.26*drainage+.16*patchTone+.08*pebble+.24*fall*clamp(f*.29,-1.,1.));
+   let sway=.34*(noise(vec2f(7.2*sign(f),s*.037))-.5)+.136*(wide-.5);
+   let lane=select(side-2.11+sway, f+30.*v.a.z+.8*(noise(vec2f(.7,s*.032))-.5),g>.5);
+   let deltaTrack=abs(abs(lane)-.791+.074*(patchTone-.5));
+   let wear=1.-smoothstep(.072,.41+.29*wash,deltaTrack);
+   let striae=noise(vec2f(f*15.7+.57*irregular.y,s*.41+1.14*wash));
+   let grooves=mix(striae,.5,smoothstep(.008,.048,minor));
+   ribbon=wear*sat(.21+.41*lines+.29*grooves+.16*weathering-.33*dirtMask);
+   // Baked GB is a negative height derivative. The coarser rock and
+   // chip layers are rotated relative to the fine layer by mixUv.
+   let back=mat2x2f(vec2f(.884,.468),vec2f(-.468,.884));
+   let asperity=(rock.gb-.5)*(.34+.37*loose)+(chips.gb-.5)*.16;
+   mineralTooth=(back*asperity-asperity)*.87;
+  }
   if(g>.5){
    let footprint=sqrt(pu*pu+pv*pv);
    if(cut>0.&&dist<18.&&min(footprint.x,footprint.y)<.023){
@@ -914,6 +1015,36 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
     base*=1.+(rock.a-.56)*(.19+.24*pockets)+(.17+.27*roughBed)*(stone.r-.5);
     crystals=sat(crystals+.43*quartz);
     binderFilm=.23*sweptBed+.19*cut;
+    // Fine iron-rich soil dominates the lower bends. Exposed granite
+    // contributes cooler buff dust on the upper mountain. The heaved
+    // edge stays light while a new wheel cut exposes the darker bed.
+    let alpine=smoothstep(3190.,4090.,p.y+134.*(weathering-.5));
+    let banked=smoothstep(.18,.83,runoff+.18*(big-.5));
+    let strata=sat(.81*alpine+.37*(banked-.42)+.27*(wash-.49)+.21*margin);
+    let earth=mix(vec3f(.975,.805,.696),vec3f(1.18,1.28,1.39),strata);
+    let clean=sat(.79*sweptBed+.43*ribbon);
+    let traps=1.-smoothstep(.34,.63,stone.r+.10*(chips.r-.5));
+    let film=sat((.58*banked+.36*fan+.24*dirtMask+.13*raised)*(.71+.29*traps)-.26*clean);
+    let flour=mix(vec3f(.377,.197,.102),vec3f(.471,.368,.252),strata);
+    base*=earth*(.926+.14*run+.086*(banked-.5)-.137*ribbon);
+    base=mix(base,flour*(.78+.39*stone.a),film*(.29+.10*raised)*(1.-.88*cut));
+    let lightGrit=smoothstep(.58,.84,stone.r+.37*(stone.a-.54));
+    let coarse=(.13+.21*pockets+.17*margin)*(1.-.54*clean)*(1.-.72*cut);
+    base=mix(base,vec3f(.483,.388,.308)*(.59+.69*stone.a),lightGrit*coarse);
+    // Grading the track leaves a lighter crown and a fine, longitudinal
+    // scatter of loose material. The racing line migrates across camber.
+    let line=f+30.*v.a.z+.8*(noise(vec2f(.7,s*.032))-.5);
+    let band=abs(line)+.22*(patchTone-.5)+.12*(tendril-.5);
+    let ridge=(1.-smoothstep(.08,.59,band))+.7*smoothstep(1.14,1.76,band);
+    let trails=noise(vec2f(6.81*f+.37*run,s*.119+.05*wide));
+    let packedLane=smoothstep(.13,.67,band)*(1.-smoothstep(.92,1.63,band));
+    let furrows=(trails-.5)*(.44+.56*detailFade)+.52*(lines-.5);
+    let fresh=(.65+.35*run)*(1.-.82*cut);
+    base*=1.+fresh*(.109*ridge-.158*packedLane+.146*furrows-.085*ribbon);
+    base=mix(base,base*vec3f(.99,.889,.84),packedLane*fresh);
+    hardpan=sat(.43*clean+.27*ribbon+.48*cut);
+    crystals=sat(crystals+.42*coarse*lightGrit);
+    binderFilm=sat(binderFilm+.17*hardpan);
    }
   }else{
    let grain=stone.a*.65+big*.24+chips.a*.11;
@@ -952,6 +1083,17 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
     asphalt*=tint*(1.-.26*patching-.32*edgeTar-.069*used);
     asphalt*=1.+(.35+exposed)*(grain-.539)+.17*(fines-.65);
     binderFilm=sat(.39*patching+.69*edgeTar+.53*used+.43*tar+.12*(1.-oxidation));
+    // Traffic polishes exposed facets and leaves a thin rubber layer
+    // between them. Fine dust settles into the open pores away from it.
+    let crown=smoothstep(.48,.72,stone.r+.19*(grain-.52));
+    let pore=1.-smoothstep(.26,.49,stone.r+.065*(chips.r-.52));
+    let rubber=ribbon*(1.-.62*patching)*(1.-.62*crown);
+    let tone=smoothstep(.32,.71,weathering+.37*(runoff-.5)+.13*(big-.52));
+    asphalt*=mix(vec3f(.73,.77,.81),vec3f(1.12,1.107,1.063),tone);
+    asphalt*=1.-.39*rubber-.18*pore*detailFade+.12*crown*oxidation;
+    asphalt+=vec3f(.026,.020,.014)*pore*runoff*(1.-rubber);
+    binderFilm=sat(binderFilm+.27*ribbon+.16*tar);
+    hardpan=sat((.58*binderFilm+.32*ribbon)*(1.-loose));
    }
    let dirt=mix(vec3f(.116,.072,.042),vec3f(.574,.442,.304),sat(.47+(grain-.51)*1.32+.19*(patchTone-.59)));
    let buff=mix(dirt,vec3f(.56,.515,.447),smoothstep(.63,1.,big+.25*(stone.r-.6))*.65);
@@ -968,7 +1110,7 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
     // eroded edges expose asphalt through the original painted stripes.
     marking=max(stripe,edge);
     let loss=(1.-smoothstep(.21,.57,stone.r+.19*(big-.5)))*(.22+.32*(1.-wash));
-    asphalt*=1.-marking*loss*detailFade;
+    asphalt*=1.-marking*(.117+loss*detailFade+.18*(1.-wear));
     binderFilm=mix(binderFilm,.16+.14*wear,marking);
    }
    if(abs(s-3.)<.29||abs(s-19986.)<.39){asphalt=mix(asphalt,vec3f(select(.042,.815,fract(f*1.5+floor(s*6.)*.5)>.5)),.85);}
@@ -982,14 +1124,26 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
     let bleed=scatter*smoothstep(.38,.69,rock.a+.44*(stone.r-.45))*(1.-loose);
     base=mix(base,buff,bleed*.82*(1.-marking));
     base*=1.-.24*loose*(.68+.32*wide);
+    let grit=sat(.62*dirtMask+.42*runoff+.24*(wide-.48)-.45*ribbon);
+    let verge=smoothstep(2.86,4.63,side+.64*(wash-.5));
+    let dust=grit*sat(.49*verge+.46*dirtMask+.31*bleed)*(1.-marking);
+    base=mix(base,buff*(.65+.54*stone.a),dust*(.79-.41*loose));
+    crystals=.26*smoothstep(.66,.84,stone.a+.18*(stone.r-.5))*(1.-marking);
    }
   }
   let lip=(tread(f+.065,s)-tread(f-.065,s))*g;
   let natural=mix(vec2f(lip*6.,0.),bed.xy,near);
   let micro=(stone.gb-.5)*mix(mix(.48,1.25,loose),.48+.56*roughBed,g)
            +(rock.gb-.5)*mix(.24+.69*loose,.18+.45*roughBed,g)+(chips.gb-.5)*(.245+.104*g);
+  var tooth=micro;
+  if(minerals){
+   let grains=(stone.gb-.5)*(.14+.29*roughBed+.095*loose);
+   let clarity=1.-smoothstep(.008,.051,minor);
+   tooth+=(mineralTooth+grains)*clarity;
+   tooth*=1.-.37*hardpan-.22*marking;
+  }
   let slope=natural*(1.+.32*cut+.23*raised)+stamp.xy+
-            micro*detailFade*(1.-.47*cut+.17*raised+.28*stamp.z);
+            tooth*detailFade*(1.-.47*cut+.17*raised+.28*stamp.z);
   n=normalize(n+across*slope.x+along*slope.y);
   // Self-shadow each raised lip and grain against the current pressure
   // field. The four short probes run in the local banked road frame.
@@ -1036,8 +1190,15 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
    let direct=.032+.034*sealed+.171*gloss+.14*crystals+.06*marking;
    sparkle=mix(sparkle,scatter*direct,.84);
    let tint=vec3f(.096,.138,.203)*(.61+.39*L.y);
-   reflected=tint*(.28+.72*vis)*grazing*(gloss*.72+dust*(.021+.041*sweptBed));
+   var skyTint=tint;
+   if(C.tune.x>.5&&C.apex.y>.5){
+    let rayOut=reflect(ray,normalize(mix(v.n,n,.26)));
+    let env=textureSampleLevel(incidentLight,sm,vec2f(.5+.15915494*atan2(rayOut.x,rayOut.z+.0000001),.875),0.);
+    skyTint=mix(tint,min(env.rgb*.29,vec3f(.28)),.78);
+   }
+   reflected=skyTint*(.28+.72*vis)*grazing*(gloss*.72+dust*(.021+.041*sweptBed));
    reflected+=base*(.038+.055*roughBed)*dust*vis*(.29+.71*g);
+   sparkle+=pow(face,89.)*(.06*hardpan+.14*crystals)*(1.-smoothstep(.007,.044,minor));
   }
   let dif=p-C.body.xyz;
   let uvcar=vec2f(dot(C.bx.xyz,dif),dot(C.bz.xyz,dif));
@@ -1057,6 +1218,7 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
    tyre=touch*(.64*exp(-dot(footprint,footprint))+.36*exp(-.243*dot(footprint,footprint)));
   }
   ao=(1.-.83*exp(-contact*contact*1.74))*(1.-.976*tyre)*(.74+.39*stone.r)*mix(1.,bed.z,near);
+  if(minerals){ao*=1.-facetOcclusion*(.37-.19*hardpan);}
  }else if(kind==8){
   let facet=noise(plane*2.4);
   let vein=noise(vec2f(dot(plane,vec2f(.74,-.62))*.64,p.y*5.2+facet*.67));
@@ -1111,6 +1273,16 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
   }
  }
  c=gradeLight(base,n,ao,vis)+sparkle*C.beam.rgb*vis;
+ if(C.apex.y>.5&&C.tune.x>.5){
+  // Replace a fraction of the constant skylight with measured radiance.
+  // Keep the local ground return and direct sun distinct from sky access.
+  let incident=tableLight(n);
+  let access=sat(n.y*.5+.5);
+  let fill=vec3f(.16,.243,.36)*(.46+.54*sat(n.y));
+  let skyIrr=min(incident.rgb*vec3f(.50,.52,.55),vec3f(.36,.46,.56))*access;
+  let green=incident.a*vec3f(.012,.023,.007);
+  c+=base*ao*(skyIrr+green-fill)*(.65-.21*vis);
+ }
  if(minerals){c+=reflected*ao;}
  return vec4f(fog(c,dist,ray),reflectionTag(n,kind));
 }
@@ -1131,7 +1303,7 @@ struct BranchProbe {
 @vertex fn probeVS(v:Inst,@builtin(vertex_index)i:u32)->BranchProbe{
  var result:BranchProbe;
  result.clip=vec4f(0.,0.,-1.,1.);
- let dir=v.a.xyz-(C.body.xyz+vec3f(0.,1.06,0.));
+ let dir=v.a.xyz-select(C.body.xyz+vec3f(0.,1.06,0.),C.eye.xyz,C.extra.z==9.);
  let d2=dot(dir.xz,dir.xz);
  if(d2>14400.||d2<.64){return result;}
  let width=(.41+.18*v.b.x)*.5*v.a.w;
@@ -1164,7 +1336,7 @@ struct BranchProbe {
 }
 @vertex fn trail(v:Inst,@builtin(vertex_index)i:u32)->V{
  let uv=QUAD[i];let p=v.a.xyz+(C.right.xyz*(uv.x-.5)+C.up.xyz*(uv.y-.5))*v.a.w;
- let clip=C.vp*vec4f(p,1.);
+ let clip=worldClip(p);
  return V(clip,p,vec3f(uv,clip.w),v.b);
 }
 @fragment fn dust(v:V)->@location(0)vec4f{
@@ -1196,8 +1368,8 @@ struct BranchProbe {
  }
  }
  let dep=textureLoad(depth,vec2i(v.clip.xy),0);
- let center=.085/max(.000001,1.0000123-dep);
- let speed=smoothstep(8.,49.,abs(C.extra.y));
+ let center=linearDepth(dep);
+ let speed=select(smoothstep(8.,49.,abs(C.extra.y)),0.,C.extra.z==9.);
  // Camera-relative shutter. The body is stable and passing shoulders move fastest.
  let bodyMask=select(0.,1.,C.extra.z==2.);
  let keep=mix(1.-smoothstep(6.,13.,center),0.,bodyMask);
@@ -1220,9 +1392,10 @@ struct BranchProbe {
   let clr=textureSampleLevel(hdr,clampSam,uv+u*px*(3.+f32(i)*norm*1.7),0.).rgb;
   glow+=max(vec3f(0),clr-.69);
   adj+=textureSampleLevel(hdr,clampSam,uv+u*px*1.33,0.).rgb;
+  if(C.apex.y>.5&&C.tune.x>.5){continue;}
   let spread=2.+f32(i)*norm*.84;
   let loc=clamp(uv+u*px*spread,vec2f(0),vec2f(.99999));
-  let z=.085/max(.000001,1.0000123-textureLoad(depth,vec2i(loc/px),0));
+  let z=linearDepth(textureLoad(depth,vec2i(loc/px),0));
   let delta=center-z;
   let contact=smoothstep(.038,.235,delta)*(1.-smoothstep(.26,1.5,delta));
   occ+=contact;
@@ -1276,7 +1449,7 @@ struct BranchProbe {
   for(var i=0;i<shafts;i++){
    let u=uv+sunDir*(f32(i)+hash2(v.clip.xy))*(.81/f32(shafts));
    let z=textureLoad(depth,vec2i(clamp(u,vec2f(0),vec2f(.9999))/px),0);
-   sum+=smoothstep(.9994,.99991,z);
+   sum+=smoothstep(.9994,.99991,select(z,1.0000123-.085/linearDepth(z),C.extra.z==9.));
   }
   c+=C.beam.rgb*visibility*(9./f32(shafts))*sum*(.004+.016*pow(mu,83.));
   let halo=length((uv+sunDir*1.51-.5)*vec2f(C.right.w,1.));
@@ -1328,7 +1501,7 @@ struct Chip { @builtin(position) clip:vec4f, @location(0) p:vec3f, @location(1) 
  let h=level.w-.012*abs(t.x)-.25*smoothstep(4.8,6.6,abs(t.x))-dot(offset,level.xy);
  let pos=p+vec3f(0,h+radius*select(-.27,.57+.31*rnd.y,top),0);
  let shade=mix(vec3f(.083,.061,.051),vec3f(.51,.444,.339),hash2(key+.724))*mix(vec3f(1),vec3f(.93,.76,.65),g);
- return Chip(C.vp*vec4f(pos,1),pos,shade*select(.41,1.39,top)*level.z);
+ return Chip(worldClip(pos),pos,shade*select(.41,1.39,top)*level.z);
 }
 @fragment fn chipsFS(v:Chip)->@location(0) vec4f{
  let facet=cross(dpdx(v.p),dpdy(v.p));

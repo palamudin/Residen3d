@@ -35,7 +35,8 @@ fn inspectFlower(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index)
 const module=d.createShaderModule({code});
 for(const m of (await module.getCompilationInfo()).messages)assert.notEqual(m.type,'error',m.lineNum+' '+m.message);
 const pipeline=entryPoint=>d.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}});
-const [sow,collect,inspect]=await Promise.all(['sow','collectSprigs','inspectFlower'].map(pipeline));
+const [sow,collect,inspect,turn,resident]=await Promise.all(
+ ['sow','collectSprigs','inspectFlower','turnNursery','sowResident'].map(pipeline));
 
 // Moving two metres crosses a dispatch boundary. A 24x24 workgroup crop
 // covers the near field at every tier without drawing the full mountain.
@@ -92,9 +93,11 @@ d.queue.writeBuffer(jobs,0,new Uint32Array([1,7]));
 const bladeBytes=16*1048576,plantBytes=32*16384,probeCount=16,probeBytes=probeCount*84*16;
 const blades=buffer(bladeBytes,U.COPY_SRC|U.VERTEX),plants=buffer(plantBytes,U.COPY_SRC|U.VERTEX);
 const probe=buffer(probeBytes,U.COPY_SRC);
-const initial=new Uint32Array([15,0,0,0,0,180,0,0,0,0,0,0]);
+const initial=new Uint32Array([15,0,0,0,0,180,0,0,0,0,0,0,0,0,0,0]);
 const packet=initial.byteLength,args=buffer(packet,U.COPY_SRC|U.INDIRECT);
-const read=d.createBuffer({size:packet+bladeBytes+plantBytes+probeBytes,usage:U.COPY_DST|U.MAP_READ});
+const stateOffset=packet+bladeBytes+plantBytes+probeBytes;
+const guard=new Uint32Array(64).fill(0xdecafbad);
+const read=d.createBuffer({size:stateOffset+8+guard.byteLength,usage:U.COPY_DST|U.MAP_READ});
 const inputs={0:uniform,44:pages,45:shrubs,46:blades,47:plants,48:args,49:jobs,50:influence,51:probe};
 const bind=(pip,ids,limit=false)=>d.createBindGroup({layout:pip.getBindGroupLayout(0),
  entries:ids.map(binding=>({binding,resource:{buffer:inputs[binding],
@@ -102,6 +105,19 @@ const bind=(pip,ids,limit=false)=>d.createBindGroup({layout:pip.getBindGroupLayo
 const sowBindings=[0,44,46,47,48,50];
 const woody=bind(collect,[0,45,47,48,49,50]),check=bind(inspect,[0,47,48,51]);
 const full=bind(sow,sowBindings),limited=bind(sow,sowBindings,true);
+// Each mode gets a fresh world directory. Bind only the two banks,
+// leaving a readback canary outside the storage binding.
+function nursery(records){
+ const bytes=2*records*16;
+ const roots=buffer(bytes+guard.byteLength,U.COPY_SRC);
+ const plots=buffer(side*side*64*8),state=buffer(8,U.COPY_SRC);
+ d.queue.writeBuffer(roots,bytes,guard);
+ const group=(pipe,ids)=>d.createBindGroup({layout:pipe.getBindGroupLayout(0),
+  entries:ids.map(binding=>({binding,resource:binding===52?{buffer:roots,size:bytes}:
+   {buffer:binding===53?plots:binding===54?state:inputs[binding]}}))});
+ return {turn:group(turn,[52,54]),sow:group(resident,[...sowBindings,52,53,54]),
+  state,roots,bytes,destroy(){roots.destroy();plots.destroy();state.destroy()}}
+}
 function checkFlower(data,root){
  assert(data.every(Number.isFinite));
  const stem=4*4*7,tip=stem+4*6;
@@ -116,24 +132,40 @@ function checkFlower(data,root){
   petals.push(p)
  }
 }
-async function run(tier,{x=eye,y=3002,wood=false,overflow=false,geometry=false}={}){
+async function run(tier,{x=eye,y=3002,wood=false,overflow=false,geometry=false,cache=null}={}){
  frame.set([x,y,0,0,0,0,-1,.52,1,0,0,1.6,0,1,0,0],32);
  frame[166]=tier;
  d.queue.writeBuffer(uniform,0,frame);d.queue.writeBuffer(args,0,initial);
  const enc=d.createCommandEncoder(),pass=enc.beginComputePass();
  if(wood){pass.setPipeline(collect);pass.setBindGroup(0,woody);pass.dispatchWorkgroups(1)}
- pass.setPipeline(sow);pass.setBindGroup(0,overflow?limited:full);pass.dispatchWorkgroups(side,side);
+ if(cache){
+  pass.setPipeline(turn);pass.setBindGroup(0,cache.turn);pass.dispatchWorkgroups(1);
+  pass.setPipeline(resident);pass.setBindGroup(0,cache.sow)
+ }else{
+  pass.setPipeline(sow);pass.setBindGroup(0,overflow?limited:full)
+ }
+ pass.dispatchWorkgroups(side,side);
  if(geometry){pass.setPipeline(inspect);pass.setBindGroup(0,check);pass.dispatchWorkgroups(probeCount)}
  pass.end();
  enc.copyBufferToBuffer(args,0,read,0,packet);
  enc.copyBufferToBuffer(blades,0,read,packet,bladeBytes);
  enc.copyBufferToBuffer(plants,0,read,packet+bladeBytes,plantBytes);
  if(geometry)enc.copyBufferToBuffer(probe,0,read,packet+bladeBytes+plantBytes,probeBytes);
+ if(cache){
+  enc.copyBufferToBuffer(cache.state,0,read,stateOffset,8);
+  enc.copyBufferToBuffer(cache.roots,cache.bytes,read,stateOffset+8,guard.byteLength)
+ }
  d.queue.submit([enc.finish()]);
  await read.mapAsync(GPUMapMode.READ);
  try{
   const data=read.getMappedRange(),head=new Uint32Array(data,0,12),n=head[1],m=head[6];
   assert.deepEqual([...head],[15,n,0,0,0,180,m,0,0,0,overflow?head[10]:0,head[11]]);
+  const [built,hits,roots,uncached]=new Uint32Array(data,48,4);
+  const [used,epoch]=new Uint32Array(data,stateOffset,2);
+  if(cache){
+   assert.deepEqual(new Uint32Array(data,stateOffset+8,guard.length),guard,'Write past the nursery');
+   assert(built+hits<=side*side*64&&uncached<=built);
+  }else assert.deepEqual([built,hits,roots,uncached],[0,0,0,0]);
   assert(n*16<=bladeBytes&&m*32<=plantBytes);
   const raw=new Float32Array(data,packet,n*4).slice(),bits=new Uint32Array(raw.buffer);
   const stems=[],flowers=[];
@@ -162,7 +194,7 @@ async function run(tier,{x=eye,y=3002,wood=false,overflow=false,geometry=false}=
   const order=new Uint32Array(n);
   for(let i=0;i<n;i++)order[i]=i*4;
   order.sort((a,b)=>raw[a]-raw[b]||raw[a+2]-raw[b+2]);
-  return {n,m,raw,bits,order,flowers,dropped:head[10]}
+  return {n,m,raw,bits,order,flowers,dropped:head[10],stats:{built,hits,roots,uncached,used,epoch}}
  }finally{read.unmap()}
 }
 function validate({raw,bits,order,flowers},blocked){
@@ -213,6 +245,62 @@ function overlap(a,b){
  }
  return n
 }
+// Ignore atomic append order only. Compare all four words including
+// the unmodified packed trait bits, plus the full sorted flower records.
+function identical(reference,actual,label){
+ assert.equal(actual.n,reference.n,label+' blade count');
+ assert.equal(actual.m,reference.m,label+' plant count');
+ assert.deepEqual(actual.flowers,reference.flowers,label+' flowers');
+ for(let i=0;i<reference.n;i++){
+  const a=reference.order[i],b=actual.order[i];
+  for(let j=0;j<4;j++)if(reference.bits[a+j]!==actual.bits[b+j])
+   assert.fail(label+' differs at blade '+i+' word '+j)
+ }
+ return actual.stats
+}
+async function residency(home,shifted){
+ const wide=nursery(1048576);
+ const step=await run(3,{x:eye+.25});
+ const sample=async(cache,x,reference,label)=>identical(reference,await run(3,{cache,x}),label);
+ try{
+  const cold=await sample(wide,eye,home,'cold');
+  assert(cold.built>0&&cold.roots>=home.n&&cold.epoch===1&&!cold.hits&&!cold.uncached);
+  // Force a real second GPU dispatch. The application normally skips
+  // this one entirely when parked, hiding any cache hit bugs.
+  const parked=await sample(wide,eye,home,'parked');
+  assert.deepEqual(parked,{...cold,built:0,hits:cold.built,roots:0});
+  const small=await sample(wide,eye+.25,step,'25 cm');
+  const moved=await sample(wide,eye+2.25,shifted,'2.25 m');
+  for(const s of [small,moved]){
+   assert(s.hits>0&&s.built>0&&s.roots>0&&s.roots<cold.roots&&!s.uncached)
+  }
+  const back=await sample(wide,eye,home,'return');
+  assert(back.hits>0&&!back.uncached);
+  // The directory wraps once every side*2 metres. This translation
+  // crosses x=0 and aliases the exact same slots for disjoint plots.
+  const otherX=eye-side*2;
+  const other=await run(3,{x:otherX});
+  assert(other.n>0&&other.flowers.length>0);
+  const wrapped=await sample(wide,otherX,other,'directory wrap');
+  assert(wrapped.built>0&&wrapped.hits===0);
+  const restore=await sample(wide,eye,home,'after directory wrap');
+  assert(restore.built>0);
+  console.table({cold,parked,small,moved,back,wrapped,restore})
+ }finally{wide.destroy()}
+ // A tiny bank forces turnover before every subsequent dispatch.
+ // Allocation order may vary. The visible output must stay identical
+ // even when the plot cannot be stored or its bank has been recycled.
+ const tiny=nursery(4096);
+ try{
+  const tour=[[eye,home],[eye,home],[eye+.25,step],[eye+2.25,shifted],[eye,home]];
+  for(const [i,[x,reference]] of tour.entries()){
+   const s=await sample(tiny,x,reference,'bank turnover '+i);
+   assert.equal(s.epoch,i+1);
+   assert(s.used>4096&&s.uncached>0&&s.uncached<s.built);
+   if(i===1)assert(s.hits>0,'Previous generation unreadable')
+  }
+ }finally{tiny.destroy()}
+}
 try{
  terrain();
  const open=await run(3);
@@ -242,6 +330,7 @@ try{
  const returned=await run(3);
  assert.equal(overlap(last,returned),last.n);assert.equal(last.n,returned.n);
  assert.deepEqual(last.flowers,returned.flowers);
+ await residency(returned,shifted);
  const limited=await run(3,{overflow:true});
  assert.equal(limited.n,7);assert.equal(limited.m,3);
  assert.equal(limited.dropped,returned.n+returned.m-10);

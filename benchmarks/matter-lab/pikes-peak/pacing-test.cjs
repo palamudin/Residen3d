@@ -5,13 +5,14 @@ const pace=new Function('performance',fs.readFileSync(__dirname+'/source/pacing.
 let w=1920,gravel=true;
 const cam={mode:3,light:1,air:2,scale:150,preset:'Custom',graphics:{shadow:4096,trees:3,sky:2,road:2,light:2,post:2,fog:1,mirror:2,cache:1,rich:1}};
 const quality={material:1,indirect:1,forest:1,weather:1,multibounce:1,aa:1,meadow:2,reflections:1};
-Object.assign(cam.graphics,{grade:1,sss:0,...quality});
+Object.assign(cam.graphics,{grade:1,sss:0,resident:1,...quality});
 function send(dt=10,held=false){
  now+=dt;
  const row=pace.next(now,.5,1,held);
  if(!row)return;
  row.gpu={span:4,scene:2,bounce:.43,meadow:.17};row.query='ok';row.inFlight=1;row.rafOffset=.42;row.vehicleShadow=.15;
- return pace.record(row,now,{s:345,speed:23,roll:Math.PI/90,steer:Math.PI/18,ay:9.81,grounded:4,wheels:[2400,4100,2500,3800].map(load=>({load}))},cam,true,gravel,w,1080,{calls:323,trees:21312,nearTrees:53,passes:4,fov:66,pineParts:22222,shadowUpdate:2,shadowArea:.25,grassDraws:2,blades:now>1000?189426:undefined,blooms:477,cards:0,shrubs:353},14)
+ return pace.record(row,now,{s:345,speed:23,roll:Math.PI/90,steer:Math.PI/18,ay:9.81,grounded:4,wheels:[2400,4100,2500,3800].map(load=>({load}))},cam,true,gravel,w,1080,{calls:323,trees:21312,nearTrees:53,passes:4,fov:66,pineParts:22222,shadowUpdate:2,shadowArea:.25,grassDraws:2,blades:now>1000?189426:undefined,blooms:477,cards:0,shrubs:353,
+  grassReused:now>1000,...(now>1000?{grassTilesBuilt:7,grassTilesHit:36,grassRootsBuilt:81,grassUncached:3}:{})},14)
 }
 assert.equal(pace.report().count,0);
 for(let i=0;i<171;i++)send();
@@ -64,6 +65,9 @@ for(const [k,v] of Object.entries({...quality,grass_draws:2,blades_delayed:18942
  assert.equal(+rows.at(-1)[rows[0].indexOf(k)],v,k)
 }
 assert.equal(rows[1][rows[0].indexOf('blades_delayed')],'');
+assert.deepEqual(rows[0].slice(-6),['grass_resident','grass_reused','grass_tiles_built_delayed','grass_tiles_hit_delayed','grass_roots_built_delayed','grass_uncached_delayed']);
+assert.deepEqual(rows[1].slice(-6),['1','0','','','','']);
+assert.deepEqual(rows.at(-1).slice(-6),['1','1','7','36','81','3']);
 for(const [k,v] of Object.entries({shadow_cache:1,rich_detail:1,shadow_area:.25,shadow_update:2,sdf_parts:22222,prior_in_flight:1,raf_start_offset_ms:.42,gpu_vehicle_shadow_ms:.15,gpu_bounce_ms:.43}))assert.equal(+rows.at(-1)[rows[0].indexOf(k)],v,k);
 const index=rows[0].indexOf('completion_callback_ms');
 assert.equal(rows.at(-1)[index],'');
@@ -159,8 +163,8 @@ function newSeries(){
  return new Function('location','sessionStorage',fs.readFileSync(__dirname+'/source/pacing.js','utf8')+';return drivePacing()')(
   {pathname:'/peak.html'},{setItem:(k,v)=>cache.set(k,v),getItem:k=>cache.get(k)??null})
 }
-function fixed(name,scale=100,ms=8.4){
- const series=newSeries(),lens={mode:0,light:0,air:2,scale,preset:name,graphics:quality};
+function fixed(name,scale=100,ms=8.4,resident=0){
+ const series=newSeries(),lens={mode:0,light:0,air:2,scale,preset:name,graphics:{...quality,resident}};
  series.reset(true,true);
  let loose=false;
  for(let t=0;t<=22500;t+=10){
@@ -179,6 +183,13 @@ function fixed(name,scale=100,ms=8.4){
  const result=two.compare(b,true);
  assert.equal(result.id,'Apex100');assert.equal(result.scores.Ultra100.p95,3.28);
  assert.equal(result.scores.Apex100.p95,8.4);assert.equal(result.scores.Field100.p95,3.58);
+ const [resident,m]=fixed('Apex',100,6.4,1);
+ assert.equal(resident.compare(m,true).id,'Resident100');
+ const restored=newSeries().compare(m,false).scores;
+ assert.equal(restored.Apex100.p95,8.4);assert.equal(restored.Resident100.p95,6.4);
+ assert.equal(restored.Ultra100.p95,3.28);
+ m.settings.preset='Ultra';assert.equal(resident.compare(m,true).id,'');
+ m.settings.preset='Ultra + grass';assert.equal(resident.compare(m,true).id,'');
  assert(b.budgets[0].margin<0&&b.budgets[1].margin>0);
  assert.deepEqual(b.budgets.map(x=>x.over),[2000,0]);
  assert.equal(two.compare(b,false).id,'');
