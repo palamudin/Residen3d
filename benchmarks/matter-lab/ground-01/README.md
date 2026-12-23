@@ -53,3 +53,27 @@ The optional shadow helper assumes a square orthographic map with normalized dep
 Run `python qa/soil_check.py`. It checks the material dimensions, mip energy, a triangular blend boundary and 16,384 synthetic planar receivers with N·L from 0.16 through 1. The latter test computes weighted bilinear depth comparisons over random subpixel positions. The original fixed bias yielded 12.43% false occlusion over this synthetic distribution. Receiver-plane compensation and a footprint margin yielded 0.00% in the same test. Steep slopes, silhouettes and discontinuous occluders still require visual inspection.
 
 The full Camp Mlaska 05 demo uses this module in the terrain pass. Camera 3 with Broken cumulus at simulation tick 550 reproduces the previous banding in build 04. In the same lighting-only crop, mean absolute vertical luminance difference fell from 6.382 to 0.688 on an 8-bit scale. This diagnostic excludes surface colour and relief. The full demo and its recording bank are packaged separately.
+
+## Close terrain with depth
+
+For the depth path, concatenate `soil.wgsl` with `relief.wgsl` and declare `@group(0) @binding(1) var tiles:texture_2d_array<f32>;`. The sand input is layer 9 of a 512 × 512 array. Each RGBA texel stores the height at four corners of a 5 mm cell, ordered (0,0), (1,0), (0,1), (1,1). Values decode as (channel − 0.5) × 0.0113635 metres. The two triangles split along u + v = 1. The close path uses the first surface crossing along the viewing ray and measures directional screening toward the sun. It fades with pixel footprint, camera distance and grazing angle.
+
+```wgsl
+let uv0 = p.xz + BED_AXIS * p.y;
+let gx = dpdx(uv0);
+let gy = dpdy(uv0);
+let foot = max(length(dpdx(p)),length(dpdy(p)));
+let h = resolveBed(p,normalize(eye-p),upwardNormal,sun,gx,gy,foot,
+                   distance(eye,p),limestoneMask,solidCover);
+let finish = matterGround(h.uv,gx,gy,vec2f(0.),limestoneMask,1.);
+let clip = viewProjection * vec4f(h.p,1.);
+let fragmentDepth = clamp(clip.z/clip.w,0.,1.);
+```
+
+Write the new depth through `@builtin(frag_depth)`. Use `h.n` for the base normal, `h.sun` for direct visibility and `h.ao` for contact occlusion. Mix sand with the finish using `solidCover` (0 for sand, 1 for solid). Supply a zero parallax offset to avoid applying displacement twice. Lateral silhouettes and deep depressions still belong in the underlying geometry. Mlaska 05 subdivides the shoreline and builds the footprint bowls, rims and ruts before applying the ray intersection.
+
+Run `python qa/bed-check.py` after the soil bake with NumPy, wgpu-py and an adapter. It checks 49,152 samples across four surface mixtures, using a synthetic sand field when the scene atlas is absent. The 95th percentile vertical residual must be less than 0.5 mm. This is a consistency test, not a measurement of real beach topography.
+
+## Preventing material changes during camera motion
+
+Keep a packed rock type and seed flat across each primitive. Run `python qa/rock-ids.py` to exercise perspective interpolation on sloping faces. On some GPUs a smoothly interpolated integer can land one floating-point step below its intended value. Applying floor at that point can select the previous texture layer. Take the integer part of a flat per-instance input and keep interpolated object coordinates in a separate varying. The 41-view check requires zero incorrect selections or same-face switches from the flat path.
