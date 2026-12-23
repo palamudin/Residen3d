@@ -4,7 +4,7 @@ Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node se
 
 ## Pikes Peak
 
-[Surface Shift 10](pikes-peak/) is the driving experiment. Drive the Virek 218 HT15 uphill or downhill. Ctrl switches between tarmac and persistent gravel. Press Z for the cockpit, hold X for the dust plume and press I to inspect damage. Trunks, yielding guardrails, breakaway posts, movable rocks and concrete blocks all respond to impacts. Launch with [Start-Pikes-Peak.cmd](pikes-peak/Start-Pikes-Peak.cmd) on Windows or run `python build.py` in that folder and open `dist/index.html`. The first build uses Python 3.9+. Rebuild when upgrading an existing checkout.
+[Surface Shift 12](pikes-peak/) is the driving experiment. [Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html) and choose **Quick Drive**, or use **Course** to pick a start on the map. The Virek 218 HT15 responds to wheel load, slip and loose material with synthesized sound and embedded recordings. Ctrl switches between tarmac and persistent gravel. Press Z for the cockpit, hold X for the dust plume and press I to inspect damage. Trunks, yielding guardrails, breakaway posts, movable rocks and concrete blocks all respond to impacts. Select **Benchmark → Run benchmark** for four alternating five-second legs and a single CSV. To build from source, use [Start-Pikes-Peak.cmd](pikes-peak/Start-Pikes-Peak.cmd) on Windows or run `python build.py` in that folder and open `dist/index.html`. The first build uses Python 3.9+. Rebuild when upgrading an existing checkout.
 
 ## Surface relief
 

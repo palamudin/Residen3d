@@ -1,16 +1,20 @@
-# Pikes Peak · Surface Shift 10
+# Pikes Peak · Surface Shift 12
+
+**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.74 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
+
+Open the downloaded file in a WebGPU browser and select **Quick Drive**. To host it yourself, serve this one file over HTTPS. It includes the car, road, renderer and sound. Click or press a key to enable audio.
 
 Drive the Virek 218 HT15 from the start line to the summit or from the summit down to the base. Turn back anywhere along the way. Tap **Ctrl** at any point. The road, grip, steering response, rolling resistance, suspension inputs, tyre sounds and debris change on the next update. The car keeps its speed, gear, steering, damage and position. Gravel tracks stay across surface changes, restarts, recovery and subsequent visits in the same browser. This edition uses an independent, inspectable JavaScript rigid-body model. No proprietary Tarmac drivechain or crash solver is included.
 
-Open **Esc** for Drive, Car setup, Graphics, Benchmark and Telemetry. The Telemetry tab shows wheel loads and contact patches at the instant you paused.
+Select **Quick Drive** to start Free Drive immediately at the base. **Course** opens the map. **Settings** collects car setup, camera, sound, HUD, track backups and graphics. **Benchmark** opens the automated run and **Telemetry** shows the car state. Press **Esc** while driving for the pause menu. Choose **Main menu** to return to the title. URLs with test options still open directly. Append `&menu` to open the title with those options applied. The Telemetry tab shows wheel loads and contact patches at the instant you paused.
 
 ## Free Drive
 
-Click **Free Drive** at the start or from the pause menu. **F** opens the same map. Pick a point on the line, drag the distance slider or select any of 34 named locations. Pick uphill or downhill and tarmac or gravel. At either endpoint the direction selector moves the start to the end that allows that direction. The orange arrow shows the selected heading. A blue dot shows the previous position. Press **Esc** to cancel without moving the car.
+Select **Course** or press **F**. Choose Free Drive or Timed stage, the lighting and your starting position. Press **Drive** to confirm. Pick a point on the line, drag the distance slider or select any of 34 named locations. Pick uphill or downhill and tarmac or gravel. At either endpoint the direction selector moves the start to the end that allows that direction. The orange arrow shows the selected heading. A blue dot shows the previous position. Press **Esc** to cancel without moving the car.
 
-**Continue in Free Drive** keeps the car and its damage when starting in place. Choosing a new start places a fresh car there. Both keep existing gravel tracks. Use **U** to turn around mid-course. After a clean forward arrival the car stops at the road boundary for 30 physics ticks, then faces the return leg at that same end. Damage and tyre state carry over. This is a stationary turnaround. Only the demo driver receives automatic approach braking. Crashes and reverse arrivals do not trigger a turn.
+Choosing Free Drive at your current position and direction keeps the car and its damage. Choosing a new start places a fresh car there. Both keep existing gravel tracks. Use **U** to turn around mid-course. After a clean forward arrival the car stops at the road boundary for 30 physics ticks, then faces the return leg at that same end. Damage and tyre state carry over. This is a stationary turnaround. Only the demo driver receives automatic approach braking. Crashes and reverse arrivals do not trigger a turn.
 
-Use **Esc → Timed stage** to switch back to a run that stops at the finish. Append `?free&gravel` for a free start at the base, or `?free&downhill&gravel&demo` to watch the continuous route from the summit. On a standard gamepad, Back opens the map, left and right move the selection by 100 m, A accepts and B cancels.
+Use **F → Timed stage → Drive** to switch back to a run that stops at the finish. Append `?free&gravel` for a free start at the base, or `?free&downhill&gravel&demo` to watch the continuous route from the summit. On a standard gamepad, Back opens the map, left and right move the selection by 100 m, A accepts and B cancels.
 
 ## Driver view and field of view
 
@@ -20,7 +24,15 @@ On WebGPU the original steering, pillars, binnacle and dash are part of the 3D b
 
 The WebGPU instrument cluster reads speed, RPM, gear and shift lights from the current car. The navigation unit draws the road from the route samples, with elevation and distance to the end in the current direction. Its graphics stay attached to the surface through deformation. The rotating thumb controls, paddles, stalks, vents, wipers and climate switches are modelled fittings. Use the keyboard or gamepad to control the car.
 
-**Esc → Car setup → Vertical FOV** sets each driving camera independently from 30° to 90°. Use **[** and **]** to adjust by 1° while moving. **Auto** restores the camera’s own lens, including speed response where applicable. Cockpit defaults to 66°. Settings persist in local storage when available. Look-back, inspection and mirror optics keep their own framing. Try `?cam=7&fov=66&gravel&s=10560&demo` for a cockpit run. The angle is vertical so wide displays show more road to either side.
+**Esc → Car setup → Vertical FOV** sets each driving camera independently from 30° to 90°. Use **[** and **]** to adjust by 1° while moving. **Auto** restores the camera’s own lens, including speed response where applicable. Cockpit defaults to 66°. A wider lens shifts the eye forward to keep the steering hub near 88% of screen height. The shift reaches 8.4 cm at 78° and stops at 12 cm around 84° to keep the wheel clear of the near plane. Lite keeps the dashboard overlay anchored at the bottom. Settings persist in local storage when available. Look-back, inspection and mirror optics keep their own framing. Try `?cam=7&fov=66&gravel&s=10560&demo` for a cockpit run. The angle is vertical so wide displays show more road to either side.
+
+## Sound
+
+Web Audio combines one engine loop, one gravel recording and five impact samples with a procedural six-cylinder firing pattern, intake, exhaust, turbo, transmission, air, tyre and chassis sounds. The six-cylinder voice is a sound design choice. The mix responds to RPM, throttle, shift cuts, wheel load, scrub, grit, damage and impact energy. Contacts pan left or right with the strike position. **Z** filters the mix inside the cabin. **G** from the cockpit plays one stone impact for each new windscreen fracture. **M** toggles mute and returns to the last volume. Set the level in **Settings → Car setup → Sound**. A click or key press may be required to enable audio.
+
+Recordings by domasx2, TinyWorlds and Kenney are embedded for offline use. See [Audio-LICENSE.txt](Audio-LICENSE.txt) for sources and CC0 credits. The TinyWorlds gravel grains are derived from a footstep recording. The tyre mix uses the load, fines, roughness and slip work at each contact. Compacted tracks sound quieter. Loose shoulders bias the spray toward the wheels on that side. Only the gravel bus softens the upper frequencies. Wheel-arch taps come from five 60 ms extracts. Full rock and glass hits still use their own recordings.
+
+The [comparison MP3](Pikes-Peak-12-Gravel-AB.mp3) plays the same ten seconds of simulation data through version 11 at the start and version 12 at 10.5 seconds. Both passes change to gravel at 1.25 s, pull the handbrake at 4.45 s, switch into the cockpit at 6.5 s and return to asphalt at 8.7 s. Both use the same gain.
 
 ## Glass
 
@@ -89,8 +101,11 @@ Use **Ctrl** for gravel, **V** then **C** for the rear wheel. Under **Esc → Gr
 
 ### Measuring a run
 
-**T** pauses with the latest 4,096 draws after a 0.7 s warm-up. **Run 20 s test** drives from the current position, warms up for 2.5 seconds and pauses after at least 20 seconds of measured intervals. Driving input takes over steering and pedals. A manual pause interrupts the test. Changes to surface, renderer, output dimensions, light or graphics quality start a new sample. Stay in the foreground. The demo uses the current road and leaves real tracks. For repeatable timing, keep the camera, light, starting position and initial road condition the same.
+Choose **Benchmark → Run benchmark**. The automatic driver starts in the forest at 688 m by default. After 2.5 seconds of warm-up, the same car runs for 20 measured seconds. Tarmac and gravel alternate every five seconds. The driver, car dynamics and frame log carry through all three changes. Results open on the first completed interval at or after 20 seconds. The four summaries report actual frame rates for each leg. CSV rows include the surface and leg number. These legs follow different bends and speeds. Use the fixed comparisons below for matched scenery.
 
+Select the starting surface or a fixed surface, starting station, direction, camera, light and graphics before running. The graphics controls are shared with Settings. The run resets the car and roadside objects, uses automatic gears and leaves the gravel tracks intact. Steer, use a pedal or press P to take over. Esc interrupts the timed run. **T** pauses a regular drive with the last 4,096 draws after a 0.7 s warm-up. Changes to surface outside the programmed switches, output size, light or graphics start a new sample. Keep the page in the foreground.
+
+* Use `?bench&mixed&tarmac&s=688` for the alternating run. Omitting `mixed` gives a single-surface run.
 * Use `?bench&s=10700&cam=4` for a gravel run looking back toward the dust. Append `&fullDust` for full resolution, `&clear` for no air rendering or `&tarmac` for the sealed road.
 * The graph groups draws into columns and retains the longest interval per column. The line marks 8.33 ms at 120 Hz. The horizontal axis follows draw order. Orange columns exceed 12.5 ms.
 * Frame intervals use browser animation timestamps on callbacks that submitted a frame, including gaps from a busy renderer. No physics-time clamp applies. The monitor's actual presentation schedule is outside this measurement. The average divides frame count by elapsed interval time. The 1% low uses the reciprocal of the mean of the longest 1% of intervals, rounded up to at least one draw.
@@ -98,9 +113,9 @@ Use **Ctrl** for gravel, **V** then **C** for the rear wheel. Under **Esc → Gr
 * **Save CSV** writes per-draw timings, station, vehicle speed, view, light, counted callbacks, physics steps, active sources, draw counts, relief passes and GPU stages. Camera 7 is the cockpit and 8 is temporary look-back. The CSV includes actual vertical FOV, body roll, lateral g, rack angle, tyre contact count and all four wheel loads. Mirror time is listed separately when WebGPU pass timing is available. Dust levels 0, 1 and 2 are off, half and full. The CSV includes preset, actual dimensions, quality settings and the per-frame sdf_pines count. Data remains local.
 * `gpu_bounce_ms` measures indirect lighting and forest shafts. `shadow_update` records reuse (0), rebuild (1), partial update (2) or forced full redraw (3). `shadow_area` is the fraction of the static map written. `gpu_shadows_ms` includes the moving car. `gpu_vehicle_shadow_ms` is that subset and `gpu_probe_ms` covers the tree reflection pass. `sdf_parts` counts submitted proxy quads, including padding. `prior_in_flight` counts previous pending submissions. `completion_callback_ms` includes queue and browser scheduling time. A late callback alone cannot establish GPU cost. Use GPU span for the 8.33 ms target at 120 Hz and check frame intervals separately.
 
-## Run
+## Build from source
 
-Rebuild the compact test with `python build.py` (Python 3.9+ with no external packages). It checks the output against 10,000,000 bytes. Use `python build.py --full` to embed the precomputed road and the original car stream for faster cold starts. Both commands write `dist/index.html`.
+The [standalone page](index.html) is the compact release build. Rebuild the compact test with `python build.py` (Python 3.9+ with no external packages). It checks the output against 10,000,000 bytes. Use `python build.py --full` to embed the precomputed road and the original car stream for faster cold starts. Both commands write `dist/index.html`.
 
 When upgrading a source checkout, rebuild once to replace any earlier distribution. The Windows launcher builds the game if the page is missing. From the project directory on Windows, run **Start-Pikes-Peak.cmd**. It serves only the built page over loopback on port 8769, with an available local port as backup. Keep its window open. The launcher holds a copy of the page, so restart it after a rebuild.
 
@@ -112,7 +127,7 @@ You can also open **dist/index.html** directly in a current desktop browser, or 
 | --- | --- |
 | W / S or up / down | Throttle and brake. Hold brake at rest for reverse in automatic. |
 | A / D or left / right | Steer. For a U-turn, move to the outer edge and use full lock at walking pace. |
-| F or gamepad Back | Pick a Free Drive start on the full route |
+| F or gamepad Back | Open the course map and set up a free drive or stage |
 | U or D-pad down | Stop and turn in place. At a timed stage starting line, switch to a fresh run from the other end. |
 | Ctrl or the surface button | Switch between tarmac and old gravel |
 | Space | Pull the handbrake |
@@ -126,7 +141,7 @@ You can also open **dist/index.html** directly in a current desktop browser, or 
 | P | Demo driver. Any steering or pedal input takes over. |
 | R | Recover and repair in place. Keep elapsed time and ruts. |
 | Esc | Pause, choose direction, starting point, steering assist, lighting, camera, gearbox or resolution |
-| T, H and M | Pause with telemetry, toggle HUD and toggle sound |
+| T, H and M | Open Benchmark, toggle HUD and toggle sound |
 | Standard gamepad | Left stick, triggers, A handbrake, B recover, hold X to look back, D-pad right for the next camera, Y surface, bumpers to shift, Start to pause |
 
 Only the map, speed and gear stay visible after driving starts. Controls on touchscreens disappear as you set off. The same regions respond to input, and tapping the top-right corner pauses the game. Audio starts after a keyboard or pointer gesture. The launcher requires Windows PowerShell. Standard browser gamepads are supported. There is no wheel calibration or force feedback in this build.
@@ -183,6 +198,8 @@ Open **Esc → Gravel tracks**. The storage indicator reports whether the browse
 * **Lite** shares the road, contact history and handling. It uses a software surface renderer, pre-rendered body angles and projected wheels, with the 3D mesh for damaged cars and inspection. It simplifies the lighting, terrain, vegetation and car. On a device without hardware WebGPU the credit reads Lite. Use `?lite` to request it or `?gpu` to permit a software WebGPU adapter for diagnostics. Press T to see the renderer, any fallback reason and draw cadence.
 
 ## Rebuild and test
+
+Run `node audio-test.cjs` with Playwright and its Chromium installed, or use `CHROME_BIN` to specify a Chrome executable. The offline render checks stereo balance, surface contrast, cockpit damping, glass, peak levels, pause and mute. The menu test runs both surface orders through the actual game clock with a stubbed renderer. It expects 2,400 intervals at simulated 120 Hz, 600 per leg. Hardware performance must be measured in the game.
 
 Run `python build.py` with Python 3.9+ in this directory. The precomputed assets include the full HT15 game mesh and bindings. Run `node structure-test.cjs` to check the panel bindings, impact zones, collision envelope, cutaways and repair. Run `node source/aggregate.cjs` before rebuilding to regenerate the road textures. The older materials script also writes the pavement file. If used to regenerate the load table, follow it with the aggregate script.
 

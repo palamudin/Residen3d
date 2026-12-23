@@ -26,6 +26,39 @@ close(Math.atan(shot().angle)*360/Math.PI,66);
 const dot=(u,v)=>u.reduce((a,c,i)=>a+c*v[i],0);
 const {eye,p,x,y,f}=shot(),d=eye.map((v,i)=>v-p[i]);
 close(dot(d,x),-.38);close(dot(d,y),1.173);close(dot(d,f),-.135);
+// Project a point in the actual steering column frame through the shared
+// WebGPU / Lite eye. A larger vertical FOV must not move the seat backwards.
+function project(r,px,py,pz){
+ const q=r.p.map((v,i)=>v-r.eye[i]+px*r.x[i]+py*r.y[i]+pz*r.f[i]);
+ const depth=dot(q,r.aim);
+ return {depth,y:.5-.5*dot(q,r.top)/(depth*r.angle)}
+}
+const hub=r=>project(r,-.38,.877,.331);
+const defaultHub=hub(shot()),reference=shot();
+let last=-.135;
+for(let fov=30;fov<=90;fov++){
+ cam.fov=fov;
+ const r=shot(),v=r.eye.map((n,i)=>n-r.p[i]),forward=dot(v,r.f);
+ close(dot(v,r.x),-.38);close(dot(v,r.y),1.173);close(dot(r.aim,reference.aim),1);
+ if(fov<=66)close(forward,-.135);
+ else{
+  assert(forward>=last-1e-8&&forward<=-.015+1e-8);
+  if(fov<=84)close(hub(r).y,defaultHub.y);
+  assert(hub(r).y>.84&&hub(r).y<.89);
+  assert(project(r,-.38,0,20).y<.5);
+ }
+ last=forward
+}
+close(last,-.015);
+const wide=shot();
+for(let i=0;i<base.length;i+=10)if(base[i+9]===16.25){
+ assert(project(wide,base[i],base[i+1],base[i+2]).depth>.085)
+}
+for(const flags of [{rear:true},{rear:true,mirror:true},{inspect:true}]){
+ const view=fov=>rig(car,{...cam,...flags,fov},false,0);
+ assert.deepEqual(view(90),view(0))
+}
+cam.fov=0;assert.deepEqual(shot(),reference);
 for(let mode=0;mode<8;mode++){
  cam.mode=mode;
  for(const fov of [30,61,90]){cam.fov=fov;close(Math.atan(shot().angle)*360/Math.PI,fov)}
@@ -44,6 +77,10 @@ for(const mode of [7,1,2,5,6,0,3,4]){
    if(mode===7){
     close(dot(offset,r.x),-.38);close(dot(offset,r.y),1.173);close(dot(offset,r.f),-.135);
     assert(dot(r.top,r.y)>.99);
+    const expanded=rig(car,{...cam,fov:90},false,0);
+    close(dot(expanded.eye.map((v,i)=>v-r.eye[i]),r.f),.12);
+    close(hub(expanded).y,hub(wide).y);
+    close(dot(expanded.top,r.top),1);
     const mirror=rig(car,{rear:true,mirror:true,mode:2},false,0);
     assert(dot(mirror.top,r.y)>.99&&dot(mirror.aim,r.f)<-.99)
    }

@@ -65,6 +65,7 @@ function rig(car,cam,gravel,time){
   view.eye=eye
  }
  let eye,aim,angle=drivingLens(cam.mode,car.speed);
+ const manual=cam.fov>0&&!cam.rear&&!cam.mirror&&!cam.inspect?Math.tan(lim(cam.fov,30,90)*Math.PI/360):0;
  const chase=!cam.mode||cam.mode===3||cam.mode===4;
  if(cam.mirror){
   // A rigid rear mount keeps the glass aligned with the cabin in a roll.
@@ -120,8 +121,18 @@ function rig(car,cam,gravel,time){
   target[1]+=(.30+(high?.47:0)+.16*rise(bearing)*(1-lim(Math.abs(orbit)*1.3)));
   aim=Vnorm(Vsub(target,eye))
  }else if(cam.mode===7){
-  eye=Vadd(p,Vadd(Vmul(x,-.38),Vadd(Vmul(y,1.173+wobble*.09),Vmul(f,-.135))));
-  aim=Vnorm(Vadd(f,Vmul(y,-.108)));
+  const height=1.173,seat=-.135,tilt=.108;
+  let advance=0;
+  if(manual>angle){
+   // Keep the steering hub at its original screen height. In cabin space
+   // the pitched lens sees (drop - tilt*reach)/(reach + tilt*drop).
+   // Invert that slope for the wider lens, stopping clear of the column.
+   const reach=.331-seat,drop=height-.877;
+   const slope=(drop-tilt*reach)/(reach+tilt*drop)*manual/angle;
+   advance=lim(reach-drop*(1-tilt*slope)/(slope+tilt),0,.12)
+  }
+  eye=Vadd(p,Vadd(Vmul(x,-.38),Vadd(Vmul(y,height+wobble*.09),Vmul(f,seat+advance))));
+  aim=Vnorm(Vadd(f,Vmul(y,-tilt)));
  }else if(cam.mode===6){
   eye=Vadd(p,Vadd(Vmul(x,1.39),Vadd(Vmul(y,.45+wobble*.24),Vmul(f,-.42))));
   aim=Vnorm(Vadd(Vmul(f,-1),Vadd(Vmul(x,-.11),Vmul(y,-.318))));
@@ -137,11 +148,7 @@ function rig(car,cam,gravel,time){
   const hubs=car.structure.hubs,a=cam.mode===5?3:9;
   eye=Vadd(eye,Vadd(Vmul(x,hubs[a]),Vadd(Vmul(y,hubs[a+1]),Vmul(f,hubs[a+2]))))
  }
- // Vertical field of view is independent of boom distance. Preserve the
- // dedicated mirrors, rear lens and manual inspection.
- if(cam.fov>0&&!cam.rear&&!cam.inspect){
-  angle=Math.tan(lim(cam.fov,30,90)*Math.PI/360)
- }
+ if(manual)angle=manual;
  const inCar=cam.mode===7&&!cam.rear&&!cam.inspect;
  const mounted=cam.mirror||!cam.rear&&!cam.inspect&&!chase;
  const right=Vnorm(cross3(aim,mounted?y:[0,1,0])),top=cross3(right,aim);

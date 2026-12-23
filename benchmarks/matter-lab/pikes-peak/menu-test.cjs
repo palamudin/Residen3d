@@ -6,7 +6,7 @@ const nodes=new Map(),events={},noop=()=>{};
 const classes=()=>{const s=new Set;s.remove=k=>s.delete(k);s.toggle=(k,f)=>f?s.add(k):s.delete(k);return s};
 let drawMap=0;
 const map=new Proxy({clearRect:()=>drawMap++},{get:(o,k)=>o[k]||noop});
-const stub=()=>({textContent:'',setAttribute:noop,style:{},options:[],add(p){this.options.push(p)},classList:classes(),querySelector:()=>({setAttribute:noop}),getContext:()=>map,focus:noop,blur:noop,previousElementSibling:{},firstElementChild:{style:{}},setPointerCapture:noop});
+const stub=()=>({textContent:'',setAttribute:noop,appendChild(el){el.parentNode=this},style:{},options:[],add(p){this.options.push(p)},classList:classes(),querySelector:()=>({setAttribute:noop}),getContext:()=>map,focus:noop,blur:noop,previousElementSibling:{},firstElementChild:{style:{}},setPointerCapture:noop});
 for(const id of ids){let o=stub();o.hidden=new RegExp('id="'+id+'"[^>]*hidden').test(html);o.value=html.match(new RegExp('id="'+id+'"[^>]*value="([^"]+)"'))?.[1];nodes.set(id,o)}
 const get=id=>{assert(nodes.has(id),'Missing node '+id);return nodes.get(id)};
 const touches=['KeyA','KeyD','Space','KeyS','KeyW'].map(key=>({...stub(),dataset:{key}}));
@@ -14,7 +14,7 @@ const presets=['Grip','Balance','Drift'].map(tune=>({...stub(),dataset:{tune}}))
 let fn,document={body:stub(),getElementById:get,querySelectorAll:s=>s==='[data-tune]'?presets:touches,addEventListener:noop};
 const mem={load:async()=>{},flush:noop,tick:noop};
 let shown,pick; const globals={makeCourseMap:(el,cb)=>{pick=cb;return noop},gritBuffer:new Uint8Array(2048*1024),atob,btoa,requestAnimationFrame:f=>fn=f,console,performance,navigator:{},setTimeout,clearTimeout,URLSearchParams,Option:function(a,b){this.value=b},window:{addEventListener:(n,f)=>events[n]=f},document,location:{search:'?lite&gravel&s=242'},devicePixelRatio:1,innerWidth:1200,innerHeight:830,localStorage:{setItem:noop,getItem:noop},createMemory:()=>mem,MotorAudio:class{start(){} update(){}},packed:{},liteURL:'',makeLite:async()=>({render:(v,w,h,cameraCar,lens)=>{shown={...lens};return {calls:81,trees:475}},dust:{air:[],bits:[],tick:noop,clear:noop}})};
-const code=['route','dem','table','world','frame','structure','physics','pilot','roadend','pacing','renderer','telemetry'].map(x=>src(x+'.js')).join('\n')+';\n'+src('game.js').replace(' const assets={};',' globalThis.test={car,cam,pace,get mode(){return [freeDrive,selecting,paused,gravel,finished]},get direction(){return targetDir}};const assets={};');
+const code=['route','dem','table','world','frame','structure','physics','pilot','roadend','pacing','renderer','telemetry'].map(x=>src(x+'.js')).join('\n')+';\n'+src('game.js').replace(' const assets={};',' globalThis.test={car,cam,pace,get mode(){return [freeDrive,selecting,paused,gravel,finished]},get direction(){return targetDir},get pilot(){return pilot}};const assets={};');
 const key=code=>events.keydown({code,preventDefault:noop});
 async function launch(q){
  Object.assign(globals,{location:{search:q}});
@@ -51,7 +51,7 @@ async function run(q){
  const change=(id,v)=>{get(id).value=String(v);get(id).onchange()};
  change('richDetail',0);change('shadowCache',0);eq(state.cam.preset,'Custom');
  eq(get('shadowSize').value,'8192');
- const conf=JSON.parse(saved['peak-graphics-10']);eq(conf.rich,0);eq(conf.cache,0);
+ const conf=JSON.parse(saved['peak-graphics-11']);eq(conf.rich,0);eq(conf.cache,0);
  state=await run('?s=610');eq(state.cam.preset,'Custom');eq(state.cam.graphics.rich,0);eq(state.cam.graphics.cache,0);
  state=await run('?s=610&preset=Ultra&rich=0&cache=1&scale=125');eq(state.cam.preset,'Custom');eq(state.cam.graphics.rich,0);eq(state.cam.graphics.cache,1);eq(state.cam.scale,125);
  state=await run('?s=610&preset=Ultra&cache=9&rich=4&demo');eq(state.cam.preset,'Ultra');eq(state.cam.graphics.cache,1);eq(state.cam.graphics.rich,1);
@@ -79,8 +79,34 @@ async function run(q){
  get('tele').onclick();
  change('shadowCache',0);eq(state.pace.report().count,0);eq(get('renderNumbers').textContent,'');
  saved['peak-graphics-08']=JSON.stringify({shadow:1024,trees:0,light:0,sky:0,mirror:0,road:0,post:0,fog:0,air:1,scale:100});
- delete saved['peak-graphics-10'];
+ delete saved['peak-graphics-11'];
  state=await run('');eq(state.cam.preset,'Low');eq(state.cam.graphics.cache,1);eq(state.cam.graphics.rich,0);eq(get('gpuOptions').hidden,false);
+ eq(get('launch').hidden,false);eq(state.mode[2],true);
+ const act=id=>get(id).onclick();
+ act('settings');eq(get('setupPage').hidden,false);act('tabGraphics');eq(get('graphics').parentNode,get('graphicsPage'));
+ act('homeBack');act('course');eq(get('explore').hidden,false);act('fromTop');eq(state.direction,-1);
+ key('Escape');eq(get('launch').hidden,false);eq(state.car.s,0);
+ act('quick');eq(state.mode.join(','),'true,false,false,false,false');eq(state.pilot,false);
+ key('Escape');act('mainMenu');act('course');get('courseMode').selectedIndex=1;
+ act('fromTop');get('courseLight').selectedIndex=1;get('freeRoad').selectedIndex=1;act('startFree');
+ eq(state.mode.join(','),'false,false,false,true,false');eq(state.cam.light,1);eq(state.car.direction,-1);
+ key('Escape');act('mainMenu');act('bench');eq(get('graphics').parentNode,get('benchGraphics'));
+ get('benchCamera').selectedIndex=8;get('benchStartAt').selectedIndex=0;
+ for(let parity=0;parity<2;parity++){
+  get('benchPlan').selectedIndex=parity;act('sampleRun');
+  eq(state.car.s,688);eq(state.pilot,true);eq(state.cam.mode,7);
+  const begin=t+100;for(let i=0;i<=2700;i++)fn(begin+1000*i/120);
+  t=begin+22500;
+  const r=state.pace.report();
+  eq(r.done,true);eq(r.mixed,true);eq(r.count,2400);
+  eq(state.pilot,false);eq(state.mode[2],true);eq(get('timings').hidden,false);
+  eq(get('legResults').hidden,false);assert(state.car.s>930);
+  for(const [i,row] of r.list.entries()){
+   eq(row.phase,1+Math.floor(i/600));eq(row.surface,((row.phase+parity)%2)?'Tarmac':'Gravel')
+  }
+ }
+ act('sampleRun');fn(t+=8.34);key('KeyW');eq(state.pilot,false);eq(state.pace.running,false);
+ console.log('Title, course cancel, free drive, timed descent, shared graphics, handoff and both 2400-frame mixed runs passed');
  state=await run('?lite');eq(state.cam.preset,'Lite');eq(get('gpuOptions').hidden,true);
  console.log('Presets, overrides, URL, persistence, timing reset, 08 migration, telemetry and Lite passed')
 })().catch(e=>{console.error(e);process.exitCode=1})

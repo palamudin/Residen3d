@@ -12,6 +12,41 @@
  const report=async(str,p)=>{label('status',str);$('progress').style.width=(p|| (str.startsWith('Building')?48:78))+'%';await new Promise(ok=>setTimeout(ok,20))};
  // Map selection is a preview. Nothing on the car or the road changes until
  // the driver accepts. Pausing at an arbitrary station keeps exact precision.
+ let home=false,homeItem=0;
+ const items=['quick','course','settings','bench','meters'];
+ function focusHome(i){
+  homeItem=(i+items.length)%items.length;
+  $(items[homeItem]).focus({preventScroll:true})
+ }
+ function titleScreen(){
+  if(!paused)pause(true);
+  gradePrompt(false);home=true;
+  $('overlay').classList.add('atHome');
+  $('panel').hidden=$('explore').hidden=$('resume').hidden=true;
+  $('homeBack').hidden=$('launch').hidden=false;
+  focusHome(homeItem)
+ }
+ function homeAction(i){
+  homeItem=i;
+  if(i===0){
+   freeDrive=true;demo(false,true);
+   if(started||finished||car.wrecked){road.resetObstacles?.();reset(0,false,1)}else pause(false);
+   startDrive();return
+  }
+  $('launch').hidden=true;
+  if(i===1){openCourse();return}
+  $('panel').hidden=false;pauseActions();
+  showPage([0,0,1,3,4][i],true)
+ }
+ for(const [i,id] of items.entries()){
+  $(id).onclick=()=>{wake();homeAction(i)};
+  $(id).onkeydown=e=>{
+   const n={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:items.length-1}[e.key];
+   if(n!==undefined){e.preventDefault();focusHome(n)}
+  }
+ }
+ $('homeBack').onclick=titleScreen;
+ $('mainMenu').onclick=()=>{homeItem=0;titleScreen()};
  let freeDrive=params.has('free'),selecting=false,drawCourse=null;
  let targetS=0,targetDir=1,backToPause=false;
  const landmarkStation=i=>i===LANDMARKS.length-1?END:LANDMARKS[i][0];
@@ -29,14 +64,15 @@
   for(const [name,s] of [['fromBase',0],['fromCar',car.s],['fromTop',END]]){
    $(name).setAttribute('aria-pressed',s===targetS&&(name!=='fromCar'||(s>0&&s<END)))
   }
-  label('startFree',driveHere()&&started?'Continue in Free Drive':'Start Free Drive');
+  label('courseNote',$('courseMode').selectedIndex===1?'Drive to the finish in the selected direction. Starting a timed stage resets the car.':
+   driveHere()&&started?'Continue here with your current car and damage, or choose a new starting point.':'Drive both ways without a finish screen. The car stops and turns back at either end.');
   drawCourse(targetS,targetDir,car.s)
  }
  function openCourse(){
   if(!ready||examining||selecting||!$('confirmGrade').hidden)return;
   backToPause=paused;
   if(!paused)pause(true);
-  selecting=true;
+  selecting=true;$('launch').hidden=true;
   $('panel').hidden=true;$('explore').hidden=false;
   if(!drawCourse){
    drawCourse=makeCourseMap($('courseMap'),s=>locate(s));
@@ -44,6 +80,7 @@
    $('freePoint').options[0].disabled=true;
    LANDMARKS.forEach(([s,name],i)=>$('freePoint').add(new Option(name+' · '+txtDist(s)+' km',landmarkStation(i))))
   }
+  $('courseMode').selectedIndex=0;$('courseLight').selectedIndex=cam.light;
   $('freeRoad').selectedIndex=+gravel;
   locate(car.s,car.direction);
   $('explore').scrollTop=0;$('startFree').focus({preventScroll:true})
@@ -53,15 +90,17 @@
  }
  function cancelCourse(){
   leaveCourse();
-  if(!backToPause)pause(false);
-  else $('chooseFree').focus({preventScroll:true})
+  if(home)titleScreen();
+  else if(!backToPause)pause(false);
+  else $(activePage?menuTabs[activePage]:'chooseFree').focus({preventScroll:true})
  }
  function launchFree(){
   if(!selecting)return;
-  leaveCourse();freeDrive=true;
+  leaveCourse();freeDrive=$('courseMode').selectedIndex!==1;
+  cam.light=$('light').selectedIndex=$('courseLight').selectedIndex;
   const loose=$('freeRoad').selectedIndex===1;
   if(loose!==gravel)surface(loose,true);
-  if(driveHere()){
+  if(freeDrive&&driveHere()){
    demo(false,true);
    pause(false)
   }else reset(targetS,false,targetDir);
@@ -75,6 +114,7 @@
  $('fromBase').onclick=()=>locate(0);
  $('fromCar').onclick=()=>locate(car.s,car.direction);
  $('fromTop').onclick=()=>locate(END);
+ $('courseMode').onchange=()=>locate(targetS);
  $('freePoint').onchange=()=>locate(+$('freePoint').value);
  $('distance').oninput=()=>{
   const s=+$('distance').value;locate(s>=Math.floor(END)?END:s)
@@ -135,25 +175,39 @@
  }
  function demo(v=!pilot,silent=false){
    if(v&&car.wrecked)return;
+   if(!v&&pace.running)pace.stop();
    pilot=v;$('demo').classList.toggle('active',v);$('demo').setAttribute('aria-pressed',v);
    $('demo').querySelector('use').setAttribute('href',v?'#wheel':'#play');
    $('demo').querySelector('span').textContent=v?'Take over':'Demo drive';
    if(!silent)msg(v?'Demo on  ·  Steer to take over':'Manual control');
    if(v){startDrive();held.clear();touch.clear();auto=true;$('gearing').selectedIndex=0;shift=0}
  }
- function audio(){muted=!muted;$('speaker').setAttribute('href',muted?'#quiet':'#sound');$('audio').setAttribute('aria-pressed',muted);msg(muted?'Sound off':'Sound on');motor.update(car,gravel,.016,paused,muted)}
+ let volumeStep=0;
+ function audio(){
+   muted=!muted;$('soundSetting').selectedIndex=muted?4:volumeStep;
+   if(!muted)wake();
+   $('speaker').setAttribute('href',muted?'#quiet':'#sound');$('audio').setAttribute('aria-pressed',muted);msg(muted?'Sound off':'Sound on');motor.update(car,gravel,.016,paused,muted,cam.mode===7&&!lookingBack())}
  function readPacing(){
    const a=pace.report(),fixed=(n,d=2)=>Number.isFinite(n)?n.toFixed(d):'—';
    label('runWindow',a.count?(a.done?'Test   ·   ':'')+fixed(a.seconds,1)+' s   ·   '+a.count.toLocaleString('en-US')+(a.count===1?' frame':' frames'):'No samples');
    label('deviceLabel',a.scenario||[(hasGPU?'WebGPU':'Lite'),screen.width+'×'+screen.height,' · ',gravel?'Gravel':'Tarmac'].join(' '));
    label('paceRate',fixed(a.fps,1));label('paceLow',fixed(a.slow,1));label('pace99',fixed(a.p99));
-   $('sampleRun').disabled=finished||!!car.wrecked;
+   $('sampleRun').disabled=false;
+   label('benchQuality',cam.preset+' · '+cam.scale+'%');
+   $('legResults').hidden=!a.count||!a.mixed;
+   if(a.count&&a.mixed){
+    const legs=Array.from({length:4},()=>({ms:0,n:0,road:''}));
+    for(const row of a.list){
+     const l=legs[row.phase-1];l.ms+=row.interval;l.n++;l.road=row.surface
+    }
+    $('legResults').innerHTML=legs.map((l,i)=>'<span class="'+(l.road==='Gravel'?'dirt':'')+'">'+i*5+'–'+(i+1)*5+' s &nbsp; '+l.road+'<b>'+(l.n?fixed(1000*l.n/l.ms,1)+' FPS':'—')+'</b></span>').join('')
+   }
    $('exportRun').disabled=!a.count;
    const c=$('pacingGraph'),ctx=c.getContext('2d');
    c.hidden=!a.count;
    if(!a.count){
     label('paceNumbers','Drive for a few seconds or start a timed run.');
-    label('renderNumbers','');label('passSummary','');return
+    label('renderNumbers','');label('passSummary',hasGPU?'Pass timings appear after a run on devices that support timestamps.':'GPU timings unavailable in Lite mode');return
    }
    label('paceNumbers',[
     'Median '+fixed(a.p50)+'   ·   P95 '+fixed(a.p95)+'   ·   Max '+fixed(a.worst)+' ms',
@@ -186,15 +240,29 @@
    ctx.fillStyle='#111720f5';ctx.fillRect(0,cut-30,194,29);
    ctx.fillStyle='#ffe2b2';ctx.font='bold 21px sans-serif';ctx.fillText('120 Hz  ·  8.33 ms',7,cut-8);
  }
- function sampleRun(){
-   if(!ready||finished||car.wrecked)return;
+ function sampleRun(mixed=false){
+   if(!ready)return;
    if(paused)pause(false);
-   demo(true,true);pace.reset(true)
+   freeDrive=true;
+   demo(true,true);pace.reset(true,mixed)
  }
- $('sampleRun').onclick=sampleRun;
+ $('benchPlan').onchange=()=>label('timingNote',$('benchPlan').selectedIndex<2?
+   '2.5 s warm-up, then four 5 s legs. Steer or brake to take over.':
+   '2.5 s warm-up, then one 20 s run. Steer or brake to take over.');
+ $('sampleRun').onclick=()=>{
+   if(!ready)return;
+   wake();
+   const plan=$('benchPlan').selectedIndex||0;
+   const station=[688,5930,10700,car.s][$('benchStartAt').selectedIndex||0];
+   const dir=station===0?1:station===END?-1:$('benchDir').selectedIndex===1?-1:1;
+   if($('benchLight').selectedIndex>0)cam.light=$('light').selectedIndex=$('benchLight').selectedIndex-1;
+   if($('benchCamera').selectedIndex>0)lensMode($('benchCamera').selectedIndex-1,true);
+   road.resetObstacles?.();reset(station,false,dir);surface(!!(plan%2),true);
+   sampleRun(plan<2)
+ };
  $('exportRun').onclick=()=>{
    const url=URL.createObjectURL(new Blob([pace.csv()],{type:'text/csv'})),a=document.createElement('a');
-   a.href=url;a.download='Pikes-Peak-10-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+   a.href=url;a.download='Pikes-Peak-12-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
  };
  // Menu changes are event-driven. Driving frames never build tables or charts.
  const menuTabs=['tabDrive','tabSetup','tabGraphics','tele','tabTelemetry'];
@@ -224,14 +292,22 @@
  }
  function showPage(index,focus=false){
    if(index!==activePage&&!$('confirmGrade').hidden)gradePrompt(false);
+   if(home&&index===0){titleScreen();return}
    activePage=index;
+   if(home){
+    label('title',index<3?'Settings':index===3?'Benchmark':'Telemetry');
+    label('summary',index<3?'Virek 218 HT15  ·  Driver and display':index===3?'Pikes Peak  /  Frame pacing':'Virek 218 HT15  /  Live readings')
+   }
+   // One copy of all renderer controls keeps benchmark and setup in sync.
+   const target=$(index===3?'benchGraphics':'graphicsPage');
+   if($('graphics').parentNode!==target)target.appendChild($('graphics'));
    for(let i=0;i<pages.length;i++){
     const tab=$(menuTabs[i]);
     tab.setAttribute('aria-selected',String(i===index));tab.tabIndex=i===index?0:-1;
     $(pages[i]).hidden=i!==index
    }
    $('menuBody').scrollTop=0;
-   $('graphics').open=index===2;
+   $('graphics').open=index===2||index===3;
    $('telemetry').hidden=index!==4;
    if(index===2){redraw=true}
    if(index===3){
@@ -248,7 +324,7 @@
    $(id).onclick=()=>showPage(i,true);
    $(id).onkeydown=e=>{
     const to={ArrowLeft:(i+4)%5,ArrowRight:(i+1)%5,Home:0,End:4}[e.key];
-    if(to!==undefined){e.preventDefault();showPage(to,true)}
+    if(to!==undefined){e.preventDefault();showPage(home&&to===0?(e.key==='ArrowLeft'?4:1):to,true)}
    }
  }
  function tele(){
@@ -311,11 +387,16 @@
    if(examining)exitInspection();
    if(!ready)return;
    if(finished&&!v){road.resetObstacles?.();reset(car.s===0?0:END,false,car.s===0?1:-1);return}
+   if(!v&&home){
+    home=false;$('overlay').classList.remove('atHome');
+    $('launch').hidden=$('homeBack').hidden=true;
+    $('panel').hidden=$('resume').hidden=false
+   }
    if(v&&!pace.running)pace.pause();else pace.stop();
    paused=v;if(v)syncFov();controlsOff();gradePrompt(false);carry=0;last=0;redraw=true;
    $('overlay').hidden=!v;$('hud').hidden=!hud||v;$('touch').hidden=v;showPage(0);
    $('notice').style.opacity=0;
-   motor.update(car,gravel,.016,v,muted);
+   motor.update(car,gravel,.016,v,muted,cam.mode===7&&!lookingBack());
    if(!v)return;
    memory.flush();
    label('title',finished?(car.s===0?'Base reached':'Summit reached'):car.wrecked?'Car overturned':freeDrive?'Free Drive paused':'Stage paused');
@@ -350,7 +431,7 @@
    car.wheels.forEach((a,i)=>{a.set=wheels[i].set;a.pressure=wheels[i].pressure});
    settleRoad();msg(car.direction===1?'Facing uphill':'Facing downhill')
  }
- function toggleHUD(){hud=!hud;$('hud').hidden=!hud;document.body.classList.toggle('hudOff',!hud);lastMeter=-1;redraw=true}
+ function toggleHUD(){hud=!hud;$('hudSetting').selectedIndex=+!hud;$('hud').hidden=paused||!hud;document.body.classList.toggle('hudOff',!hud);lastMeter=-1;redraw=true}
  function drawMap(t){
    const dir=car.direction;
    if(!driving){
@@ -455,6 +536,16 @@
    }
    pad.last=p.buttons.map(b=>b.pressed);return
   }
+  if(home){
+   if(!$('confirmGrade').hidden){if(pressed(1))gradePrompt(false)}
+   else if(!$('launch').hidden){
+    if(pressed(12)||pressed(13))focusHome(homeItem+(pressed(13)?1:-1));
+    if(pressed(0)||pressed(9))homeAction(homeItem);
+    else if(pressed(8))homeAction(1)
+   }else if(pressed(1)||pressed(9))titleScreen();
+   else if(pressed(0)&&activePage===3)$('sampleRun').onclick();
+   pad.last=p.buttons.map(b=>b.pressed);return
+  }
   if(pressed(9))pause();
   if(pressed(8)&&!examining&&$('confirmGrade').hidden)openCourse();
   if(!paused){
@@ -478,6 +569,12 @@
     if(e.code==='Escape'||(e.code==='KeyF'&&!e.ctrlKey)){
      e.preventDefault();if(!e.repeat)cancelCourse()
     }
+    return
+   }
+   if(home&&!$('confirmGrade').hidden&&e.code==='Escape'){e.preventDefault();gradePrompt(false);$('grade').focus();return}
+   if(home&&$('confirmGrade').hidden&&!e.ctrlKey){
+    if(e.code==='Escape'){e.preventDefault();if(!e.repeat)titleScreen();return}
+    if(e.code==='KeyF'||e.code==='KeyT'){e.preventDefault();if(!e.repeat)homeAction(e.code==='KeyF'?1:3);return}
     return
    }
    if(!e.ctrlKey&&e.code==='KeyF'&&!examining&&$('confirmGrade').hidden){
@@ -594,7 +691,7 @@
      (detail.shadow===8192?' The 8K shadow map uses 256 MiB.':''):
     'Lite uses adaptive resolution. WebGPU enables the shadow map, procedural pines, volumetric dust and shader controls.');
    if(save){
-    try{localStorage.setItem(hasGPU?'peak-graphics-10':'peak-lite-10',JSON.stringify(values))}catch{}
+    try{localStorage.setItem(hasGPU?'peak-graphics-11':'peak-lite-11',JSON.stringify(values))}catch{}
     refreshSettings()
    }
  }
@@ -602,7 +699,7 @@
    let stored;
    try{
     const key=hasGPU?'peak-graphics-':'peak-lite-';
-    stored=JSON.parse(localStorage.getItem(key+'10')??localStorage.getItem(key+'09')??localStorage.getItem(key+'08'));
+    stored=JSON.parse(localStorage.getItem(key+'11')??localStorage.getItem(key+'10')??localStorage.getItem(key+'09')??localStorage.getItem(key+'08'));
     if(stored&&stored.rich==null&&stored.light<=1)stored.rich=0
    }catch{}
    const preset=modes.find(m=>m.name.toLowerCase()===params.get('preset')?.toLowerCase());
@@ -621,6 +718,13 @@
  for(const [key,id] of Object.entries(choices))$(id).onchange=()=>{
   graphics({...cam.graphics,scale:cam.scale,air:cam.air,[key]:+$(id).value},true)
  };
+ $('soundSetting').onchange=()=>{
+  const level=$('soundSetting').selectedIndex;
+  if(level<4){volumeStep=level;motor.volume=1-level*.25}
+  if((level===4)!==muted)audio();
+  pauseActions()
+ };
+ $('hudSetting').onchange=()=>{if(!!$('hudSetting').selectedIndex===hud)toggleHUD()};
  $('light').onchange=()=>{cam.light=$('light').selectedIndex;refreshSettings()};
  $('cameraMode').onchange=()=>lensMode($('cameraMode').selectedIndex,true);
  $('gearing').onchange=()=>{if(pilot)demo(false,true);auto=$('gearing').selectedIndex===0;pauseActions()};
@@ -666,6 +770,8 @@
    if(now>noticeUntil)$('notice').style.opacity=0;
    readPad();
    if(!paused){
+    const nextRoad=pace.mixedSurface(now);
+    if(nextRoad!==null&&nextRoad!==gravel)surface(nextRoad,true);
     const cmd=sample();
     if(cmd.throttle>.04||cmd.brake>.04||cmd.shift||cmd.handbrake)startDrive();
     sceneTime+=delta;drawTime+=delta;
@@ -690,7 +796,7 @@
      if(!freeDrive&&!car.wrecked&&((prev<END&&car.s>=END&&car.direction>0)||(prev>0&&car.s<=0&&car.direction<0))){finished=true;pause(true);break}
     }
     if(!drag&&!lookingBack()){cam.orbit*=Math.exp(-delta*5.4);cam.raise*=Math.exp(-delta*5.4)}
-    motor.update(car,gravel,delta,paused,muted)
+    motor.update(car,gravel,delta,paused,muted,cam.mode===7&&!lookingBack())
    }
    memory.tick(now);
    const cadence=started||drag||Math.abs(cam.orbit)>.004?0:(hasGPU?40:230);
@@ -713,7 +819,7 @@
     drawTime=0;prevDraw=now;redraw=false;
     display(now);
     if(row&&pace.record(row,submitStart,model,lens,hasGPU,gravel,w,h,stats,renderer.dust.air.length)){
-     pause(true);showPage(3,true);$('panel').scrollTop=0
+     demo(false,true);pause(true);showPage(3,true);$('panel').scrollTop=0
     }
    }
    requestAnimationFrame(frame)
@@ -785,7 +891,7 @@
   if(params.has('demo'))demo(true,true);
   else if(freeDrive)startDrive();
   ready=true;$('hud').hidden=false;
-  if(params.has('bench')&&!params.has('inspect'))sampleRun();
+  if(params.has('bench')&&!params.has('inspect'))sampleRun(params.has('mixed'));
   if(params.has('inspect')){
    // Optional reproducible example. Use a normal approach against the actual
    // rail at Elk Park. All geometry still comes from the live contacts.
@@ -804,6 +910,7 @@
    if(example){inspection.orbit=-2.16;inspection.raise=.24;inspection.zoom=.87}
   }
   frame(performance.now());
+  if(!location.search||params.has('menu')&&!params.has('bench')&&!params.has('inspect'))titleScreen();
   if(hasGPU)await device.queue.onSubmittedWorkDone();
   if(driving)$('loader').hidden=true;
   $('progress').style.width='100%';$('loader').style.opacity=0;$('loader').style.pointerEvents='none';

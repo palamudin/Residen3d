@@ -75,6 +75,71 @@ for(const field of Object.keys(cam.graphics)){
  cam.graphics[field]=field==='shadow'?8192:0;
  send();assert.equal(pace.report().count,0,'Stale timing after '+field+' changed');
 }
+// A scheduled switch happens before physics, even if this RAF ends up
+// skipped by the renderer. The browser clock, not the step count, drives it.
+function mixedFrame(time,busy=false){
+ const want=pace.mixedSurface(time);
+ if(want!==null){
+  assert.equal(typeof want,'boolean');assert.notEqual(want,gravel);
+  gravel=want;
+  assert.equal(pace.mixedSurface(time),null)
+ }
+ now=time;
+ return send(0,busy)
+}
+for(const initial of [false,true]){
+ gravel=initial;pace.reset(true,true);
+ assert(pace.mixed&&pace.running);
+ for(let i=0;i<=2700;i++){
+  const end=mixedFrame(i*1000/120);
+  if(i===300)assert.equal(pace.report().count,0);
+  assert.equal(end,i===2700)
+ }
+ const test=pace.report();
+ assert(test.done&&test.mixed&&!pace.running&&!pace.mixed);
+ assert.equal(test.count,2400);assert(Math.abs(test.seconds-20)<1e-9);
+ assert(Math.abs(test.fps-120)<1e-9);assert.match(test.scenario,/Mixed/);
+ const [titles,...csv]=pace.csv().split('\r\n').map(s=>s.split(','));
+ assert.equal(csv.length,test.count);
+ for(let i=0;i<test.count;i++){
+  const phase=1+Math.floor(i/600),surface=(phase%2?initial:!initial)?'Gravel':'Tarmac';
+  assert.equal(test.list[i].phase,phase);assert.equal(test.list[i].surface,surface);
+  assert.equal(csv[i].length,titles.length);
+  assert.equal(+csv[i][titles.indexOf('phase')],phase);
+  assert.equal(csv[i][titles.indexOf('surface')],surface)
+ }
+ // A post-run draw or pause must not roll the benchmark into a new scenario.
+ const final=pace.csv();pace.pause();gravel=!gravel;
+ assert.equal(pace.mixedSurface(now+15000),null);
+ assert.equal(pace.next(now+15000,0,0,false),null);
+ assert.equal(pace.csv(),final);assert(pace.report().done)
+}
+gravel=false;pace.reset(true,true);
+for(let i=0;i<=2250;i++)mixedFrame(i*10,i===751||i===752);
+snap=pace.report();
+assert(snap.done);assert.equal(snap.seconds,20);assert.equal(snap.held,2);
+assert.equal(snap.count,1998);assert.equal(snap.list[500].phase,2);
+assert.equal(snap.list[500].surface,'Gravel');assert.equal(snap.list[500].interval,30);
+assert.equal(snap.list.find(r=>r.phase===3).now,12510);
+// Real setting changes restart a mixed capture, using the surface now under
+// the tyres. An interrupted test stays inspectable until ordinary driving.
+gravel=false;pace.reset(true,true);
+for(let i=0;i<=800;i++)mixedFrame(i*10);
+assert(gravel);assert.equal(pace.report().count,550);
+cam.light++;mixedFrame(8010);assert(pace.mixed);assert.equal(pace.report().count,0);
+for(let i=8020;i<=10520;i+=10)mixedFrame(i);
+snap=pace.report();assert.equal(snap.count,1);assert.equal(snap.list[0].surface,'Gravel');
+assert.equal(snap.list[0].phase,1);
+gravel=false;mixedFrame(10530);assert.equal(pace.report().count,0);
+for(let i=10540;i<=13130;i+=10)mixedFrame(i);
+pace.stop();assert(!pace.running);assert.equal(pace.mixedSurface(now+9000),null);
+assert.equal(pace.report().count,10);assert(!pace.report().done);
+send();assert.equal(pace.report().count,0);assert(!pace.report().mixed);
+// The original single-surface test never asks the driver to switch.
+pace.reset(true);
+for(let i=0;i<=2250;i++)mixedFrame(i*10);
+snap=pace.report();assert(!snap.mixed&&snap.done);assert.equal(snap.count,2000);
+assert(snap.list.every(r=>r.phase===1&&r.surface==='Tarmac'));
 // Check both shadow timings are summed once, even for repeated partial
 // passes. Use the same asynchronous timestamp reader as the application.
 async function checkClock(){
@@ -95,4 +160,4 @@ async function checkClock(){
  assert.equal(row.gpu.scene,4);
  assert(!('vehicleShadow' in row.gpu))
 }
-checkClock().then(()=>console.log('Pacing, shadow stages, callback delay, cache reuse, rolling buffer, 250 Hz run and CSV passed.')).catch(e=>{console.error(e);process.exitCode=1});
+checkClock().then(()=>console.log('Pacing, shadow stages, callback delay, cache reuse, rolling buffer, 250 Hz single and 120 Hz mixed runs, interruptions and CSV passed.')).catch(e=>{console.error(e);process.exitCode=1});

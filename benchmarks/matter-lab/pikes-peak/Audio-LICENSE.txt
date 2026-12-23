@@ -1,0 +1,28 @@
+Pikes Peak audio sources
+
+The bundled mono kernels were resampled at 16 kHz, trimmed and logarithmically
+companded. The game synthesizes the running mix locally. The combustion pulse
+was equalized and looped over 36 firings. Gravel is broken into short grains.
+Impact recordings excite overlapping transients alongside procedural body
+resonances, gear noise, induction, tyre scrub and pressure release.
+
+All included source effects were released under CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+domasx2 — Racing car engine sound loops — loop_0.wav
+https://opengameart.org/content/racing-car-engine-sound-loops
+Source mirror https://github.com/yashimosh/border-run/tree/main/public/sfx/engine
+
+Kenney — Impact Sounds
+impactMetal_heavy_000, impactWood_heavy_000, impactPlate_heavy_000,
+impactMining_002 and impactGlass_heavy_000
+https://kenney.nl/assets/impact-sounds
+
+TinyWorlds — Different steps on wood, stone, leaves, gravel and mud — gravel
+https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+
+Additional CC0 record for TinyWorlds
+https://github.com/DuxHydrangTea/fantasy-farm/blob/669ed8bb3d15d9fbc593a23bbe8d2eed1f220055/assets/sound/licenses/tinyworlds_different_steps_CC0.txt
+
+Source mirror for impacts and gravel
+https://github.com/Mcamento8/open-game-sfx-index/blob/main/SOURCES.md
