@@ -1,0 +1,96 @@
+{
+  "check": "Slope correlation one original tile away along world and both rotated lattice axes",
+  "adapter": "llvmpipe (LLVM 19.1.7, 256 bits)",
+  "seconds": 2.75,
+  "wind_m_s": 6.8,
+  "points_per_layer": 8192,
+  "chop_wgsl_sha256": "9ee0ac095fd33e07258760642bf5c0912784b1161164a29a5ee37edb7e248129",
+  "dry_shore_max_motion_m": 0.0,
+  "bands": [
+    {
+      "period_m": 85.0,
+      "raw_xz": [
+        1.0,
+        1.0
+      ],
+      "projected_xz": [
+        0.013366824201947939,
+        -0.002942042231751121
+      ],
+      "rms_gain": 0.9957244793249508,
+      "projected_primary_axes": [
+        0.0011808677425113846,
+        0.007755085056843074
+      ],
+      "projected_secondary_axes": [
+        -0.005651734990458446,
+        0.01801639681612346
+      ],
+      "passed": true
+    },
+    {
+      "period_m": 12.0,
+      "raw_xz": [
+        1.0,
+        1.0
+      ],
+      "projected_xz": [
+        -0.012727371431785763,
+        0.003942950936612093
+      ],
+      "rms_gain": 1.0065138169196493,
+      "projected_primary_axes": [
+        -0.021369499582264237,
+        -0.004115677573186003
+      ],
+      "projected_secondary_axes": [
+        0.026797498573452035,
+        0.019230655312160352
+      ],
+      "passed": true
+    },
+    {
+      "period_m": 2.1,
+      "raw_xz": [
+        1.0,
+        1.0
+      ],
+      "projected_xz": [
+        0.010558835470401283,
+        0.0021301541367479983
+      ],
+      "rms_gain": 0.9848458195273402,
+      "projected_primary_axes": [
+        0.01496924049773218,
+        -0.007686284491009156
+      ],
+      "projected_secondary_axes": [
+        0.013224520973561558,
+        0.019423853636361402
+      ],
+      "passed": true
+    },
+    {
+      "period_m": 0.37,
+      "raw_xz": [
+        1.0,
+        1.0
+      ],
+      "projected_xz": [
+        -0.010011208361737078,
+        0.00436946533965634
+      ],
+      "rms_gain": 1.0047109633129112,
+      "projected_primary_axes": [
+        -0.002255665821240479,
+        -0.0361032375657399
+      ],
+      "projected_secondary_axes": [
+        0.017982292490914438,
+        0.028297784648538108
+      ],
+      "passed": true
+    }
+  ],
+  "passed": true
+}

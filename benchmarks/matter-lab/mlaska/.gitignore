@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+node_modules/
+work/
+.baking-*/
+assets/*
+!assets/sim.b64
+*.log
+qa-*.html
+Camp-Mlaska-06.html

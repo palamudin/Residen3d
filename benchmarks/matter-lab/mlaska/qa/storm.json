@@ -1,0 +1,73 @@
+{
+  "adapter": "llvmpipe (LLVM 19.1.7, 256 bits)",
+  "samples_per_time": 8192,
+  "seconds": [
+    2.75,
+    6.5,
+    12.125
+  ],
+  "spectrum_sha256": "ce640f65122f95f38c12a1a2a1bb3940127819a711d17da97ba593923a90016f",
+  "chop_sha256": "9ee0ac095fd33e07258760642bf5c0912784b1161164a29a5ee37edb7e248129",
+  "cases": [
+    {
+      "wind": 0.0,
+      "rain": 0.0,
+      "offshore_4sigma_m": 0.003529687469732786,
+      "shallow_4sigma_m": 0.00023739953102145539,
+      "short_slope_rms": 0.017201834164788515,
+      "high_compression_share": 0.0
+    },
+    {
+      "wind": 3.9,
+      "rain": 0.0,
+      "offshore_4sigma_m": 0.09708114889593938,
+      "shallow_4sigma_m": 0.0015631617474766916,
+      "short_slope_rms": 0.09181329528015801,
+      "high_compression_share": 0.0006510416666666666
+    },
+    {
+      "wind": 6.8,
+      "rain": 0.0,
+      "offshore_4sigma_m": 0.1960606639482098,
+      "shallow_4sigma_m": 0.0028979654106391305,
+      "short_slope_rms": 0.13541088148769878,
+      "high_compression_share": 0.009236653645833334
+    },
+    {
+      "wind": 6.8,
+      "rain": 0.93,
+      "offshore_4sigma_m": 0.1960606639482098,
+      "shallow_4sigma_m": 0.0028979654106391305,
+      "short_slope_rms": 0.17305014409710845,
+      "high_compression_share": 0.009236653645833334
+    },
+    {
+      "wind": 13.0,
+      "rain": 0.0,
+      "offshore_4sigma_m": 0.5519654564378911,
+      "shallow_4sigma_m": 0.005123654193563055,
+      "short_slope_rms": 0.23062249138583776,
+      "high_compression_share": 0.0594482421875
+    },
+    {
+      "wind": 13.0,
+      "rain": 0.93,
+      "offshore_4sigma_m": 0.5519654564378911,
+      "shallow_4sigma_m": 0.005123654193563055,
+      "short_slope_rms": 0.2912631510942582,
+      "high_compression_share": 0.0594482421875
+    },
+    {
+      "wind": 20.0,
+      "rain": 1.0,
+      "offshore_4sigma_m": 0.9606879233014056,
+      "shallow_4sigma_m": 0.006735070771412262,
+      "short_slope_rms": 0.4041104048895517,
+      "high_compression_share": 0.10518391927083333
+    }
+  ],
+  "stationary_dry_max_m": 0.0,
+  "rain_preserves_swell": true,
+  "max_jump_height_or_gust_across_13ms_at_900s": 0.0012784600257873535,
+  "passed": true
+}

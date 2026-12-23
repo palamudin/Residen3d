@@ -7,6 +7,10 @@
 | Water 04 | `Start-Water.cmd` | `node water/serve.cjs` | [water/index.html](water/index.html) |
 | Foam 0.13 | `Start-Bubble-Bench.cmd` | `node bench/serve.cjs` | [bench/index.html](bench/index.html) |
 
+## Coastal demonstration
+
+[Camp Mlaska 06](../mlaska/) adapts the four gas populations to moving shoreline columns. Press **6** for the impact and **L** for the draining bubble network. The depth-averaged beach uses the same power-cell geometry as the flume. The 3D impact experiment below remains available for comparison.
+
 ## Watch trapped air become foam
 
 Let **Impact** pause at step 75. Compare **Aeration** and **Surface foam**, then choose **Pulse without new air · 35 steps**. The pulse pushes water down. Gas already in the water can still reach the surface. **Impact** restarts the test and restores the air supply.

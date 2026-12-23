@@ -1,0 +1,125 @@
+{
+  "total": 2172843,
+  "views": [
+    {
+      "title": "Velika Mlaska",
+      "land": 1274325,
+      "camp": 187451,
+      "bay": 187150,
+      "submitted": 1648926,
+      "rejectedPercent": 24.1
+    },
+    {
+      "title": "Shingle",
+      "land": 1051025,
+      "camp": 136823,
+      "bay": 171204,
+      "submitted": 1359052,
+      "rejectedPercent": 37.5
+    },
+    {
+      "title": "Camp shade",
+      "land": 1081673,
+      "camp": 185322,
+      "bay": 235023,
+      "submitted": 1502018,
+      "rejectedPercent": 30.9
+    },
+    {
+      "title": "Breakwater",
+      "land": 1140571,
+      "camp": 139709,
+      "bay": 113560,
+      "submitted": 1393840,
+      "rejectedPercent": 35.9
+    },
+    {
+      "title": "Mala Mlaska",
+      "land": 825271,
+      "camp": 92917,
+      "bay": 85731,
+      "submitted": 1003919,
+      "rejectedPercent": 53.8
+    },
+    {
+      "title": "Counterflow",
+      "land": 1028865,
+      "camp": 115899,
+      "bay": 142085,
+      "submitted": 1286849,
+      "rejectedPercent": 40.8
+    },
+    {
+      "title": "Overhead",
+      "land": 1061118,
+      "camp": 169120,
+      "bay": 122860,
+      "submitted": 1353098,
+      "rejectedPercent": 37.7
+    },
+    {
+      "title": "Afterglow",
+      "land": 220139,
+      "camp": 69001,
+      "bay": 130946,
+      "submitted": 420086,
+      "rejectedPercent": 80.7
+    },
+    {
+      "title": "Rock garden",
+      "land": 564103,
+      "camp": 81984,
+      "bay": 141022,
+      "submitted": 787109,
+      "rejectedPercent": 63.8
+    },
+    {
+      "title": "Swash",
+      "land": 1047221,
+      "camp": 124536,
+      "bay": 174822,
+      "submitted": 1346579,
+      "rejectedPercent": 38
+    },
+    {
+      "title": "Shallows",
+      "land": 447305,
+      "camp": 40715,
+      "bay": 21226,
+      "submitted": 509246,
+      "rejectedPercent": 76.6
+    },
+    {
+      "title": "Quay",
+      "land": 557476,
+      "camp": 89119,
+      "bay": 187504,
+      "submitted": 834099,
+      "rejectedPercent": 61.6
+    },
+    {
+      "title": "Footfalls",
+      "land": 717340,
+      "camp": 60939,
+      "bay": 101582,
+      "submitted": 879861,
+      "rejectedPercent": 59.5
+    },
+    {
+      "title": "Bark",
+      "land": 792907,
+      "camp": 129452,
+      "bay": 202479,
+      "submitted": 1124838,
+      "rejectedPercent": 48.2
+    },
+    {
+      "title": "Foam",
+      "land": 614241,
+      "camp": 13718,
+      "bay": 29094,
+      "submitted": 657053,
+      "rejectedPercent": 69.8
+    }
+  ]
+}

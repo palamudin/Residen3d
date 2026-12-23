@@ -1,0 +1,100 @@
+{
+  "check": "Counterflow spectral transform with shared seed bank",
+  "versions": {
+    "python": "3.12.16",
+    "numpy": "2.5.4",
+    "wgpu": "0.31.1",
+    "node": "v24.24.0"
+  },
+  "spectrum_js_sha256": "ce640f65122f95f38c12a1a2a1bb3940127819a711d17da97ba593923a90016f",
+  "adapter": {
+    "device": "llvmpipe (LLVM 19.1.7, 256 bits)",
+    "backend_type": "OpenGL",
+    "adapter_type": "CPU"
+  },
+  "slope_components": [
+    "height",
+    "slope_x",
+    "slope_z",
+    "compression"
+  ],
+  "orbit_components": [
+    "filtered_height",
+    "displacement_x",
+    "displacement_z",
+    "filtered_compression"
+  ],
+  "orbital_periods_m": [
+    600,
+    85,
+    12
+  ],
+  "layers_m": [
+    600,
+    85,
+    12,
+    2.1,
+    0.37
+  ],
+  "limits": {
+    "max_absolute": 0.002,
+    "worst_relative_rms_per_layer_channel": 0.006
+  },
+  "cases": [
+    {
+      "seconds": 2.75,
+      "wind_m_s": 6.8,
+      "channel_values": 524288,
+      "max_abs_vs_scalar_fp16": 0.000244140625,
+      "max_abs_vs_numpy_fp64": 0.00024453863551798793,
+      "worst_relative_rms_layer_channel": 0.0004349352832098231,
+      "passed": true
+    },
+    {
+      "seconds": 0.75,
+      "wind_m_s": 3.3,
+      "channel_values": 524288,
+      "max_abs_vs_scalar_fp16": 0.000244140625,
+      "max_abs_vs_numpy_fp64": 0.00024230734086216899,
+      "worst_relative_rms_layer_channel": 0.0004913749341550382,
+      "passed": true
+    },
+    {
+      "seconds": 5.0,
+      "wind_m_s": 10.2,
+      "channel_values": 524288,
+      "max_abs_vs_scalar_fp16": 0.00048828125,
+      "max_abs_vs_numpy_fp64": 0.0003978695907584928,
+      "worst_relative_rms_layer_channel": 0.0004246447804464915,
+      "passed": true
+    },
+    {
+      "seconds": 7.5,
+      "wind_m_s": 13.0,
+      "channel_values": 524288,
+      "max_abs_vs_scalar_fp16": 0.00048828125,
+      "max_abs_vs_numpy_fp64": 0.0004850116122603332,
+      "worst_relative_rms_layer_channel": 0.0004198814609309732,
+      "passed": true
+    },
+    {
+      "seconds": 4.0,
+      "wind_m_s": 17.5,
+      "channel_values": 524288,
+      "max_abs_vs_scalar_fp16": 0.00048828125,
+      "max_abs_vs_numpy_fp64": 0.0004879129995063458,
+      "worst_relative_rms_layer_channel": 0.00041840939215879406,
+      "passed": true
+    },
+    {
+      "seconds": 10.0,
+      "wind_m_s": 20.0,
+      "channel_values": 524288,
+      "max_abs_vs_scalar_fp16": 0.00048828125,
+      "max_abs_vs_numpy_fp64": 0.0005010905399767118,
+      "worst_relative_rms_layer_channel": 0.00042133353899569153,
+      "passed": true
+    }
+  ],
+  "passed": true
+}

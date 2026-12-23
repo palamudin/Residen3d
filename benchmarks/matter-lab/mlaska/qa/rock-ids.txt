@@ -1,0 +1,9 @@
+llvmpipe (LLVM 19.1.7, 256 bits) OpenGL
+41 views, 24 static faces. Identical stationary control.
+ID   pixels   old_wrong   flat_wrong   same_face   old_switches   flat_switches
+0 298113 0 0 288039 0 0
+1 298583 38391 0 288068 61673 0
+2 295181 40476 0 285121 63963 0
+3 296437 0 0 286461 0 0
+all 1188314 78867 0 1147689 125636 0
+Wrong samples by float32 steps below ID {1: 78867}

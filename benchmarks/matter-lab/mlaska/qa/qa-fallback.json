@@ -1,0 +1,49 @@
+{
+  "shingle": {
+    "rms": 0.0897381324011059,
+    "peak": 0.4584580063819885
+  },
+  "terrace": {
+    "rms": 0.05485401092599244,
+    "peak": 0.2371925711631775
+  },
+  "dive": {
+    "rms": 0.009192883504388445,
+    "peak": 0.03956349939107895
+  },
+  "night": {
+    "rms": 0.04178976535875916,
+    "peak": 0.2212265282869339
+  },
+  "rain": {
+    "rms": 0.12141597040142854,
+    "peak": 0.49904435873031616
+  },
+  "snow": {
+    "rms": 0.029476188572551108,
+    "peak": 0.13320064544677734
+  },
+  "dawn": {
+    "rms": 0.036999251148427836,
+    "peak": 0.1894022822380066
+  },
+  "pause": "suspended",
+  "resume": "running",
+  "inspect": {
+    "status": "On · fallback",
+    "events": {
+      "shingle": 23,
+      "roll": 23,
+      "impact": 74,
+      "blackbird": 2,
+      "fish": 2,
+      "birds": 1
+    },
+    "active": 0,
+    "sources": 14,
+    "weather": false,
+    "dropped": 0,
+    "bursts": 125
+  },
+  "off": "suspended"
+}

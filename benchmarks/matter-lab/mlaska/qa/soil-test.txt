@@ -1,0 +1,4 @@
+Material · 6 × 10 maps, reflectance and relief OK
+Triangle split · max height difference 0.00000074
+PCF · 12.43% vs 0.00% spurious occlusion on 16384 planar receivers
+Offscreen diagnostic · average absolute vertical luma change 6.382 vs 0.688

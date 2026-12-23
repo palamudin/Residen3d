@@ -30,6 +30,10 @@ Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-cl
 
 [Download the standalone game](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html) and choose **Quick Drive** to drive the Virek 218 HT15 uphill or downhill. Ctrl switches between tarmac and persistent gravel. Press Z for the cockpit, hold X for the dust plume and press I to inspect damage. Trunks, yielding guardrails, breakaway posts, movable rocks and concrete blocks all respond to impacts. Every WebGPU preset now grows [individual blades and wildflowers](benchmarks/matter-lab/pikes-peak/#hillside-comparisons) around the actual trees and rocks. The optional [Apex preset](benchmarks/matter-lab/pikes-peak/#apex) adds longer grass draw distance, detailed pines, cloud shadows and two-bounce lighting. The benchmark compares Ultra, Ultra with Wild grass and full Apex at three render scales. Choose **Benchmark → Run benchmark** for a 20-second drive that switches surfaces every five seconds. The [surface relief lab](benchmarks/matter-lab/relief/) isolates the wheel and material response.
 
+### [Camp Mlaska · Shoreline demo](benchmarks/matter-lab/mlaska/)
+
+Open [Start-Mlaska.cmd](benchmarks/matter-lab/mlaska/Start-Mlaska.cmd) on Windows or run `node benchmarks/matter-lab/mlaska/serve.cjs` from the repo root. Press **6** to see a wave break and **L** to inspect the foam. Switch between Golden hour and Passing squall. The same weather drives five FFT bands in the bay and the 200 Hz Counterflow inlet on shore.
+
 ### [Water 04 and Foam 0.13](benchmarks/matter-lab/aeration/)
 
 The [water flume](benchmarks/matter-lab/aeration/water/) models air entrainment, bubble rise, breakup and foam drainage. Run `node benchmarks/matter-lab/aeration/water/serve.cjs` or open `Start-Water.cmd` in the aeration folder. After the drop hits, select **Pulse without new air · 35 steps** to see trapped gas continue to feed the foam. A separate [bubble bench](benchmarks/matter-lab/aeration/bench/) runs up to 8,388,608 gas pockets.

@@ -1,0 +1,3 @@
+llvmpipe (LLVM 19.1.7, 256 bits)
+closed fallback skin, 3842 segments, 565 shared stem joints, 578560 individual ray tests, 0 misses
+absolute SDF residual in mm (median, p99, maximum) [0.0001  0.0018  0.00523]

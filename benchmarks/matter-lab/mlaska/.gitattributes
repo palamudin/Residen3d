@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bin binary
+*.wasm binary
+*.mp3 binary
+*.jpg binary
+*.b64 -text
+Camp-Mlaska-06.html -text -diff

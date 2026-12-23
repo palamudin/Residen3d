@@ -1,0 +1,3 @@
+1475104 terrain triangles, no flipped faces or open interior edges
+738723 unique terrain vertices, 10761 inside impressions
+Heel and rim extremes, mm -23.22133445739746 8.23911190032959

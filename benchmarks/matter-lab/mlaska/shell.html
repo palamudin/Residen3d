@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mlaska 06 · Hvar | Residen3d</title>
+<style>
+:root{color-scheme:dark;--glass:rgba(8,26,32,.81);--a:#9eeed7;--line:#ffffff30}
+*{box-sizing:border-box}
+body{margin:0;background:#092d36;color:white;font:14px/1.45 system-ui,Segoe UI,sans-serif;overflow:hidden}
+[hidden]{display:none!important}
+#bay{display:block;width:100vw;height:100dvh;outline:0;cursor:grab;touch-action:none}#bay:active{cursor:grabbing}
+#hud,#splash{position:fixed;inset:0;pointer-events:none}
+#hud{background:linear-gradient(#01131e52,transparent 18%,transparent 78%,#03172055)}
+button,select,a,input{font:inherit;pointer-events:auto;cursor:pointer;accent-color:var(--a)}
+button,select,a{background:transparent;border:1px solid transparent;border-radius:7px;color:inherit;padding:8px 12px;white-space:nowrap;text-decoration:none;font-weight:500;font-size:13px}
+button:hover,a:hover{background:#ffffff25}button:disabled{opacity:.65}
+select{background:#193740;padding:5px 9px}
+header,footer,.row,nav{display:flex;align-items:center;gap:8px}
+header,footer{position:absolute;left:2.6vw;right:2.6vw;justify-content:space-between;align-items:flex-start}
+header{top:3.7vh}footer{bottom:3.8vh;align-items:flex-end}
+header div,.caption{text-shadow:0 1px 7px #041819aa}
+small{font-size:10px;letter-spacing:.21em;text-transform:uppercase;font-weight:600}
+h1{font:normal clamp(30px,3.2vw,56px)/1.1 Georgia,serif;letter-spacing:-.04em;margin:2px 0}
+.glass{background:var(--glass);border:1px solid var(--line);box-shadow:0 5px 26px #00182617;border-radius:11px;padding:4px;backdrop-filter:blur(14px);pointer-events:auto}
+#more{font-variant-numeric:tabular-nums}#fps{color:var(--a);font-weight:650;margin-right:8px}
+nav{gap:2px;max-width:calc(94vw - 275px);overflow:auto;scrollbar-width:thin}
+nav button{color:#e8f6f6;padding:9px 9px;font-size:12px}
+.chosen,.chosen:hover,#test{color:#0d3031;background:#e9f8ef}
+.row{justify-content:space-between}
+#controls{padding:17px 20px;position:absolute;right:2.6vw;top:calc(3.7vh + 58px);max-height:calc(90vh - 110px);width:min(356px,95vw);overflow:auto;font-size:13px}
+#controls label,dl{display:flex;justify-content:space-between;margin:11px 0;align-items:center}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px;border-block:1px solid var(--line);padding:13px 0}
+dd{text-align:right;margin:0;color:var(--a);font:13px/1.45 ui-monospace,monospace}p{color:#c0d2d4;font-size:12px}#status{color:var(--a)}#close{font-size:20px;padding:1px 8px}
+.caption{margin:0 0 11px 3px;font-size:12px;color:#fafdf9}
+#spot{font-weight:650}#splash{display:grid;place-items:center;background:radial-gradient(ellipse at 38% 12%,#31696d,#0a2c36 76%);z-index:3;pointer-events:auto}
+#splash main{width:min(500px,87vw);text-align:center}#message{font-size:14px;overflow-wrap:anywhere}#splash h1{font-size:65px;margin:14px 0}
+#wheel{width:145px;height:2px;margin:22px auto;background:linear-gradient(90deg,#ffffff18,var(--a),#ffffff18);background-size:240% 100%;animation:seek 1.5s linear infinite}
+@keyframes seek{to{background-position:-240% 0}}
+@media(max-width:970px){nav{max-width:70vw}.caption{font-size:11px}#pause,#full{padding:7px}header,footer{left:2vw;right:2vw}}
+@media(max-width:600px){footer{display:block}nav{max-width:96vw}.caption{display:none}footer .glass.row{position:fixed;right:2vw;top:13vh}#controls{z-index:2}#splash h1{font-size:48px}}
+#climate{background-color:transparent;font-size:14px;padding:8px 16px}option{background:#17313a}
+#progress{color:var(--a);font-weight:500;font-size:12px}
+#progress:not(:empty){padding:0 8px}header .glass{display:flex;align-items:center}
+#controls input[type=range]{width:50%}
+@media(max-width:660px){header{flex-wrap:wrap}#climate{font-size:12px;padding:8px 2px}#progress{display:none}#controls{top:100px;max-height:calc(94vh - 100px)}}
+#audio[aria-pressed=true]{color:var(--a)}#clock,#life,#airGain,#windSpeed{font-variant-numeric:tabular-nums;color:var(--a)}
+@media(max-width:1310px){nav{display:grid;grid-template-columns:repeat(5,auto)}nav button{text-align:left;padding:6px 10px}}
+@media(max-width:800px){nav{display:flex;max-width:95vw}footer{display:block}footer .glass.row{position:fixed;right:2vw;top:14vh}#controls{z-index:3}}
+</style>
+</head>
+<body>
+<canvas id="bay" tabindex="0" aria-label="Interactive three-dimensional view of Camp Mlaska"></canvas>
+<div id="hud">
+<header><div><small>Hvar &nbsp; / &nbsp; Croatia</small><h1>Camp Mlaska</h1></div><div class="glass"><select aria-label="Weather and light" id="climate"><option value="0">Clear Adriatic</option><option value="1" selected>Broken cumulus</option><option value="2">Golden hour</option><option value="3">Passing squall</option><option value="4">After rain</option><option value="5">Sea mist</option><option value="6">Moonlit bay</option><option value="7">Snow flurry</option><option value="8">Dawn</option></select></div><div class="glass"><span id="progress"></span><button id="more"><span id="fps">WebGPU</span> Settings &nbsp;☰</button></div></header>
+<footer><div><div class="caption"><span id="spot"></span> &nbsp; / &nbsp; Drag to look &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; WASD to fly &nbsp; · &nbsp; H to hide</div><nav class="glass" id="shots" aria-label="Camera views"></nav></div><div class="glass row"><button id="audio" title="Toggle sound (V)" aria-pressed="false">Sound off</button><button id="pause">Pause</button><button id="full">Fullscreen</button></div></footer>
+<aside id="controls" hidden class="glass">
+<div class="row"><small>Residen3d &nbsp; / &nbsp; Mlaska 06</small><button id="close" aria-label="Close">×</button></div>
+<label>4× foliage and land MSAA<input type="checkbox" id="msaa" checked></label>
+<label>Lighting<select id="mode"><option value="0">Live · FFT bay</option><option value="1">Ray · SDF + screen</option><option value="2">Still · 4 bounces</option></select></label>
+<label>Diffuse GI<select id="rayGI"><option value="1">SDF probes · 3 levels</option><option value="0">Probes off</option></select></label>
+<label>Occlusion<select id="ao"><option value="4">Visibility bitmask + GI</option><option value="5">Circular ray AO</option><option value="2">GTAO · horizons</option><option value="3">MSAO · 3 scales</option><option value="1">SSAO · local</option><option value="0">Off</option></select></label>
+<label>AO strength<input id="strength" type="range" min="0" max="2" step=".01" value="1.17"></label>
+<label>Inspect occlusion<input id="solo" type="checkbox"></label>
+<label>Render scale<select id="scale"><option value="auto">Adaptive · 120 Hz</option><option value="1">Native · 100%</option><option value=".85">85%</option><option value=".7">70%</option><option value=".55">55%</option></select></label>
+<label>Wind <output id="windSpeed"></output><input id="wind" type="range" min="0" max="20" step=".1"></label>
+<label>Shore waves<select id="wave"><option value=".62">Sheltered</option><option value="1" selected>Follow weather</option><option value="1.32">Exposed</option></select></label>
+<label>Foam view<select id="foamView"><option value="0">Natural</option><option value="1">Suspended air</option><option value="2">Wet froth</option><option value="3">Drained lattice</option></select></label>
+<label>Air capture <output id="airGain"></output><input id="entrainment" type="range" min="0" max="2" step=".05" value="1"></label>
+<label>Film half-life <output id="life"></output><input id="halfLife" type="range" min=".5" max="9" step=".1" value="3.5"></label>
+<label>Water speed<select id="speed"><option value="1">Physical · 200 steps/s</option><option value=".5">Half speed</option><option value=".2">Slow motion</option></select></label>
+<label>Colour<select id="grade"><option value="0">Residen3d neutral</option><option value="1" selected>Sunlit film</option><option value="2">Cool silver</option></select></label>
+<label>Sound level<input id="volume" type="range" min="0" max="1" step=".01" value=".8"></label>
+<label>Solar hour <output id="clock"></output><input id="hour" type="range" min="0" max="24" step=".02"></label>
+<label>Cloud cover<input id="cover" type="range" min="0" max="1" step=".005"></label>
+<label>Rain<input id="rain" type="range" min="0" max="1" step=".01"></label>
+<label>Snow<input id="snow" type="range" min="0" max="1" step=".01"></label>
+
+<label>Haze<input id="haze" type="range" min=".04" max="3.5" step=".01"></label>
+<label>Bloom<input id="bloom" type="range" min="0" max=".9" step=".01" value=".22"></label>
+<label>Exposure<input id="exposure" type="range" value="1" min=".52" max="1.7" step=".02"></label>
+<dl><dt>Render pixels</dt><dd id="res">—</dd><dt>Frame interval p95</dt><dd id="dt">—</dd><dt>GPU p95</dt><dd id="gpu">—</dd><dt>Water GPU sample</dt><dd id="wt">—</dd><dt>Solver ticks</dt><dd id="solver">—</dd><dt>Inlet → target</dt><dd id="forcing"></dd><dt>Air / wet / dry (L)</dt><dd id="stocks"></dd><dt>Moving stones</dt><dd id="stones">—</dd><dt>Spray · crown cards</dt><dd id="spray">—</dd></dl>
+<div class="row"><button id="test">Measure 20 s</button><a id="json" hidden download="Mlaska-06-timing.json">Save JSON ↓</a></div>
+<p id="status">120 Hz budget · 8.33 ms per frame</p>
+<p>Press L for a close look at the foam. Turn Air capture to zero after a breaker to watch the existing air rise and drain.</p>
+<p>Camera keys 1–9 and 0 · V for sound · WASD to move · Q/E to dive or rise · Shift for speed · Ctrl for fine movement · Home to reset · Space to pause · F for fullscreen · M for settings · H to hide.</p>
+<p>Still freezes the scene for 128 samples per half-resolution pixel. Move to restart accumulation. Press Space to resume live rendering.</p>
+<p>Counterflow 15.1 simulates the main beach. Wave settings affect incoming water. Five live FFT bands carry wind waves across the bay. GPU figures require timestamp support.</p>
+</aside></div>
+<div id="splash"><main><small>Dalmatia &nbsp; / &nbsp; Residen3d</small><h1>Camp Mlaska</h1><div id="wheel"></div><p id="message">Opening WebGPU…</p></main></div>
+<script>
+'use strict';
+/*APP*/
+</script>
+</body></html>
