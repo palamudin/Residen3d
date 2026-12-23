@@ -1,0 +1,162 @@
+/* Pause screen. Only the active section scrolls. The renderer is paused. */
+#overlay{--hair:#ffffff20;--soil:#0f151d;--button:#212b36;--cold:#a8b7c4;--ember:#ff6839;--g:clamp(18px,2.2vw,34px);
+ background:linear-gradient(116deg,#050a0fc9,#05101a80 68%,#03070ca1);backdrop-filter:blur(9px)}
+#panel,#explore{background:#10161efc;width:min(1060px,94vw);border:1px solid var(--hair);border-radius:5px;padding:0;box-shadow:0 30px 86px #02060980}
+#panel{display:flex;flex-direction:column;overflow:hidden;height:min(734px,94dvh);max-height:94dvh}
+#menuBody{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4a5763 transparent;display:flex;flex-direction:column}
+#menuBody>[role=tabpanel]{flex:none;padding:clamp(16px,2.8vh,27px) var(--g) 13px}
+#panel button,#explore button,#overlay select{border:1px solid #ffffff1c;background-color:var(--button);border-radius:3px;transition:background-color .14s,color .14s;line-height:1.14}
+#panel button:hover,#explore button:hover,#overlay select:hover{background-color:#344353}
+#panel button:focus-visible,#overlay select:focus-visible,#overlay summary:focus-visible,#overlay a:focus-visible{outline:2px solid #aec9da;outline-offset:-2px}
+#panel .primary,#explore .primary,#panel #go,#panel #sampleRun{background:var(--fire);border-color:transparent;color:#101419}
+#panel .primary:hover,#explore .primary:hover,#panel #go:hover,#panel #sampleRun:hover{background:#ff8157}
+#panel kbd,#explore kbd{font:12px Bar,sans-serif;background:#070c113b;color:#d5dfe8;border:1px solid #ffffff2d;line-height:15px;box-shadow:none;border-radius:3px;padding:2px 5px;text-align:center}
+#panel .mast,#tabs,.raceFooter,#explore header{display:flex;align-items:center;justify-content:space-between;flex:none}
+.mast{padding:clamp(13px,2.4vh,26px) var(--g);gap:clamp(18px,3vw,42px);background:#0b1017}
+.idmark{display:flex;gap:10px;align-items:center}
+.idmark svg{width:69px;height:42px;stroke:none}
+.idmark strong{display:block;font-size:34px;white-space:nowrap}
+.idmark small,.location small,.lapType,.kicker,.courseRead>span,.raceFooter>div{font:13px/1.2 Bar,sans-serif;color:#b1c1cf;text-transform:uppercase;letter-spacing:1.65px}
+.idmark small{display:block;letter-spacing:3.4px;font-size:11px;margin-top:4px}
+.runState{margin-right:auto;padding-left:clamp(18px,3vw,42px);border-left:1px solid #ffffff2c}
+#title{font:normal 24px/.99 Race,sans-serif;margin:0}
+#summary{font-size:14px;color:var(--cold);margin:5px 0 0;font-variant-numeric:tabular-nums}
+#panel #resume{font:normal 22px Race,sans-serif;text-transform:uppercase;min-width:161px;height:48px;gap:13px}
+#resume svg{width:17px;order:-1}
+#panel #resume kbd{background:#f8d4c12b;color:#201510;border-color:#491e116b}
+#tabs{background:#151d27;border-block:1px solid #ffffff17}
+#tabs button{flex:1;border:0;background:transparent;color:#9eafbf;border-radius:0;position:relative;height:clamp(45px,7vh,62px);text-transform:uppercase;font-size:15px;letter-spacing:1.1px;gap:10px;white-space:nowrap}
+#tabs button[aria-selected=true]{color:#fff;background:linear-gradient(0deg,#ff592819,transparent 100%)}
+#tabs button[aria-selected=true] svg{color:var(--ember)}
+#tabs button[aria-selected=true]:after{position:absolute;bottom:-1px;left:0;right:0;background:var(--fire);height:3px;content:""}
+#tabs button:hover{background-color:#ffffff09;color:white}
+#tabs svg,.actions svg{width:19px;height:19px;stroke-width:1.8}
+.driveGrid,.twoPane,#timedLine,#freeGrid{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:var(--g)}
+.courseCard{display:flex;flex-direction:column;background:#19232d;overflow:hidden;border-radius:3px}
+.routePhoto{position:relative;flex:1;min-height:199px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:53px;padding:20px 22px;
+ background:linear-gradient(16deg,#060b11ed 0%,#03081177 30%,transparent 60%),linear-gradient(90deg,#0510194a,transparent 75%),var(--poster) center 54%/cover}
+.lapType{background:#0d141bee;display:flex;align-items:center;gap:9px;color:white;letter-spacing:1.1px;font-size:12px;padding:6px 11px 6px 9px}
+.lapType i{width:7px;height:11px;display:block;background:var(--fire);transform:skew(-16deg)}
+.location{text-shadow:0 2px 10px #0007}
+.location small{font-size:14px;color:#fff;word-spacing:3px}
+.location h2{font:normal clamp(30px,3.2vw,48px)/.97 Race,sans-serif;letter-spacing:.3px;text-transform:uppercase;margin:5px 0 0}
+.courseRead{display:flex;padding:14px 19px;align-items:center;gap:clamp(14px,2.1vw,30px);border:1px solid #ffffff0d}
+.courseRead>span{letter-spacing:1px;font-size:11px;white-space:nowrap}
+.courseRead b{display:block;letter-spacing:.2px;font:normal 22px/1.15 Race,sans-serif;color:white;margin-top:3px;text-transform:none}
+.courseRead svg{flex:1;min-width:35px;height:44px}
+#panel .kicker{font:normal 19px/1.15 Race,sans-serif;color:white;letter-spacing:.45px;margin:0 0 13px;padding:0;border:0}
+.actions{display:flex;flex-direction:column}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#pauseActions{margin-top:8px}
+#panel .actions .pair button{justify-content:flex-start;gap:10px;height:clamp(41px,6.3vh,54px);padding:0 clamp(9px,1vw,15px);font-size:15px;text-align:left}
+#panel .actions .pair svg{color:#a9bcca}
+.actions kbd{margin-left:auto}
+#panel #chooseFree{font:normal 21px Race,sans-serif;text-transform:uppercase;justify-content:start;gap:12px;background:#2c201e;color:#ff8459;border:1px solid #ff683987;height:clamp(45px,7.4vh,62px);margin-top:auto}
+#panel #chooseFree:hover{background:#4e2d21}
+#chooseFree svg:last-child{width:24px}
+#timedLine{border-top:1px solid var(--hair);margin-top:22px;padding-top:17px;align-items:end;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+#timedLine .jump{margin:0;min-width:0}
+#timedLine .jump button{padding:0 17px}
+#panel #stageStarts{margin-bottom:8px}
+#panel :is(details,.raceFooter){border-top:1px solid var(--hair)}
+#panel details{padding-top:13px;margin-top:17px}
+#panel summary{font-size:15px;color:#d6e2ec}
+#panel summary:hover{color:white}
+#panel details p,#setupPage p,#graphicsNote{line-height:1.45;color:var(--cold);font-size:14px}
+#panel #roadMenu summary span{color:var(--cold);font-size:13px}
+#panel .raceFooter{margin-top:auto;flex-wrap:wrap;gap:7px 20px;padding:12px var(--g);background:#0b1017}
+.raceFooter>div{font-size:12px;letter-spacing:1.2px}
+#menuRenderer{margin-left:11px;font-size:12px;letter-spacing:.65px;color:#86cfdb}
+#panel .raceFooter details{padding:0;margin:0;border:none}
+#panel .raceFooter summary{font-size:13px;color:var(--cold)}
+#panel .raceFooter details[open]{width:100%}
+.twoPane{grid-template-columns:1fr 1fr;gap:calc(2 * var(--g));position:relative}
+.twoPane>div{min-width:0}
+.twoPane:before{position:absolute;left:50%;top:0;height:100%;border-left:1px solid var(--hair);content:""}
+#handling label{font-size:15px;margin:17px 0}
+#handling input,#lensControls input{margin-top:6px;height:16px;cursor:pointer}
+#panel #setupName,#panel #graphicsName{font:14px Bar,sans-serif;letter-spacing:.25px;color:#ff8a60}
+#panel #handling .row button[aria-pressed=true],#panel #graphicsPresets button[aria-pressed=true]{color:#ff926d;background:#40291f;border-color:#ff764c}
+#panel #handling p{margin:10px 0}
+#panel #lensControls{margin:25px 0}#setupPage .twoPane>div+div p{margin-top:18px}
+#panel #graphics{border:none;padding:0}
+#graphicsPresets{margin:14px 0 18px;gap:8px;grid-template-columns:repeat(4,1fr)}
+#graphicsPresets button{height:40px;font-size:16px}
+#panel .graphicsGrid{display:contents}
+#panel #graphics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 20px}
+#graphics>.kicker,#graphicsPresets,#graphicsNote,#outputSize{grid-column:1/-1}
+#panel #graphics>.kicker,#graphicsPresets{margin:0}
+#outputSize{margin:4px 0 -11px}
+#graphics select{height:42px;font-size:15px;margin-top:6px}
+#graphics label,#setupPage label,.jump label,#freeGrid label{color:#c3d0dd}
+#panel #timings{background:transparent;border:none;margin:0;font-size:14px;line-height:1.38}
+#timings header strong{font-size:21px}
+#timings #rateCards{padding:16px 0}
+#timings #rateCards b{font-size:34px}
+#timings #passSummary{border:none;margin:0;padding:0;font-size:14px}
+#timings #benchRoutes>summary{font:18px Race,sans-serif;text-transform:uppercase}
+#benchRoutes p{font-size:13px}
+#benchRoutes a{background:#1d2834;border-radius:2px}
+#explore{width:min(1020px,94vw);padding:var(--g)}
+#explore header{border-bottom:1px solid var(--hair);padding-bottom:17px}
+#freeGrid{align-items:center;padding-top:21px}
+#courseMap{margin-top:0;border-radius:3px}
+#explore label select{margin:7px 0 13px}
+#explore #startFree{width:100%;font:normal 21px Race,sans-serif;text-transform:uppercase;height:48px}
+#panel .actions{gap:0}#panel .actions #chooseFree{margin-block:16px 0}
+@media(min-width:860px) and (min-height:530px){#menu{width:auto;padding:0 13px 0 10px}#menu svg{width:18px}}
+@media(max-width:859px),(max-height:529px){#menu span,#menu kbd{display:none}}
+@media(max-width:970px){
+ #panel .actions kbd{display:none}#panel #chooseFree svg:last-child{margin-left:auto}
+ #tabs button{font-size:14px;letter-spacing:.45px}
+ .courseRead{gap:14px}
+ #panel #graphics{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #timedLine button{font-size:14px}
+}
+@media(max-width:825px){
+ .driveGrid,#timedLine{grid-template-columns:1fr 1fr}
+ #tabs button{padding:0 4px;gap:6px}#panel #resume{min-width:112px}
+ .idmark svg{width:51px}.idmark strong{font-size:29px}
+ #panel .actions .pair button{gap:6px;line-height:1.05}
+ .courseRead{justify-content:space-between}.courseRead svg{display:none}
+ #summary{font-size:12px}
+ #timedLine .pair button{font-size:14px;padding:0 6px}
+}
+@media(max-width:740px){
+ #overlay{--g:16px}
+ #panel,#explore{width:97vw;max-height:97dvh}
+ .runState{padding-left:12px}#summary{display:none}
+ #tabs button{flex-direction:column;gap:4px;font-size:12px;height:56px;letter-spacing:0}
+ #tabs button svg{width:17px;height:17px}
+ #panel .driveGrid,#timedLine,.twoPane,#freeGrid{grid-template-columns:1fr;gap:17px}
+ .twoPane:before{display:none}
+ .routePhoto{min-height:142px;padding:15px 17px;gap:35px;background-position:center 52%}
+ .courseRead{gap:11px;padding:11px 14px}.courseRead b{font-size:20px}.courseRead svg{display:block}
+ #panel #graphics{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px}
+ #graphics select{font-size:14px}
+ .mast{gap:12px;padding:12px var(--g)}
+ #panel #title{font-size:18px}
+ #panel #resume{min-width:90px;height:39px;font-size:18px;padding:0 10px;gap:6px}
+ #panel #resume kbd{display:none}
+ #panel #timings{font-size:13px}
+ #panel .raceFooter>div{font-size:11px}
+}
+@media(max-width:540px){
+ #panel{height:97dvh}
+ .idmark small,.runState{display:none}
+ #overlay{--g:12px}
+ #panel #graphicsName{font-size:12px}
+ .idmark svg{width:42px;height:32px}
+ #tabs button{text-transform:none}
+ .courseRead svg{min-width:22px}
+ #panel #timings #passSummary{font-size:12px}
+ #panel #graphicsPresets{gap:3px;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #panel #graphicsPresets button{font-size:12px}
+ #panel .actions .pair button{font-size:14px}
+ #explore h1{font-size:31px}
+ #timedLine .jump{gap:5px}
+ #timedLine .jump #go{padding:0 10px}
+ .courseRead>span{font-size:10px;letter-spacing:.3px}
+}
+@media(max-height:520px){.mast{padding-block:7px}#panel .mast #resume{height:34px}#tabs button{height:39px;flex-direction:row}#panel .idmark small,#tabs svg,#summary{display:none}#menuBody>[role=tabpanel]{padding-top:12px}}
+@media(prefers-reduced-motion:no-preference){#menuBody>[role=tabpanel]:not([hidden]){animation:tabReveal .15s ease-out}@keyframes tabReveal{from{opacity:.5;transform:translateY(4px)}}}

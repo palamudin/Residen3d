@@ -4,11 +4,14 @@ struct Constants {
  sun:vec4f,fill:vec4f,beam:vec4f,met:vec4f,opts:vec4f,
  body:vec4f,bx:vec4f,by:vec4f,bz:vec4f,
  wheels:array<vec4f,4>, reserved:vec4f,info:vec4f,extra:vec4f,roadY:vec4f,hubs:array<vec4f,4>,wakeLo:vec4f,wakeHi:vec4f,
+ quality:vec4f, detail:vec4f,
+ tune:vec4f, sunOffset:vec4f, wakeDiag:vec4f,
+ spiral:array<vec4f,16>,
 }
 @group(0) @binding(0) var<uniform> C:Constants;
 @group(0) @binding(1) var sm:sampler;
 @group(0) @binding(2) var clampSam:sampler;
-@group(0) @binding(3) var foliage:texture_2d_array<f32>;
+
 @group(0) @binding(4) var material:texture_2d_array<f32>;
 @group(0) @binding(5) var tracks:texture_2d_array<f32>;
 @group(0) @binding(6) var shadows:texture_depth_2d;
@@ -45,21 +48,39 @@ fn worldRay(uv:vec2f)->vec3f{
 // Distant Front Range silhouettes beyond the sampled elevation patch.
 // Local occlusion is still determined by the depth buffer and the DEM.
 fn skyline(ray:vec3f,sky:vec3f)->vec3f{
- if(ray.y>.092){return sky;}
- let t=normalize(ray.xz)*7.5;
+ if(ray.y>.14){return sky;}
+ let az=ray.xz*inverseSqrt(max(.0001,dot(ray.xz,ray.xz)));
+ let across=vec2f(-az.y,az.x);
  let height=(C.eye.y-3300.)/1000.;
  let haze=pow(sat(dot(ray,C.sun.xyz)),5.);
+ let air=mix(vec3f(.259,.373,.539),C.beam.rgb*.53,haze*.71);
+ let side=dot(across,C.sun.xz);
  var land=sky;
+ // Each range follows a different contour. Sampling along an arc keeps
+ // the 360-degree join continuous, even while orbiting in reverse.
  for(var i=0;i<4;i++){
-  let k=f32(i);let a=t*(1.+k*.26)+vec2f(k*31.,k*48.);
-  let crest=(noise(a)-.5)*.077+(noise(a*2.33)-.5)*.038
-    +(noise(a*7.4)-.5)*.017+(noise(a*27.)-.5)*.006+(noise(a*101.)-.5)*.002;
-  let h=.006-k*.038-height*(.035+.019*k)+crest;
-  let face=smoothstep(-.0015,.0015,h-ray.y);
-  let band=noise(a*3.7+ray.y*17.);
-  let lit=mix(vec3f(.13,.228,.36),vec3f(.052,.102,.155),k*.26)*(.85+.32*band);
-  let base=mix(lit,sky,.74-.15*k+.23*smoothstep(0.,.108,h-ray.y));
-  land=mix(land,base+C.beam.rgb*haze*.058,face);
+  let k=f32(i);
+  let t=az*(3.2+1.42*k)+C.eye.xz*(.000068+.000063*k)+vec2f(14.74*k,43.72*k);
+  let mass=noise(t);
+  let spine=abs(noise(t*2.74+mass)*2.-1.);
+  let crags=noise(t*8.42+spine*.5);
+  let crest=(mass-.5)*.132+(.41-spine)*.045+(crags-.5)*.022
+       +(noise(t*22.)-.5)*.009+(noise(t*68.)-.5)*.0032;
+  let h=.016-k*(.033+.004*k)-height*(.036+.018*k)+crest;
+  let below=h-ray.y;
+  if(below<-.0011){continue;}
+  // Light the spurs, let drainage channels taper into the valley haze.
+  let u=t+az*(3.7*ray.y)+across*(2.8*ray.y+.11*(mass-.5));
+  let spur=noise(u*6.2+crags*.18);
+  let ribs=noise(u*22.+az*ray.y*6.+1.28*spur);
+  let sun=smoothstep(.28,.74,.67*spur+.36*ribs+side*(crags-.5)*.28);
+  let shade=mix(vec3f(.075,.129,.203),vec3f(.018,.041,.064),k*.31);
+  let lit=shade+C.beam.rgb*sun*(.024+.01*k)*(.66+.61*ribs);
+  let mist=mix(air,sky,.54-.17*k);
+  let valley=smoothstep(.009,.134,below+(.5-ribs)*.031);
+  let amount=.75-.194*k+(.16+.056*k)*valley;
+  let rock=mix(lit,mist,amount)+C.beam.rgb*haze*.051;
+  land=mix(land,rock,smoothstep(-.0011,.0011,below));
  }
  return land;
 }
@@ -67,27 +88,66 @@ fn skyline(ray:vec3f,sky:vec3f)->vec3f{
  let ray=worldRay(v.uv);let mu=sat(dot(ray,C.sun.xyz));
  return vec4f(skyline(ray,skyCol(ray))+C.beam.rgb*(.035*pow(mu,8.)+.14*pow(mu,42.)),1);
 }
-fn light(p:vec3f,n:vec3f)->f32{
- let c=C.sl*vec4f(p+n*.039,1.);
- let uv=c.xy*vec2f(.5,-.5)+.5;
- let dist=max(abs(c.x),abs(c.y));
- if(dist>=.998){return 1.;}
- let z=c.z-.00019;
- var val=0.;
- for(var i=0;i<4;i++){
-  let t=f32(i)*2.4;
-  val+=textureSampleCompareLevel(shadows,shadSampler,uv+vec2f(cos(t),sin(t))*.00047,z);
+// Stable texel-scale penumbra and a small normal offset at close range.
+// Static world in an 8K-or-smaller circular map. A small separate map
+// follows the deformed car. Both use the same sun basis, at different scales.
+@group(0) @binding(28) var carDepth:texture_depth_2d;
+fn carSun(p:vec3f)->vec3f{
+ let local=(C.sl*vec4f(p-C.body.xyz,0.)).xyz;
+ return local*vec3f(16.,16.,625.)+vec3f(0.,0.,.5);
+}
+fn sunVisibility(p:vec3f,n:vec3f,count:i32)->f32{
+ let nd=sat(dot(n,C.sun.xyz));
+ let bias=C.tune.w*(.72-.46*nd);
+ let c=C.sl*vec4f(p+n*bias*144.,1.);
+ let d=abs(c.xy-C.sunOffset.xy);
+ let dist=max(d.x,d.y);
+ if(dist>=.996||c.z<=0.||c.z>=1.){return 1.;}
+ let uv=c.xy*vec2f(.5,-.5)+.5+C.tune.yz;
+ let z=c.z-bias*.0112;
+ var sky=0.;
+ if(count==1){
+  sky=textureSampleCompareLevel(shadows,shadSampler,uv,z);
+ }else{
+  let radius=max(.00024,C.tune.w*1.13)*inverseSqrt(f32(count));
+  for(var i=0;i<count;i++){
+   sky+=textureSampleCompareLevel(shadows,shadSampler,uv+C.spiral[i].xy*radius,z);
+  }
+  sky/=f32(count);
  }
- return mix(val*.25,1.,smoothstep(.76,.998,dist));
+ sky=mix(sky,1.,smoothstep(.745,.991,dist));
+ let dp=p-C.body.xyz;
+ if(dot(dp,dp)<238.&&sky>.001){
+  let step=1./f32(textureDimensions(carDepth).x);
+  let local=carSun(p+n*(step*(6.-3.2*nd)));
+  let coverage=max(abs(local.x),abs(local.y));
+  if(coverage<.99&&local.z>0.&&local.z<1.){
+   let at=local.xy*vec2f(.5,-.5)+.5;
+   let receiverZ=local.z-step*(.36-.16*nd);
+   var car=textureSampleCompareLevel(carDepth,shadSampler,at,receiverZ);
+   if(C.tune.x>.5&&count>1){
+    let r=step*1.17;
+    car=(car*2.+textureSampleCompareLevel(carDepth,shadSampler,at+vec2f(r,.33*r),receiverZ)
+      +textureSampleCompareLevel(carDepth,shadSampler,at-vec2f(r,.33*r),receiverZ)
+      +textureSampleCompareLevel(carDepth,shadSampler,at+vec2f(.33*r,-r),receiverZ)
+      +textureSampleCompareLevel(carDepth,shadSampler,at-vec2f(.33*r,-r),receiverZ))/6.;
+   }
+   sky=min(sky,mix(car,1.,smoothstep(.9,.99,coverage)));
+  }
+ }
+ return sky;
+}
+fn light(p:vec3f,n:vec3f)->f32{
+ return sunVisibility(p,n,i32(C.quality.w));
 }
 fn fog(c:vec3f,d:f32,dir:vec3f)->vec3f{
  let mu=sat(dot(C.sun.xyz,dir));
  let warm=smoothstep(.08,.72,C.beam.x-C.beam.y);
- let mist=mix(mix(vec3f(.243,.436,.716),vec3f(.343,.396,.576),warm),C.beam.rgb*.75,pow(mu,5.)*.77);
- let farSky=vec3f(.535,.70,.90)+vec3f(.35,.25,.14)*pow(mu,6.);
- let valley=(1.-smoothstep(-.32,.09,dir.y))*(1.-exp(-d*.00116));
- let base=mix(c,mist+valley*vec3f(.12,.109,.092),1.-exp(-d*.000485*C.met.z-.23*valley));
- return mix(base,farSky,smoothstep(1800.,5650.,d));
+ let mist=mix(mix(vec3f(.22,.325,.495),vec3f(.33,.318,.406),warm),C.beam.rgb*.66,pow(mu,5.)*.74);
+ let valley=(1.-smoothstep(-.32,.09,dir.y))*(1.-exp(-d*.00108));
+ let farSky=mist+vec3f(.133,.128,.136)+vec3f(.14,.091,.042)*pow(mu,6.);
+ let base=mix(c,mist+valley*vec3f(.115,.113,.105),1.-exp(-d*.000398*C.met.z-.19*valley));
+ return mix(base,farSky,smoothstep(2680.,6480.,d));
 }
 @group(0) @binding(13) var relief:texture_2d<f32>;
 @group(0) @binding(14) var spill:texture_2d<f32>;
@@ -123,12 +183,49 @@ fn mixStone(sampler0:sampler,t:vec2f,cell:Seamless,l:i32,lod:f32)->vec4f{
  return clamp((sample-mean)*inverseSqrt(dot(g,g))+mean,vec4f(0),vec4f(1));
 }
 
+// A loaded cross section gives us a lateral centre and an effective width.
+// Integrate the stored stroke, never the live car pose, so old impressions
+// stay fixed through camera changes, turnarounds and cache eviction.
+fn tyrePrint(t:vec2f,localS:f32,foot:vec2f,grain:f32)->vec3f{
+ var mass=0.;var moment=0.;var width=0.;
+ for(var i=-6;i<=6;i++){
+  let offset=.043*f32(i);
+  let pressure=max(0.,tread(t.x+offset,t.y));
+  mass+=pressure;moment+=pressure*offset;
+  width+=smoothstep(.00012,.002,pressure);
+ }
+ // Broad slides and overlapping tracks smear out individual tread blocks.
+ let x=-moment/max(.00001,mass);
+ let imprint=(1.-smoothstep(6.6,9.5,width))*(1.-smoothstep(.103,.138,abs(x)));
+ // Match the rubber's 42 transverse blocks and 49 mm longitudinal
+ // channels. Sand dislodges in patches and the fins crumble at the edges.
+ let crust=noise(t*vec2f(14.8,8.2));
+ let wear=noise(t*vec2f(47.,26.7));
+ let chip=(grain-.54)*.062+(wear-.5)*.085;
+ let phase=vec2f(x*20.37,fract(localS)*19.+abs(x)*3.82+crust*.19)+chip;
+ let cell=fract(phase+.5)-.5;
+ let blur=vec2f(.062,.081)+min(vec2f(.28),foot*9.);
+ let edge=clamp((abs(cell)-vec2f(.117,.139)+blur)/(2.*blur),vec2f(0),vec2f(1));
+ let ridge=1.-edge*edge*(3.-2.*edge);
+ let coverage=1.-smoothstep(vec2f(.007),vec2f(.023),foot);
+ let ridgeHeight=ridge*coverage;
+ let gradient=sign(cell)*(3.*edge*(1.-edge)/blur)*coverage;
+ let slope=vec2f(20.37*gradient.x*(1.-ridgeHeight.y),0.)+
+   vec2f(3.82*sign(x),19.)*gradient.y*(1.-ridgeHeight.x);
+ let fidelity=imprint*smoothstep(.19,.59,crust*.48+wear*.32+grain*.20);
+ // Rounded ridges of uncompressed fines stand about a millimetre proud.
+ return fidelity*vec3f(.00135*slope,1.-(1.-ridgeHeight.x)*(1.-ridgeHeight.y));
+}
 fn reliefAt(t:vec2f)->vec4f{
- return textureSampleLevel(relief,sm,vec2f((512.5+t.x*80.)/1024.,fract((48.*t.y+.5)/4096.)),0.);
+ let d=vec2f(textureDimensions(relief));
+ return textureSampleLevel(relief,sm,vec2f(.5+t.x*(80./1024.),fract(t.y*(48./4096.)))+.5/d,0.);
 }
 fn closeUp(s:f32)->f32{return 1.-smoothstep(26.,34.,abs(s-C.extra.x));}
 struct WIn { @location(0) p:vec3f,@location(1) n:vec3f,@location(2) a:vec4f }
 struct V {@builtin(position) clip:vec4f, @location(0) p:vec3f, @location(1) n:vec3f, @location(2) a:vec4f}
+// Interpolate station relative to an integer metre. At 20 km the absolute
+// f32 coordinate loses millimetres, enough to break up the tread grooves.
+fn roadOrigin()->f32{return floor(C.extra.x)*C.up.w;}
 fn patchVertex(i:u32,tile:u32)->V{
  let j=i/393u;let k=i32(i%393u);
  let x=select(f32(k-196)*.025,sign(f32(k-196))*select(5.6,6.6,k==0||k==392),k<2||k>390);
@@ -138,17 +235,27 @@ fn patchVertex(i:u32,tile:u32)->V{
  let base=mix(a.pos.xyz,b.pos.xyz,f)+x*mix(a.x.xyz,b.x.xyz,f);
  let bed=mix(-tread(x,s)*C.up.w,reliefAt(vec2f(x,s)).w,closeUp(s)* (1.-smoothstep(4.9,6.25,abs(x))));
  let p=base+vec3f(0.,-.012*abs(x)-.25*smoothstep(4.8,6.6,abs(x))+bed,0.);
- return V(C.vp*vec4f(p,1),p,n,vec4f(x,s,mix(a.x.y,b.x.y,f),1.));
+ let localS=f32(tile)-24.-roadOrigin()+f32(j)/12.;
+ return V(C.vp*vec4f(p,1),p,n,vec4f(x,localS,mix(a.x.y,b.x.y,f),1.));
 }
 @vertex fn fineRoad(@builtin(vertex_index) i:u32,@builtin(instance_index) tile:u32)->V{
  return patchVertex(i,tile);
 }
-@vertex fn fineShadow(@builtin(vertex_index) i:u32,@builtin(instance_index) tile:u32)->@builtin(position) vec4f{
- return C.sl*vec4f(patchVertex(i,tile).p,1.);
+// Tilted 22 degrees. Looking down the steering shaft, positive rack
+// travel is clockwise, so the index stripe follows the right-hand tyre.
+fn driveColumn(q:vec3f)->vec3f{
+ let axis=vec3f(0.,.37460659,-.92718385);
+ let a=C.met.w;
+ return q*cos(a)+cross(axis,q)*sin(a)+axis*dot(axis,q)*(1.-cos(a));
 }
 fn getWorld(i:WIn)->V{
  var p=i.p;var n=i.n;var a=i.a;
  if(a.w>9.5){
+  if(a.w==16.25){
+   let hub=vec3f(-.38,.877,.331);
+   p=hub+driveColumn(p-hub);
+   n=driveColumn(n);
+  }
   let tag=i32(a.w)-10;
   let w=tag/8;a.w=f32(tag%8+10);
   if(w>0){
@@ -175,17 +282,54 @@ fn getWorld(i:WIn)->V{
  }
  return V(C.vp*vec4f(p,1),p,n,a);
 }
+// The low bits keep the original surface kind. Both ends of a rail
+// share their joint's transform with the adjacent panel and its fittings.
+struct RoadPose { x:vec4f,y:vec4f,z:vec4f }
+@group(0) @binding(42) var<storage,read> roadPoses:array<RoadPose>;
+fn poseVector(m:RoadPose,p:vec4f)->vec3f{
+ return vec3f(dot(m.x,p),dot(m.y,p),dot(m.z,p));
+}
 @vertex fn geo(i:WIn)->V{
+ if(i.a.w>=64.){
+  let id=u32(i.a.w)>>6u;
+  let m=roadPoses[id];
+  let p=poseVector(m,vec4f(i.p,1.));
+  let n=poseVector(m,vec4f(i.n,0.));
+  return V(C.vp*vec4f(p,1.),p,n,vec4f(i.a.xyz,i.a.w-f32(id*64u)));
+ }
  var v=getWorld(i);
  // Coarse rows share the metre anchors of the wheel-scale road mesh.
- if(i.a.w==1.&&C.up.w>.5){v.a.z=spine[u32(round(i.a.y+24.))].x.y;}
+ if(i.a.w==1.&&C.up.w>.5){
+  v.a.y-=roadOrigin();
+  v.a.z=spine[u32(round(i.a.y+24.))].x.y;
+ }
  return v;
 }
-@vertex fn shadowGeo(i:WIn)->@builtin(position) vec4f{return C.sl*vec4f(getWorld(i).p,1.);}
+@vertex fn shadowCar(i:WIn)->@builtin(position) vec4f{
+ if(i.a.w==12.){return vec4f(0.,0.,-1.,1.);}
+ return vec4f(carSun(getWorld(i).p),1.);
+}
+// The structural road ribbon casts into the distant world. Its small
+// receiver bias leaves millimetre-scale relief to the local height field.
+@vertex fn shadowGeo(i:WIn)->@builtin(position) vec4f{
+ if(i.a.w>=64.){
+  let p=poseVector(roadPoses[u32(i.a.w)>>6u],vec4f(i.p,1.));
+  return C.sl*vec4f(p,1.);
+ }
+ let pos=i.p-vec3f(0.,select(0.,.035,i.a.w==1.),0.);
+ return C.sl*vec4f(pos,1.);
+}
+@vertex fn clearSun(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
+ return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,1.,1.);
+}
 fn gradeLight(base:vec3f,n:vec3f,ao:f32,vis:f32)->vec3f{
  let ndl=max(0.,dot(C.sun.xyz,n));
  let fill=vec3f(.16,.243,.36)*(.46+.54*sat(n.y))+vec3f(.14,.089,.056)*(.73-.34*n.y);
- return base*ao*(fill+C.beam.rgb*ndl*vis*1.42);
+ let side=sat(.63-.53*n.y);
+ let clay=mix(vec3f(.105,.096,.09),vec3f(.21,.122,.055),C.up.w);
+ let bounce=clay*C.beam.rgb*side*sat(C.sun.y)*(.32+.43*vis)*ao;
+ let tint=smoothstep(4.,16.,C.quality.w);
+ return base*ao*(fill+C.beam.rgb*ndl*vis*1.42+tint*bounce);
 }
 fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
  let v=normalize(C.eye.xyz-p);let n=select(n0,-n0,dot(n0,v)<0.);
@@ -193,9 +337,30 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
  let gloss=pow(sat(dot(n,normalize(v+L))),select(38.,202.,k==11||k==12));
  let fresnel=.045+.91*pow(1.-view,4.);
  let hei=sat((p.y-C.body.y)*.88+.17);
- let rd=atan2(r.x,r.z);
- let ridge=.084+.15*noise(vec2f(rd*4.,.45))+.09*noise(vec2f(rd*11.,1.))+.09*noise(vec2f(rd*37.,3.))*(1.-smoothstep(3400.,3700.,C.eye.y));
- let env=mix(vec3f(.065,.055,.039)*(.28+.72*hei)+vec3f(.04,.06,.082)*sat(r.y*4.),skyCol(r),smoothstep(ridge-.023,ridge+.023,r.y));
+ // The clear coat sees the baked dome, a layered mountain horizon and
+ // an irregular treeline. Keep the horizon world-locked as panels bend.
+ let az=r.xz*inverseSqrt(max(.0001,dot(r.xz,r.xz)));
+ let wood=1.-smoothstep(3330.,3680.,C.eye.y);
+ let ridge=.011+.162*noise(az*4.2)+.057*noise(az*18.);
+ let crown=.046+.23*noise(az*6.75)+.143*noise(az*52.)+.078*noise(az*137.);
+ let skyLight=skyCol(r)*mix(.71,1.,smoothstep(.09,.39,r.y));
+ let terrain=mix(vec3f(.117,.125,.138),vec3f(.204,.134,.078),C.up.w);
+ let ground=terrain*(.17+.71*hei)*(.71+.29*smoothstep(-.26,.01,r.y));
+ let forest=mix(vec3f(.012,.021,.017),vec3f(.061,.084,.054),noise(az*79.+r.y*7.));
+ let horizon=mix(vec3f(.111,.136,.169),forest,wood*(1.-smoothstep(crown-.016,crown+.016,r.y)));
+ var env=mix(mix(ground,horizon,smoothstep(-.049,.037,r.y)),skyLight,
+   smoothstep(-.014,.014,r.y-mix(ridge,max(ridge,crown),wood)));
+ if(C.tune.x>.5&&(k==11||k==12||k==13)&&r.y>-.56){
+  let elev=asin(clamp(r.y,-1.,1.));
+  let q=vec2f(.5+.15915494*atan2(r.x,r.z+1e-7),.5-.46*(elev-.45));
+  let step=select(.00192,.00084,k==12);
+  let a=textureSampleLevel(canopy,sm,q,0.);
+  let b=textureSampleLevel(canopy,sm,q+vec2f(step,.0018),0.);
+  let d=textureSampleLevel(canopy,sm,q-vec2f(step,.0018),0.);
+  let probe=.5*a+.25*(b+d);
+  let fade=smoothstep(-.56,-.27,r.y)*(1.-smoothstep(1.21,1.5,elev));
+  env=env*(1.-fade*probe.a)+probe.rgb*fade;
+ }
  if(k==17){
   // Undeformed wheel coordinates rotate with the rubber.
   let theta=atan2(srgb.y,srgb.z);
@@ -216,7 +381,7 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
  let chassis=vec3f(dot(local,C.bx.xyz),dot(local,C.by.xyz),dot(local,C.bz.xyz));
  let panel=vec2f(1.28*chassis.x+.83*chassis.z,chassis.y);
  let sunRed=k==11&&srgb.x>srgb.y*1.5;
- var paint=srgb*srgb*select(vec3f(1.),vec3f(.69,.53,.48),sunRed);
+ var paint=srgb*srgb*select(vec3f(1.),vec3f(.565,.36,.388),sunRed);
  let grime=max(C.up.w,C.extra.w)*(1.-smoothstep(.09,.82,chassis.y+.16*noise(panel*8.)))*smoothstep(.25,.78,noise(panel*43.)+.22*noise(panel*331.));
  paint=mix(paint,vec3f(.28,.176,.102),.46*grime);
  var c=gradeLight(paint,n,.23+.77*hei,vis);
@@ -238,10 +403,13 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
  let refPower=select(.15,.83,k==11||k==12||k==13)*(1.-grime*.72);
  if(sunRed){
   let glaze=pow(sat(dot(n,normalize(v+L))),613.);
-  c+=C.beam.rgb*(glaze*1.65+gloss*.22)*vis+vec3f(.16,.112,.08)*pow(1.-view,3.)*hei;
-  c*=.84+.16*smoothstep(.05,.45,chassis.y);
+  let roll=pow(sat(dot(n,normalize(v+L))),14.);
+  let flake=noise(panel*271.);
+  c*=.81+.19*smoothstep(.04,.53,chassis.y);
+  c+=paint*roll*vis*(.19+.064*flake)+C.beam.rgb*(glaze*1.88+gloss*.17)*vis;
+  c+=vec3f(.082,.041,.025)*pow(1.-view,3.)*hei;
  }
- c+=refPower*(env*(fresnel+.044)+C.beam.rgb*gloss*vis*.75);
+ c+=refPower*(env*(fresnel+.028+.022*C.tune.x)*(.36+.64*hei)+C.beam.rgb*gloss*vis*.75);
  if(k==11&&sunRed&&srgb.b>.103){
   // The skin kernel encodes the loss of clear coat where a panel folds.
   let pressure=smoothstep(.103,.162,srgb.b);
@@ -251,20 +419,15 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
   c=mix(c,steel,scrape);
  }
  if(k==12){
-  c=vec3f(.009,.016,.022)+env*(.15+.67*fresnel)+vis*gloss*.54;
+  let film=mix(vec3f(.006,.009,.011),vec3f(.011,.018,.021),smoothstep(.42,1.28,chassis.y));
+  c=film+env*vec3f(.93,1.,1.03)*(.135+.72*fresnel)+vis*gloss*.73;
   if(srgb.x>1.){
-   let amount=srgb.x-1.;
-   // Crack paths remain in the pane as the camera and the car turn.
-   let uv=vec2f(select(chassis.x,chassis.z,abs(dot(n,C.bx.xyz))>.64),chassis.y*1.53);
-   let u=uv*(6.+amount*6.)+.21*vec2f(noise(uv*35.),noise(uv*69.));
-   var cell=vec2f(9.);
-   for(var j=-1;j<=1;j++){for(var i=-1;i<=1;i++){
-    let b=vec2f(f32(i),f32(j));let seed=floor(u)+b;
-    let d=length(b+vec2f(noise(seed*5.23),noise(seed*16.4))-fract(u));
-    cell=vec2f(min(cell.x,d),min(cell.y,max(cell.x,d)));
-   }}
-   let cracks=(1.-smoothstep(.003,.032,cell.y-cell.x))*smoothstep(.01,.48,amount);
-   c=mix(c,vec3f(.51,.68,.75),cracks*.73)+vec3f(.045,.065,.069)*amount;
+   // Original pane UVs survive the deformation kernel and camera changes.
+   let m=textureSampleLevel(fissures,clampSam,srgb.gb,0.).r;
+   let aa=textureSampleLevel(fissures,clampSam,srgb.gb+vec2f(.00053,.00022),0.).r;
+   let split=textureSampleLevel(fissures,clampSam,srgb.gb-vec2f(.00053,.00022),0.).r;
+   let glint=vec3f(.53,.68,.78)+C.beam.rgb*(.33+gloss)*vis;
+   c=mix(c,glint,sat(m*.78+(aa+split)*.47));
   }
  }
  if(k==13){c=c*.34+env*.41+gloss*vis;}
@@ -290,44 +453,67 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
  var vis=flatVis*cloud;
  if(kind==0){
   let calc=normalize(cross(dx,dy));let geom=select(calc,-calc,calc.y<0.);
-  let coarse=noise(plane*.087);let fine=noise(plane*.94);
+  // Attenuate detail smaller than the projected footprint, including
+  // grazing-angle pixels that can cover many metres of hillside.
+  let span=max(length(dx),length(dy));
+  let coarse=mix(noise(plane*.087),.5,smoothstep(4.,14.,span));
+  let fine=mix(noise(plane*.94),.5,smoothstep(.36,1.54,span));
   let warm=noise(plane*.021);
-  n=normalize(mix(n,geom,.53)+vec3f(m.g-.5,0.,m.b-.5)*1.06);
-  let tree=smoothstep(3500.,3760.,p.y);
-  let soil=mix(vec3f(.30,.192,.115),vec3f(.57,.40,.228),.55*fine+.45*coarse);
-  let turf=mix(vec3f(.09,.122,.047),vec3f(.36,.325,.115),warm*.44+.41*coarse+.15*fine);
-  var stone=mix(vec3f(.19,.133,.112),vec3f(.55,.433,.352),v.a.z*.31+m.w*.34+.35*coarse);
-  stone=mix(stone,vec3f(.29,.294,.285),.51*warm);
-  let stratum=noise(vec2f(p.x*.026+p.z*.016,p.y*.141+coarse*.71+warm*1.9));
-  let crag=pow(sat(noise(plane*.015)*.55+stratum*.45),2.);
-  stone=mix(stone,vec3f(.655,.527,.394),crag*.6)*(.73+.39*stratum+.19*coarse);
+  let tree=smoothstep(3400.,3730.,p.y);
+  let slope=1.-smoothstep(.59,.955,n.y);
+  let band=noise(vec2f(p.x*.026+p.z*.016,p.y*.135+coarse*.72+warm*1.9));
+  let ridge=noise(plane*.012+vec2f(warm*.65,v.a.y));
+  let stripe=noise(vec2f(dot(plane,vec2f(.097,-.125)),p.y*.39+1.3*ridge+.48*coarse));
+  let stratum=mix(stripe,.5,smoothstep(2.,6.7,span));
+  let crag=smoothstep(.34,.765,.46*ridge+.33*band+.21*coarse);
+  let scree=smoothstep(.32,.76,.44*coarse+.24*stratum+.32*warm);
+  let stoneWeight=sat(.83*tree+slope*.85);
+  // Fold the terrain normals at metre scales and keep the silhouette of
+  // the DEM. Joint shadows break up into talus instead of outlining cells.
+  let fade=smoothstep(.96,3.6,span);
+  let cuts=mix(noise(plane*.38+vec2f(band+.33*coarse,.64*stratum)),.5,fade);
+  let chip=mix(cuts,fine,detailFade*.58);
+  let facet=smoothstep(.22,.73,.48*chip+.31*stratum+.21*coarse);
+  let j=vec3f(.68*(facet-.5)+.39*(coarse-.5),0.,.51*(chip-.5)+.42*(band-.5));
+  n=normalize(mix(n,geom,.24+.26*slope)+j*(.19+stoneWeight*(.42+.5*crag))
+    +vec3f(m.g-.5,0.,m.b-.5)*(.87+.51*stoneWeight));
+  let soil=mix(vec3f(.27,.177,.114),vec3f(.535,.374,.215),.55*fine+.45*coarse);
+  let turf=mix(vec3f(.117,.146,.061),vec3f(.426,.353,.153),warm*.33+.37*coarse+.30*stratum);
+  var stone=mix(vec3f(.246,.18,.154),vec3f(.553,.434,.343),.21*v.a.z+.27*m.w+.52*scree);
+  stone=mix(stone,vec3f(.323,.307,.299),.63*warm);
+  stone=mix(stone,vec3f(.623,.505,.407),crag*.62)*(.74+.34*stratum+.18*coarse);
   let snow=smoothstep(4050.,4390.,p.y+195.*coarse-113.+86.*warm)*smoothstep(.74,.93,n.y);
-  let weight=smoothstep(.51,.96,n.y*.85+.25*(coarse+v.a.y)-.36*tree);
+  let weight=smoothstep(.49,.93,n.y*.85+.25*(coarse+v.a.y)-.42*tree);
   let verge=mix(soil,turf,smoothstep(5.,13.,v.a.x+4.*fine));
-  let folds=abs(2.*noise(plane*.046+4.2*warm)-1.);
-  let facet=abs(2.*noise(plane*.161+folds*1.14)-1.);
-  let cliff=smoothstep(.22,.74,folds*.45+crag*.60+facet*.16)*smoothstep(3250.,3670.,p.y);
-  let seams=smoothstep(.025,.13,folds)*.23+smoothstep(.008,.086,facet)*.13+.68;
-  stone*=seams*(.79+.35*stratum+.268*facet);
-  let scattered=mix(stone,verge,weight*(1.-cliff*.88));
+  let cliff=smoothstep(.39,.85,crag*.48+facet*.31+scree*.26)*tree;
+  let joint=(1.-fade)*(1.-smoothstep(.015,.104,abs(cuts-.45)))*smoothstep(.22,.75,stratum);
+  stone*=(1.-joint*.28)*(.77+.35*facet+.14*band);
+  let scattered=mix(stone,verge,weight*(1.-cliff*.94));
   let thicket=smoothstep(.4,.72,noise(plane*.037)*.50+coarse*.32+v.a.y*.29)*(1.-smoothstep(3270.,3620.,p.y));
-  base=mix(scattered,vec3f(.076,.138,.091)*(.48+.88*fine+.46*coarse),thicket*smoothstep(7.,27.,v.a.x));
-  base*=.81+.25*warm+.11*folds+.11*cliff;
+  base=mix(scattered,vec3f(.082,.128,.073)*(.63+.71*fine+.46*coarse),thicket*smoothstep(7.,27.,v.a.x));
+  base*=.84+.17*warm+.125*scree+.104*cliff;
   base=mix(base,vec3f(.947,.951,.94),snow);
-  let outcrop=smoothstep(.28,.68,crag+.23*v.a.y);
-  base*=.445+.62*m.w+.21*fine+.255*outcrop;
+  base*=.473+.618*m.w+.228*fine+.168*crag;
   base*=mix(.97,.74,smoothstep(5.3,6.9,v.a.x)*(1.-smoothstep(6.9,9.8,v.a.x)));
-  ao=.68+.32*v.a.y;
+  ao=.71+.29*v.a.y;
  }else if(kind==1){
+  let uv=v.a.xy+vec2f(0.,roadOrigin());
   let f=uv.x;let side=abs(f);let s=uv.y;
   let near=closeUp(s)*(1.-smoothstep(4.9,6.25,side));
   let bed=reliefAt(uv);
   let dirtMask=spillAt(uv);
   let height=tread(f,s)*g;
-  let cut=smoothstep(.0004,.0085,height);
-  let raised=smoothstep(.0001,.0032,-height);
-  let pu=dpdx(uv);let pv=dpdy(uv);
-  let across=normalize((dx*pv.y-dy*pu.y)*sign(pu.x*pv.y-pu.y*pv.x)+vec3f(1e-9));
+  let cut=smoothstep(.00028,.0063,height);
+  let raised=smoothstep(.00009,.00195,-height);
+  let pu=dpdx(v.a.xy);let pv=dpdy(v.a.xy);
+  var across=normalize((dx*pv.y-dy*pu.y)*sign(pu.x*pv.y-pu.y*pv.x)+vec3f(1e-9));
+  if(g>.5&&near>0.){
+   // Position derivatives on a wheel camera can be smaller than a world
+   // float. Use the mesh's own banked basis to light the fine print.
+   let k=u32(max(0.,s+24.));
+   let axis=mix(spine[k].x.xyz,spine[k+1u].x.xyz,fract(s));
+   across=normalize(mix(across,axis,near));
+  }
   let along=normalize(cross(n,across));
   let angle=sat(-dot(n,ray));
   let sight=vec2f(dot(ray,across),dot(ray,along))/max(.21,angle);
@@ -358,15 +544,17 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
   }
   var at=uv*scale+vec2f(.27,.61)*noise(uv*.114)+irregular*.078;
   // Short view-dependent ray intersection against the angular stone layer.
-  if(dist<14.){
+  let nearRange=select(14.,select(19.,24.,C.quality.z>13.),C.quality.z>8.);
+  if(dist<nearRange){
    let heightRange=mix(mix(.005,.029,loose),.008+.005*roughBed,g);
-   let shift=sight*scale*heightRange*(1.-smoothstep(7.,14.,dist))*(1.-.52*cut);
-   let stepUv=shift/7.;
+   let shift=sight*scale*heightRange*(1.-smoothstep(.5*nearRange,nearRange,dist))*(1.-.52*cut);
+   let steps=i32(C.quality.z);
+   let stepUv=shift/f32(steps);
    var pos=at-shift*.48;
    var diff=1.-mixStone(sm,pos,blocks,layer,lod).r;
-   for(var i=1;i<=7;i++){
+   for(var i=1;i<=steps;i++){
     pos+=stepUv;
-    let residual=1.-f32(i)/7.-mixStone(sm,pos,blocks,layer,lod).r;
+    let residual=1.-f32(i)/f32(steps)-mixStone(sm,pos,blocks,layer,lod).r;
     if(residual<=0.){pos-=stepUv*sat(-residual/max(.0001,diff-residual));break;}
     diff=residual;
    }
@@ -383,9 +571,12 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
   var crystals=0.;
   var path=0.;
   var tar=0.;
+  var stamp=vec3f(0);
   if(g>.5){
-   let groove=.67*noise(uv*vec2f(15.17,26.4))+.33*stone.a;
-   let tyreMark=smoothstep(.31,.86,groove)*(1.-smoothstep(6.,17.,dist));
+   let footprint=sqrt(pu*pu+pv*pv);
+   if(cut>0.&&dist<18.&&min(footprint.x,footprint.y)<.023){
+    stamp=tyrePrint(uv,v.a.y,footprint,stone.a)*cut*(1.-smoothstep(12.,18.,dist));
+   }
    // Red fines grade into paler, more exposed stone. Keep the coarse
    // fraction at the margins while the centre retains a fine stipple.
    let pale=sat(.17+.52*smoothstep(3280.,4050.,p.y)+.64*(weathering-.5)+.22*margin);
@@ -398,10 +589,16 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
    base=silt*max(.23,skin+mineral+.35*(big-.58));
    base=mix(base,vec3f(.477,.39,.31),crystals*.51);
    base*=1.-.49*margin*smoothstep(4.48,6.33,side+pebble*.52);
-   // A compressed print exposes the darker matrix. Tiny ridges of
-   // displaced, paler fines stay broken up by the underlying stone.
-   base*=1.-cut*(.203+.112*tyreMark+.079*sat(height*60.)+.063*(1.-lines));
-   base+=vec3f(.066,.046,.031)*raised*(.45+big);
+   // A tyre sweeps off the pale top layer and burnishes the darker silt.
+   // Grade through the fractured wall to a loose, granular shoulder.
+   let strain=sat(8.*length(bed.xy))*near;
+   let wall=strain*smoothstep(.0002,.0018,abs(height));
+   let clumps=noise(uv*vec2f(39.,16.));
+   let powder=smoothstep(.22,.81,.42*clumps+.34*stone.r+.24*big);
+   let packed=cut*(.326+.105*sat(height*78.)+.08*(1.-lines)+.085*(clumps-.5));
+   base*=1.-packed-.088*wall+.38*stamp.z;
+   base+=silt*(raised*(.115+.41*powder)+.11*stamp.z);
+   crystals*=1.-.68*cut;
   }else{
    let grain=stone.a*.65+big*.24+chips.a*.11;
    path=exp(-pow(abs(abs(side-2.16+.17*(wide-.5))-.82)*2.73,2.));
@@ -434,28 +631,62 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
   let natural=mix(vec2f(lip*6.,0.),bed.xy,near);
   let micro=(stone.gb-.5)*mix(mix(.48,1.25,loose),.48+.56*roughBed,g)
            +(rock.gb-.5)*mix(.24+.69*loose,.18+.45*roughBed,g)+(chips.gb-.5)*(.245+.104*g);
-  let slope=natural+micro*detailFade*(1.-.36*cut);
+  let slope=natural*(1.+.32*cut+.23*raised)+stamp.xy+
+            micro*detailFade*(1.-.47*cut+.17*raised+.28*stamp.z);
   n=normalize(n+across*slope.x+along*slope.y);
+  // Self-shadow each raised lip and grain against the current pressure
+  // field. The four short probes run in the local banked road frame.
+  if(C.tune.x>.5&&near>0.&&dist<17.&&vis>.018){
+   let planeN=normalize(v.n);
+   let sunRise=max(.025,dot(planeN,L));
+   let dir=vec2f(dot(across,L),dot(along,L));
+   var block=0.;
+   for(var j=0;j<4;j++){
+    let t=.009*f32(1<<u32(j));
+    let obstruction=reliefAt(uv+t*dir).w-bed.w-sunRise*t;
+    block=max(block,smoothstep(-.001,.0035+.018*t,obstruction));
+   }
+   vis*=1.-block*near*.73*(1.-smoothstep(8.,17.,dist));
+  }
   let spec=pow(sat(dot(reflect(ray,n),L)),46.);
   sparkle=(.074+.15*tar+.208*smoothstep(.61,.86,stone.a))*spec+(.031+.019*path)*(1.-loose)*pow(1.-angle,4.);
   sparkle=mix(sparkle,(.022+.26*crystals)*spec+.012*sweptBed*pow(1.-angle,4.),g);
   let dif=p-C.body.xyz;
   let uvcar=vec2f(dot(C.bx.xyz,dif),dot(C.bz.xyz,dif));
   let contact=length(uvcar*vec2f(.73,.35))+abs(dif.y)*C.bz.w;
-  let under=length((abs(uvcar)-vec2f(.791,1.365))*vec2f(5.,3.));
-  ao=(1.-.83*exp(-contact*contact*1.74))*(1.-.87*exp(-under*under))*(.74+.39*stone.r)*mix(1.,bed.z,near);
+  // Follow the deformed hub, rack and strut in the road tangent plane.
+  // Contact darkening breaks away as the chassis lifts or tumbles.
+  var tyre=0.;
+  if(dot(dif,dif)<8.){
+   let i=select(0u,1u,uvcar.x>0.)+select(0u,2u,uvcar.y<0.);
+   let wheel=C.wheels[i];
+   let off=C.hubs[i].xyz;
+   let point=vec2f(select(-.791,.791,uvcar.x>0.)+wheel.w,select(1.365,-1.365,uvcar.y<0.))+off.xz;
+   let d=rot(uvcar-point,wheel.y);
+   let gap=max(0.,.348+off.y+wheel.z-dot(dif,C.by.xyz)-.375);
+   let touch=(1.-smoothstep(.02,.29,gap))*smoothstep(.5,.88,C.by.y);
+   let footprint=d/vec2f(.132+gap,.203+gap);
+   tyre=touch*(.64*exp(-dot(footprint,footprint))+.36*exp(-.243*dot(footprint,footprint)));
+  }
+  ao=(1.-.83*exp(-contact*contact*1.74))*(1.-.976*tyre)*(.74+.39*stone.r)*mix(1.,bed.z,near);
  }else if(kind==8){
-  let vein=noise(vec2f(dot(plane,vec2f(.74,-.62))*.44,p.y*5.2+noise(plane*3.)*.67));
-  base*=.34+.59*m.w+.25*noise(plane*2.4)+.31*vein;
-  n=normalize(n+vec3f(m.g-.5,0.,m.b-.5)*.45);
-  ao=.62+.38*sat(n.y+.23);
+  let facet=noise(plane*2.4);
+  let vein=noise(vec2f(dot(plane,vec2f(.74,-.62))*.64,p.y*5.2+facet*.67));
+  let fleck=noise(plane*16.+vein);
+  let seam=smoothstep(.36,.71,facet)*(1.-smoothstep(.014,.084,abs(vein-.42)));
+  base*=.408+.46*m.w+.28*facet+.19*vein+.19*fleck-.24*seam;
+  n=normalize(n+vec3f(m.g+.34*vein-.67,0.,m.b+.38*fleck-.69)*.87);
+  ao=.56+.44*sat(n.y+.29);
  }else if(kind==3||kind==4||kind==5){
   if(kind==4){
     let reflection=reflect(ray,n);
-    let film=.57+noise(plane*1.5)*.22+noise(plane*15.)*.16;
-    let sheen=mix(vec3f(.26,.207,.146),vec3f(.82,.877,.978),smoothstep(-.49,.47,reflection.y));
-    base*=film*sheen+.16;sparkle=.53*pow(sat(dot(reflection,L)),23.)+.11*sat(reflection.y);
+    let film=.65+noise(plane*1.5)*.18+noise(plane*15.)*.195;
+    let sheen=mix(vec3f(.314,.271,.23),vec3f(.76,.823,.921),smoothstep(-.29,.41,reflection.y));
+    let bevel=pow(1.-sat(abs(dot(n,ray))),4.);
+    base*=film*sheen+.16;
+    sparkle=.77*pow(sat(dot(reflection,L)),42.)+.113*sat(reflection.y)+.091*bevel;
   }
+  if(kind==3){base*=.86+.22*noise(plane*3.)+.081*noise(plane*36.);}
   if(kind==5){base+=vec3f(.24,.022,.003);}
  }else if(kind==6){
    base=mix(vec3f(1.,.62,.015),vec3f(.024),select(0.,1.,abs(uv.x*v.a.z+.85*abs(uv.y)-.48)<.4||max(abs(uv.x),abs(uv.y))>.92));
@@ -472,76 +703,123 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
 
 struct Inst { @location(0) a:vec4f,@location(1) b:vec4f }
 const QUAD=array<vec2f,6>(vec2f(0,1),vec2f(1,1),vec2f(0,0),vec2f(0,0),vec2f(1,1),vec2f(1,0));
-fn tuft(v:Inst,i:u32,shadow:bool)->V{
- let l=v.a; let a=v.b;let tree=a.z<4.;
+struct GroundCover {
+ @builtin(position) clip:vec4f,
+ @location(0) p:vec3f,
+ @location(1) uv:vec2f,
+ @location(2) @interpolate(flat) seed:vec4f
+}
+@vertex fn plant(v:Inst,@builtin(vertex_index)i:u32)->GroundCover{
  let uv=QUAD[i%6u];let x=uv.x-.5;let h=1.-uv.y;
- let r=normalize(select(C.right.xz,vec2f(C.sun.z,-C.sun.x),shadow));
- let dir=select(r,rot(r,1.561),i>=6u);
- let facing=vec3f(dir.x,0.,dir.y);
- let width=mix(.41,.59,a.x);
- var p=l.xyz+vec3f(0,h*l.w,0)+facing*l.w*x*select(.91,width,tree);
- // A chase boom can swing through roadside trees on impact. Cull only
- // billboards obstructing this line of sight, keeping the shadow pass.
- if(tree&&!shadow){
-  let span=C.body.xz-C.eye.xz;
-  let u=clamp(dot(l.xz-C.eye.xz,span)/max(.01,dot(span,span)),0.,1.);
-  let line=mix(C.eye.xyz,C.body.xyz+.57*C.by.xyz,u);
-  if(length(l.xz-line.xz)<1.48+width*l.w*.5&&line.y>l.y-1.2&&line.y<l.y+l.w+1.6){
-   return V(vec4f(0.,0.,-1.,1.),p,vec3f(0.),vec4f(0.));
-  }
- }
- var n=vec3f(dir.x*x*2.,.46,dir.y*x*2.);
- if(a.z==5.){
-  p=l.xyz+facing*x*l.w*1.86+vec3f(0,(h-.232)*l.w,0);
- }
- if(a.z==4.){
-  p+=facing*(sin(a.x*123.+C.eye.w*1.6)*.067*h*h);
- }
- return V(select(C.vp*vec4f(p,1),C.sl*vec4f(p,1),shadow),p,vec3f(uv,a.w),vec4f(a.xy,a.z,l.w));
+ // Fixed world headings. Wind travels across whole patches rather than
+ // moving screen-space billboards. Only the tops of the stems flex.
+ let sage=v.b.z==6.;
+ let dir=vec2f(cos(v.b.w),sin(v.b.w));
+ let eyeDelta=v.a.xyz-C.eye.xyz;
+ let reach=select(59.,79.,sage)+22.*v.b.x;
+ let fade=1.-smoothstep(reach*.54,reach,length(eyeDelta));
+ let size=v.a.w*fade;
+ let field=dot(v.a.xz,vec2f(.51,.33));
+ let sway=.094*sin(field+C.eye.w*1.74)+.037*sin(v.b.x*19.+C.eye.w*3.1);
+ let spread=dir*x*select(.96,1.34,sage);
+ let bend=vec2f(.87,.48)*sway*select(1.,.46,sage)+vec2f(-dir.y,dir.x)*(.33*v.b.x-.165);
+ let span=(spread+bend*h)*size;
+ let p=v.a.xyz+vec3f(span.x,h*size,span.y);
+ return GroundCover(C.vp*vec4f(p,1.),p,uv,v.b);
 }
-@vertex fn plant(v:Inst,@builtin(vertex_index)i:u32)->V{return tuft(v,i,false);}
-@vertex fn castTree(v:Inst,@builtin(vertex_index)i:u32)->V{return tuft(v,i,true);}
-@fragment fn cutout(v:V){
- if(textureSample(foliage,clampSam,v.n.xy,i32(round(v.a.z))).a<.38){discard;}
+// An inexpensive cylindrical environment capture anchored at the cabin.
+// Take the two neighbouring azimuths at the car for each tree. The second
+// quad stitches only the trees crossing the back seam. Alpha marks sky.
+@group(0) @binding(23) var canopy:texture_2d<f32>;
+struct BranchProbe {
+ @builtin(position) clip:vec4f,
+ @location(0) uv:vec2f,
+ @location(1) @interpolate(flat) params:vec4f,
+ @location(2) @interpolate(flat) illumination:vec3f,
+ @location(3) @interpolate(flat) tiles:vec4f
 }
-@fragment fn leaves(v:V)->@location(0) vec4f{
+@vertex fn probeVS(v:Inst,@builtin(vertex_index)i:u32)->BranchProbe{
+ var result:BranchProbe;
+ result.clip=vec4f(0.,0.,-1.,1.);
+ let dir=v.a.xyz-(C.body.xyz+vec3f(0.,1.06,0.));
+ let d2=dot(dir.xz,dir.xz);
+ if(d2>14400.||d2<.64){return result;}
+ let width=(.41+.18*v.b.x)*.5*v.a.w;
+ if(i>=6u&&(dir.z>0.||abs(dir.x)>width)){return result;}
+ let dist=sqrt(d2);let uv=QUAD[i%6u];
+ let az=atan2(dir.x,dir.z)*.318309886;
+ let x=az+(2.*uv.x-1.)*atan(width/dist)*.318309886;
+ let y=atan2(dir.y+v.a.w*(1.-uv.y),dist);
+ let px=select(x,x-select(-2.,2.,az>0.),i>=6u);
+ result.clip=vec4f(px,(y-.45)*.92,dist/121.,1.);
+ let angle=(atan2(-dir.x,-dir.z)+pineSpin(v.b))*.15915494;
+ let ring=crownRing(species(v.b),0,angle,false);
+ result.tiles=vec4f(ring.a,ring.b);
+ result.uv=.5+(uv-.5)*vec2f(-.5/CROWN_WIDTH,1./CROWN_HEIGHT);
+ result.params=vec4f(v.b.xy,ring.f,1.-smoothstep(85.,119.,dist));
+ let vis=sunVisibility(v.a.xyz+vec3f(0.,v.a.w*.52,0.),vec3f(0.,1.,0.),1);
+ let lit=.38+.56*sat(.48-dot(C.sun.xz,dir.xz)/dist);
+ result.illumination=vec3f(.185,.27,.35)+C.beam.rgb*lit*(.32+.68*vis);
+ return result;
+}
+@fragment fn probeFS(v:BranchProbe)->@location(0)vec4f{
+ let uv=v.uv/32.;
+ let tex=mix(textureSampleLevel(crownPaint,clampSam,v.tiles.xy+uv,2.),
+             textureSampleLevel(crownPaint,clampSam,v.tiles.zw+uv,2.),v.params.z);
+ if(tex.a<.27){discard;}
+ let tint=mix(vec3f(.89,.976,.987),vec3f(1.29,1.067,.772),v.params.x);
+ let coverage=v.params.w;
+ let color=tex.rgb*tex.rgb*tint*(.76+.63*v.params.y)*v.illumination/(tex.a*tex.a);
+ return vec4f(color*coverage,coverage);
+}
+@fragment fn leaves(v:GroundCover)->@location(0) vec4f{
  let dif=v.p-C.eye.xyz;let dist=length(dif);let d=dif/dist;
- let uv=v.n.xy;let seeds=v.a.xy;let k=i32(round(v.a.z));
- let viewNormal=normalize(vec3f(-d.x,.12,-d.z));
- var shade=light(v.p,vec3f(0,.35,0));
- var col=vec3f(0);
- if(k<4){
-  let t=textureSample(foliage,clampSam,uv,k);
-  if(t.a<mix(.40,.18,smoothstep(56.,440.,dist))){discard;}
-  let n=normalize(viewNormal+C.right.xyz*(uv.x-.5)*2.86+vec3f(0,.5-uv.y*.5,0));
-  let sky=.31+.69*(1.-uv.y);
-  let rim=pow(sat(dot(d,C.sun.xyz)),5.);
-  let sun=.43+.67*sat(dot(C.sun.xyz,n))+.56*rim;
-  let tint=mix(vec3f(.84,.98,1.1),vec3f(1.27,1.07,.77),seeds.x);
-  let base=t.rgb*t.rgb*tint;
-  col=base*(vec3f(.18,.33,.47)*sky+C.beam.rgb*sun*(.36+.64*shade))*(.73+.71*seeds.y);
-  let fringe=smoothstep(.47,.93,abs(uv.x-.5)*2.+.23*(1.-uv.y));
-  col*=.78+.25*sky+.14*noise(v.p.xz*.143);
-  col+=vec3f(.149,.187,.064)*rim*(1.-uv.y)*shade*(.33+fringe);
-  col+=vec3f(.026,.05,.019)*fringe*(1.-uv.y)*shade;
-  col*=mix(1.,.52,smoothstep(440.,1320.,dist));
- }else if(k==4){
-  let h=1.-uv.y;let cant=(.5-seeds.y)*.59+sin(C.eye.w*1.32+seeds.x*37.)*.071;
-  let x=(uv.x-.5-cant*h*h)/(.65+h);
-  let slot=floor(x*17.+seeds.x*72.);
-  let s=hash2(vec2f(slot,seeds.y));let cell=fract(x*17.+seeds.x*72.+.74*s*h);
-  if(abs(cell-.5)>.32*(1.-h)+.017||h>.17+.82*s||h<.052){discard;}
-  let dry=smoothstep(3260.,3690.,v.p.y);
-  let tone=mix(mix(vec3f(.027,.052,.012),vec3f(.12,.15,.041),seeds.x),vec3f(.195,.138,.056),dry*.82);
-  col=tone*(.27+1.34*h)*(.54+.74*shade)*(.6+.67*s);
+ let h=1.-v.uv.y;let seed=v.seed.x;let dry=v.seed.y;let sage=v.seed.z>5.5;
+ let spread=select(.25+1.47*h-.48*h*h,.31+1.58*h-.76*h*h,sage);
+ let x=(v.uv.x-.5+.23*(seed-.5)*h*h)/spread;
+ if(abs(x)>.49){discard;}
+ let u=x*select(17.,10.,sage)+seed*81.;
+ let slot=floor(u);
+ let s=hash2(vec2f(slot,seed*73.));
+ let len=.38+.61*s-1.04*x*x;
+ if(h>len){discard;}
+ let t=h/len;
+ let bend=fract(27.6*s)-.5;
+ let twig=fract(u)-.5-bend*(.16+.41*t*t)-.099*sin(s*29.+t*6.);
+ let width=abs(twig);
+ let far=smoothstep(9.,41.,dist);
+ var albedo:vec3f;
+ var facet=s;
+ if(sage){
+  // Alternating pairs of narrow, tilted leaves on a woody spur.
+  let rank=t*(6.+4.*s)+.39*sign(twig)+s*9.;
+  let bud=hash2(vec2f(floor(rank),s*57.));
+  let offset=fract(rank)-.42;
+  let lateral=.23+.16*bud;
+  let blade=vec2f((width-lateral*.52)/(.57*lateral),(offset-.84*(width-.17))/(.29+.13*bud+.14*far));
+  let lamina=dot(blade,blade);
+  let stem=width<.056*(1.-.61*t);
+  if(!stem&&(lamina>1.||t<.14+.15*bud)){discard;}
+  let green=mix(vec3f(.048,.088,.042),vec3f(.193,.24,.139),bud);
+  let silver=mix(green,vec3f(.258,.227,.134),dry*.67);
+  albedo=select(silver*(1.12-.39*lamina),vec3f(.105,.071,.038),stem);
+  facet=bud;
  }else{
-  let xy=(uv-.5)*vec2f(2.,2.15);
-  let facet=noise(floor(uv*9.)+seeds*73.);
-  if(dot(xy,xy)+.11*facet>.88+.20*noise(uv*4.+seeds*52.)){discard;}
-  let r=normalize(viewNormal*.64+C.right.xyz*xy.x+vec3f(facet*.28,-xy.y,0));
-  let rock=mix(vec3f(.068,.036,.022),vec3f(.43,.355,.279),v.n.z+.19*facet);
-  col=gradeLight(rock,r,.36+.64*(1.-uv.y),shade)*(.68+.58*noise(uv*27.));
+  let ear=s>.67&&t>.77;
+  let grain=1.-abs(fract((t-.77)*27.+s*53.)*2.-1.);
+  let limit=select((.226+.076*seed)*(1.-t)+.027,.076+grain*.066,ear);
+  if(width>limit+.038*far){discard;}
+  let green=mix(vec3f(.032,.061,.013),vec3f(.158,.174,.05),s);
+  let blade=mix(green,vec3f(.279,.192,.072),dry);
+  albedo=select(blade*(.92+.19*sat(twig/limit+.5)),vec3f(.41,.312,.144),ear);
  }
+ // Rolled leaves take on the sky fill and a warm rim against low sun.
+ let radial=x*2.4+.91*(facet-.5);
+ let normal=normalize(vec3f(cos(v.seed.w)*radial,.84-.52*facet,sin(v.seed.w)*radial));
+ let vis=sunVisibility(v.p,vec3f(0,.35,0),1);
+ let scatter=.083+.54*pow(sat(dot(d,C.sun.xyz)),4.);
+ let ao=.27+.73*smoothstep(.02,.74,h+.12*facet);
+ let col=gradeLight(albedo,normal,ao,vis)+albedo*C.beam.rgb*scatter*vis*h;
  return vec4f(fog(col,dist,d),1);
 }
 @vertex fn trail(v:Inst,@builtin(vertex_index)i:u32)->V{
@@ -591,39 +869,69 @@ fn tuft(v:Inst,i:u32,shadow:bool)->V{
   c=mix(c,blur*.2,.55*speed);
  }
  var glow=vec3f(0);var adj=vec3f(0);var occ=0.;
- for(var i=0;i<8;i++){
-  let t=f32(i)*2.39996;let u=vec2f(cos(t),sin(t));
-  let clr=textureSampleLevel(hdr,clampSam,uv+u*px*(3.+f32(i)*1.7),0.).rgb;
+
+ let enhanced=C.tune.x>.5&&center<36.;
+ let taps=i32(C.detail.x);
+ let norm=8./C.detail.x;
+ for(var i=0;i<taps;i++){
+  let u=C.spiral[i].zw;
+  let clr=textureSampleLevel(hdr,clampSam,uv+u*px*(3.+f32(i)*norm*1.7),0.).rgb;
   glow+=max(vec3f(0),clr-.69);
   adj+=textureSampleLevel(hdr,clampSam,uv+u*px*1.33,0.).rgb;
-  let loc=clamp(uv+u*px*(2.+f32(i)*.84),vec2f(0),vec2f(.99999));
+  let spread=2.+f32(i)*norm*.84;
+  let loc=clamp(uv+u*px*spread,vec2f(0),vec2f(.99999));
   let z=.085/max(.000001,1.0000123-textureLoad(depth,vec2i(loc/px),0));
   let delta=center-z;
-  occ+=smoothstep(.038,.235,delta)*(1.-smoothstep(.26,1.5,delta));
+  let contact=smoothstep(.038,.235,delta)*(1.-smoothstep(.26,1.5,delta));
+  occ+=contact;
  }
- let ao=1.-.048*occ*(1.-smoothstep(8.,49.,center));
- c=max(vec3f(.00001),c+(c-adj*.125)*.137)*ao+glow*.021;
+ let ao=1.-.048*norm*occ*(1.-smoothstep(8.,49.,center));
+ c=max(vec3f(.00001),c+(c-adj*(.125*norm))*.137)*ao+glow*(.021*norm);
+ if(enhanced){
+  let gain=(1.-smoothstep(14.,36.,center));
+
+  // Contact rays toward the key light, projected with the same lens as
+  // the depth buffer. Reject gaps, background silhouettes and the sky.
+  let facing=dot(C.aim.xyz,C.sun.xyz);
+  let dir=vec2f(dot(C.right.xyz,C.sun.xyz)/C.right.w,-dot(C.up.xyz,C.sun.xyz))/(2.*C.aim.w);
+  let offset=dir-(uv-.5)*facing;
+  let reach=min(.67,.039*center);
+  var hit=0.;
+  for(var j=0;j<6;j++){
+   let f=(.62+f32(j))*.166667;
+   let t=reach*f*f;
+   let rayZ=center+t*facing;
+   let sampleUV=uv+offset*t/max(rayZ,.085);
+   if(any(sampleUV<vec2f(0.))||any(sampleUV>=vec2f(1.))){break;}
+   let dz=rayZ-zView(sampleUV);
+   let test=smoothstep(.004+.001*center,.013+.002*center,dz)*(1.-smoothstep(.03+.31*t,.06+.53*t,dz));
+   hit=max(hit,test*(1.-.68*f));
+  }
+  c*=1.-hit*.23*gain;
+ }
+ if(C.tune.x>.5){c=applyBounce(c,uv,center);}
  if(C.reserved.w>.5){
   let air=resolveMist(uv,center);
   c=c*(1.-air.a)+air.rgb;
  }
- let lum=dot(c,vec3f(.21,.72,.07));c=mix(vec3f(lum),c,1.077);
+ let lum=dot(c,vec3f(.21,.72,.07));c=mix(vec3f(lum),c,1.048);
  let dir=worldRay(uv);
  let mu=sat(dot(dir,C.sun.xyz));
  c+=C.beam.rgb*(pow(mu,16.)*.041+.059*pow(mu,67.));
  // Fade shafts at the forest edge and when the sun is behind the camera.
  let sunZ=dot(C.aim.xyz,C.sun.xyz);
- if(sunZ>.42){
+ if(sunZ>.42&&C.tune.x<.5){
   let sunUV=vec2f(.5)+vec2f(dot(C.sun.xyz,C.right.xyz)/C.right.w,-dot(C.sun.xyz,C.up.xyz))/(2.*C.aim.w*sunZ);
   let sunDir=sunUV-uv;
   let visibility=smoothstep(.42,.94,sunZ)*smoothstep(.63,.996,mu);
   var sum=0.;
-  for(var i=0;i<9;i++){
-   let u=uv+sunDir*(f32(i)+hash2(v.clip.xy))*.090;
+  let shafts=taps+1;
+  for(var i=0;i<shafts;i++){
+   let u=uv+sunDir*(f32(i)+hash2(v.clip.xy))*(.81/f32(shafts));
    let z=textureLoad(depth,vec2i(clamp(u,vec2f(0),vec2f(.9999))/px),0);
    sum+=smoothstep(.9994,.99991,z);
   }
-  c+=C.beam.rgb*visibility*sum*(.004+.016*pow(mu,83.));
+  c+=C.beam.rgb*visibility*(9./f32(shafts))*sum*(.004+.016*pow(mu,83.));
   let halo=length((uv+sunDir*1.51-.5)*vec2f(C.right.w,1.));
   c+=vec3f(.081,.078,.036)*(1.-smoothstep(.009,.102,halo))*visibility;
  }
@@ -680,4 +988,230 @@ struct Chip { @builtin(position) clip:vec4f, @location(0) p:vec3f, @location(1) 
  let foot=length(vec2f(dot(C.bx.xyz,d)*.713,dot(C.bz.xyz,d)*.36));
  let color=gradeLight(v.tint,n,1.-.84*exp(-foot*foot*1.61),light(v.p,vec3f(0,1,0)));
  return vec4f(color,1.);
+}
+
+
+// Driver view. Keep local coordinates for sub-millimetre material detail.
+@group(0) @binding(21) var rearView:texture_2d<f32>;
+struct CockpitV {
+ @builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) n:vec3f,
+ @location(2) a:vec4f,@location(3) local:vec3f,
+}
+@vertex fn cabinVS(i:WIn,@location(3) restLocal:vec3f)->CockpitV{
+ let v=getWorld(i);
+ return CockpitV(v.clip,v.p,v.n,i.a,restLocal);
+}
+fn lineDist(p:vec2f,a:vec2f,b:vec2f)->f32{
+ let d=b-a;
+ return length(p-a-d*sat(dot(p-a,d)/max(.00001,dot(d,d))));
+}
+// The trim is lit by the projected windscreen and side openings. Window
+// radiance follows daylight and the canopy, independently of direct sun.
+fn cabinFinish(v:CockpitV,sight:vec3f,n0:vec3f,vis:f32)->vec3f{
+ let p=v.local;
+ let col=v.a.rgb;
+ let ink=round(col*255.);
+ if(ink.r==211.&&ink.g==235.){return vec3f(.59,.738,.84);}
+ if(ink.r==83.&&ink.g==234.){return vec3f(.07,1.36,.63);}
+ let B=mat3x3f(C.bx.xyz,C.by.xyz,C.bz.xyz);
+ let rel=p-vec3f(-.38,.877,.331);
+ let dial=vec2f(rel.x,dot(rel.yz,vec2f(.92718385,.37460659)));
+ let rad=length(dial);let theta=atan2(dial.x,dial.y);
+ let wheel=abs(v.a.w-16.25)<.075;
+ let rim=wheel&&rad>.141;
+ let hub=wheel&&rad<.079&&ink.r!=126.&&ink.r!=12.&&ink.r!=69.;
+ let dash=p.z>.46&&p.y>.76&&p.y<1.046;
+ let door=abs(p.x)>.64&&p.y<1.;
+ let pad=p.y>1.09&&abs(p.x)>.38;
+ let trim=ink.r>=91.&&ink.r<200.;
+ var n=n0;
+ let tex=vec2f(p.x+.44*p.z,p.y-.84*p.z);
+ let uv=select(tex,dial,wheel);
+ let footprint=clamp(max(length(dpdx(uv)),length(dpdy(uv))),.00008,.02);
+ let grain=noise(uv*430.)-.5;
+ let pores=(noise(uv*1230.)-.5)*(1.-smoothstep(.00043,.00132,footprint));
+ let fleck=noise(uv*92.)-.5;
+ var paint=pow(col,vec3f(2.16))*vec3f(.76,.77,.78);
+ var metal=select(.0,.65,trim);
+ var sheen=.31;
+ var ao=1.;
+ var emission=vec3f(0.);
+ if(rim){
+  // Recover the continuous leather section instead of lighting each
+  // individual facet of the low-poly race wheel.
+  let axial=dot(rel.yz,vec2f(.37460659,-.92718385));
+  let section=normalize(vec2f(rad-.157,max(.0002,axial))+.000001);
+  let q=vec3f(dial.x/rad*section.x,dial.y/rad*section.x,section.y);
+  let curve=B*driveColumn(vec3f(q.x,q.y*.92718+q.z*.37461,.37461*q.y-.92718*q.z));
+  n=normalize(mix(curve,n,.14));
+  let gap=abs(theta);
+  let grip=smoothstep(.67,.71,gap)*(1.-smoothstep(2.28,2.325,gap));
+  let t=vec2f(theta*.156,rad)*188.;
+  let cell=length(fract(t+vec2f(.5*(floor(t.y)%2.),0.))-.5);
+  let aa=clamp(footprint*109.,.02,.26);
+  let perf=(1.-smoothstep(.138-aa,.162+aa,cell))*grip*(1.-smoothstep(.002,.004,footprint));
+  let notch=1.-smoothstep(.001,.012,min(abs(gap-.69),abs(gap-2.31)));
+  paint=vec3f(.029,.030,.033)*(.92+.29*grain+.51*pores+.11*fleck)*(.94-.69*perf-.60*notch);
+  sheen=.69-.45*perf;metal=0.;
+  let band=1.-smoothstep(.051,.060,gap);
+  paint=mix(paint,vec3f(.95,.337,.034)*(.9+.24*grain),band);
+  paint+=vec3f(.53,.43,.33)*(1.-smoothstep(.001,.007,abs(gap-.076)));
+  let threadDist=abs(abs(rad-.149)-.0015);
+  let thread=1.-smoothstep(.00026,.00085+min(.00068,footprint*.31),threadDist);
+  let knots=smoothstep(.07,.25,abs(fract(theta*23.+rad*99.)-.5));
+  paint+=vec3f(.5,.056,.011)*thread*knots;
+ }else if(hub){
+  n=normalize(B*driveColumn(normalize(vec3f(dial.x*3.6,.375+dial.y*3.24,-.927+dial.y*1.27))));
+  let r=length(dial);
+  paint=vec3f(.027,.029,.032)*(.91+.45*pores+.24*grain);
+  paint*=.96-.67*(1.-smoothstep(.00042,.0015,abs(r-.0425)));
+  let slash=min(lineDist(dial,vec2f(-.021,.013),vec2f(0,-.016)),lineDist(dial,vec2f(.021,.013),vec2f(0,-.016)));
+  let logo=1.-smoothstep(.0022,.0031,slash);
+  let surround=1.-smoothstep(.0033,.0053,slash);
+  paint=mix(paint,vec3f(.003),surround);
+  paint+=vec3f(.47,.51,.56)*logo*(.81+.43*sin(dial.y*196.+1.));
+  paint+=vec3f(.14,.16,.19)*(1.-smoothstep(.0001,.00084,abs(r-.031)));
+  metal=logo;sheen=.21;
+ }else if(!wheel&&dash&&p.z<.536&&p.y>.827&&p.y<.985&&abs(p.x+.364)<.159){
+  return panelGauges(p.xy)+vec3f(.009,.014,.018)*smoothstep(.92,.984,p.y);
+ }else if(!wheel&&dash&&abs(p.x)<.136&&p.z<.53&&p.y>.891&&p.y<1.02){
+  let glint=smoothstep(.94,1.06,p.y+.11*p.x);
+  return cornerPreview((p.xy-vec2f(-.137,.892))/vec2f(.274,.128))+vec3f(.018,.022,.029)*glint;
+ }else if(trim){
+  // Brushed alloy with long hairlines in the stock direction.
+  paint*=.68+.11*noise(uv*vec2f(54.,703.))+.1*pores;
+  if(ink.r==155.){paint*=.41;}
+  sheen=.59;
+ }else if(ink.r>=225.){
+  emission=col*col*.38;
+ }else{
+  // Lower fascia, upper pad and headlining each have their own grain.
+  let fibre=pad||p.y>1.27;
+  let cloth=select(.17,.37,fibre);
+  paint*=.84+cloth*grain+.35*pores+.11*fleck;
+  if(fibre){
+   paint*=vec3f(.58,.59,.61);
+   if(pad){
+    // Needle-punched A-pillar fabric and piping around the glass reveal.
+    let jamb=abs(p.x)+.243*p.y;
+    let piping=1.-smoothstep(.0005,.0025,abs(jamb-.923));
+    let cable=1.-smoothstep(.001,.0044,abs(jamb-.929));
+    let stitch=smoothstep(.09,.22,abs(fract(168.*p.y)-.5));
+    paint*=.87+.43*(noise(p.xy*115.+p.z*94.)-.5)-.56*cable;
+    paint+=vec3f(.042,.045,.048)*piping*stitch;
+   }
+   sheen=.13;
+  }
+  if(dash||door){
+   let line=select(p.y-.808+.037*p.x*p.x,p.y-.788+.076*p.z,door);
+   let run=select(p.x,p.z,door);
+   if(abs(line)<.023){
+    let weave=rot(vec2f(run,line),.66)*784.;
+    let twill=cos(weave.x)*cos(weave.y)*(1.-smoothstep(.0014,.0035,footprint));
+    paint=vec3f(.031,.035,.039)*(.95+.51*twill+.19*grain);
+    metal=.23;
+    emission+=vec3f(.40,.046,.009)*(1.-smoothstep(.00031,.00162,abs(line+.020)));
+   }
+   let hem=select(p.y-.959+.039*p.x*p.x,p.y-.925+.055*p.z,door);
+   if(abs(hem)<.02){
+    let cut=1.-smoothstep(.00026,.0025,abs(hem));
+    paint*=1.-.84*cut;
+    let seam=1.-smoothstep(.00022,.00114,abs(abs(hem)-.0028));
+    let stepper=smoothstep(.08,.22,abs(fract(run*124.)-.5));
+    paint+=vec3f(.34,.048,.014)*seam*stepper;
+   }
+   // Recess behind the wheel and at the screen base.
+   let well=length((p.xy-vec2f(-.368,.89))*vec2f(5.4,8.));
+   ao*=.55+.45*smoothstep(.65,1.38,well);
+   ao*=1.-.53*smoothstep(.78,1.054,p.z);
+  }
+ }
+ let localN=transpose(B)*n;
+ let r=transpose(B)*reflect(-sight,n);
+ let rimLight=pow(1.-sat(dot(n,sight)),3.);
+ let skylight=smoothstep(-.46,1.,localN.y);
+ let front=smoothstep(.14,.62,r.z)*(1.-smoothstep(.08,.52,abs(r.y-.185)));
+ let side=smoothstep(.34,.83,abs(r.x))*(1.-smoothstep(.09,.46,abs(r.y-.085)));
+ let window=max(front,side*.91);
+ let sky=vec3f(.56,.728,.96)*(.58+.42*vis);
+ let amb=sky*(.28+.47*skylight+.16*abs(localN.x))+vec3f(.086,.067,.056);
+ let direct=sat(dot(n,C.sun.xyz))*vis;
+ let h=sat(dot(n,normalize(sight+C.sun.xyz)));
+ let gleam=pow(h,34.+132.*metal)*direct;
+ let graze=(.022+.29*metal+.13*rimLight)*sheen;
+ let softBox=.18*skylight+window;
+ let reflected=graze*(sky*softBox+C.beam.rgb*gleam*4.);
+ return (paint*(amb+direct*C.beam.rgb*.82)+reflected)*ao+emission;
+}
+
+@fragment fn cabinFS(v:CockpitV)->@location(0)vec4f{
+ let p=v.local;
+ let k=i32(round(v.a.w));
+ let sight=normalize(C.eye.xyz-v.p);
+ let n=normalize(v.n)*select(-1.,1.,dot(v.n,sight)>0.);
+ if(k==12){discard;}
+ let pane=abs(p.x+.004)<.111&&abs(p.y-1.243)<.0288&&abs(p.z+.211*p.x-.376)<.006;
+ if((k==13&&p.y>1.)||(k==16&&pane)){
+  let side=abs(p.x)>.7;
+  let u=.5+select((p.x+.004)*4.15,(p.x-sign(p.x)*.92)*3.4+sign(p.x)*.205,side);
+  let t=select(.5-(p.y-1.243)*10.5,.5-(p.y-1.063)*5.,side);
+  let reflection=textureSampleLevel(rearView,clampSam,vec2f(1.-u,t),0.).rgb;
+  let edge=smoothstep(.436,.465,max(abs(u-.5),abs(t-.5)*1.5));
+  return vec4f(.005+reflection*vec3f(.61,.704,.741)*(1.-.73*edge)+vec3f(.018,.026,.036)*(1.-t),1.);
+ }
+ let vis=light(v.p,n);
+ if(abs(p.x)>.81&&p.y>1.&&p.y<1.16&&p.z<.88&&k==11){
+  // Satin finish on the mirror cap, with a thin lit upper lip.
+  let top=smoothstep(1.105,1.131,p.y);
+  let paint=vec3f(.012,.014,.018)+vec3f(.34,.007,.003)*top;
+  let lum=.46+.36*sat(n.y)+.57*sat(dot(n,C.sun.xyz))*vis;
+  return vec4f(paint*lum+vec3f(.14,.16,.20)*pow(1.-sat(dot(n,sight)),3.),1.);
+ }
+ if(k!=16&&k!=10){return vec4f(carPaint(v.p,n,C.sun.xyz,v.a.rgb,k,vis),1.);}
+ return vec4f(cabinFinish(v,sight,n,vis),1.);
+}
+
+// Transparent crack lips over the lit road. Dark and bright sides rotate
+// with the light. The clear laminate never writes a rectangle to depth.
+@group(0) @binding(22) var fissures:texture_2d<f32>;
+@fragment fn crackFS(v:CockpitV)->@location(0) vec4f{
+ let p=v.local;
+ let front=p.z>.332&&abs(p.x)<.679;
+ let ray=normalize(v.p-C.eye.xyz);
+ let mu=sat(dot(ray,C.sun.xyz));
+ let glint=pow(mu,16.);
+ let xy=vec2f(select(p.z,p.x,front),p.y*1.66);
+ let border=min(min(.681-abs(p.x)-.18*(p.y-1.017),1.39-p.y),p.y-1.007);
+ let shade=smoothstep(1.268,1.402,p.y);
+ let wash=length(vec2f(p.x+.294,xy.y-1.668));
+ let wiped=smoothstep(.654,.668,wash);
+ let smudge=hash2(floor(xy*344.));
+ let mote=smoothstep(.9972,1.,smudge)*(1.-smoothstep(.08,.32,length(fract(xy*344.)-.5)));
+ let frit=(1.-smoothstep(.006,.027,border))*(1.-smoothstep(.14,.36,length(fract(xy*192.)-.5)));
+ let dust=(mote*(.046+.14*wiped)+.014*noise(xy*31.)*wiped)*(.42+2.2*glint);
+ let belt=1.-smoothstep(.006,.042,abs(p.y-1.074+.030*p.x*p.x));
+ let hood=1.-smoothstep(.127,.174,length(vec2f(p.x+.363,2.15*(p.y-1.042))));
+ let dash=(.036*belt+.041*hood)*(.53+glint);
+ let opacity0=select(.041,.017+.32*shade+.69*frit+dash,front);
+ let a=select(0.,sat(opacity0+.068*glint+dust),C.tune.x>.5);
+ let film=(vec3f(.023,.063,.085)*opacity0*(1.-frit)+vec3f(.111,.127,.14)*dash
+          +C.beam.rgb*(dust*.7+.035*glint))/max(a,.001);
+ if(v.a.x<=1.01){
+  if(a<.001){discard;}
+  return vec4f(film,a);
+ }
+ let uv=v.a.yz;
+ let sun=vec2f(dot(C.sun.xyz,C.bx.xyz),-dot(C.sun.xyz,C.by.xyz));
+ let offset=normalize(sun+vec2f(.03,.12))*(1.31/2048.);
+ let core=textureSampleLevel(fissures,clampSam,uv,0.).r;
+ let rim=textureSampleLevel(fissures,clampSam,uv+offset,0.).r;
+ let outline=textureSampleLevel(fissures,clampSam,uv-offset,0.).r;
+ let opacity=sat(.86*core+.38*rim+.27*outline);
+ if(opacity<.007&&a<.001){discard;}
+ let reflection=.42+1.72*pow(sat(dot(normalize(v.p-C.eye.xyz),C.sun.xyz)),6.);
+ let lip=vec3f(.51,.65,.77)+C.beam.rgb*reflection;
+ let shine=sat((core+.45*rim-.19*outline)/max(.01,opacity));
+ let alpha=opacity+a*(1.-opacity);
+ let col=mix(vec3f(.005,.011,.015),lip,shine);
+ return vec4f((col*opacity+film*(1.-opacity)*a)/max(.001,alpha),alpha);
 }

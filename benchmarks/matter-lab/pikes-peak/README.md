@@ -1,6 +1,69 @@
-# Pikes Peak · Surface Shift 06
+# Pikes Peak · Surface Shift 10
 
 Drive the Virek 218 HT15 from the start line to the summit or from the summit down to the base. Turn back anywhere along the way. Tap **Ctrl** at any point. The road, grip, steering response, rolling resistance, suspension inputs, tyre sounds and debris change on the next update. The car keeps its speed, gear, steering, damage and position. Gravel tracks stay across surface changes, restarts, recovery and subsequent visits in the same browser. This edition uses an independent, inspectable JavaScript rigid-body model. No proprietary Tarmac drivechain or crash solver is included.
+
+Open **Esc** for Drive, Car setup, Graphics, Benchmark and Telemetry. The Telemetry tab shows wheel loads and contact patches at the instant you paused.
+
+## Free Drive
+
+Click **Free Drive** at the start or from the pause menu. **F** opens the same map. Pick a point on the line, drag the distance slider or select any of 34 named locations. Pick uphill or downhill and tarmac or gravel. At either endpoint the direction selector moves the start to the end that allows that direction. The orange arrow shows the selected heading. A blue dot shows the previous position. Press **Esc** to cancel without moving the car.
+
+**Continue in Free Drive** keeps the car and its damage when starting in place. Choosing a new start places a fresh car there. Both keep existing gravel tracks. Use **U** to turn around mid-course. After a clean forward arrival the car stops at the road boundary for 30 physics ticks, then faces the return leg at that same end. Damage and tyre state carry over. This is a stationary turnaround. Only the demo driver receives automatic approach braking. Crashes and reverse arrivals do not trigger a turn.
+
+Use **Esc → Timed stage** to switch back to a run that stops at the finish. Append `?free&gravel` for a free start at the base, or `?free&downhill&gravel&demo` to watch the continuous route from the summit. On a standard gamepad, Back opens the map, left and right move the selection by 100 m, A accepts and B cancels.
+
+## Driver view and field of view
+
+Press **Z** to sit behind the Virek wheel. **Z** again returns to the previous exterior view. **C** cycles all eight driving cameras. The driver sits 38 cm left of centre. The wheel follows the assisted steering rack with a chosen 9∶1 ratio, including automatic corrections. Left and right tyres use different Ackermann angles. The centred rack provides one angle for the column. The amber mark at twelve o’clock shows how far it has turned.
+
+On WebGPU the original steering, pillars, binnacle and dash are part of the 3D body. The centre display follows the route. All three mirrors share one rear view (1,088 × 448 on High), omitting the car, fine roadside detail and volumetric dust. Hold **X** to see the full wake. Lite has a layered instrument panel with a rotating wheel and a fixed dashboard overlay. Both modes retain the selected camera through collisions and recovery. On WebGPU the mirror and driver mounts roll with the car. The glazing stays transparent in the vehicle shadow pass.
+
+The WebGPU instrument cluster reads speed, RPM, gear and shift lights from the current car. The navigation unit draws the road from the route samples, with elevation and distance to the end in the current direction. Its graphics stay attached to the surface through deformation. The rotating thumb controls, paddles, stalks, vents, wipers and climate switches are modelled fittings. Use the keyboard or gamepad to control the car.
+
+**Esc → Car setup → Vertical FOV** sets each driving camera independently from 30° to 90°. Use **[** and **]** to adjust by 1° while moving. **Auto** restores the camera’s own lens, including speed response where applicable. Cockpit defaults to 66°. Settings persist in local storage when available. Look-back, inspection and mirror optics keep their own framing. Try `?cam=7&fov=66&gravel&s=10560&demo` for a cockpit run. The angle is vertical so wide displays show more road to either side.
+
+## Glass
+
+In the cockpit press **G** to strike the laminated windscreen with a test stone. It also works while parked. Repeat for a different origin, then orbit the car or inspect the glass. **R** repairs the car. Contact-driven damage uses the strained pane supports, impact location, work and direction. The test key only hits the glass.
+
+Each pane keeps its fracture graph in material coordinates. Long splits branch, short links bridge some gaps and advancing tips stop at existing cracks or the edge. New strikes can extend the network. A shared, single-channel 2,048² texture receives updates as cracks travel. Glass movement and camera changes retain the same marks. Time is deliberately stretched so the propagation is visible. Side and rear glazing can still fall out. This is a visual fracture model.
+
+## Graphics
+
+Open **Esc → Graphics**. High is the initial WebGPU preset. Settings are saved on this browser when possible. Presets keep your chosen render scale. Set it separately from 67% through 200%. The actual output is shown in pixels and capped by the adapter, an 8,192-pixel edge and 33,554,432 pixels. Lite has its own adaptive limits.
+
+| WebGPU control | Low | 07 baseline | High | Ultra |
+| --- | ---: | ---: | ---: | ---: |
+| Sun shadow map | 1,024² | 2,048² | 4,096² | 8,192² |
+| Light and shadow filter taps | 1 | 4 | 9 | 16 |
+| Near SDF pines | Off | Off | 96 m | 154 m |
+| Sky and clouds | 768 × 192 | 1,728 × 448 | 2,560 × 672 | 4,096 × 1,024 |
+| Road relief | 1,024 × 4,096 | 1,024 × 4,096 | 2,048 × 4,096 | 2,048 × 8,192 |
+| Relief search steps | 4 | 7 | 12 | 20 |
+| Dust and smoke | Half | Half | Half | Full |
+| Maximum dust steps | 48 | 96 | 144 | 192 |
+| Shared mirror | 272 × 112 | 544 × 224 | 1,088 × 448 | 1,632 × 672 |
+| Post-processing taps | 4 | 8 | 12 | 16 |
+| Resident shadows | Cached | Cached | Cached | Cached |
+| Lighting detail | Standard | Standard | Enhanced | Enhanced |
+
+The controls can be adjusted independently, with relief size and step count paired. There is also a 48 m near-tree option. The 07 preset matches the earlier quality targets within the new renderer. Light filtering includes an approximate ground bounce at the higher settings. Ultra uses 256 MiB for its depth shadow map and 192 MiB for road relief and scratch storage. Changing sizes can cause a temporary allocation or sky bake. Start with a fixed output size and raise one control at a time.
+
+The renderer tabulates the disk offsets for shadow filtering and the directions for post-processing once per device. Both cameras keep those tables in GPU memory.
+
+**Resident shadows** keeps the 144 m sun view in 32 × 32 pages. It refreshes only newly exposed strips, including on a diagonal or in reverse. A light or resolution change, teleport beyond the window or initial load rebuilds it. The Virek has its own moving 9 m projection, refreshed on every draw. The static pass uses tree silhouettes and the underlying road ribbon. Fine gravel shadows come from the local relief. **Redraw all** renders the same static projection every frame for comparison.
+
+**Enhanced** adds a 1,152 × 288 panorama of nearby tree silhouettes for paint and glass, directional light on needle clusters, soft vehicle shadows, local contact shading, reflected colour from adjacent surfaces, short sun rays over tyre tracks and additional lighting in the dust. The panorama represents foliage within 120 m. The local contact shading uses only surfaces visible on screen. The quarter-width, quarter-height lighting pass gathers diffuse colour from eight neighbours and traces up to twelve shadow samples for forest shafts. It reprojects the previous result with depth rejection. The effect is screen-space and bounded to the local scene. The hubs, steering and compression now locate the tyre contact shadows.
+
+The wake field records which 8 × 4 × 4 blocks need clearing or lighting. Both grids retain their original dimensions. Full-resolution fog reads a single aligned result per output pixel.
+
+On WebGPU open **T → Ultra comparisons** for three matched forest tests, a cockpit switchback and a gravel test. **Switchback** starts at 5,930 m with mirrors and the higher forest load. Its direct query is `?bench&s=5930&tarmac&cam=7&preset=Ultra`. Each link reloads the stage, retains the saved browser preferences and starts a 20 s test at 100% render scale. Save the current CSV before changing runs. The three matched forest tests start from rest at 688 m. The car should be close to 710 m when timing begins.
+
+For an uphill comparison near the start use `?bench&s=688&tarmac&cam=0&preset=Ultra`. Repeat with `&rich=0` to isolate the extra lighting or `&cache=0` to measure the cost of repainting the static map. Keep the same display size. For a reproducible wooded test, use `?bench&s=2170&tarmac&cam=0&preset=07`, then repeat with `preset=High` or `preset=Ultra`. Compare with `preset=High&trees=0` to isolate the cost of the SDF trees. Append `&shadow=8192` to change only the shadow map. Individual level overrides use `trees`, `sky`, `lighting`, `road`, `fog`, `mirror` and `post` from 0 to 3. The sun direction remains `light`. Output scale uses a percentage from the menu, for example `scale=125`. Launch presets start at 100% unless overridden.
+
+The procedural crowns adapt [SamG-Coder’s ProcThreeTree](https://github.com/SamG-Coder/ProcThreeTree) tier and branching approach. Four tree forms with four variations each use the course’s existing roots, heights, canopy widths and tint. A cached neighbourhood and a frustum test select visible groups of 32 parts for one indexed draw. Distant crowns shed the finest sprays, and nearby branches go first to reduce overdraw. Raster bounds restrict fragment work. The shader evaluates tapered distance fields and a precomputed needle distance atlas, then writes surface depth. The renderer reserves up to four rows on each side of each 7 m station band for SDF detail within the roadside corridor. The other trees use impostors. Each row and seed has a separate transition range. On Ultra the fade starts between 77 and 116 m and finishes between 114 and 154 m. Both representations use complementary coverage to avoid a simultaneous cut across the whole forest.
+
+Each of 16 pine shapes supplies 64 images. Sixteen face the horizon. Each hemisphere uses another 12, 8, 3 and 1 at increasing elevation up to the pole. At load time the GPU captures shape, unlit colour, coverage, normals and depth into two texture sheets with five mip levels. The full sheets take about 224 MiB in total after baking, or about 75 MiB on the compact path. No image download is required. The fragment shader blends adjacent views and relights them with the current sun. Distant trees use a cheaper normal approximation past 168–315 m. Procedural sage and grass use fixed intersecting fans, with movement at the tips. Shadow casters and mirrors use impostors throughout. The reported SDF count is the number of submitted near trees, included in Scene time and in the forest total.
 
 ## Gravel and dust
 
@@ -10,7 +73,7 @@ The road colour, shallower marks and relative height of the trailing bank are vi
 
 Each tyre reads the available fines, vertical force and sliding work before the contact writes back to the road. Compacted paths shed less dust. On asphalt the shoulder and scattered grit release dirt, while sustained tyre slip can create grey smoke. Heavy fragments fall independently. A coarse fraction rolls low over the local road plane. Lighter dust rises, spreads and loses density. The air remains in world space through camera and surface changes. Recovery clears the air and leaves the road imprints alone.
 
-The 120 Hz update carries a bounded set of moving volume sources. The car pushes them sideways, entrains them and leaves the wind to advect them, adapting the moving-object wake from Grav Pong. WebGPU reconstructs a truncated signed distance estimate and separate dust and smoke extinction in two nested 128 × 48 × 128 grids. The near field resolves the spray and the coarse field covers the bend. Lighting reuses the sky’s scattering approximation, noise volume and sun, with additional shadowing through the dust and by local geometry. A depth-clipped half-resolution march with early exit resolves against the car and road. Only the solid chips are tiny quads. Clear air skips both compute dispatches and the volume pass. Lite projects the same moving sources into a screen-space density and lighting buffer.
+The 120 Hz update carries a bounded set of moving volume sources. The car pushes them sideways, entrains them and leaves the wind to advect them, adapting the moving-object wake from Grav Pong. WebGPU reconstructs a truncated signed distance estimate and separate dust and smoke extinction in two nested 128 × 48 × 128 grids. The near field resolves the spray and the coarse field covers the bend. Lighting reuses the sky’s scattering approximation, noise volume and sun, with additional shadowing through the dust and by local geometry. A depth-clipped half- or full-resolution march with early exit resolves against the car and road. Only the solid chips are tiny quads. The dust pass clips its raster area to the projected bounds of the visible wake. If the wake is behind the camera or outside the view, the field update and march are skipped. The sources continue to move. Lite projects the same moving sources into a screen-space density and lighting buffer.
 
 ## Inspect a crash
 
@@ -18,13 +81,28 @@ Press **I** to freeze the current car. Drag to rotate the camera and scroll to z
 
 To load a repeatable collision, append `?inspect=body&impact=rail`. The game advances the HT15 through 80 physics steps on the actual course. It starts 10,782.3 m up the road at 31 m/s, headed 65 degrees toward the left guardrail. Change `body` to `cabin` or `chassis` to open that layer. Omit `&impact=rail` to inspect an untouched car.
 
+## Browser test
+
+Open the standalone HTML in a hardware-accelerated WebGPU browser. The first start generates both 1,024² road materials and unpacks the complete Virek mesh. Two workers can bake the road concurrently. A time-sliced fallback runs when the browser blocks workers. The road texture cache in IndexedDB is separate from the saved pressure marks.
+
+Use **Ctrl** for gravel, **V** then **C** for the rear wheel. Under **Esc → Graphics → Dust and smoke** select **Off** to see the tyre print. **Half resolution** is the default. **Full resolution** uses one WebGPU volume ray per output pixel. The simulation keeps producing the wake at all three settings.
+
+### Measuring a run
+
+**T** pauses with the latest 4,096 draws after a 0.7 s warm-up. **Run 20 s test** drives from the current position, warms up for 2.5 seconds and pauses after at least 20 seconds of measured intervals. Driving input takes over steering and pedals. A manual pause interrupts the test. Changes to surface, renderer, output dimensions, light or graphics quality start a new sample. Stay in the foreground. The demo uses the current road and leaves real tracks. For repeatable timing, keep the camera, light, starting position and initial road condition the same.
+
+* Use `?bench&s=10700&cam=4` for a gravel run looking back toward the dust. Append `&fullDust` for full resolution, `&clear` for no air rendering or `&tarmac` for the sealed road.
+* The graph groups draws into columns and retains the longest interval per column. The line marks 8.33 ms at 120 Hz. The horizontal axis follows draw order. Orange columns exceed 12.5 ms.
+* Frame intervals use browser animation timestamps on callbacks that submitted a frame, including gaps from a busy renderer. No physics-time clamp applies. The monitor's actual presentation schedule is outside this measurement. The average divides frame count by elapsed interval time. The 1% low uses the reciprocal of the mean of the longest 1% of intervals, rounded up to at least one draw.
+* CPU time covers the main thread's game and drawing work, including work on skipped callbacks. Submit interval uses the end of successive draw callbacks. The GPU span runs from the start of the first measured pass through the end of the final pass. CPU and GPU work can overlap. Group medians do not add up to a frame. Optional WebGPU timestamp queries use a six-slot asynchronous ring. Missing measurements remain blank. The Lite renderer supplies no GPU measurements.
+* **Save CSV** writes per-draw timings, station, vehicle speed, view, light, counted callbacks, physics steps, active sources, draw counts, relief passes and GPU stages. Camera 7 is the cockpit and 8 is temporary look-back. The CSV includes actual vertical FOV, body roll, lateral g, rack angle, tyre contact count and all four wheel loads. Mirror time is listed separately when WebGPU pass timing is available. Dust levels 0, 1 and 2 are off, half and full. The CSV includes preset, actual dimensions, quality settings and the per-frame sdf_pines count. Data remains local.
+* `gpu_bounce_ms` measures indirect lighting and forest shafts. `shadow_update` records reuse (0), rebuild (1), partial update (2) or forced full redraw (3). `shadow_area` is the fraction of the static map written. `gpu_shadows_ms` includes the moving car. `gpu_vehicle_shadow_ms` is that subset and `gpu_probe_ms` covers the tree reflection pass. `sdf_parts` counts submitted proxy quads, including padding. `prior_in_flight` counts previous pending submissions. `completion_callback_ms` includes queue and browser scheduling time. A late callback alone cannot establish GPU cost. Use GPU span for the 8.33 ms target at 120 Hz and check frame intervals separately.
+
 ## Run
 
-Build once from this folder with `python build.py` (Python 3.9+ with no external packages). This writes the self-contained `dist/index.html` using the original 06 assets. The Windows launcher builds it automatically if missing. The distribution is generated locally to avoid storing a second copy of all the road and car data.
+Rebuild the compact test with `python build.py` (Python 3.9+ with no external packages). It checks the output against 10,000,000 bytes. Use `python build.py --full` to embed the precomputed road and the original car stream for faster cold starts. Both commands write `dist/index.html`.
 
-Reference build on Linux with Python 3 and the original Gzip encoder produced 22,643,655 bytes. SHA-256 `c59e3d39ce034412b50e272ec0139c2eda9e4e4bfdb4233f50a3c953dfa41176`. Different compression library versions can give different byte counts.
-
-From the project directory on Windows, run **Start-Pikes-Peak.cmd**. It serves only the built page over loopback on port 8769, with an available local port as backup. Keep its window open. The launcher holds a copy of the page, so restart it after a rebuild.
+When upgrading a source checkout, rebuild once to replace any earlier distribution. The Windows launcher builds the game if the page is missing. From the project directory on Windows, run **Start-Pikes-Peak.cmd**. It serves only the built page over loopback on port 8769, with an available local port as backup. Keep its window open. The launcher holds a copy of the page, so restart it after a rebuild.
 
 You can also open **dist/index.html** directly in a current desktop browser, or serve the dist directory on localhost. For example, run `python -m http.server 8769 --bind 127.0.0.1 --directory dist` from this folder. All assets and audio are local. No runtime package install is required.
 
@@ -34,11 +112,15 @@ You can also open **dist/index.html** directly in a current desktop browser, or 
 | --- | --- |
 | W / S or up / down | Throttle and brake. Hold brake at rest for reverse in automatic. |
 | A / D or left / right | Steer. For a U-turn, move to the outer edge and use full lock at walking pace. |
-| U or D-pad down | Stop and turn in place. At a starting line, switch to a fresh run from the other end. |
+| F or gamepad Back | Pick a Free Drive start on the full route |
+| U or D-pad down | Stop and turn in place. At a timed stage starting line, switch to a fresh run from the other end. |
 | Ctrl or the surface button | Switch between tarmac and old gravel |
 | Space | Pull the handbrake |
 | Shift, Q and E | Disengage clutch, shift down and shift up. Select sequential for manual shifts. |
 | C, drag and wheel | Change camera, orbit and zoom |
+| Z | Toggle cockpit view |
+| G in cockpit | Test a stone strike on the windscreen |
+| [ and ] | Narrow or widen this camera’s vertical field of view |
 | Hold X | Look behind the car from any driving camera |
 | V | Switch between wheel view and the previous driving view |
 | P | Demo driver. Any steering or pedal input takes over. |
@@ -55,14 +137,32 @@ Balance is the default. Brake gently on entry and feel the weight move forward. 
 
 The 1,300 kg car has one orientation, velocity and angular momentum throughout the drive. Its inertia comes from a simplified mass distribution. Each wheel has a spring, damper and a load-dependent grip budget shared between acceleration, cornering and braking. Unequal loads and surface grip generate moments about the centre of mass. A suspended wheel supplies no drive or steering force. Parking at full steering lock reduces throttle to help tight turns.
 
-The road has 63 continuous rail runs with finite height, 126 end caps and 4,602 posts. The post test sweeps the relative path against rounded corners and straight edges. A shallow contact dissipates some tangential motion. A deeper strike turns or lifts the car according to the contact point, closing speed and available friction. Bumper and door contacts use the same impulse solver as ground strikes. Extra substeps resolve fast closures. The exterior camera follows a severe impact while the tyres continue to respond whenever they have contact. Use R to recover a wreck. U is a deliberate turn-around shortcut.
+### Suspension setup
+
+| Parameter | 06 | 07 front | 07 rear |
+| --- | ---: | ---: | ---: |
+| Wheel spring rate in N/mm | 44 | 70 | 68 |
+| Damper coefficient in N·s/m | 3,640 | 5,200 | 5,100 |
+| Anti-roll force per mm of left-right travel difference in N/mm | 0 | 13.7 | 12.4 |
+| Undamped corner frequency in Hz | 1.85 | 2.34 | 2.30 |
+
+The nominal frequency uses one quarter of the model’s 1,300 kg at each corner and excludes the bars. The bars react only to a difference in travel. Both tyres can ride a common bump without winding the bars up. Progressive stops engage after 66 mm of compression. The lateral force now acts at the moving tyre patch. In 06 the fixed arm could extend below ground as the outer strut compressed, increasing the roll moment. Mass, 0.56 m centre height and tyre grip tables are unchanged.
+
+For scale, Öhlins lists [80/80 N/mm for the GR Yaris](https://www.ohlins.com/automotive/road-and-track/toyota-yaris-gr-2020?v=toyota-gr-yaris-2021) and [60/100 N/mm for the FK8 Civic Type R](https://www.ohlins.com/en-us/automotive/road-and-track/honda-civic-type-r-fk8?v=honda-civic-type-r-2019) Road & Track kits. These are spring rates. [Suspension leverage](https://www.racecompengineering.com/blogs/the-apex-files/spring-rates-part-1-the-motion-ratio) changes the effective rate at the tyre. The game uses effective wheel rates directly and targets the [2.0–2.5 Hz low-downforce range](https://www.racecompengineering.com/blogs/the-apex-files/spring-rates-part-2-suspension-frequencies). This is a gameplay calibration.
+
+At 72 km/h on the uniform tarmac pad, full steering input for 200 ticks at 20% throttle followed by 140 ticks with steering released produced 179.48° peak roll in 06. The same input in 07 gave 2.03° peak roll, 1.08 g peak lateral acceleration and four loaded tyres throughout. Across 224 flat-pad and textured road cases, 07 peaked at 2.75°. Transient manoeuvres can still unload one wheel. A severe oblique impact can still overturn the car.
+
+### Impacts and damage
+
+The road has 63 continuous rail runs with finite height, 126 end caps and 4,602 posts, 24 flagpoles, 329 movable granite stones and 76 concrete blocks. Posts bend or break, rail joints buckle and spans can tear. Stones roll and blocks slide after receiving momentum from the car. Roadside damage stays in the session when you recover or turn around. Starting a new timed stage restores the obstacles. The post test sweeps the relative path against rounded corners and straight edges. A shallow contact dissipates some tangential motion. A deeper strike turns or lifts the car according to the contact point, closing speed and available friction. Bumper and door contacts use the same impulse solver as ground strikes. Extra substeps resolve fast closures. The selected camera stays active during an impact and the tyres continue to respond whenever they have contact. Use R to recover a wreck. U is a deliberate turn-around shortcut.
 
 A rigid body carries the car’s mass, momentum and inertia. A separate cage tracks permanent deformation. Each impact supplies a point, direction and work estimate. A reduced model distributes this load over structural members and nearby sheets. It allows the crash boxes to shorten, folds unsupported spans, and limits stretch at welded joints. The windscreen remains laminated while side and rear glass can drop out under high strain. Wheel mounts move with the cage. The tyre model keeps its original four suspension stations and applies alignment and pressure damage. Collision probes shrink with the crushed profile on later strikes.
 
 Inspection reports maximum displacement from rest among frame nodes and among the cabin safety structure, including door beams, sills, floor, bulkheads, pillars and roof rails. The two groups overlap. Impact work is summed over contacts. These values describe the game state. They have no vehicle crash-test calibration. The solver approximates contact with a reduced hull, so severe folds can still intersect. There is no structural fracture or full sheet-metal self-collision.
 
 The Virek uses all 74 chassis pieces, 16 cabin meshes, 68 mechanical parts, glazing, mirrors, exterior and wheels. The HT15 surfaces are fitted to 2,135 geometry nodes with 6,772 links from the earlier HT10 cage. The skin weights were rebuilt for the HT15. The two WebGPU compute passes update panel vertices and normals only when the deformation changes. They share the resulting mesh with the shadow pass. Each changed pose uploads 25,652 bytes of node and glazing state. Clean driving and unchanged damage skip both passes.
- The narrow gravel bank has a crest you can clear. Outside the driving corridor terrain contact is approximate and trees, signs and scattered rocks are scenery. Recover with R if you leave the course.
+
+The full forest indexes 252,527 planted trees. A spatial query supplies nearby tapered stems for impact tests against the car, even when a tree is represented by a distant image. Lite follows the separate placements in its own view. Branches and needles remain visual. The narrow gravel bank has a crest you can clear. Outside the driving corridor terrain contact is approximate. Signs and the remaining scattered rocks are scenery. Recover with R if you leave the course.
 
 Design references include [Advanced Gamepad Assist](https://github.com/adam10603/AC-Advanced-Gamepad-Assist) and the wheel contact and slip tables in [VDrift](https://github.com/VDrift/vdrift). The JavaScript implementation and tuning were written for this demo. No VDrift binaries or source files are bundled.
 
@@ -79,14 +179,20 @@ Open **Esc → Gravel tracks**. The storage indicator reports whether the browse
 * **Driving** runs at 120 Hz. Near the edges, the integrator increases the number of substeps to resolve fast contact. The timer measures simulation time with a 250 ms catch-up limit per animation frame. The demo driver sends steering, accelerator and brake inputs, with a speed plan that includes grade and turning grip.
 * **Gravel** uses 19 baked load samples from Matter Lab Ground. Wheels write swept contact paths to a 512 × 262,144 field spaced at 25 mm across and 83⅓ mm along the road. A continuous pressure integral removes the spacing between successive wheel stamps. Soft patches, embedded stones and local crumbling vary the depth and spread of each shoulder in road coordinates. Shallow grooves and raised edges share a signed 0.15 mm unit. Cuts saturate locally between 11.25 and 16.8 mm. A lip can rise up to 6 mm. Existing saves keep their paths and relative depth, rescaled to the shallower surface. No clock or maintenance routine levels the course. Later wheel contact can flatten displaced material. Changed pages are packed into browser storage. The first load can import 02 data on the same origin, and the merge command also accepts 02 backups.
 * **Tarmac** shares its grit mask with handling, sound and tyre spray. The shader blends three rotated and shifted 1,024² material samples, rotating normals with them. It varies binder colour, repairs, aggregate and worn paint over longer distances. The masks place debris near the shoulders and in intermittent fans at bends. Surface references include [PPIHC race photography](https://ppihc.org/wp-content/uploads/LG1_0110.jpg), [the 2025 course](https://ppihc.org/wp-content/uploads/Tyler-Pappas-2025-BMW-M2-2025-Pikes-Peak-Hill-Climb-pikespeak-prac3-25-07183.jpg) and [historical gravel](https://www.moto1pro.com/sites/default/files/pikes_peak_02.jpg). These guided the procedural materials. No photographs are bundled.
-* **WebGPU** uses [Residen3d](https://github.com/palamudin/Residen3d) visibility Wasm and resident buffers. Four compute passes form the bed, apply compression, add aggregate and tread, and calculate slopes and local occlusion. A 1,024 × 4,096 relief cache at 12.5 × 20.8 mm refreshes just the incoming or dirty areas. The nearby road mesh and wheel placement sample the cache. A short ray search handles smaller features. The track carries separate chip instances, projected shadows, sky reflections, a volumetric cloud cache and an HDR finishing pass.
-* **Lite** shares the road, contact history and handling. It uses a software surface renderer, pre-rendered body angles and projected wheels, with the 3D mesh for damaged cars and inspection. It simplifies the lighting, terrain, vegetation and car. On a device without hardware WebGPU the credit reads Lite. Use `?lite` to request it or `?gpu` to permit a software WebGPU adapter for diagnostics. Press T to check rendering mode and submitted frame rate.
+* **WebGPU** uses [Residen3d](https://github.com/palamudin/Residen3d) visibility Wasm and resident buffers. Four compute passes form the bed, apply compression, add aggregate and tread, and calculate slopes and local occlusion. A selectable relief cache ranging from 12.5 × 20.8 mm to 6.25 × 10.42 mm per sample refreshes just the incoming or dirty areas. The pressure pass now uses monotone cubic interpolation to preserve narrow shoulders without overshoot. The near-field shader infers tread blocks from the stored pressure cross-section and blurs them on wide slides. The apparent block detail adds no new physical samples. The nearby road mesh and wheel placement sample the cache. A short ray search handles smaller features. The track carries separate chip instances, projected shadows, sky reflections, a volumetric cloud cache and an HDR finishing pass.
+* **Lite** shares the road, contact history and handling. It uses a software surface renderer, pre-rendered body angles and projected wheels, with the 3D mesh for damaged cars and inspection. It simplifies the lighting, terrain, vegetation and car. On a device without hardware WebGPU the credit reads Lite. Use `?lite` to request it or `?gpu` to permit a software WebGPU adapter for diagnostics. Press T to see the renderer, any fallback reason and draw cadence.
 
 ## Rebuild and test
 
 Run `python build.py` with Python 3.9+ in this directory. The precomputed assets include the full HT15 game mesh and bindings. Run `node structure-test.cjs` to check the panel bindings, impact zones, collision envelope, cutaways and repair. Run `node source/aggregate.cjs` before rebuilding to regenerate the road textures. The older materials script also writes the pavement file. If used to regenerate the load table, follow it with the aggregate script.
 
-Run `node wake-test.cjs` for dust supply, smoke, reversible camera direction, travel, settling and approximate density profiles by car length. Run `node test.cjs` with Node 20+ to check route continuity, surface data, packing, braking, U-turns, countersteer, scrapes, tumbling, persistent tracks, six climbs and three descents. Flat-road stopping distances from 90 km/h were 33.67 m on tarmac and 45.17 m on gravel. These are gameplay measurements. Hardware frame rate depends on the device.
+Use `node roadside-test.cjs --mesh` to match the collision anchors to terrain vertices and `node obstacle-impact-test.cjs` to check impacts on both sides. `node menu-test.cjs` exercises the tabs and settings.
+
+Run `node sun-cache-test.cjs` for atlas wrapping and invalidation and `node wake-grid-test.cjs` for sparse wake coverage. Use `node forest-bench.cjs` for a synthetic pass, or supply an uphill WebGPU CSV as the first argument to replay its stations. The latter compares submitted pine geometry against the 08 path and tracks static shadow updates. It places the car at the centre of the road without orbit, pitch or collision offsets. These are workload counts. Measure actual GPU timings in the browser.
+
+Run `node pines-test.cjs` for crown variety, needle mips, visible instances, range and shadow rebinding. Run `node glass-test.cjs` for fracture growth, contact location, accumulation, replay, pane coordinates and repair. Run `node suspension-test.cjs` for the 224 handling cases, heave and bar checks. Run `node cockpit-test.cjs` for the wheel mesh, steering, camera location, lens settings, mirror axes and camera continuity in a full roll. Run `node tree-impact-test.cjs` for real and synthetic stem contacts, `node impostors-test.cjs` for view and atlas layout, `node bounce-test.cjs` for history and cut handling and `node wake-scissor-test.cjs` for clipped dust coverage.
+
+Run `node free-drive-test.cjs` for complete out-and-back trips on tarmac and gravel and `node roadend-test.cjs` for individual turn cases. Run `node pacing-test.cjs` for percentiles, callback delays, CSV and warm-up boundaries. Run `node wake-test.cjs` for dust supply, smoke, reversible camera direction, travel, settling and approximate density profiles by car length. Run `node test.cjs` with Node 20+ to check route continuity, surface data, packing, braking, U-turns, countersteer, scrapes, tumbling, persistent tracks, six climbs and three descents. Flat-road stopping distances from 90 km/h were 33.50 m on tarmac and 45.02 m on gravel. These are gameplay measurements. Hardware frame rate depends on the device.
 
 ## Data and credits
 

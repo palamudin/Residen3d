@@ -1,33 +1,92 @@
-"""Assemble the self-contained distribution. Python 3.9 or later, no dependencies."""
+"""Build the standalone browser test. Pass --full to embed pre-baked roads."""
 from pathlib import Path
-import gzip, base64, json
+import argparse, base64, gzip, hashlib, json, re, struct
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--full', action='store_true', help='Include the precomputed road textures and original body stream')
+compact = not parser.parse_args().full
 root = Path(__file__).resolve().parent
 src = root/'source'
+
 def text(name):
     return (src/name).read_text(encoding='utf-8')
+
 def encode(data):
     return base64.b64encode(data).decode('ascii')
+
+def compress(data):
+    return encode(gzip.compress(data,compresslevel=6,mtime=0))
+
 def asset(name):
     b=(src/name).read_bytes()
     if name.endswith('.b64'):
         b=base64.b64decode(b)
-    return encode(gzip.compress(b,compresslevel=6,mtime=0))
-assets={k:asset(n) for k,n in [('sim','sim.b64'),('trees','trees.rgba'),('pavement','pavement'),('sky','sky'),('puffs','puffs')]}
-shader=text('main.wgsl').replace('// WAKE',text('wake.wgsl')).replace('// ATMOSPHERE',text('clouds.wgsl')).replace('// GRADE',text('grade.wgsl'))
-css=text('hud.css')
+    return compress(b)
+
+def group_car(model):
+    """Lossless byte transposition of the HT15 body and sparse skin weights."""
+    steps=(8,6,3,5,10)
+    stripes=[bytearray() for _ in steps]
+    sizes=bytearray()
+    i=0
+    while i<len(model):
+        mesh,points,vertices,faces=struct.unpack_from('<HHHH',model,i)
+        start=i+8+6*points
+        pos=start
+        if mesh not in (338,340,359,361):
+            for _ in range(points):
+                total=0
+                while total<4095:
+                    total+=(model[pos+1]>>4)|(model[pos+2]<<4)
+                    pos+=3
+                assert total==4095
+        lengths=(8,6*points,pos-start,5*vertices,10*faces)
+        sizes.extend(struct.pack('<5I',*lengths))
+        for stripe,n in zip(stripes,lengths):
+            stripe.extend(model[i:i+n])
+            i+=n
+    assert i==len(model)
+    data=bytearray(struct.pack('<I',len(sizes)//20))+sizes
+    for stripe,step in zip(stripes,steps):
+        for column in range(step):
+            data.extend(stripe[column::step])
+    return compress(data)
+
+assets={k:asset(n) for k,n in [('sim','sim.b64'),('trees','trees.rgba'),('sky','sky'),('puffs','puffs')]}
+car=text('car.js')
+boot=''
+if compact:
+    raw=re.search(r'const packed = atob\("([a-zA-Z0-9+/=]+)"\);',car)
+    assert raw and 'return packed.charCodeAt(cursor++);' in car
+    assets['car']=group_car(base64.b64decode(raw.group(1),validate=True))
+    car=car[:raw.start()]+'const packed = driveCarBytes;'+car[raw.end():]
+    car=car.replace('return packed.charCodeAt(cursor++);','return packed[cursor++];')
+    generator,sep,_=text('aggregate.cjs').partition('// Node-only entry point')
+    assert sep and 'prepareDriveAssets(' in text('game.js')
+    key=hashlib.sha256(generator.encode()).hexdigest()
+    boot=generator+text('compact.js').replace('%%ROAD_KEY%%',key)
+else:
+    assets['pavement']=asset('pavement')
+
+shader=(text('main.wgsl')+'\n'+text('pines.wgsl')+'\n'+text('impostors.wgsl')+'\n'+text('bounce.wgsl')+'\n'+text('instruments.wgsl')).replace('// WAKE',text('wake.wgsl')).replace('// ATMOSPHERE',text('clouds.wgsl')).replace('// GRADE',text('grade.wgsl'))
+css=text('hud.css')+'\n'+text('menu.css')+'\n'+text('telemetry.css')
 for key,name in [('H','h.woff2'),('B','b.woff2'),('POSTER','pass.jpg')]:
     css=css.replace('%%'+key+'%%',encode((src/name).read_bytes()))
-scripts=['route','dem','table','world','car','skin','frame','structure','physics','pilot','audio','frustum','memory','relief','renderer','lite','game']
+scripts=['route','dem','table','world','car','trim','skin','frame','structure','physics','pilot','roadend','overview','audio','frustum','memory','relief','sun-cache','pines','impostors','bounce','renderer','lite-cockpit','lite','telemetry','game']
+if (src/'pacing.js').exists():
+    scripts.insert(scripts.index('renderer'),'pacing')
 js='const packed='+json.dumps(assets)+';\nconst shader='+json.dumps(shader)+';\nconst liteURL="data:image/png;base64,'+encode((src/'lite-car.png').read_bytes())+'";\n'
 worker='const terrainWorker=true;\n'+';\n'.join(text(s+'.js') for s in ['route','dem','table','world'])
 worker+="\nonmessage=()=>{const w=worldData(),buffers=[];for(let a of Object.values(w))for(let m of a){buffers.push(m.buf.buffer);if(m.ind)buffers.push(m.ind.buffer)}postMessage(w,buffers)}"
 js+='const worldWorkerSource='+json.dumps(worker,ensure_ascii=False)+';\n'
-js+=';\n'.join(text(s+'.js') for s in scripts)
+js+=boot+';\n'.join(car if s=='car' else text(s+'.js') for s in scripts)
 assert '</script' not in js.lower()
 notice='\n\n'.join(p.read_text(encoding='utf-8') for p in sorted(root.glob('*.txt')))
 out=text('shell.html').replace('%%CSS%%',css).replace('%%CODE%%',js).replace('%%NOTICES%%',notice.replace('-->', '-- >'))
+blob=out.encode('utf-8')
+if compact and len(blob)>=10_000_000:
+    raise SystemExit(f'Browser build exceeds the 10 MB limit ({len(blob):,} bytes)')
 (root/'dist').mkdir(exist_ok=True)
 path=root/'dist/index.html'
-path.write_bytes(out.encode('utf-8'))
-print('Wrote',path.name,path.stat().st_size,'bytes')
-
+path.write_bytes(blob)
+print('Wrote',path.name,len(blob),'bytes', '(compact)' if compact else '(full)')

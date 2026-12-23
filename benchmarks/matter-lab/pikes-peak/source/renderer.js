@@ -9,19 +9,33 @@ function lens(pos,forward,right,up,scaleX,scaleY,shadow=false){
  m[15]+=shadow?1:0;return m
 }
 const crashViews=new WeakMap();
+// Rack angle in radians, before Ackermann geometry splits the two
+// road wheels. The 9:1 ratio also turns the column during a slide catch.
+function steeringRotation(car){return (car.steer||0)*9}
+function drivingLens(mode,speed){
+ const v=lim(Math.abs(speed)/55);
+ switch(mode){
+  case 1:case 2:return .577+v*.056;
+  case 3:return .465;
+  case 5:return .685;
+  case 6:return .634;
+  case 7:return Math.tan(33*Math.PI/180);
+  default:return .423+v*.052
+ }
+}
 function rig(car,cam,gravel,time){
  const t=road(car.s);
  const up=Vnorm(cross3(t.right,t.d)), fr=Vnorm(Vadd(Vmul(t.d,Math.cos(car.yaw)),Vmul(t.right,Math.sin(car.yaw))));
  const side=Vnorm(cross3(fr,up));
  // Apply full rotations about the local lateral and pitched forward axes.
- // Retain the body origin at axle level, with the tumble pivot 56 cm above it.
+ // Use the same centre of mass as the tyre and rigid impact solver.
  const pitch=car.pitch+(car.tumblePitch||0),roll=car.roll+(car.tumbleRoll||0);
  const f=Vadd(Vmul(fr,Math.cos(pitch)),Vmul(up,Math.sin(pitch)));
  const x=Vsub(Vmul(side,Math.cos(roll)),Vmul(cross3(side,f),Math.sin(roll))),y=cross3(x,f);
  const riseY=(car.heave||0)+(car.lift||0);
  const base=at(t,car.x,.035-.012*Math.abs(car.x));
- const center=Vadd(base,[0,.56+riseY,0]);
- const p=Vsub(center,Vmul(y,.56));
+ const pivot=car.comHeight??.56,center=Vadd(base,[0,pivot+riseY,0]);
+ const p=Vsub(center,Vmul(y,pivot));
  const v=lim(Math.abs(car.speed)/55),w=gravel?.019:.004;
  const wobble=(w*v*Math.sin(time*55)+car.impact*.092*Math.sin(time*72));
  // Project the horizon lead onto the signed road axis. It shortens through
@@ -50,9 +64,13 @@ function rig(car,cam,gravel,time){
   if(last&&step>0)eye[1]=Math.max(eye[1],last[1]-step*12);
   view.eye=eye
  }
- let eye,aim,angle=.466+v*.071;
+ let eye,aim,angle=drivingLens(cam.mode,car.speed);
  const chase=!cam.mode||cam.mode===3||cam.mode===4;
- if(cam.rear){
+ if(cam.mirror){
+  // A rigid rear mount keeps the glass aligned with the cabin in a roll.
+  eye=Vadd(p,Vadd(Vmul(f,-2.38),Vmul(y,1.37)));
+  aim=Vnorm(Vadd(Vmul(f,-1),Vmul(y,-.119)));angle=.493
+ }else if(cam.rear){
   // Tailgate camera. Keep the road horizon readable in slides or a roll.
   eye=Vadd(center,Vadd(Vmul(fr,-2.46),Vmul(up,1.10)));
   eye[1]=Math.max(eye[1],ground(eye[0],eye[2])+.28);
@@ -66,10 +84,10 @@ function rig(car,cam,gravel,time){
   eye=Vadd(target,Vadd(Vmul(heading,rad*Math.cos(elev)),Vmul(up,rad*Math.sin(elev))));
   eye[1]=Math.max(eye[1],ground(eye[0],eye[2])+.23);
   aim=Vnorm(Vsub(target,eye))
- }else if(chase||car.crashing||car.impactBlend>0){
-  // Use an exterior cut for the axle, hood and bumper cameras. Blending an
-  // axle-level eye through the vehicle would put it inside the cabin.
-  const impact=chase?smooth(0,1,car.impactBlend??+car.crashing):1;
+ }else if(chase){
+  // Keep the selected chase boom and lens. Collisions may require terrain
+  // clearance and a turn-rate limit, but never a cut to a different shot.
+  const impact=car.impactBlend??+car.crashing;
   let view=crashViews.get(car);
   if(!view||view.body!==car.rigid||view.mode!==cam.mode||time<view.stamp){
    view={body:car.rigid,mode:cam.mode,time:0,stamp:time};
@@ -88,43 +106,7 @@ function rig(car,cam,gravel,time){
   const distance=(high?11.6:7.45)*zoom;
   let a=normal,radius=distance*Math.hypot(offset[0],offset[2]);
   let height=(high?5.36:2.09)*zoom+(cam.raise||0)+wobble-distance*offset[1];
-  angle=high?.465:.423+v*.052;
-  if(impact>0){
-   const elapsed=Math.max(0,car.crashTime||0),phase=smooth(.015,1.62,elapsed);
-   const heading=(car.crashHeading??t.heading+(car.direction<0?PI:0))+(back?PI:0);
-   const sweep=(car.crashSide||1)*(car.crashDirection??car.direction??1);
-   if(view.anchor==null||elapsed<view.time){
-    // Anchor to the incoming shot. Even while reversing or looking back,
-    // the initial transition is a short arc rather than a trip through the car.
-    view.anchor=chase?(view.azimuth??normal):heading;
-    view.travel=lim(axangle(heading-view.anchor),-1.07,1.07);
-    view.turn=0;view.entry=true
-   }
-   view.time=elapsed;
-   const arc=view.anchor+smooth(0,.59,elapsed)*(view.travel+sweep*.24)+sweep*.62*phase;
-   if(impact===1||!car.crashing)view.entry=false;
-   // Entry inherits the pre-impact chase pose, before the first impulse
-   // changes direction of travel. Unwrap the return through +/-pi.
-   if(view.entry){
-    if(view.offset)offset=view.offset;
-    height=view.height??height;
-    a=arc
-   }else{
-    const delta=axangle(normal-arc);
-    view.turn=impact>=1?delta:view.turn+axangle(delta-view.turn);
-    a=arc+(1-impact)*view.turn;
-   }
-   const arm=lim(zoom,.92,1.35)*((high?11.25:8.55)+.62*phase);
-   const slope=lim(Math.cos(a-t.heading)*t.grade+Math.sin(a-t.heading)*t.bank,-.13,.13);
-   const shock=.067*Math.exp(-4.3*elapsed)*Math.sin(elapsed*54);
-   const boom=(high?4.28:2.08)+.93*phase+shock-arm*slope-.31*lim(riseY,0,5);
-   radius=lerp(radius,arm,impact);height=lerp(height,boom,impact);
-   angle=lerp(angle,.487-.042*phase,impact)
-  }else{
-   view.anchor=null;view.offset=offset;view.azimuth=normal;view.height=height
-  }
-  // A second hit can arrive midway through the return. Limit only the
-  // orbital rate, leaving all translation and chassis rotation untouched.
+  angle=drivingLens(high?3:0,car.speed);
   if(view.lastA!=null&&(impact>0||view.catching||car.impact>0&&!orbit)){
    const step=axangle(a-view.lastA),limit=5.2*view.step;
    view.catching=Math.abs(step)>limit+.00001;
@@ -133,27 +115,67 @@ function rig(car,cam,gravel,time){
   view.lastA=a;
   eye=Vadd(center,[-radius*Math.sin(a),height,radius*Math.cos(a)]);
   clearBoom(eye,center,view,impact);
-  const lead=(back?1:lerp(3.15,0,lim(Math.abs(orbit)*1.3)))*(1-impact);
+  const lead=(back?1:lerp(3.15,0,lim(Math.abs(orbit)*1.3)));
   const target=Vadd(center,Vmul([Math.sin(a),offset[1],-Math.cos(a)],lead));
-  target[1]+=(1-impact)*(.30+(high?.47:0)+.16*rise(bearing)*(1-lim(Math.abs(orbit)*1.3)));
+  target[1]+=(.30+(high?.47:0)+.16*rise(bearing)*(1-lim(Math.abs(orbit)*1.3)));
   aim=Vnorm(Vsub(target,eye))
+ }else if(cam.mode===7){
+  eye=Vadd(p,Vadd(Vmul(x,-.38),Vadd(Vmul(y,1.173+wobble*.09),Vmul(f,-.135))));
+  aim=Vnorm(Vadd(f,Vmul(y,-.108)));
  }else if(cam.mode===6){
   eye=Vadd(p,Vadd(Vmul(x,1.39),Vadd(Vmul(y,.45+wobble*.24),Vmul(f,-.42))));
-  aim=Vnorm(Vadd(Vmul(f,-1),Vadd(Vmul(x,-.11),Vmul(y,-.318))));angle=.634;
+  aim=Vnorm(Vadd(Vmul(f,-1),Vadd(Vmul(x,-.11),Vmul(y,-.318))));
  }else if(cam.mode===5){
   eye=Vadd(p,Vadd(Vmul(x,1.29),Vadd(Vmul(y,.41+wobble*.23),Vmul(f,.55))));
-  aim=Vnorm(Vadd(f,Vadd(Vmul(x,.062),Vmul(y,-.239))));angle=.685;
+  aim=Vnorm(Vadd(f,Vadd(Vmul(x,.062),Vmul(y,-.239))));
  }else if(cam.mode===1||cam.mode===2){
   const hood=cam.mode===1;
   eye=Vadd(p,Vadd(Vmul(y,(hood?1.31:.51)+wobble),Vmul(f,hood?1.065:2.54)));
-  aim=Vnorm(Vadd(f,Vmul(y,(hood?-.083:-.02)+rise(car.yaw)*.026)));angle=.577+v*.056;
+  aim=Vnorm(Vadd(f,Vmul(y,(hood?-.083:-.02)+rise(car.yaw)*.026)));
  }
- if(!cam.inspect&&!car.crashing&&!(car.impactBlend>0)&&(cam.mode===5||cam.mode===6)){
+ if(!cam.inspect&&!cam.rear&&(cam.mode===5||cam.mode===6)){
   const hubs=car.structure.hubs,a=cam.mode===5?3:9;
   eye=Vadd(eye,Vadd(Vmul(x,hubs[a]),Vadd(Vmul(y,hubs[a+1]),Vmul(f,hubs[a+2]))))
  }
- const right=Vnorm(cross3(aim,[0,1,0])),top=cross3(right,aim);
- return {eye,aim,right,top,angle,p,x,y,f,base,center}
+ // Vertical field of view is independent of boom distance. Preserve the
+ // dedicated mirrors, rear lens and manual inspection.
+ if(cam.fov>0&&!cam.rear&&!cam.inspect){
+  angle=Math.tan(lim(cam.fov,30,90)*Math.PI/360)
+ }
+ const inCar=cam.mode===7&&!cam.rear&&!cam.inspect;
+ const mounted=cam.mirror||!cam.rear&&!cam.inspect&&!chase;
+ const right=Vnorm(cross3(aim,mounted?y:[0,1,0])),top=cross3(right,aim);
+ return {eye,aim,right,top,angle,p,x,y,f,base,center,inCar}
+}
+// Project the same slab bounds used by wakeFS. A box crossing the eye
+// plane can extend to infinity on either side of an axis. Retain that
+// side unless every corner stays in the opposite half-space.
+function wakeScissor(c,w,h){
+ let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity,near=Infinity;
+ let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
+ for(let i=0;i<8;i++){
+  const x=(i&1?c[136]+.01:c[132]-.01)-c[32];
+  const y=(i&2?c[137]+.01:c[133]-.01)-c[33];
+  const z=(i&4?c[138]+.01:c[134]-.01)-c[34];
+  const u=x*c[40]+y*c[41]+z*c[42],v=x*c[44]+y*c[45]+z*c[46];
+  const d=x*c[36]+y*c[37]+z*c[38];
+  near=Math.min(near,d);
+  l=Math.min(l,u);r=Math.max(r,u);b=Math.min(b,v);t=Math.max(t,v);
+  if(d<=0)continue;
+  left=Math.min(left,u/d);right=Math.max(right,u/d);
+  bottom=Math.min(bottom,v/d);top=Math.max(top,v/d)
+ }
+ if(left===Infinity)return null;
+ if(near<=0){
+  if(l<0)left=-Infinity;
+  if(r>0)right=Infinity;
+  if(b<0)bottom=-Infinity;
+  if(t>0)top=Infinity
+ }
+ const kx=w*.5/(c[39]*c[43]),ky=h*.5/c[39];
+ const x=Math.max(0,Math.floor(w*.5+left*kx)-1),y=Math.max(0,Math.floor(h*.5-top*ky)-1);
+ const X=Math.min(w,Math.ceil(w*.5+right*kx)+1),Y=Math.min(h,Math.ceil(h*.5-bottom*ky)+1);
+ return X>x&&Y>y?[x,y,X-x,Y-y]:null
 }
 // Material leaves a loaded tyre on the physics clock. The air samples are
 // Lagrangian field sources, never faces. Only solid chips have a draw list.
@@ -337,11 +359,12 @@ class Spray{
   }
   this.bits.length=n
  }
- pack(){
+ pack(includeAir=true){
   let n=0;
   for(const b of this.bits){
    this.buf.set([b.p[0],b.p[1],b.p[2],2*b.radius,b.alpha,b.size,1,b.age],n);n+=8
   }
+  if(!includeAir)return;
   n=0;
   for(const a of this.air){
    this.field[n++]=a.p[0];this.field[n++]=a.p[1];this.field[n++]=a.p[2];this.field[n++]=a.rx;
@@ -352,6 +375,7 @@ class Spray{
 }
 async function makeRenderer(d,shader,assets,format,report,small=false){
  const q=d.queue,T=GPUTextureUsage,U=GPUBufferUsage;
+ const clock=typeof makePassTimer==='function'?makePassTimer(d):null;
  const fr=await createResidentTreeFrustum(assets.sim);
  const code=d.createShaderModule({code:shader.replace('// LOOKUP',roadLookupWGSL)});
  const check=await code.getCompilationInfo();
@@ -359,18 +383,31 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
  const create=(size,usage,data=null)=>{
   const b=d.createBuffer({size,usage:usage|U.COPY_DST});if(data)q.writeBuffer(b,0,data);return b
  };
- const frame=new Float32Array(140),constants=create(frame.byteLength,U.UNIFORM);
+ // The filter directions never change. Keep the golden-angle disk offsets
+ // (xy) and finishing-pass unit vectors (zw) in the uniform tail, uploaded
+ // once per camera. Each frame only overwrites the prefix.
+ const spiral=new Float32Array(16*4);
+ for(let i=0;i<16;i++){
+  const t=Math.fround(i*Math.fround(2.399963)),a=Math.fround(i*Math.fround(2.39996)),r=Math.sqrt(i+.5);
+  spiral.set([Math.cos(t)*r,Math.sin(t)*r,Math.cos(a),Math.sin(a)],i*4)
+ }
+ const frame=new Float32Array(160),uniformBytes=frame.byteLength+spiral.byteLength;
+ const constants=create(uniformBytes,U.UNIFORM),rearFrame=frame.slice(),rearConstants=create(uniformBytes,U.UNIFORM);
+ for(const b of [constants,rearConstants])q.writeBuffer(b,frame.byteLength,spiral);
+ let rearPass=false,mirrorView,mirrorDepth,mirrorColor;
  const clampSampler=d.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear'});
  const rep=d.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',addressModeU:'repeat',addressModeV:'repeat',addressModeW:'repeat'});
- const shadowSampler=d.createSampler({compare:'less-equal',minFilter:'linear',magFilter:'linear'});
+ const shadowSampler=d.createSampler({compare:'less-equal',addressModeU:'repeat',addressModeV:'repeat',minFilter:'linear',magFilter:'linear'});
  function tex(w,h,format){return d.createTexture({size:[w,h],format,usage:T.RENDER_ATTACHMENT|T.TEXTURE_BINDING})}
- const shadowSide=small?1024:2048;
- const shadow=tex(shadowSide,shadowSide,'depth32float'),skySize=small?[768,192]:[1728,448],sky=tex(...skySize,'rgba16float');
+ const sunPlan=sunWindow(),stampBuffers=[];
+ const carSide=n=>Math.max(256,n/8);
+ let shadowSide=small?1024:2048,carMap=tex(carSide(shadowSide),carSide(shadowSide),'depth32float');
+ let shadow=tex(shadowSide,shadowSide,'depth32float'),skySize=small?[768,192]:[1728,448],sky=tex(...skySize,'rgba16float');
  const rut=d.createTexture({size:[512,4097,64],format:'r8unorm',usage:T.TEXTURE_BINDING|T.COPY_DST});
  const grit=d.createTexture({size:[2048,2049],format:'r8unorm',usage:T.TEXTURE_BINDING|T.COPY_DST});
  const gritData=buildGrit();
  for(let i=0;i<32;i++)q.writeTexture({texture:grit,origin:[i*64,0]},gritData,{offset:64*i*2048,bytesPerRow:64},[64,i===31?2048:2049]);
- const cache=d.createTexture({size:[1024,4096],format:'rgba16float',usage:T.TEXTURE_BINDING|T.STORAGE_BINDING});
+ let cache=d.createTexture({size:[1024,4096],format:'rgba16float',usage:T.TEXTURE_BINDING|T.STORAGE_BINDING});
  const spine=new Float32Array(20200*12);
  for(let k=0;k<20200;k++){
   const r=road(k-24);
@@ -396,19 +433,60 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   }
   return texture.createView({dimension:volume?'3d':'2d-array'})
  }
- const bindings=[{buffer:constants},rep,clampSampler,pack(assets.trees,384,768,4),pack(assets.pavement,1024,1024,2),rut.createView({dimension:'2d-array'}),shadow.createView(),shadowSampler,null,null,
+ const bindings=[{buffer:constants},rep,clampSampler,null,pack(assets.pavement,1024,1024,2),rut.createView({dimension:'2d-array'}),shadow.createView(),shadowSampler,null,null,
  pack(assets.sky,64,40,24,'rgba16float',8,true),pack(assets.puffs,64,64,64,'rg8unorm',2,true),sky.createView(),cache.createView(),grit.createView(),{buffer:create(spine.byteLength,U.STORAGE,spine)}];
  const relief=makeRelief(d,bindings,bindings[13]);
  const dust=new Spray(),particles=create(dust.buf.byteLength,U.VERTEX);
  const kernels=create(dust.field.byteLength,U.STORAGE);
- const cells=create(128*48*256*16,U.STORAGE);
+ const cells=create((128*48*256+16*12*64)*16,U.STORAGE);
  const cloud=d.createTexture({size:[128,48,256],dimension:'3d',format:'rgba16float',usage:T.TEXTURE_BINDING|T.STORAGE_BINDING});
  const volume=cloud.createView();
  bindings.push({buffer:kernels},{buffer:cells},volume,volume,null);
+ const fractureMap=d.createTexture({size:[2048,2048],format:'r8unorm',usage:T.TEXTURE_BINDING|T.COPY_DST});
+ const canopy=tex(1152,288,'rgba16float'),canopyZ=tex(1152,288,'depth32float');
+ bindings[23]=canopy.createView();
+ bindings[22]=fractureMap.createView();bindings[28]=carMap.createView();
+ const poses=road.damageTransforms;
+ bindings[42]={buffer:create(poses.byteLength,U.STORAGE,poses)};
+ const lastPose=new Map();
+ function updateObstacles(){
+  const changes=road.damageDirty;
+  if(!changes.size)return;
+  const dirty=[],ids=[...changes].sort((a,b)=>a-b);
+  let begin=ids[0],end=begin;
+  const flush=()=>q.writeBuffer(bindings[42].buffer,begin*48,poses,begin*12,(end-begin+1)*12);
+  for(const id of ids){
+   // Coalesce neighbouring anchors, but never stream a mountain's worth
+   // of transforms for two separated posts.
+   if(id>end+4){flush();begin=id}
+   end=id;
+   const point=road.damagePoint(id),previous=lastPose.get(id);
+   if(previous)dirty.push(previous);
+   dirty.push(point);lastPose.set(id,point.slice())
+  }
+  flush();changes.clear();
+  road.damageBegin=Infinity;road.damageEnd=-1;
+  return dirty
+ }
+ let glazingSerial=0;
+ function updateGlass(cage){
+  const paint=glassAtlas.refresh(cage);
+  if(!paint)return false;
+  if(paint.serial!==glazingSerial){
+   const regions=paint.clear||glazingSerial+1!==paint.serial?[[0,0,2048,2048]]:paint.rectangles;
+   for(const [x,y,w,h] of regions){
+    q.writeTexture({texture:fractureMap,origin:[x,y]},paint.pixels,{bytesPerRow:2048,offset:y*2048+x},[w,h])
+   }
+   glazingSerial=paint.serial
+  }
+  return true
+ }
  async function kernel(name,ids){
   const pipeline=await d.createComputePipelineAsync({layout:'auto',label:name,compute:{module:code,entryPoint:name}});
-  const group=d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:bindings[binding]}))});
-  return (pass,...size)=>{pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.dispatchWorkgroups(...size)}
+  let group;
+  const run=(pass,...size)=>{pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.dispatchWorkgroups(...size)};
+  run.link=()=>{group=d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:bindings[binding]}))})};
+  run.link();return run
  }
  const geo={arrayStride:40,attributes:[{shaderLocation:0,format:'float32x3',offset:0},{shaderLocation:1,format:'float32x3',offset:12},{shaderLocation:2,format:'float32x4',offset:24}]};
  const plant={arrayStride:32,stepMode:'instance',attributes:[{shaderLocation:0,format:'float32x4',offset:0},{shaderLocation:1,format:'float32x4',offset:16}]};
@@ -417,27 +495,44 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   const alpha={srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha',operation:'add'};
   const target={format:mode==='post'?format:'rgba16float'};
   if(mode==='trail')target.blend={color:alpha,alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}};
-  const pip=await d.createRenderPipelineAsync({label:v+'/'+f,layout:'auto',vertex:{module:code,entryPoint:v,buffers:b?[b]:[]},fragment:f?{module:code,entryPoint:f,targets:shadowOnly?[]:[target]}:undefined,primitive:{topology:'triangle-list',cullMode:'none'},
-   depthStencil:depth?{format:'depth32float',depthCompare:'less-equal',depthWriteEnabled:mode!=='trail'&&mode!=='back',depthBias:shadowOnly?2:0,depthBiasSlopeScale:shadowOnly?1.3:0}:undefined});
-  let group;
-  const link=()=>{group=d.createBindGroup({layout:pip.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:bindings[binding]}))})};
-  if(mode!=='post'&&mode!=='wake')link();
-  return {use(pass){pass.setPipeline(pip);pass.setBindGroup(0,group)},link}
+  const pip=await d.createRenderPipelineAsync({label:v+'/'+f,layout:'auto',vertex:{module:code,entryPoint:v,buffers:v==='cabinVS'?[geo,{arrayStride:40,attributes:[{shaderLocation:3,format:'float32x3',offset:0}]}]:b?[b]:[]},fragment:f?{module:code,entryPoint:f,targets:shadowOnly?[]:[target]}:undefined,primitive:{topology:'triangle-list',cullMode:'none'},
+   depthStencil:depth?{format:'depth32float',depthCompare:v==='clearSun'?'always':'less-equal',depthWriteEnabled:mode!=='trail'&&mode!=='back',depthBias:shadowOnly?2:0,depthBiasSlopeScale:shadowOnly?1.3:0}:undefined});
+  if(!ids.length)return {use(pass){pass.setPipeline(pip)}};
+  const patches=[];
+  let group,alternate;
+  const link=()=>{alternate=null;group=d.createBindGroup({layout:pip.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:bindings[binding]}))})};
+  if(mode!=='post'&&mode!=='wake'&&f!=='cabinFS')link();
+  return {use(pass,stamp=-1){
+   if(stamp>=0){
+    if(!patches[stamp])patches[stamp]=d.createBindGroup({layout:pip.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:binding===0?{buffer:stampBuffers[stamp].uniform}:bindings[binding]}))});
+    pass.setPipeline(pip);pass.setBindGroup(0,patches[stamp]);
+    return
+   }
+   if(rearPass&&!alternate)alternate=d.createBindGroup({layout:pip.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:binding===0?{buffer:rearConstants}:bindings[binding]}))});
+   pass.setPipeline(pip);pass.setBindGroup(0,rearPass?alternate:group)
+  },link}
  };
+ const crowns=await makeCrownAtlas(d,code,bindings,small);
  const ready=Promise.all([
   make('fullscreen','skyBake',null,'bake',[0,1,2,10,11]),
   make('fullscreen','skyFS',null,'back',[0,1,12]),
-  make('shadowGeo',null,geo,'shadow',[0,1,2,5,13]),
-  make('castTree','cutout',plant,'shadow',[0,2,3]),
-  make('geo','shade',geo,'shade',[0,1,2,4,5,6,7,12,13,14,15]),
-  make('plant','leaves',plant,'shade',[0,2,3,6,7]),
+  make('shadowGeo',null,geo,'shadow',[0,42]),
+  make('treeSilhouette','cutCrown',plant,'shadow',[0,2,29]),
+  make('geo','shade',geo,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,42]),
+  make('distantTree','shadeCrown',plant,'shade',[0,2,6,7,28,29,30]),
   make('trail','dust',plant,'trail',[0]),
-  make('fullscreen','finish',null,'post',[0,2,8,9,20]),
-  make('fineRoad','shade',null,'shade',[0,1,2,4,5,6,7,12,13,14,15]),
-  make('fineShadow',null,null,'shadow',[0,1,2,5,13,15]),
-  make('chipsVS','chipsFS',null,'shade',[0,1,2,6,7,13,14,15]),relief,
-  kernel('seedWake',[0,16,17]),kernel('lightWake',[0,6,7,17,18]),
-  make('fullscreen','wakeFS',null,'wake',[0,1,2,9,11,19])
+  make('fullscreen','finish',null,'post',[0,2,8,9,20,40]),
+  make('fineRoad','shade',null,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28]),
+  make('shadowCar',null,geo,'shadow',[0,1,2,5,13]),
+  make('chipsVS','chipsFS',null,'shade',[0,1,2,6,7,13,14,15,28]),relief,
+  kernel('seedWake',[0,16,17]),kernel('lightWake',[0,6,7,17,18,28]),
+  make('fullscreen','wakeFS',null,'wake',[0,1,2,9,11,19]),
+  make('cabinVS','cabinFS',geo,'shade',[0,1,2,5,6,7,12,13,15,21,22,23,28]),
+  make('cabinVS','crackFS',geo,'trail',[0,1,2,5,13,22]),
+  make('clearSun',null,null,'shadow',[]),kernel('clearWake',[17,18]),
+  make('probeVS','probeFS',plant,'shade',[0,2,6,7,28,29]),
+  make('plant','leaves',plant,'shade',[0,6,7,28]),
+  make('fullscreen','finish',null,'post',[0,2,8,9,20,40])
  ]);
  await report('Building the road and tree cover');
  let env;
@@ -456,12 +551,15 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   finally{worker?.terminate();URL.revokeObjectURL(url)}
  }
  env=env||worldData();
+ road.bindTrees(env.plants);
  function combine(list,indexed){
   let v=0,i=0;
   for(let a of list){v+=a.buf.length;i+=a.ind?.length||0}
   const buf=create(v*4,U.VERTEX),ind=indexed?create(i*4,U.INDEX):null;
   v=i=0;
   for(let a of list){
+   if(list!==env.blocks)a.box=casterBounds(a,!indexed);
+   if(indexed&&a.cat===2)for(let j=3;j<6;j++)a.box[j]+=12;
    q.writeBuffer(buf,v*4,a.buf);
    a.offset=indexed?i:v/8;a.n=indexed?a.ind.length:a.buf.length/8;a.base=v/10;
    v+=a.buf.length;a.buf=null;
@@ -469,11 +567,48 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   }
   return {buf,ind,list}
  }
+ const pines=await makePines(d,code,bindings,env.plants,plant);
+ await report('Capturing 64 views of each pine',68);
+ await crowns.bake(pines.resources);
  const terrain=combine(env.meshes,true),forest=combine(env.plants,false),scatter=combine(env.blocks,false);
  await report('Binding the Virek body and wheels');
  const vehicle=await createGpuBody(d,create);
- const [bake,skyg,castG,castP,scene,grove,clouds,post,fine,fineCast,chips,refresh,seedWake,lightWake,march]=await ready;
- let color,depth,mist,epoch=-1,oldH=0,oldW=0,drawCount=0,covered=0,busy=0;
+ const [bake,skyg,castG,castP,scene,grove,clouds,post,fine,castCar,chips,refresh,seedWake,lightWake,march,cabin,glass,clearSun,clearWake,probe,groundCover,post2]=await ready;
+ const bounce=await makeBounce(d,code,bindings);
+ let color,depth,mist,epoch=-1,oldH=0,oldW=0,oldDust=0,drawCount=0,covered=0,busy=0;
+ const skyTable=[[768,192],[1728,448],[2560,672],[4096,1024]];
+ const baseQuality=small?{shadow:1024,trees:0,sky:0,road:0,light:0,post:0,fog:0,mirror:0}:
+   {shadow:2048,trees:0,sky:1,road:1,light:1,post:1,fog:1,mirror:1};
+ let roadScale=1;
+ // Rebind consumers only when the texture itself changes. Invalidate both
+ // the main and mirror bind groups, including the wake's direct-light pass.
+ function configure(g){
+  let changed=false;
+  if(shadowSide!==g.shadow){
+   shadowSide=g.shadow;shadow.destroy();carMap.destroy();
+   carMap=tex(carSide(shadowSide),carSide(shadowSide),'depth32float');
+   bindings[28]=carMap.createView();
+   shadow=tex(shadowSide,shadowSide,'depth32float');
+   bindings[6]=shadow.createView();lightWake.link();changed=true
+  }
+  const nextSky=skyTable[g.sky];
+  if(skySize[0]!==nextSky[0]){
+   skySize=nextSky;sky.destroy();epoch=-1;
+   sky=tex(...skySize,'rgba16float');bindings[12]=sky.createView();changed=true
+  }
+  const scale=Math.max(1,g.road);
+  if(roadScale!==scale){
+   roadScale=scale;cache.destroy();
+   cache=d.createTexture({size:[scale>=2?2048:1024,scale>=3?8192:4096],
+     format:'rgba16float',usage:T.TEXTURE_BINDING|T.STORAGE_BINDING});
+   bindings[13]=cache.createView();refresh.link(bindings[13],scale);changed=true
+  }
+  if(changed){
+   for(const pass of [skyg,scene,grove,fine,castCar,chips,glass,probe,groundCover])pass.link();
+   if(mirrorView)cabin.link();
+   pines.link()
+  }
+ }
  function writeTracks(){
   if(dirtyHigh<dirtyLow)return;
   
@@ -484,105 +619,219 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   }
   dirtyLow=rh;dirtyHigh=-1;
  }
- function render(view,w,h,car,cam,gravel,time,dt){
+ function render(view,w,h,car,cam,gravel,time,dt,record){
   drawCount=0;covered=0;
+  const g=cam.graphics||baseQuality;
+  configure(g);
+  const treeDistance=pineRanges[g.trees];
+  frame.set([treeDistance,g.trees,[4,7,12,20][g.road],[1,4,9,16][g.light],
+    [4,8,12,16][g.post],[48,96,144,192][g.fog],[40,88,112,144][g.sky],[31,48,68,88][g.sky]],140);
   const rigCam=rig(car,cam,gravel,time);
   const {eye,aim,right,top,angle,p,x,y,f}=rigCam;
   const vp=lens(eye,aim,right,top,h/(angle*w),1/angle);
   let L=Vnorm([[.46,.52,-.74],[-.93,.24,-.32],[.55,.85,.27]][cam.light]),warm=cam.light===1;
   const sr=Vnorm(cross3([0,1,0],L)),su=cross3(L,sr);
-  const sm=lens(Vadd(p,Vmul(aim,26)),Vmul(L,-1),sr,su,1/72,1/72,true);
+  // Shadow residency follows the vehicle rather than the lens. Looking
+  // backwards, going in-car or orbiting does not invalidate the window.
+  const sm=lens(Vadd(p,Vmul(f,12)),Vmul(L,-1),sr,su,1/72,1/72,true);
+  const plan=sunPlan(sm,cam.light,shadowSide,g.cache!==0,updateObstacles());
+  frame.set([g.rich??+(g.light>=2),plan.u,plan.v,1/shadowSide,plan.fadeX,plan.fadeY,0,0],148);
   frame.set(vp);frame.set(sm,16);frame.set([...eye,time,...aim,angle,...right,w/h,...top,+gravel,
    ...L,warm?.734:.759, .295,.395,.545,.11,...(warm?[1.56,.784,.38]:[1.35,1.134,.898]),time,
-   .16,9,cam.light===2?.79:1,0,small?0:1,car.x,Math.sin(car.yaw),Math.cos(car.yaw),
+   .16,9,cam.light===2?.79:1,steeringRotation(car),small?0:1,car.x,Math.sin(car.yaw),Math.cos(car.yaw),
    ...p,car.brake,...x,car.rpm,...y,car.damage,...f,+car.crashing],32);
   car.wheels.forEach((a,i)=>frame.set([a.angle,a.steer,a.compression,a.set],84+4*i));
   frame.set(car.wheels.map(w=>w.road),112);
   for(let i=0;i<4;i++)frame.set(car.structure.hubs.subarray(i*3,i*3+3),116+i*4);
   frame.set([car.impact,cam.exposure??1,...skySize],104);
-  frame.set([car.s,car.speed,cam.mode,car.grit||0],108);
-  const count=cam.inspect?0:dust.air.length;
-  frame[103]=count;
-  if(count||dust.bits.length)dust.pack();
+  frame.set([car.s,car.speed,cam.mode===7&&!rigCam.inCar?0:cam.mode,car.grit||0],108);
+  const showAir=cam.air!==0&&!cam.inspect;
+  const count=showAir?dust.air.length:0,dustDiv=cam.air===2?1:2;
+  let airRect=null;
   if(count){
    // Centre the coarse volume on the swept path. Cell-aligned origins
    // keep noise and silhouettes stationary while the camera pans.
    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z0=Infinity,z1=-Infinity;
+   let minA=Infinity,minB=Infinity,maxA=-Infinity,maxB=-Infinity;
    for(const a of dust.air){
     const x=a.p[0],y=a.p[1],z=a.p[2],r=a.rx+.39,h=a.ry+.32;
+    const A=x+z,B=x-z,span=(a.rx+2.6)*1.414214;
+    minA=Math.min(minA,A-span);maxA=Math.max(maxA,A+span);
+    minB=Math.min(minB,B-span);maxB=Math.max(maxB,B+span);
     x0=Math.min(x0,x-r);x1=Math.max(x1,x+r);z0=Math.min(z0,z-r);z1=Math.max(z1,z+r);
     y0=Math.min(y0,y-h);y1=Math.max(y1,y+h)
    }
+   frame.set([minA,minB,maxA,maxB],156);
    frame[100]=lim(.5*(x0+x1)-p[0],-31,31);
    frame[101]=lim(.5*(y0+y1)-p[1],-7,7);
    frame[102]=lim(.5*(z0+z1)-p[2],-31,31);
    frame.set([x0,y0,z0,dust.flow,x1,y1,z1,+(Math.abs(cam.orbit||0)<.68)],132);
-   q.writeBuffer(kernels,0,dust.field,0,count*8)
+   airRect=wakeScissor(frame,Math.ceil(w/dustDiv),Math.ceil(h/dustDiv))
   }
+  // Skip reconstruction when no eye ray can meet the wake. Its sources
+  // keep moving on the physics clock and clearWake retires their previous
+  // bricks the next time the wake enters view, including a camera cut.
+  frame[103]=airRect?count:0;
+  if(showAir&&(airRect||dust.bits.length))dust.pack(!!airRect);
+  if(airRect)q.writeBuffer(kernels,0,dust.field,0,count*8);
+  frame[119]=car.gear;
   const low=dirtyLow,high=dirtyHigh;
   q.writeBuffer(constants,0,frame);writeTracks();
   if(oldW!==w||oldH!==h){
     oldW=w;oldH=h;color?.destroy();depth?.destroy();
     color=tex(w,h,'rgba16float');depth=tex(w,h,'depth32float');
-    mist?.destroy();mist=tex(Math.ceil(w/2),Math.ceil(h/2),'rgba16float');
-    bindings[8]=color.createView();bindings[9]=depth.createView();bindings[20]=mist.createView();
-    post.link();march.link()
+    bindings[8]=color.createView();bindings[9]=depth.createView();
+    oldDust=0
   }
+  if(oldDust!==dustDiv){
+    oldDust=dustDiv;
+    mist?.destroy();mist=tex(Math.ceil(w/dustDiv),Math.ceil(h/dustDiv),'rgba16float');
+    bindings[20]=mist.createView();
+    bounce.resize(w,h,post,post2);march.link()
+  }
+  let rearEye,rearVP;
+  if(rigCam.inCar){
+   // One shared rear image for the mirror and both side glasses. No car
+   // or recursive mirrors, just the same visible course, sky and foliage.
+   const factor=[.5,1,2,3][g.mirror??1];
+   if(!mirrorView||mirrorColor.width!==544*factor){
+    mirrorColor?.destroy();mirrorDepth?.destroy();
+    mirrorColor=tex(544*factor,224*factor,'rgba16float');mirrorView=mirrorColor.createView();
+    mirrorDepth=tex(544*factor,224*factor,'depth32float');bindings[21]=mirrorView;cabin.link()
+   }
+   const back=rig(car,{rear:true,mirror:true,mode:2},gravel,time);
+   rearEye=back.eye;rearVP=lens(rearEye,back.aim,back.right,back.top,224/(544*.41),1/.41);
+   rearFrame.set(frame);rearFrame.set(rearVP);
+   rearFrame.set([...rearEye,time,...back.aim,.41,...back.right,544/224,...back.top,+gravel],32);
+   rearFrame[110]=2;rearFrame[140]=0;
+   q.writeBuffer(rearConstants,0,rearFrame)
+  }
+  const damagedGlass=updateGlass(car.structure);
   const enc=d.createCommandEncoder();
-  vehicle.update(enc,car.structure);
-  const passes=refresh(enc,car.s,gravel,low,high);
-  function begin(view,dep){
-   return enc.beginRenderPass({colorAttachments:view?[{view,loadOp:'clear',storeOp:'store',clearValue:[.07,.12,.24,1]}]:[],
+  const timing=clock?.(record);
+  vehicle.update(timing?.compute(enc,'deform')||enc,car.structure);
+  const passes=refresh(timing?.compute(enc,'road')||enc,car.s,gravel,low,high);
+  function begin(view,dep,stage){
+   return enc.beginRenderPass({timestampWrites:timing?.stamp(stage),colorAttachments:view?[{view,loadOp:'clear',storeOp:'store',clearValue:[.07,.12,.24,1]}]:[],
    depthStencilAttachment:dep?{view:dep.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'}:undefined});
   }
   if(cam.light!==epoch){
-   const pass=begin(sky.createView());bake.use(pass);pass.draw(3);pass.end();epoch=cam.light
+   const pass=begin(sky.createView(),null,'sky');bake.use(pass);pass.draw(3);pass.end();epoch=cam.light
   }
   function visible(a,limit){
-   const dx=a.x-eye[0],dy=a.y-eye[1],dz=a.z-eye[2],d2=dx*dx+dy*dy+dz*dz;
+   const from=rearPass?rearEye:eye;
+   const dx=a.x-from[0],dy=a.y-from[1],dz=a.z-from[2],d2=dx*dx+dy*dy+dz*dz;
    return d2<(limit+a.r)**2&&fr.intersectsSphere({center:a,radius:a.r})
   }
-  function drawSet(pass,cast){
-   fr.setFromProjectionMatrix({elements:cast?sm:vp},false);
-   (cast?castG:scene).use(pass);
+  function drawSet(pass){
+   fr.setFromProjectionMatrix({elements:rearPass?rearVP:vp},false);
+   scene.use(pass);
    pass.setVertexBuffer(0,terrain.buf);pass.setIndexBuffer(terrain.ind,'uint32');
    const tiles=[];
-   for(let a of terrain.list){
-    if(!visible(a,cast?125:a.cat===1?1200:a.cat===2?485:4700))continue;
+   for(const a of terrain.list){
+    if(!visible(a,rearPass?520:a.cat===1?1200:a.cat===2?485:4700))continue;
     if(a.cat===1&&Math.abs(a.start+48-car.s)<87){tiles.push(a.start+24);continue}
     pass.drawIndexed(a.n,1,a.offset,a.base);drawCount++
    }
-   if(cast||!cam.rear&&(cam.inspect||cam.mode!==2||car.crashing||car.impactBlend>0)){vehicle.draw(pass,cam.section);drawCount++}
-   (cast?fineCast:fine).use(pass);pass.setIndexBuffer(fineIndex,'uint32');
-   for(let tile of tiles){pass.drawIndexed(patch.length,1,0,0,tile);drawCount++}
-   if(!cast){chips.use(pass);pass.draw(12,128*320);drawCount++}
-   (cast?castP:grove).use(pass);
-   pass.setVertexBuffer(0,forest.buf);
-   for(let a of forest.list)if(visible(a,cast?112:1460)){
-     pass.draw(6,a.n,0,a.offset);drawCount++;if(!cast)covered+=a.n
+   if(!rearPass&&!cam.rear&&(cam.inspect||cam.mode!==2)){
+    if(rigCam.inCar)cabin.use(pass);
+    vehicle.draw(pass,cam.section,rigCam.inCar);drawCount++
    }
-   if(!cast){
-    pass.setVertexBuffer(0,scatter.buf);
-    for(let a of scatter.list)if(visible(a,104)){
+   fine.use(pass);pass.setIndexBuffer(fineIndex,'uint32');
+   for(let tile of tiles){pass.drawIndexed(patch.length,1,0,0,tile);drawCount++}
+   if(!rearPass){chips.use(pass);pass.draw(12,128*320);drawCount++}
+   // Front-to-back clusters let the depth test reject distant foliage.
+   const from=rearPass?rearEye:eye,trees=[];
+   for(const a of forest.list)if(visible(a,rearPass?390:1460)){
+    a.d2=(from[0]-a.x)**2+(from[2]-a.z)**2;
+    trees.push(a)
+   }
+   trees.sort((a,b)=>a.d2-b.d2);
+   if(!rearPass&&treeDistance)drawCount+=pines.draw(pass,eye,treeDistance,fr,angle);
+   grove.use(pass);pass.setVertexBuffer(0,forest.buf);
+   for(const a of trees){
+    pass.draw(6,a.n,0,a.offset);drawCount++;if(!rearPass)covered+=a.n
+   }
+   if(!rearPass){
+    groundCover.use(pass);pass.setVertexBuffer(0,scatter.buf);
+    for(const a of scatter.list)if(visible(a,104)){
      pass.draw(6,a.n,0,a.offset);drawCount++
     }
    }
   }
-  let pass=begin(null,shadow);drawSet(pass,true);pass.end();
-  pass=begin(color.createView(),depth);
-  drawSet(pass,false);skyg.use(pass);pass.draw(3);
-  if(dust.bits.length&&!cam.inspect){q.writeBuffer(particles,0,dust.buf,0,dust.bits.length*8);clouds.use(pass);pass.setVertexBuffer(0,particles);pass.draw(6,dust.bits.length)}
-  pass.end();
-  if(count){
-   enc.clearBuffer(cells);
-   const cp=enc.beginComputePass();
-   seedWake(cp,count,2);lightWake(cp,16,12,64);cp.end();
-   pass=begin(bindings[20]);march.use(pass);pass.draw(3);pass.end();
+  if(plan.mode){
+   const partial=plan.mode===2;
+   const sun=enc.beginRenderPass({label:'Resident scenery',timestampWrites:timing?.stamp('shadows'),
+    colorAttachments:[],depthStencilAttachment:{view:bindings[6],depthLoadOp:partial?'load':'clear',depthClearValue:1,depthStoreOp:'store'}});
+   for(let i=0;i<plan.tiles.length;i++){
+    const tile=plan.tiles[i];
+    // Separate uniforms because all queue writes precede this submission.
+    const slot=stampBuffers[i]??={uniform:create(uniformBytes,U.UNIFORM),packet:new Float32Array(52)};
+    slot.packet.set(tile.cast,16);slot.packet.set(frame.subarray(48,52),48);
+    q.writeBuffer(slot.uniform,0,slot.packet);
+    sun.setScissorRect(tile.x,tile.y,tile.w,tile.h);
+    if(partial){clearSun.use(sun);sun.draw(3);drawCount++}
+    const scale=2/shadowSide,l=tile.x*scale-1,t=1-tile.y*scale;
+    const r=l+tile.w*scale,bot=t-tile.h*scale;
+    castG.use(sun,i);sun.setVertexBuffer(0,terrain.buf);sun.setIndexBuffer(terrain.ind,'uint32');
+    for(const a of terrain.list)if(shadowOverlap(a.box,tile.cast,l,t,r,bot)){
+     sun.drawIndexed(a.n,1,a.offset,a.base);drawCount++
+    }
+    castP.use(sun,i);sun.setVertexBuffer(0,forest.buf);
+    for(const a of forest.list)if(shadowOverlap(a.box,tile.cast,l,t,r,bot)){
+     sun.draw(6,a.n,0,a.offset);drawCount++
+    }
+   }
+   sun.end()
+  }
+  let pass=begin(null,carMap,'vehicleShadow');castCar.use(pass);
+  vehicle.draw(pass,cam.section);drawCount++;pass.end();
+  if(frame[148]>.5&&!cam.rear&&(rigCam.inCar||cam.mode!==2||cam.inspect)){
+   // Premultiplied colour, transparent sky. A single panorama covers
+   // paint, trim and glass, including trees outside the camera frustum.
+   pass=enc.beginRenderPass({label:'Canopy reflection',timestampWrites:timing?.stamp('probe'),
+    colorAttachments:[{view:bindings[23],loadOp:'clear',storeOp:'store',clearValue:[0,0,0,0]}],
+    depthStencilAttachment:{view:canopyZ.createView(),depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'discard'}});
+   probe.use(pass);pass.setVertexBuffer(0,forest.buf);
+   for(const a of forest.list){
+    if(Math.abs(a.x-p[0])>249||Math.abs(a.z-p[2])>249)continue;
+    pass.draw(12,a.n,0,a.offset);drawCount++
+   }
+   pass.end()
+  }
+  if(rigCam.inCar){
+   rearPass=true;pass=begin(mirrorView,mirrorDepth,'mirror');
+   drawSet(pass);skyg.use(pass);pass.draw(3);pass.end();rearPass=false;
    drawCount++
   }
-  pass=begin(view);post.use(pass);pass.draw(3);pass.end();
-  q.submit([enc.finish()]);busy++;q.onSubmittedWorkDone().then(()=>busy--,()=>busy--);
-  return {calls:drawCount+2,trees:covered,passes}
+  pass=begin(color.createView(),depth,'scene');
+  drawSet(pass);skyg.use(pass);pass.draw(3);
+  if(showAir&&dust.bits.length){q.writeBuffer(particles,0,dust.buf,0,dust.bits.length*8);clouds.use(pass);pass.setVertexBuffer(0,particles);pass.draw(6,dust.bits.length)}
+  if(rigCam.inCar&&(damagedGlass||frame[148]>.5)){glass.use(pass);vehicle.panes(pass);drawCount++}
+  pass.end();
+  if(airRect){
+   const cp=enc.beginComputePass({timestampWrites:timing?.stamp('volume')});
+   clearWake(cp,16,12,64);seedWake(cp,count,2);lightWake(cp,16,12,64);cp.end();
+   // Pixels outside the scissor must be transparent for full and
+   // bilateral half-resolution compositing, including when it shrinks.
+   pass=enc.beginRenderPass({timestampWrites:timing?.stamp('march'),
+    colorAttachments:[{view:bindings[20],loadOp:'clear',clearValue:[0,0,0,0],storeOp:'store'}]});
+   pass.setScissorRect(...airRect);
+   march.use(pass);pass.draw(3);pass.end();
+   drawCount++
+  }
+  const finishPass=bounce.render(enc,frame,cam,timing);if(frame[148]>.5)drawCount++;
+  pass=begin(view,null,'post');finishPass.use(pass);pass.draw(3);pass.end();
+  timing?.resolve(enc);
+  const cmd=enc.finish();
+  if(record)record.inFlight=busy;
+  const start=record?performance.now():0;
+  q.submit([cmd]);busy++;
+  q.onSubmittedWorkDone().then(()=>{
+   busy--;if(record)record.queueMs=performance.now()-start
+  },()=>busy--);
+  timing?.read();
+  return {calls:drawCount+2,trees:covered,shadowUpdate:plan.mode,shadowArea:plan.area,pineParts:treeDistance?pines.parts:0,nearTrees:treeDistance?pines.submitted:0,passes,fov:Math.atan(angle)*360/Math.PI}
  }
  return {render,dust,get busy(){return busy>=2}}
 }

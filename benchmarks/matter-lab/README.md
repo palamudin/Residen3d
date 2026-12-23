@@ -4,7 +4,7 @@ Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node se
 
 ## Pikes Peak
 
-[Surface Shift 06](pikes-peak/) is the driving experiment. Drive the Virek 218 HT15 uphill or downhill. Ctrl switches between tarmac and persistent gravel. Hold X to see the dust plume and press I to inspect crash deformation. Launch with [Start-Pikes-Peak.cmd](pikes-peak/Start-Pikes-Peak.cmd) on Windows or run `python build.py` in that folder and open `dist/index.html`. The first build uses Python 3.9+.
+[Surface Shift 10](pikes-peak/) is the driving experiment. Drive the Virek 218 HT15 uphill or downhill. Ctrl switches between tarmac and persistent gravel. Press Z for the cockpit, hold X for the dust plume and press I to inspect damage. Trunks, yielding guardrails, breakaway posts, movable rocks and concrete blocks all respond to impacts. Launch with [Start-Pikes-Peak.cmd](pikes-peak/Start-Pikes-Peak.cmd) on Windows or run `python build.py` in that folder and open `dist/index.html`. The first build uses Python 3.9+. Rebuild when upgrading an existing checkout.
 
 ## Surface relief
 

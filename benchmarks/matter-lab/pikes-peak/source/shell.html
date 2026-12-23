@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#11151a">
-<title>Pikes Peak · Surface Shift 06</title>
+<title>Pikes Peak · Surface Shift 10</title>
 <style>%%CSS%%
 #savedRoad{float:right;font-size:14px;color:#d8e4ee}
 #grade,#eraseRoad{color:#ff9879;border-color:#ff825f77}
@@ -29,6 +29,14 @@
 <symbol id="road" viewBox="0 0 24 24"><path d="M2 21 7 3m10 0 5 18M12 3v3m0 4v3m0 4v4"/></symbol>
 <symbol id="dirt" viewBox="0 0 24 24"><path d="m2 17 2-5 5-1 4 6-4 3H4Zm10-9 3-5 6 2 1 5-5 2Zm5 9 3-2 2 5h-5ZM4 6h1"/></symbol>
 <symbol id="wheel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M3 11q9-4 18 0m-18 2q7-1 7 8m11-8q-7-1-7 8"/><circle cx="12" cy="13" r="1.3"/></symbol>
+<symbol id="display" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="1.5"/><path d="M12 17v4m-5 0h10M6 13l3-4 3 2 3-4 3 6"/></symbol>
+<symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8.4"/><path d="M9 2h6m-3 0v3m6 3 2-2m-8 8 4-4"/></symbol>
+<symbol id="pulse" viewBox="0 0 24 24"><path d="M1 13h5l4-10 4 18 3-10 2 2h4"/></symbol>
+<symbol id="spanner" viewBox="0 0 24 24"><path d="M21 6a6.3 6.3 0 0 1-7.9 8L5 22l-3-3 8-8a6.2 6.2 0 0 1 8-8l-4 4 3 3Z"/></symbol>
+<symbol id="flipArrow" viewBox="0 0 24 24"><path d="M19 21V10a7 7 0 1 0-14 0v5m-4-4 4 5 4-5"/></symbol>
+<symbol id="scope" viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="5"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></symbol>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V3c6-4 11 4 17 0v10c-7 4-11-4-17 0"/></symbol>
 </defs></svg>
 <canvas id="scene"></canvas>
 <section id="hud" hidden>
@@ -36,20 +44,21 @@
  <div class="brand"><svg><use href="#mount"/></svg><div><strong>PIKES PEAK</strong><span id="place">Start line</span></div></div>
  <button class="surface" id="surface" title="Switch road surface (Ctrl)"><svg><use id="roadIcon" href="#road"/></svg><b id="surfaceName">Tarmac</b><kbd>Ctrl</kbd></button>
  <div class="buttons"><button id="demo" title="Toggle demo driver (P)"><svg><use href="#play"/></svg><span>Demo drive</span></button>
- <button id="cam" title="Change view (C) · Wheel cam (V) · Hold X to look back" aria-label="Change view"><svg><use href="#camera"/></svg></button>
+ <button id="cam" title="Change view (C) · Cockpit (Z) · Wheel cam (V) · Hold X to look back" aria-label="Change view"><svg><use href="#camera"/></svg></button>
  <button id="audio" title="Sound (M)" aria-label="Sound"><svg><use id="speaker" href="#sound"/></svg></button>
- <button id="menu" title="Pause & settings (Esc)" aria-label="Pause and settings"><svg><use href="#pause"/></svg></button></div>
+ <button id="menu" title="Pause & settings (Esc)" aria-label="Pause and settings"><svg><use href="#pause"/></svg><span>Menu</span><kbd>Esc</kbd></button></div>
 </div>
 <div id="stage">
  <span id="bearing">Uphill</span>
  <div class="stageLine"><span id="dist">0.00</span><span class="dim">&nbsp;/ 19.99 km</span><i></i><svg viewBox="0 0 22 18"><path d="m1 16 9-14 5 8 2-3 4 9Z"/></svg><span id="alt">2,862 m</span></div>
  <div id="bar"><div></div></div>
+ <button id="free" aria-controls="explore"><svg><use href="#road"/></svg>Free Drive <kbd>F</kbd></button>
 </div>
 <div id="nav"><canvas id="map" width="440" height="440"></canvas></div>
 <div id="cluster">
  <div class="speedline"><div id="gear">1</div><strong id="speed">0</strong><span>KM/H</span></div>
 </div>
-<div id="hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive</span><span><kbd>Space</kbd> Handbrake</span><span><kbd>R</kbd> Recover</span><span><kbd>U</kbd> Turn around</span><span><kbd>Esc</kbd> Pause</span></div>
+<div id="hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive</span><span><kbd>Space</kbd> Handbrake</span><span><kbd>Z</kbd> Cockpit</span><span><kbd>R</kbd> Recover</span><span><kbd>U</kbd> Turn around</span><span><kbd>Esc</kbd> Pause</span></div>
 <div id="touchGuide">Controls hide when you drive. Tap the top right to pause.</div>
 <div id="credit"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a> · USGS 3DEP<span id="liteTag"></span></div>
 <div id="notice" role="status"></div>
@@ -60,31 +69,49 @@
  <div><button data-key="Space" aria-label="Handbrake">H/B</button><button data-key="KeyS">Brake</button><button data-key="KeyW">Gas</button></div>
 </div>
 <div id="overlay" hidden>
- <section class="panel" id="panel">
-  <div class="overline">Pikes Peak &nbsp; / &nbsp; Virek 218 HT15</div>
-  <h1 id="title">Stage paused</h1>
-  <p id="summary"></p>
-  <div class="row"><button id="resume" class="primary">Resume</button><button id="repair">Recover &amp; repair <kbd>R</kbd></button></div>
-  <div class="row"><button id="flip">Turn around</button><button id="tele" aria-expanded="false" aria-controls="telemetry">Telemetry <kbd>T</kbd></button></div>
-  <button id="inspectCar">Inspect damage <kbd>I</kbd></button>
-  <pre id="telemetry" hidden></pre>
-  <div class="row" id="pauseActions"><button id="pauseSurface"></button><button id="pauseDemo"></button><button id="pauseAudio"></button></div>
-  <div class="row"><button id="restart">Uphill from base</button><button id="downhill">Downhill from summit</button></div>
-  <div class="jump"><label>Start from<select id="point" aria-label="Stage starting point"></select></label><label>Direction<select id="startDir"><option value="1">Uphill</option><option value="-1">Downhill</option></select></label><button id="go">Go</button></div>
-  <details id="handling"><summary>Steering assist <span id="setupName">Balance</span></summary>
-   <div id="presets" class="row"><button data-tune="Grip">Grip</button><button data-tune="Balance">Balance</button><button data-tune="Drift">Drift</button></div>
-   <label>Auto countersteer <output for="assist"></output><input type="range" id="assist" min="0" max="100" step="5" value="85"></label>
-   <label>Rear breakaway <output for="flair"></output><input type="range" id="flair" min="45" max="155" step="5" value="100"></label>
-   <label>Target front slip <output for="targetSlip"></output><input type="range" id="targetSlip" min="70" max="120" step="5" value="95"></label>
-   <label>Stick dead zone <output for="deadZone"></output><input type="range" id="deadZone" min="0" max="25" step="1" value="8"></label>
-   <p>Brake as you turn in to unload the rear tyres. Feed the throttle back in and unwind the steering as grip returns. Higher rear breakaway makes the rear tyres lose grip sooner under braking or power.</p>
-   <p>Countersteer adjusts the front wheel angle. The tyres still need grip to catch the slide.</p>
-  </details>
-  <div class="row"><label>Light<select id="light"><option>Morning</option><option>Golden hour</option><option>High sun</option></select></label>
-   <label>Camera<select id="cameraMode"><option>Chase</option><option>Hood</option><option>Bumper</option><option>High chase</option><option>Front chase</option><option>Front tyre</option><option>Rear tyre</option></select></label></div>
-  <div class="row"><label>Gearbox<select id="gearing"><option>Automatic</option><option>Sequential</option></select></label>
-  <label>Resolution<select id="quality"><option value=".67">67%</option><option value=".83">83%</option><option value="1" selected>100%</option><option value="1.25">125%</option></select></label></div>
-  <details id="roadMenu"><summary>Gravel tracks <span id="savedRoad" role="status">Loading…</span></summary>
+ <section class="panel" id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+  <header class="mast">
+   <div class="idmark"><svg aria-hidden="true"><use href="#mount"/></svg><div><strong>Pikes Peak</strong><small>Surface Shift</small></div></div>
+   <div class="runState"><h1 id="title">Stage paused</h1><p id="summary"></p></div>
+   <button class="primary" id="resume"><span id="resumeText">Resume</span><svg aria-hidden="true"><use href="#play"/></svg><kbd>Esc</kbd></button>
+  </header>
+  <nav id="tabs" role="tablist" aria-label="Stage menu"><button role="tab" id="tabDrive" aria-controls="drivePage" aria-selected="true" tabindex="0"><svg aria-hidden="true"><use href="#road"/></svg><span>Drive</span></button><button role="tab" id="tabSetup" aria-controls="setupPage" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#wheel"/></svg><span>Car setup</span></button><button role="tab" id="tabGraphics" aria-controls="graphicsPage" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#display"/></svg><span>Graphics</span></button><button role="tab" id="tele" aria-controls="timings" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#timer"/></svg><span>Benchmark</span></button><button role="tab" id="tabTelemetry" aria-controls="telemetryPage" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#pulse"/></svg><span>Telemetry</span></button></nav>
+  <div id="menuBody">
+   <section id="drivePage" role="tabpanel" aria-labelledby="tabDrive">
+    <div class="driveGrid">
+     <div class="courseCard">
+      <div class="routePhoto">
+       <div class="lapType"><i></i><span id="lapKind">Timed stage</span></div>
+       <div class="location"><small id="lapEnv"></small><h2 id="lapPlace"></h2></div>
+      </div>
+      <div class="courseRead"><span>From base<b id="lapDistance"></b></span><span>Elevation<b id="lapHeight"></b></span><span>Gradient<b id="lapGrade"></b></span>
+       <svg id="profile" viewBox="0 0 230 52" preserveAspectRatio="none" aria-label="Elevation along the route">
+        <defs><linearGradient id="rise" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff662f" stop-opacity=".52"/><stop offset="1" stop-color="#ff662f" stop-opacity=".04"/></linearGradient></defs>
+        <path id="profileFill" fill="url(#rise)" stroke="none"/><path id="profileEdge" stroke="#ff7144" stroke-width="1.5"/>
+        <path id="lapPin" stroke="#fff" stroke-width="1"/><circle id="lapDot" r="3.75" fill="white" stroke="#f65b26" stroke-width="1.8"/>
+       </svg>
+      </div>
+     </div>
+     <div class="actions">
+      <h2 class="kicker">Current run</h2>
+      <div id="routeActions" class="pair">
+       <button id="repair"><svg aria-hidden="true"><use href="#spanner"/></svg>Recover &amp; repair <kbd>R</kbd></button>
+       <button id="inspectCar"><svg aria-hidden="true"><use href="#scope"/></svg>Inspect damage <kbd>I</kbd></button>
+       <button id="flip"><svg aria-hidden="true"><use href="#flipArrow"/></svg><span id="flipText">Turn around</span></button>
+       <button id="pauseDemo"><svg aria-hidden="true"><use href="#wheel"/></svg><span id="demoText">Demo drive</span></button>
+      </div>
+      <div id="pauseActions" class="pair">
+       <button id="pauseSurface"><svg aria-hidden="true"><use href="#dirt"/></svg><span id="surfaceText"></span></button>
+       <button id="pauseAudio"><svg aria-hidden="true"><use href="#sound"/></svg><span id="soundText"></span></button>
+      </div>
+      <button id="chooseFree" aria-controls="explore"><svg aria-hidden="true"><use href="#road"/></svg>Free Drive <kbd>F</kbd><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+     </div>
+    </div>
+    <div id="timedLine"><div><h2 id="stageStarts" class="kicker">Timed stage</h2><div class="pair">
+    <button id="restart">Uphill from base</button><button id="downhill">Downhill from summit</button></div></div>
+      <div class="jump"><label>Start from<select id="point" aria-label="Stage starting point"></select></label><label>Direction<select id="startDir"><option value="1">Uphill</option><option value="-1">Downhill</option></select></label><button id="go">Start</button></div>
+</div>
+      <details id="roadMenu"><summary>Gravel tracks <span id="savedRoad" role="status">Loading…</span></summary>
    <p>Ruts stay when you restart, recover or switch to tarmac. Back up your tracks to a JSON file or merge a saved run into this road.</p>
    <div class="row"><button id="backupRoad">Back up JSON</button><button id="mergeRoad">Merge JSON</button></div>
    <input id="roadFile" type="file" accept=".json,application/json" hidden>
@@ -95,17 +122,153 @@
    </div>
    <div id="roadResult" role="status"></div>
   </details>
-  <details><summary>Controls &amp; driving aids</summary>
-  <p>Use WASD or the arrow keys. For a U-turn, move to the outside edge, slow to walking speed and ease on the gas at full lock. U turns you around in place. At either starting line, U starts a fresh run from the opposite end. Hold brake at rest for reverse in automatic. Space pulls the handbrake. Q and E shift down and up in sequential. Shift disengages the clutch.</p>
-  <p>Ctrl switches between tarmac and gravel. P drives the demo. Steer or press a pedal to take over. Hold X to look back from any camera. C cycles views. Press V for the front tyre, then C for the rear tyre. V returns to your previous view. Drag to orbit and scroll to zoom in chase view.</p>
-  <p>I pauses for damage inspection. Switch between body, cabin and chassis with 1, 2 and 3. Press B to compare the original geometry. Drag to orbit, scroll to zoom and press I to resume. H hides the map, gear and speed. T pauses with a snapshot of steering, grip and tyre contact. M toggles audio. R recovers and repairs the car. Esc pauses or resumes. On touchscreens, tap the top right to pause. Steering and pedal zones stay active after they disappear.</p>
-  <p>On a standard gamepad use the left stick, triggers and A for handbrake. Y changes surface, hold X to look back, D-pad right cycles views, D-pad down turns around and Start pauses.</p></details>
-  <details><summary>Build &amp; course data</summary>
+
+   </section>
+   <section id="setupPage" role="tabpanel" aria-labelledby="tabSetup" hidden>
+    <div class="twoPane">
+     <div id="handling"><h2 class="kicker">Steering assist <span id="setupName">Balance</span></h2>
+         <div id="presets" class="row"><button data-tune="Grip">Grip</button><button data-tune="Balance">Balance</button><button data-tune="Drift">Drift</button></div>
+   <label>Auto countersteer <output for="assist"></output><input type="range" id="assist" min="0" max="100" step="5" value="85"></label>
+   <label>Rear breakaway <output for="flair"></output><input type="range" id="flair" min="45" max="155" step="5" value="100"></label>
+   <label>Target front slip <output for="targetSlip"></output><input type="range" id="targetSlip" min="70" max="120" step="5" value="95"></label>
+   <label>Stick dead zone <output for="deadZone"></output><input type="range" id="deadZone" min="0" max="25" step="1" value="8"></label>
+
+      <p>Higher rear breakaway helps rotate the car on entry. Countersteer uses the available front grip to catch the slide.</p>
+     </div>
+     <div><h2 class="kicker">View and transmission</h2>
+        <div class="row"><label>Light<select id="light"><option>Morning</option><option>Golden hour</option><option>High sun</option></select></label>
+   <label>Camera<select id="cameraMode"><option>Chase</option><option>Hood</option><option>Bumper</option><option>High chase</option><option>Front chase</option><option>Front tyre</option><option>Rear tyre</option><option>Cockpit</option></select></label></div>
+  <div id="lensControls">
+   <label for="fov">Vertical FOV <output id="fovLabel" for="fov"></output></label>
+   <input type="range" id="fov" min="30" max="90" step="1" value="66">
+   <button id="autoFov" title="Restore the default lens for this camera">Auto</button>
+  </div>
+  <label>Gearbox<select id="gearing"><option>Automatic</option><option>Sequential</option></select></label>
+
+      <p>Each camera remembers its own field of view. Hold <kbd>X</kbd> to look back.</p>
+     </div>
+    </div>
+      <details><summary>Controls &amp; driving aids</summary>
+  <p>Use WASD or the arrow keys. For a U-turn, move to the outside edge, slow to walking speed and ease on the gas at full lock. U turns you around in place. In a timed stage, U at either end starts a run from the opposite end. F opens Free Drive. Click the route or use the slider to pick any distance from the base. Change direction with U on the road. At either end the car stops and turns to face the return leg. To leave Free Drive, start a timed stage from the pause menu. Hold brake at rest for reverse in automatic. Space pulls the handbrake. Q and E shift down and up in sequential. Shift disengages the clutch.</p>
+  <p>Ctrl switches between tarmac and gravel. P drives the demo. Steer or press a pedal to take over. Hold X to look back from any camera. Z switches to the cockpit and back. In the cockpit, press G to test a stone strike on the windscreen. Each strike adds to the glass damage. C cycles eight views. Adjust vertical FOV here or use [ and ] while driving. Auto restores the default lens for this camera. Press V for the front tyre, then C for the rear tyre. V returns to your previous view. Drag to orbit and scroll to zoom in chase view.</p>
+  <p>I pauses for damage inspection. Switch between body, cabin and chassis with 1, 2 and 3. Press B to compare the original geometry. Drag to orbit, scroll to zoom and press I to resume. H hides the map, gear and speed. T opens Benchmark. Select Telemetry for steering, grip and tyre contact. Compare dust and smoke quality at the same camera angle. Switch them off for a clear view of the tracks. M toggles audio. R recovers and repairs the car. Esc pauses or resumes. On touchscreens, tap the top right to pause. Steering and pedal zones stay active after they disappear.</p>
+  <p>On a standard gamepad use the left stick, triggers and A for handbrake. Y changes surface, hold X to look back, D-pad right cycles views, D-pad down turns around and Start pauses. Back opens Free Drive. On the map D-pad left and right move 100 metres, A starts and B cancels.</p></details>
+
+   </section>
+   <section id="graphicsPage" role="tabpanel" aria-labelledby="tabGraphics" hidden>
+    <div id="graphics"><h2 class="kicker">Render quality <span id="graphicsName"></span></h2>
+        <div id="graphicsPresets" role="group" aria-label="WebGPU quality preset">
+    <button id="presetLow">Low</button><button id="preset07" title="Match Surface Shift 07">07 baseline</button>
+    <button id="presetHigh">High</button><button id="presetUltra">Ultra</button>
+   </div>
+   <div class="graphicsGrid">
+    <label>Render scale<select id="quality">
+     <option value="67">67%</option><option value="83">83%</option><option value="100" selected>100%</option>
+     <option value="125">125%</option><option value="150">150%</option><option value="175">175%</option><option value="200">200%</option>
+    </select></label>
+    <label>Dust and smoke<select id="airQuality">
+     <option value="0">Off · inspect tracks</option><option value="1" selected>Half resolution</option><option value="2">Full resolution</option>
+    </select></label>
+   </div>
+   <div id="gpuOptions" class="graphicsGrid">
+    <label>Shadow map<select id="shadowSize">
+     <option value="1024">1,024 × 1,024</option><option value="2048">2,048 × 2,048</option>
+     <option value="4096">4,096 × 4,096</option><option value="8192">8,192 × 8,192</option>
+    </select></label>
+    <label>Light and shadow filter<select id="lightSamples">
+     <option value="0">1 tap</option><option value="1">4 taps</option><option value="2">9 taps</option><option value="3">16 taps</option>
+    </select></label>
+    <label>Resident shadows<select id="shadowCache">
+     <option value="1">Cached</option><option value="0">Redraw all</option>
+    </select></label>
+    <label>Lighting detail<select id="richDetail">
+     <option value="0">Standard</option><option value="1">Enhanced</option>
+    </select></label>
+    <label>Near pines<select id="treeDetail">
+     <option value="0">Impostors only</option><option value="1">SDF · 48 m</option><option value="2">SDF · 96 m</option><option value="3">SDF · 154 m</option>
+    </select></label>
+    <label>Sky and clouds<select id="skySize">
+     <option value="0">768 × 192</option><option value="1">1,728 × 448</option><option value="2">2,560 × 672</option><option value="3">4,096 × 1,024</option>
+    </select></label>
+    <label>Road relief<select id="roadDetail">
+     <option value="0">1K × 4K · 4 steps</option><option value="1">1K × 4K · 7 steps</option>
+     <option value="2">2K × 4K · 12 steps</option><option value="3">2K × 8K · 20 steps</option>
+    </select></label>
+    <label>Dust ray march<select id="fogSteps">
+     <option value="0">Up to 48 steps</option><option value="1">Up to 96 steps</option>
+     <option value="2">Up to 144 steps</option><option value="3">Up to 192 steps</option>
+    </select></label>
+    <label>Cockpit mirrors<select id="mirrorSize">
+     <option value="0">272 × 112</option><option value="1">544 × 224</option><option value="2">1,088 × 448</option><option value="3">1,632 × 672</option>
+    </select></label>
+    <label>Post-processing<select id="postSamples">
+     <option value="0">4 taps</option><option value="1">8 taps</option><option value="2">12 taps</option><option value="3">16 taps</option>
+    </select></label>
+   </div>
+   <div id="outputSize" role="status"></div>
+   <p id="graphicsNote"></p>
+
+    </div>
+   </section>
+   <section id="timings" role="tabpanel" aria-labelledby="tele" hidden>
+    <div class="twoPane benchGrid">
+     <div>   <header><strong>Frame pacing</strong><span id="runWindow"></span></header>
+   <div id="deviceLabel"></div><div id="backendReason" hidden></div>
+   <div id="rateCards"><div><span>Average FPS</span><b id="paceRate">—</b></div><div><span>1% low</span><b id="paceLow">—</b></div><div><span>P99 · ms</span><b id="pace99">—</b></div></div>
+   <canvas id="pacingGraph" width="800" height="148" aria-label="Draw intervals over time, target 8.33 milliseconds"></canvas>
+   <div id="paceNumbers"></div>
+   <div id="renderNumbers"></div>
+   <div class="row"><button id="sampleRun">Run 20 s test</button><button id="exportRun">Save CSV</button></div>
+
+      <p id="timingNote">The demo warms up for 2.5 seconds and records 20 seconds. A surface, lighting or graphics change starts a fresh sample.</p>
+     </div>
+     <div>
+      <h2 class="kicker">GPU passes</h2>
+      <div id="passSummary"></div>
+         <details id="benchRoutes" open hidden>
+    <summary>Ultra comparisons <span>100% · 20 s</span></summary>
+    <p>Save your CSV before switching runs. Each route reloads the stage.</p>
+    <nav aria-label="Ultra benchmark runs">
+     <a href="?bench&amp;s=688&amp;tarmac&amp;cam=0&amp;preset=Ultra">Forest<span>Cached · Enhanced</span></a>
+     <a href="?bench&amp;s=688&amp;tarmac&amp;cam=0&amp;preset=Ultra&amp;rich=0">Forest<span>Cached · Standard</span></a>
+     <a href="?bench&amp;s=688&amp;tarmac&amp;cam=0&amp;preset=Ultra&amp;cache=0">Forest<span>Redraw all · Enhanced</span></a>
+     <a href="?bench&amp;s=5930&amp;tarmac&amp;cam=7&amp;preset=Ultra">Switchback<span>Cockpit · Dense forest</span></a>
+     <a href="?bench&amp;s=10700&amp;gravel&amp;cam=4&amp;preset=Ultra">Gravel<span>Dust · Full resolution</span></a>
+    </nav>
+   </details>
+
+     </div>
+    </div>
+   </section>
+   <section id="telemetryPage" role="tabpanel" aria-labelledby="tabTelemetry" hidden>
+    <div id="telemetryVisual"></div>
+    <details><summary>Raw readings</summary><pre id="telemetry" hidden></pre></details>
+   </section>
+   <footer class="raceFooter"><div>Virek 218 HT15 <span id="menuRenderer"></span></div>
+     <details><summary>Build &amp; course data</summary>
    <p id="engine"></p>
    <p>Steering inspired by <a href="https://github.com/adam10603/AC-Advanced-Gamepad-Assist" target="_blank" rel="noopener">Advanced Gamepad Assist</a> by Adam D. Vehicle dynamics reference <a href="https://github.com/VDrift/vdrift" target="_blank" rel="noopener">VDrift</a>.</p>
-   <p>Smoothed and scaled race route with approximate landmarks. The scenery and the gravel conversion are procedural. Throttle, braking and steering act through tyre forces. Loose grit and gravel ruts affect grip. Barrier and ground contacts can spin or roll the car. Impact loads deform the HT15 body, chassis and cabin on a fitted Virek cage. Chassis and cabin readings show peak node movement in each group. These are game estimates.</p>
+   <p>Smoothed and scaled race route with approximate landmarks. The scenery and the gravel conversion are procedural. Throttle, braking and steering act through tyre forces. Loose grit and gravel ruts affect grip. Barrier, tree, rock, block and ground contacts can spin or roll the car. Impact loads deform the HT15 body, chassis and cabin on a fitted Virek cage. Chassis and cabin readings show peak node movement in each group. These are game estimates.</p>
    <p>Road data © OpenStreetMap contributors under <a target="_blank" rel="noopener" href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>. Elevations from USGS 3DEP.</p>
    <button id="routeData">Save route data</button></details>
+
+   </footer>
+  </div>
+ </section>
+ <section id="explore" class="panel" role="dialog" aria-labelledby="routeTitle" hidden>
+  <header><div><div class="overline">Pikes Peak &nbsp; / &nbsp; 19.99 km</div><h1 id="routeTitle">Free Drive</h1></div>
+   <button id="closeRoute" aria-label="Back">Back <kbd>Esc</kbd></button></header>
+  <div id="freeGrid"><div><canvas id="courseMap" width="900" height="488" aria-label="Full course map. Pick a starting point or use the distance slider."></canvas>
+  <div class="roadFacts"><label for="distance">From base <b id="stationKm"></b></label><span id="stationAlt"></span></div>
+  <input type="range" aria-label="Distance from base in metres" id="distance" min="0" max="19988" step="1" value="0">
+  <div class="row" id="freeStops"><button id="fromBase">Start line</button><button id="fromCar">Your car</button><button id="fromTop">Summit</button></div>
+  </div><div><label>Starting point<select id="freePoint"></select></label>
+  <div class="row">
+   <label>Direction<select id="freeDir"><option value="1">Uphill</option><option value="-1">Downhill</option></select></label>
+   <label>Surface<select id="freeRoad"><option>Tarmac</option><option>Gravel</option></select></label>
+  </div>
+  <p>Pick any point on the route. Drive both ways without a finish screen. At either end the car stops and turns back.</p>
+  <button id="startFree" class="primary">Start Free Drive</button></div></div>
  </section>
 </div>
 <section id="inspection" aria-label="Damage inspection" hidden>

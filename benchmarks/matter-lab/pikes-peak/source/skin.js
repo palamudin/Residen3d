@@ -41,6 +41,7 @@ function createBodyMesh(){
     if(j>=score.length)throw Error('Vehicle sample capacity exceeded');
     points[a]=v[0];points[a+1]=v[1];points[a+2]=v[2];
     data[a+3]=m;folds(m,v[0],v[1],v[2],a);
+    if(m>=90&&m<=97)points.set(glassAtlas.texel(m-90,v[0],v[1],v[2]),a+6);
     for(let k=0;k<sk.length;k+=2)data[a+8+(k>>1)]=sk[k]|(Math.round(sk[k+1]*4095)<<12)
    }
    source[i]=sk.id
@@ -51,15 +52,25 @@ function createBodyMesh(){
   if(area<=score[j])return;
   data[j*16+4]=b;data[j*16+5]=c;score[j]=area
  }
- buildCar((a,b,c,col,m,w,part)=>{
+ let columnFace=0;
+ const addTriangle=(a,b,c,col,m,w,part)=>{
   const i=add(a,col,m,w,part),j=add(b,col,m,w,part),k=add(c,col,m,w,part);
+  if(part===89){
+   // HT15 Cabin_Steering component runs. No shared vertex crosses a
+   // moving/fixed boundary. The fractional tag keeps material 6 in Lite.
+   const f=columnFace++;
+   if(f>=72&&f<714||f>=852&&f<942||f>=1006&&f<1042||f>=1084&&f<1176||f>=1187)
+    rest[i*10+9]=rest[j*10+9]=rest[k*10+9]=16.25;
+  }
   faces[w||part<74?0:part<90||part>=102&&part<329?1:2].push(i,j,k);
   if(w)return;
   const u=b[0]-a[0],v=b[1]-a[1],s=b[2]-a[2],x=c[0]-a[0],y=c[1]-a[1],z=c[2]-a[2];
   const area=((u*y-v*x)**2+(s*x-u*z)**2+(v*z-s*y)**2)/(1e-9+u*u+v*v+s*s+x*x+y*y+z*z);
   const A=source[i],B=source[j],C=source[k];
   link(A,B,C,area);link(B,C,A,area);link(C,A,B,area)
- });
+ };
+ buildCar(addTriangle);
+ if(typeof buildTrim==="function")buildTrim(addTriangle);
  const frameCount=faces[0].length,cabinCount=frameCount+faces[1].length;
  const indices=new Uint32Array(cabinCount+faces[2].length);
  indices.set(faces[0]);indices.set(faces[1],frameCount);indices.set(faces[2],cabinCount);
@@ -83,7 +94,7 @@ function createBodyMesh(){
     const n=3*(tag&4095),w=tag>>>12;
     x+=w*d[n];y+=w*d[n+1];z+=w*d[n+2]
    }
-   const amount=Math.max(0,Math.min(.37,Math.abs(z)/4095-.067));
+   const m=data[16*i+3],amount=m>=90&&m<=97?0:Math.max(0,Math.min(.37,Math.abs(z)/4095-.067));
    delta[3*i]=x/4095;delta[3*i+1]=y/4095+amount*points[16*i+6];delta[3*i+2]=z/4095+amount*points[16*i+7]*Math.sign(z)
   }
   // Shortest rotation of each support triangle. No world-space noise.
@@ -115,7 +126,9 @@ function createBodyMesh(){
     const inv=1/Math.max(.00001,Math.sqrt(nx*nx+ny*ny+nz*nz));
     vertices[o+3]=nx*inv;vertices[o+4]=ny*inv;vertices[o+5]=nz*inv
    }
-   if(glass>.012)vertices[o+6]=1+glass;
+   if(glass>.012){
+    vertices[o+6]=1+glass;vertices[o+7]=points[16*j+6];vertices[o+8]=points[16*j+7]
+   }
    const dist=delta[3*j]**2+delta[3*j+1]**2+delta[3*j+2]**2;
    if((rest[o+9]===14||rest[o+9]===15)&&dist>.039){
     vertices[o+9]=16;vertices[o+6]=.18;vertices[o+7]=.113;vertices[o+8]=.105
@@ -138,6 +151,13 @@ async function createGpuBody(device,create){
  const rest=create(base.byteLength,U.STORAGE|U.VERTEX,base);
  const out=create(base.byteLength,U.VERTEX|U.STORAGE);
  const index=create(indices.byteLength,U.INDEX,indices);
+ // A second, blended draw covers just the glazing in the cockpit.
+ const panes=[];
+ for(let i=cabinCount;i<indices.length;i+=3){
+  const mesh=data[source[indices[i]]*16+3];
+  if(mesh>=90&&mesh<=97)panes.push(indices[i],indices[i+1],indices[i+2])
+ }
+ const glazing=create(panes.length*4,U.INDEX,new Uint32Array(panes));
  const changes=new Float32Array(VIREK_RIG.rest.length+8);
  const buffers=[create(data.byteLength,U.STORAGE,data),create(changes.byteLength,U.STORAGE),
    create(samples*16,U.STORAGE),create(source.byteLength,U.STORAGE,source),rest,out];
@@ -158,7 +178,7 @@ async function createGpuBody(device,create){
     let j=3u*(entry&4095u);
     sum+=vec3f(state[j],state[j+1u],state[j+2u])*f32(entry>>12u);
    }
-   let f=rows[i].fold*clamp(abs(sum.z)/4095.-.067,0.,.37);
+   let f=select(rows[i].fold,vec2f(0.),rows[i].mesh>=90u&&rows[i].mesh<=97u)*clamp(abs(sum.z)/4095.-.067,0.,.37);
    shift[i]=vec4f(sum/4095.+vec3f(0.,f.x,f.y*sign(sum.z)),0.);
  }
  @compute @workgroup_size(128)
@@ -182,7 +202,7 @@ async function createGpuBody(device,create){
     pos+=delta;
     if(row.mesh>=90u&&row.mesh<=97u){
      let broken=state[arrayLength(&state)-8u+row.mesh-90u];
-     if(broken>.012){col.r=1.+broken;}
+     if(broken>.012){col=vec3f(1.+broken,row.fold);}
      if(broken>.66&&row.mesh!=97u){pos=vec3f(0.);}
     }
     if((k==14.||k==15.)&&dot(delta,delta)>.039){
@@ -219,7 +239,14 @@ async function createGpuBody(device,create){
    device.queue.writeBuffer(buffers[1],0,changes);
    scatter(enc);reform(enc)
   },
-  draw(pass,section){
+  panes(pass){
+   pass.setVertexBuffer(1,rest);
+   pass.setVertexBuffer(0,active);pass.setIndexBuffer(glazing,'uint32');pass.drawIndexed(panes.length)
+  },
+  draw(pass,section,cabin=false){
+   // Instruments and material coordinates remain pinned to the rest
+   // surface, even if a local crush moves vertices out of their bounds.
+   if(cabin)pass.setVertexBuffer(1,rest);
    pass.setVertexBuffer(0,active);pass.setIndexBuffer(index,'uint32');
    pass.drawIndexed(section===1?frameCount:section===2?cabinCount:indices.length)
   }

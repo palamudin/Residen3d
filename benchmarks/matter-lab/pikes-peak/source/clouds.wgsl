@@ -24,7 +24,9 @@ fn cloudDensity(pos:vec3f)->f32{
  let h=pos.y;
  if(h<.54||h>2.46){return 0.;}
  let xz=pos.xz+vec2f(4.54,11.4)-vec2f(.819,.574)*C.met.y*C.beam.w*.001;
- let p=vec3f(xz.x,h,xz.y);
+ // Shear the tall condensate downwind while the base stays level.
+ let shear=.194*(h-.54);
+ let p=vec3f(xz.x+shear,h,xz.y+.46*shear);
  let weather=textureSampleLevel(cloudNoise,sm,p*vec3f(.037,.006,.037),0.).rg;
  let bank=textureSampleLevel(cloudNoise,sm,p*vec3f(.094,.066,.094)+.073*weather.y,0.).rg;
  let cap=2.38-1.4*C.fill.w+.66*(weather.y-.5);
@@ -33,11 +35,11 @@ fn cloudDensity(pos:vec3f)->f32{
      -.55*(1.-smoothstep(.56,.84,altitude))-.46*smoothstep(.88,cap,altitude);
  if(base<-.30){return 0.;}
  let roll=textureSampleLevel(cloudNoise,sm,p*.235+.052*vec3f(bank,.5),0.).rg;
- let puff=base+.287*(roll.r-.5);
+ let puff=base+.333*(roll.r-.5);
  if(puff<-.155){return 0.;}
  let erosion=textureSampleLevel(cloudNoise,sm,p*.67+.116*vec3f(roll,.0),0.).rg;
  let tuft=textureSampleLevel(cloudNoise,sm,p*1.57+.12*erosion.g,0.).r;
- let shape=puff+.148*(erosion.g-.5)+.066*(tuft-.5);
+ let shape=puff+.151*(erosion.g-.5)+.054*(tuft-.5);
  return smoothstep(-.048,.124,shape);
 }
 // The sky and lofted road dust share the same approximate scattering law.
@@ -58,14 +60,14 @@ fn scatterDeck(origin:vec3f,d:vec3f,air:vec3f)->vec3f{
  let end=min(28.,2.46/max(.006,d.y));
  if(end<=start){return air;}
  // Spend extra samples on the long slant paths visible from the road.
- let count=i32(mix(select(36.,72.,C.opts.x>.5),select(28.,42.,C.opts.x>.5),smoothstep(.24,.83,d.y)));
+ let count=i32(mix(C.detail.z,C.detail.w,smoothstep(.24,.83,d.y)));
  let dt=(end-start)/f32(count);
  var T=1.;var Li=vec3f(0.);var moment=0.;
  let phase=forwardLobe(mu);
- let jitter=hash2(floor(d.xy*1958.));
+ let jitter=hash2(floor(vec2f(atan2(d.x,-d.z),sqrt(d.y))*4061.));
  for(var j=0;j<count;j++){
   // Quadratic spacing concentrates probes at the leading edge of the bank.
-  let t=(f32(j)+.29+.42*fract(jitter+.61803*f32(j)))/f32(count);
+  let t=(f32(j)+.112+.776*fract(jitter+.61803*f32(j)))/f32(count);
   let dist=start+(end-start)*t*(.56+.44*t);
   let p=origin+d*dist;
   let density=cloudDensity(p);
@@ -73,9 +75,11 @@ fn scatterDeck(origin:vec3f,d:vec3f,air:vec3f)->vec3f{
    let opacity=1.-exp(-density*dt*(.56+.88*t)*(7.8+4.*C.met.x));
    let incoming=cloudSun(p);
    let ceiling=cloudDensity(p+vec3f(0,.185,0));
-   let ambient=C.fill.xyz*(.61+1.5*smoothstep(.68,2.25,p.y))*(1.-.63*ceiling);
-   let powder=.564+.576*(1.-exp(-4.*density));
-   let bright=ambient+C.beam.xyz*phase*incoming*powder;
+   let height=smoothstep(.64,1.99,p.y);
+   let ambient=C.fill.xyz*(.49+1.34*height)*(1.-.62*ceiling);
+   let ground=vec3f(.061,.041,.029)*(1.-height)*(.36+.64*incoming);
+   let powder=.528+.613*(1.-exp(-4.3*density));
+   let bright=ambient+ground+C.beam.xyz*phase*incoming*powder;
    Li+=T*opacity*bright;moment+=dist*T*opacity;
    T*=1.-opacity;
    if(T<.006){break;}
@@ -98,9 +102,9 @@ fn cirrus(d:vec3f)->f32{
  let a=(uv.x-.5)*2.*PI;let h=uv.y*uv.y;
  let r=sqrt(1.-h*h);let d=vec3f(sin(a)*r,h,-cos(a)*r);
  let warm=1.-smoothstep(.24,.5,C.sun.y);
- let air=zenithColor(d)*vec3f(.47,.776,.85);
+ let air=zenithColor(d)*vec3f(.462,.739,.811);
  let mu=sat(dot(d,C.sun.xyz));
- let haze=mix(vec3f(.53,.68,.794),vec3f(1.15,.54,.222),warm);
+ let haze=mix(vec3f(.497,.611,.751),vec3f(1.15,.54,.222),warm);
  var sky=mix(air,haze,((.58+.21*warm)*C.met.z+.38*C.met.x)*exp(-(9.-3.3*warm)*h));
  sky+=C.beam.rgb*(.20+.083*pow(mu,5.))*cirrus(d);
  let sunGlow=pow(mu,117.)*.32+pow(mu,1540.)*.62+pow(mu,26500.)*18.;

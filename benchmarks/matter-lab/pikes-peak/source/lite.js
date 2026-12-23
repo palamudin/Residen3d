@@ -115,7 +115,7 @@ async function makeLite(canvas,assets,carURL){
  }
  let mImage,hazeColor,tauField,diffuse,vapour;
  function drawMist(project,F,aim,right,top,sun,cam){
-  if(!dust.air.length||cam.inspect||cam.section)return;
+  if(cam.air===0||!dust.air.length||cam.inspect||cam.section)return;
   const w=Math.ceil(W*.5),h=Math.ceil(H*.5),count=w*h;
   if(!mImage||mist.width!==w||mist.height!==h){
    mist.width=w;mist.height=h;
@@ -123,7 +123,7 @@ async function makeLite(canvas,assets,carURL){
    tauField=new Float32Array(count);diffuse=new Float32Array(count);vapour=new Float32Array(count)
   }
   tauField.fill(0);diffuse.fill(0);vapour.fill(0);
-  const wheel=cam.mode>=5,behind=cam.mode===0||cam.mode===3;
+  const wheel=cam.mode===5||cam.mode===6,behind=cam.mode===0||cam.mode===3;
   const guard=behind?1-smooth(.15,1.25,Math.abs(cam.orbit||0)):0;
   let minY=h,maxY=-1,minX=w,maxX=-1;
   for(const b of dust.air){
@@ -231,19 +231,31 @@ async function makeLite(canvas,assets,carURL){
   return sky
  }
  let W,H,image,pix,zs,cache=new Map(),lastBlock=0;
+ // Lite has a different tree population. Keep its exact roadside sprites
+ // and use their roots for contacts, including after a WebGPU fallback.
+ const groves=new Map();
+ {
+  const records=[];
+  for(let k=-24;k<END+34;k+=4){
+   const r=road(k),foliage=[];
+   for(let sign of [-1,1]){
+    for(let t=0;t<4;t++){
+     let u=hash01(k,sign*(t+1)),b=hash01(k+117,sign*(t+7)),p=at(r,sign*(7.8+t*9+u*6));
+     let near=nearest(p[0],p[2]);if(near[0]<7)continue;
+     p[1]=ground(p[0],p[2],near)-.37;
+     const dens=1-smooth(3310,3680,p[1]);
+     if(b<.82*dens)foliage.push([p,(6+12*u)*(.62+.38*dens),hash01(k-54,sign*(t+2))*4|0]);
+     else if(t<2&&b<.67)foliage.push([p,.16+u*u*1.68,-1,t+hash01(k,sign*42)*3|0]);
+    }
+   }
+   if(foliage.length)groves.set(k,foliage);
+   for(const [p,h,type] of foliage)if(type>=0)records.push(...p,h,.5,0,type,0)
+  }
+  road.bindTrees([{buf:new Float32Array(records)}],true)
+ }
  function station(k){
   if(cache.has(k))return cache.get(k);
-  const r=road(k),foliage=[];
-  if(k%4===0)for(let sign of [-1,1]){
-   for(let t=0;t<4;t++){
-    let u=hash01(k,sign*(t+1)),b=hash01(k+117,sign*(t+7)),p=at(r,sign*(7.8+t*9+u*6));
-    let near=nearest(p[0],p[2]);if(near[0]<7)continue;
-    p[1]=ground(p[0],p[2],near)-.37;
-    const dens=1-smooth(3310,3680,p[1]);
-    if(b<.82*dens)foliage.push([p,(6+12*u)*(.62+.38*dens),hash01(k-54,sign*(t+2))*4|0]);
-    else if(t<2&&b<.67)foliage.push([p,.16+u*u*1.68,-1,t+hash01(k,sign*42)*3|0]);
-   }
-  }
+  const r=road(k),foliage=groves.get(k)||[];
   const sprouts=[];
   for(let j=0;j<5;j++){
    const u=hash01(k,j+68),sign=j%2?-1:1;
@@ -267,6 +279,30 @@ async function makeLite(canvas,assets,carURL){
     layer:document.createElement('canvas')}
  }
  if(typeof requestIdleCallback==='function')requestIdleCallback(loadBody);
+ // At chase distance a pixel can subtend many atlas samples. Preserve a
+ // fraction of each bright facet in a 256 KiB mip shared by all panes.
+ // Refilter only rectangles crossed by an advancing tip.
+ function fractureMip(cage){
+  const atlas=glassAtlas.refresh(cage);
+  if(!atlas)return null;
+  const dst=body.fracture??=new Uint8Array(512*512);
+  if(body.serial===atlas.serial)return dst;
+  const stale=body.serial+1!==atlas.serial;
+  if(atlas.clear)dst.fill(0);
+  const pixels=atlas.pixels;
+  for(const [x,y,w,h] of stale&&!atlas.clear?[[0,0,2048,2048]]:atlas.rectangles){
+   for(let j=y>>2;j<(y+h+3)>>2;j++)for(let i=x>>2;i<(x+w+3)>>2;i++){
+    let sum=0,peak=0;
+    for(let a=(j<<13)+4*i,b=a+8192;a<b;a+=2048){
+     sum+=pixels[a]+pixels[a+1]+pixels[a+2]+pixels[a+3];
+     peak=Math.max(peak,pixels[a],pixels[a+1],pixels[a+2],pixels[a+3])
+    }
+    dst[j*512+i]=.58*peak+.42*sum/16
+   }
+  }
+  body.serial=atlas.serial;
+  return dst
+ }
  function drawBody(car,cam,sun,view,F){
   const {p,x,y,f,right,aim,top,eye}=view;
   const {mesh,section,clip,layer}=body;
@@ -325,6 +361,12 @@ async function makeLite(canvas,assets,carURL){
    clip[k+4]=(.12+.88*sky)*(.20+.8*edge*edge*edge);
    clip[k+5]=h16*h16*h16
   }
+  // Position and lighting share the existing clip stream. Only a cut pane
+  // needs extra storage for the two new texture coordinates.
+  const aCut=clip.length-14,bCut=aCut+7;
+  const cutUV=new Float32Array(4);
+  const uv=(i,j)=>i<aCut?v[i/7*10+7+j]:cutUV[(i-aCut)/7*2+j];
+  const atlas=car.structure?.fractures?fractureMip(car.structure):null;
   // Wheel and hood shots intersect the mesh. Clip against the lens plane,
   // preserving the visible part of each triangle crossing it.
   function cut(a,b,out){
@@ -333,23 +375,12 @@ async function makeLite(canvas,assets,carURL){
    clip[out+1]=cy+(clip[b+1]-cy)*(1-t)+(clip[a+1]-cy)*z*t/near;
    clip[out+2]=1/near;
    for(let k=3;k<=5;k++)clip[out+k]=lerp(clip[b+k],clip[a+k],t)
+   if(atlas)for(let k=0;k<2;k++)cutUV[(out-aCut)/7*2+k]=lerp(uv(b,k),uv(a,k),t)
   }
   const warm=cam.light===1;
-  // Use pane coordinates for the frost and fracture edges. The image must
-  // stay attached to the damaged glass while the camera orbits.
-  function glass(px,py,z,amount,axis){
-   const a=(px-cx)/(F*z)-tx,b=(cy-py)/(F*z)-ty,c=1/z-tz;
-   const u=vx[axis]*a+vy[axis]*b+vz[axis]*c,v=1.53*(vx[1]*a+vy[1]*b+vz[1]*c);
-   const size=6+amount*6;
-   const x=u*size+.21*valnoise(u*35,v*35),y=v*size+.21*valnoise(u*69,v*69);
-   const ix=Math.floor(x),iy=Math.floor(y);
-   let edge=9,nearest=9;
-   for(let j=iy-1;j<=iy+1;j++)for(let i=ix-1;i<=ix+1;i++){
-    const dx=i+hash01(i,j)-x,dy=j+hash01(i+53,j+113)-y;
-    const d=dx*dx+dy*dy;
-    edge=Math.min(edge,Math.max(nearest,d));nearest=Math.min(nearest,d)
-   }
-   return .16*amount+(1-smooth(.003,.052,Math.sqrt(edge)-Math.sqrt(nearest)))*smooth(.01,.48,amount)
+  function fractureSample(x,y){
+   const i=x|0,j=y|0,a=i+j*512;
+   return lerp(lerp(atlas[a],atlas[a+1],x-i),lerp(atlas[a+512],atlas[a+513],x-i),y-j)/255
   }
   function raster(i,j,q,offset){
    const ax=clip[i],ay=clip[i+1],bx=clip[j],by=clip[j+1],cx=clip[q],cy=clip[q+1];
@@ -360,6 +391,13 @@ async function makeLite(canvas,assets,carURL){
    if(Math.abs(det)<.00001)return;
    const ux=(cy-ay)/det,uy=(ax-cx)/det,vx=(ay-by)/det,vy=(bx-ax)/det;
    const zi=clip[i+2],zj=clip[j+2]-zi,zq=clip[q+2]-zi;
+   const m=(v[offset+9]-10)&7,cracked=m===2&&v[offset+6]>1;
+   const pigment=cracked?mesh.base:v;
+   let xA,yA,xB,yB,xC,yC;
+   if(cracked&&atlas){
+    xA=uv(i,0)*zi;xB=uv(j,0)*clip[j+2]-xA;xC=uv(q,0)*clip[q+2]-xA;
+    yA=uv(i,1)*zi;yB=uv(j,1)*clip[j+2]-yA;yC=uv(q,1)*clip[q+2]-yA
+   }
    // Most distant pieces occupy at most one sample. Skip their lighting
    // entirely when a nearer skin already covers the same sample.
    if(x0===x1&&y0===y1&&depth[y0*width+x0]>=Math.max(zi,clip[j+2],clip[q+2]))return;
@@ -373,21 +411,19 @@ async function makeLite(canvas,assets,carURL){
      depth[o]=z;
      // The skin supplies changed normals, albedo, lamp and glass state.
      // Interpolate lighting only after a sample passes the depth test.
-     const m=(v[offset+9]-10)&7,w=1-u-t;
+     const w=1-u-t;
      const light=255*(clip[i+3]*w+clip[j+3]*u+clip[q+3]*t);
      const spec=(clip[i+5]*w+clip[j+5]*u+clip[q+5]*t)*(m===1||m===2||m===3?165:21);
      const env=(clip[i+4]*w+clip[j+4]*u+clip[q+4]*t)*(m===2?288:m===3?165:m===1?117:18);
-     const cracked=m===2&&v[offset+6]>1;
-     const ice=cracked?glass(px,py,z,v[offset+6]-1,Math.abs(v[offset+3])>.64?2:0):0;
+     const ice=cracked&&atlas?fractureSample((xA+u*xB+t*xC)*512/z-.5,(yA+u*yB+t*yC)*512/z-.5):0;
      const glow=m===5?115:m===4?102+125*car.brake:0;
-     const r=(cracked?.1:v[offset+6])*light+spec+env*.65+glow+ice*121;
-     const g=v[offset+7]*light*(warm?.87:1)+spec+env*.83+(m===5?glow:0)+ice*149;
-     const b=v[offset+8]*light*(warm?.76:1)+spec+env+(m===5?glow:0)+ice*160;
+     const r=pigment[offset+6]*light+spec+env*.65+glow+ice*(warm?202:169);
+     const g=pigment[offset+7]*light*(warm?.87:1)+spec+env*.83+(m===5?glow:0)+ice*202;
+     const b=pigment[offset+8]*light*(warm?.76:1)+spec+env+(m===5?glow:0)+ice*(warm?179:223);
      rgba[o]=0xff000000|lim(r,0,255)|lim(g,0,255)<<8|lim(b,0,255)<<16
     }
    }
   }
-  const aCut=clip.length-14,bCut=aCut+7;
   for(let k=count-3;k>=0;k-=3){
    let i=idx[k]*7,j=idx[k+1]*7,q=idx[k+2]*7;
    if(clip[i+6]&clip[j+6]&clip[q+6])continue;
@@ -406,6 +442,7 @@ async function makeLite(canvas,assets,carURL){
   }
   body.ctx.putImageData(img,0,0);ctx.drawImage(layer,0,0,W,H)
  }
+ let cockpit;
  const angles=[0,4,8,14,24,42,65,88,112,138,158,172,180,0,10,28];
  function render(_,w,h,car,cam,gravel,time,dt){
   const shrink=Math.min(1,764/w,480/h),iw=Math.round(w*shrink),ih=Math.round(h*shrink);
@@ -569,6 +606,62 @@ async function makeLite(canvas,assets,carURL){
   const items=[],ahead=smooth(-.62,.62,Math.cos(heading-current.heading));
   const lo=Math.max(-24,Math.floor((car.s-lerp(345,66,ahead))/2)*2);
   const hi=Math.min(END+34,car.s+lerp(66,345,ahead));
+  // Loose obstacles use the same moving centres and rotations as the
+  // resident scene. Draw into the terrain depth buffer so a rolling
+  // stone can cross the lane and pass behind a bank.
+  function solid(o,r){
+   const rock=o.kind==='rock',R=o.radius;
+   const p=at(road((o.s0+o.s1)*.5),o.x,(o.bottom+o.top)*.5);
+   const m=road.damageTransforms,j=12*o.id;
+   const a=project(p);
+   if(a[5]<-2||a[5]>260||Math.abs(a[0]-W*.5)>W*.5+F*a[2]*2)return;
+   function point(x,y,z){
+    const v=Vadd(Vmul(r.right,x),Vadd([0,y,0],Vmul(r.d,z)));
+    return p.map((n,i)=>n+dot3(v,m.subarray(j+i*4,j+i*4+3)))
+   }
+   function face(a,b,c,d,paint=false){
+    const n=Vnorm(cross3(Vsub(b,a),Vsub(c,a)));
+    const light=.65+.48*Math.abs(dot3(n,sunDir))+.14*n[1];
+    const shade=v=>{
+     const q=project(v,v[0]+v[1],v[2]);
+     q.push(...(paint?[245,133,32]:rock?[119,103,92]:[157,152,139]).map(x=>x*light));
+     return q
+    };
+    const A=shade(a),B=shade(b),C=shade(c);
+    triangle(A,B,C,1);if(d)triangle(A,C,shade(d),1)
+   }
+   if(rock){
+    const height=(o.top-o.bottom)*.5;
+    const top=point(-R*.19,height,R*.12),bottom=point(R*.16,-height,0);
+    const ring=i=>point(Math.sin(i*tau/7)*R,((i*3+o.id)%5-2)*height*.19,Math.cos(i*tau/7)*R);
+    let last=ring(6);
+    for(let i=0;i<7;i++){
+     const next=ring(i);
+     face(top,last,next);face(bottom,next,last);last=next
+    }
+   }else{
+    const shape=[[-R,-.47],[R,-.47],[R,-.2],[.115,.08],[.096,.47],[-.096,.47],[-.115,.08],[-R,-.2]];
+    const ends=[-.945,.945].map(z=>shape.map(([x,y])=>point(x,y,z)));
+    const [a,b]=ends;
+    for(let i=0;i<8;i++){
+     const n=(i+1)%8;
+     face(a[i],b[i],b[n],a[n])
+    }
+    for(let side=0;side<2;side++){
+     const f=ends[side],z=side?.95:-.95;
+     for(let i=1;i<7;i++)face(f[0],f[i],f[i+1]);
+     face(point(-.075,.26,z),point(.075,.26,z),point(.075,.4,z),point(-.075,.4,z),true)
+    }
+   }
+  }
+  function pole(record,r,type,face){
+   const m=road.damageTransforms,i=record.id*12;
+   const p=at(r,record.x),q=project(p);
+   if(q[5]<.55||q[5]>225)return;
+   let end=null;
+   if(m[i+5]!==1)end=project([p[0]+m[i+1],p[1]+m[i+5],p[2]+m[i+9]]);
+   items.push([q,F*q[2],type,face,end])
+  }
   // Refine the road only where an imprint crosses it. Stitch rows of
   // different widths directly, leaving untouched spans as single triangles.
   let prev=null;
@@ -610,25 +703,25 @@ async function makeLite(canvas,assets,carURL){
       const dx=center[0]-eye[0],dz=center[2]-eye[2];
       const t=lim(((pt[0]-eye[0])*dx+(pt[2]-eye[2])*dz)/Math.max(.01,dx*dx+dz*dz));
       const py=lerp(eye[1],center[1],t);
-      if(py>pt[1]-1.2&&py<pt[1]+size+1.6&&Math.hypot(pt[0]-eye[0]-dx*t,pt[2]-eye[2]-dz*t)<1.48+size*.25)continue
+      if(Math.hypot(pt[0]-center[0],pt[2]-center[2])>3.2&&py>pt[1]-1.2&&py<pt[1]+size+1.6&&Math.hypot(pt[0]-eye[0]-dx*t,pt[2]-eye[2]-dz*t)<1.48+size*.25)continue
     }
     let z=project(pt),h=size*F*z[2];
     if(z[5]>2&&z[0]>-h*.5&&z[0]<W+h*.5&&z[1]>=0&&z[1]-h<H)items.push([z,h,type,idx])
    }
    for(let sign of [-1,1]){
     const entry=roadsideAt(k,sign);
-    const anchor=entry?.rail||entry?.end||entry?.post;
-    let edge=at(r,anchor?.x??sign*5.38),q=project(edge),h=q[2]*F;
+    if(entry?.rock)solid(entry.rock,r);
+    if(entry?.block)solid(entry.block,r);
+    const rail=entry?.rail;
+    const edge=at(r,rail?.a.x??entry?.end?.x??entry?.post?.x??sign*5.38,-(rail?.a.drop||0));
+    const q=project(edge),h=q[2]*F;
     if(q[5]<1.4||q[5]>225||q[0]<-h||q[0]>W+h)continue;
     const face=dot3(right,r.right)<0?-sign:sign;
-    if(entry?.post){
-     const post=project(at(r,entry.post.x));
-     items.push([post,post[2]*F,entry.arrow?5:entry.rail?10:4,face])
-    }
-    if(entry?.end)items.push([q,h,9,sign]);
-    if([8,24,40,4592,7370,9170,11384,13696,15044,17490,19980,19986].includes(k))items.push([q,h,6,face]);
-    if(entry?.rail){
-     let q2=project(at(road(k+2),entry.rail.x));
+    if(entry?.post)pole(entry.post,r,entry.arrow?5:rail?10:4,face);
+    if(entry?.end)pole(entry.end,r,9,sign);
+    if(entry?.flag)pole(entry.flag,road(entry.flag.s0),6,face);
+    if(rail){
+     let q2=project(at(road(k+2),rail.b.x,-rail.b.drop));
      if(q2[5]>1.4)items.push([q,h,7,sign,q2])
     }
    }
@@ -661,6 +754,12 @@ async function makeLite(canvas,assets,carURL){
    let x=q[0],y=q[1],z=q[5];
    let sy=Math.min(H-1,Math.max(0,(y-h*.08)|0)),sx=Math.min(W-1,Math.max(0,x|0));
    if(zs[sy*W+sx]>q[2]*1.24)continue;
+   const tilted=q2&&type!==7;
+   if(tilted){
+    const dx=q2[0]-x,dy=q2[1]-y;
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(dx,-dy));
+    ctx.scale(1,lim(Math.hypot(dx,dy)/h,.09,1.4));x=y=0
+   }
    ctx.globalAlpha=lim(1-z*.0018,.45,1);
    if(type>=0&&type<4){
     if(z<88){ctx.fillStyle='rgba(21,27,14,.26)';ctx.beginPath();ctx.ellipse(x+.024*h,y-.022*h,h*.138,h*.023,-.07,0,tau);ctx.fill()}
@@ -694,10 +793,11 @@ async function makeLite(canvas,assets,carURL){
     line(x,y-h*.61,q2[0],q2[1]-h2*.61,'#595a5c',.23*h);
     line(x,y-h*.68,q2[0],q2[1]-h2*.68,'#d4d1c5',.124*h)
    }
+   if(tilted)ctx.restore()
   }
   ctx.globalAlpha=1;
   drawMist(project,F,aim,right,top,sunDir,cam);
-  if(!cam.inspect&&!cam.section)for(const b of dust.bits){
+  if(cam.air!==0&&!cam.inspect&&!cam.section)for(const b of dust.bits){
    const q=project(b.p),z=q[5];
    if(z<.48||q[0]<0||q[0]>=W||q[1]<0||q[1]>=H||zs[(q[1]|0)*W+(q[0]|0)]>q[2]+.002)continue;
    const r=lim(F*q[2]*b.radius,.4,7);
@@ -706,8 +806,9 @@ async function makeLite(canvas,assets,carURL){
    ctx.beginPath();ctx.ellipse(q[0],q[1],r,r*.65,b.age*(4+9*b.size),0,tau);ctx.fill()
   }
   ctx.globalAlpha=1;
-  const external=cam.inspect||cam.section||car.crashing||car.impactBlend>0;
-  const meshView=!cam.rear&&(external||(car.damage>0||car.structure?.version>0)&&cam.mode!==2);
+  const external=cam.inspect||cam.section;
+  const inside=cam.mode===7&&!cam.rear&&!external;
+  const meshView=!inside&&!cam.rear&&(external||(car.damage>0||car.structure?.version>0)&&cam.mode!==2);
   if(meshView)loadBody();
   if(meshView&&body){
    body.mesh.update(car);
@@ -738,7 +839,10 @@ async function makeLite(canvas,assets,carURL){
     }
    }
    drawBody(car,cam,sunDir,view,F)
-  }else if(cam.mode>=5){
+  }else if(inside){
+   cockpit??=makeLiteCockpit();
+   cockpit(ctx,W,H,car,cam,dot3(sunDir,right),dot3(sunDir,aim));
+  }else if(cam.mode===5||cam.mode===6){
    // The inspection camera shares the selected tyre's contact, steer angle,
    // suspension travel and rolling angle with the driving model.
    const rear=cam.mode===6,flip=rear?-1:1,border=rear?W:0;
@@ -822,7 +926,7 @@ async function makeLite(canvas,assets,carURL){
     polygon([rim(a+.05,.051),rim(a+.094,.23),rim(a+.202,.23),rim(a+.24,.051)],metal)
    }
    ring(.071,metal);ring(.052,'#18191e');ring(.027,'#b9bec2')
-  }else if(cam.mode!==1&&cam.mode!==2){
+  }else if(cam.mode!==1&&cam.mode!==2&&!cam.rear){
    const toEye=Vsub(eye,p),a=Math.atan2(dot3(toEye,axis),-dot3(toEye,f)),deg=Math.abs(a)*180/PI;
    const high=cam.mode===3&&deg<36;
    let index=high?13:0;
@@ -860,7 +964,7 @@ async function makeLite(canvas,assets,carURL){
   const shade=ctx.createRadialGradient(W*.5,H*.48,H*.26,W*.5,H*.48,Math.hypot(W,H)*.54);
   shade.addColorStop(0,'#07132600');shade.addColorStop(.61,'#0713260b');shade.addColorStop(1,'#050d1d51');
   ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
-  ctx.setTransform(1,0,0,1,0,0);return {calls:items.length+4,trees:count}
+  ctx.setTransform(1,0,0,1,0,0);return {calls:items.length+4,trees:count,fov:Math.atan(angle)*360/Math.PI}
  }
  return {render,dust,busy:false}
 }

@@ -9,7 +9,7 @@
   const idle = 950;
   const wrap=a=>Math.atan2(sin(a),cos(a));
   class Car {
-    constructor(){this.assist=.85;this.flair=1;this.targetSlip=.95;this.reset()}
+    constructor(){this.comHeight=cm;this.assist=.85;this.flair=1;this.targetSlip=.95;this.reset()}
     reset(s=0,direction=1){
       this.s=s;
       this.speed=this.vLat=this.x=this.course=this.yaw=this.yawRate=0;
@@ -31,7 +31,7 @@
       this.wheels=this.dents.map((_,i)=>({
         x:i%2?.791:-.791,z:i<2?1.365:-1.365,
         pressure:225, load:3250, grip:1, grit:0, fines:0, rough:0, slope:0,
-        rut:0, road:0, compression:0, angle:0, set:0, steer:0, spin:0, slip:0, scrub:0, watts:0, sideSpeed:0
+        rut:0, road:0, travel:0, compression:0, angle:0, set:0, steer:0, spin:0, slip:0, scrub:0, watts:0, sideSpeed:0
       }));
     }
     // Read the road before a launch or a surface switch. Only the initial pose
@@ -122,7 +122,8 @@
       for(const w of this.wheels)w.steer=w.set+(w.z>0?atan(2.73/(radius-w.x)):0);
     }
     step(dt,input,road,g){
-      if(this.wrecked)return;
+      this.structure.time+=dt;
+      if(this.wrecked){road.stepObstacles?.(dt);return}
       const lane=road(this.s);
       this.prevS=this.s;this.prevX=this.x;this.prevYaw=this.yaw;
       if(!this.rigid){this.settle(g);this.rigid=new Body(this)}
@@ -214,7 +215,14 @@
     return j===table.length-1?table[j]:table[j]+(a-j)*(table[j+1]-table[j])
   }
   const outline=[0,1,3,5,6,19,18,16,14,13];
-  const baseY=.595;
+  const baseY=cm+.035;
+  // Effective wheel rates in N/m and damping in N s/m. With the model's
+  // 325 kg per corner this gives 2.34 / 2.30 Hz before bar and bump stop.
+  // Bars oppose left-right travel on one axle and carry no heave load.
+  const axles=[
+    {spring:70000,bar:13700,damper:5200},
+    {spring:68000,bar:12400,damper:5100}
+  ];
   const footprint=shell.filter(p=>p[1]>-.51);
   for(const side of [-1,1])for(const z of [-1.365,1.365])footprint.push([side*.87,-.475,z]);
   // Prebind the outer probes to a short stencil of cage samples. Subsequent
@@ -256,6 +264,82 @@
     return hull
   }
   const planeHeight=(x)=>-.012*abs(x);
+  // Sweep the deformed bumper, sills, pillars and roof edges against a
+  // trunk. Keep these in world space so two legs of a hairpin see one
+  // trunk, even where the road heights, banks or tangent frames differ.
+  const trunkEdges=[];
+  for(let i=0;i<outline.length;i++)trunkEdges.push(outline[i],outline[(i+1)%outline.length]);
+  for(const i of [0,13]){
+    for(const [a,b] of [[1,2],[2,4],[3,4],[4,7],[5,7],[6,7],[7,8],[7,12],[8,12],[8,9],[9,10],[10,11],[11,4],[11,2]])
+      trunkEdges.push(i+a,i+b)
+  }
+  for(const i of [2,7,9,10,11,12])trunkEdges.push(i,13+i);
+  trunkEdges.push(26,27,28,29,26,5,27,3,28,18,29,16);
+  function treeFrame(lane,x,y){
+    const up=Vnorm(cross3(lane.right,lane.d)),f=Vnorm(lane.d);
+    return {center:at(lane,x,y),axes:[Vnorm(cross3(f,up)),up,f]}
+  }
+  function stemShape(dst,tree,frame,hull,basis){
+    const {center,axes:[r,u,f]}=frame,{stem,height,base,rx,rz}=tree;
+    for(let i=0;i<hull.length;i++){
+      const j=4*i,[px,py,pz]=hull[i];
+      const x=basis[0][0]*px+basis[1][0]*py+basis[2][0]*pz;
+      const y=basis[0][1]*px+basis[1][1]*py+basis[2][1]*pz;
+      const z=basis[0][2]*px+basis[1][2]*py+basis[2][2]*pz;
+      const Y=center[1]+x*r[1]+y*u[1]+z*f[1],h=cap(Y,base,tree.top);
+      let X=0,Z=0,girth;
+      if(stem){
+        const slice=18*(h-base)/(tree.top-base),k=min(17,slice|0),a=12*k,t=slice-k;
+        X=lerp(stem[a],stem[a+4],t);Z=lerp(stem[a+2],stem[a+6],t);
+        girth=lerp(stem[a+3],stem[a+7],t)
+      }else{
+        const t=(h-base)/height;
+        girth=.0087*max(.048,1-t/.96)+.0038*exp(-29*t)
+      }
+      dst[j]=center[0]-tree.x+x*r[0]+y*u[0]+z*f[0]-(rx*X-rz*Z);
+      dst[j+1]=Y-h;
+      dst[j+2]=center[2]-tree.z+x*r[2]+y*u[2]+z*f[2]-(rz*X+rx*Z);
+      dst[j+3]=girth*height+.011
+    }
+  }
+  // In these coordinates the stem is a line of varying radius. Find the
+  // closest point on each moving edge, advancing by separation / speed.
+  // The swept test also catches thin saplings between consecutive samples.
+  function stemHit(body,tree,start,end){
+    const A=body.previousStem,B=body.nextStem;
+    stemShape(A,tree,start,body.hull,body.oldBasis);
+    stemShape(B,tree,end,body.hull,body.basis);
+    let first=2,hit=null;
+    for(let j=0;j<trunkEdges.length;j+=2){
+      const a=4*trunkEdges[j],b=4*trunkEdges[j+1];
+      const vx=B[a]-A[a],vy=B[a+1]-A[a+1],vz=B[a+2]-A[a+2],vr=B[a+3]-A[a+3];
+      const wx=B[b]-A[b],wy=B[b+1]-A[b+1],wz=B[b+2]-A[b+2],wr=B[b+3]-A[b+3];
+      const travel=max(Math.sqrt(vx*vx+vy*vy+vz*vz)+abs(vr),Math.sqrt(wx*wx+wy*wy+wz*wz)+abs(wr));
+      let t=0;
+      for(let step=0;step<10&&t<=1&&t<=first;step++){
+        const x=A[a]+t*vx,y=A[a+1]+t*vy,z=A[a+2]+t*vz,r=A[a+3]+t*vr;
+        const dx=A[b]+t*wx-x,dy=A[b+1]+t*wy-y,dz=A[b+2]+t*wz-z,dr=A[b+3]+t*wr-r;
+        const len2=dx*dx+dy*dy+dz*dz;
+        const u=cap(-(x*dx+y*dy+z*dz)/max(1e-12,len2));
+        const X=x+dx*u,Y=y+dy*u,Z=z+dz*u,dist=Math.sqrt(X*X+Y*Y+Z*Z);
+        const gap=dist-r-u*dr;
+        if(gap>.0001){
+          if(gap>(1-t)*travel)break;
+          t+=gap/travel;continue
+        }
+        if(dist<1e-8)break;
+        const normal=[X/dist,Y/dist,Z/dist];
+        const along=lerp(vx,wx,u)*normal[0]+lerp(vy,wy,u)*normal[1]+lerp(vz,wz,u)*normal[2];
+        const depth=max(0,-gap-(1-t)*along);
+        if(first===t&&hit.gap>=depth)break;
+        const p=body.hull[a/4].map((v,i)=>lerp(v,body.hull[b/4][i],u));
+        const n=end.axes.map(axis=>dot3(axis,normal));
+        hit={gap:depth,p,r:body.offset(p),n,e:.09,mu:.36,kind:'tree'};
+        first=t;break
+      }
+    }
+    return hit
+  }
   class Body{
     constructor(c){
       const a=sin(c.yaw),b=cos(c.yaw),side=[b,0,-a];
@@ -264,8 +348,12 @@
       this.v=[sin(c.course)*c.speed,0,cos(c.course)*c.speed];
       this.L=[0,c.yawRate*moment[1],0];
       this.y=baseY+planeHeight(c.x)+c.heave;
+      this.arms=c.wheels.map(()=>[0,0,0]);
       this.hull=c.structure.version?contactShell(c.structure.delta):footprint;
       this.quiet=this.air=this.flash=0;
+      this.nearTrees=[];
+      this.previousStem=new Float64Array(footprint.length*4);
+      this.nextStem=new Float64Array(footprint.length*4);
     }
     offset(p){
       const [x,y,z]=p,[a,b,f]=this.basis;
@@ -291,17 +379,30 @@
       let tx=0,ty=0,tz=0,slip=0,n=0;
       c.frontSlip=c.rearSlip=0;
       for(let i=0;i<4;i++){
-        const w=c.wheels[i],front=i<2;
-        const r=this.offset([w.x,-baseY,w.z]);
+        const w=c.wheels[i],r=this.arms[i];
+        for(let j=0;j<3;j++)r[j]=right[j]*w.x+f[j]*w.z-up[j]*baseY;
+        const edge=abs(c.x+r[0])-(roadRef.berm||Infinity);
+        const bottom=edge>0?outside(c.s+r[2],c.x+r[0]):planeHeight(c.x)+w.h;
+        const travel=up[1]>.44?(bottom-this.y-r[1])/up[1]:-.1;
+        w.travel=travel;
+        const stroke=cap(travel,-.08,.113);
+        w.compression=stroke-.035;
+        // The patch follows the strut to ground. A compressed outside wheel
+        // cannot develop a lateral moment from several cm beneath the road.
+        for(let j=0;j<3;j++)r[j]+=up[j]*stroke;
+      }
+      for(let i=0;i<4;i++){
+        const w=c.wheels[i],front=i<2,r=this.arms[i];
         const vx=v[0]+omega[1]*r[2]-omega[2]*r[1];
         const vy=v[1]+omega[2]*r[0]-omega[0]*r[2];
         const vz=v[2]+omega[0]*r[1]-omega[1]*r[0];
         const edge=abs(c.x+r[0])-(roadRef.berm||Infinity);
-        const bottom=edge>0?outside(c.s+r[2],c.x+r[0]):planeHeight(c.x)+w.h;
-        const compression=bottom-this.y-r[1];
-        const load=up[1]<.44||compression<-.086?0:cap(3188+compression*44000+max(0,compression-.077)*126000-3640*vy,0,20000);
+        const setup=axles[i>>1],twist=w.compression-c.wheels[i^1].compression;
+        const bump=max(0,w.travel-.066); // progressive bump stop, last 47 mm
+        const force=mass*9.81*.25+setup.spring*w.travel+setup.bar*twist
+          +bump*bump*2250000-setup.damper*vy;
+        const load=w.travel<-.08?0:cap(force,0,20000);
         w.load=load;
-        w.compression=cap(compression,-.08,.113)-.035;
         if(!load){
           w.angle=(w.angle+w.spin*dt)%tau;w.slip=w.scrub=w.sideSpeed=w.watts=0;continue
         }
@@ -407,14 +508,52 @@
       }
       return contact
     }
+    // Fit a rounded concrete barrier along its spine, or a low, irregular
+    // stone with a shorter vertical radius. Work in the local road frame.
+    // At most 82 mm of travel per substep, below either obstacle's radius.
+    solid(c,ob,curve,pts){
+      const block=ob.kind==='block',R=ob.radius+.012;
+      const scale=max(.38,1-curve*ob.x),s=(ob.s0+ob.s1)*.5;
+      const height=(ob.top-ob.bottom)*.5,H=max(.05,block?min(height,.15):height)+.012;
+      const k=R/H,lz=.5*(ob.s1-ob.s0)*scale,ly=max(0,height+.012-H)*k;
+      const dx=c.x-ob.x,dy=(this.y-.5*(ob.bottom+ob.top))*k,dz=(c.s-s)*scale;
+      const bend=curve/scale;
+      let best=R*R,hit;
+      for(let a=0;a<trunkEdges.length;a+=2){
+        const i=trunkEdges[a],j=trunkEdges[a+1],p=pts[i],q=pts[j];
+        const x=p[0]+dx-.5*bend*p[2]*p[2],y=p[1]*k+dy,z=p[2]+dz;
+        const u=q[0]+dx-.5*bend*q[2]*q[2]-x,v=(q[1]-p[1])*k,w=q[2]-p[2];
+        if(min(x,x+u)>R||max(x,x+u)<-R||min(y,y+v)>ly+R||max(y,y+v)<-ly-R||
+           min(z,z+w)>lz+R||max(z,z+w)<-lz-R)continue;
+        // Squared distance along a hull edge is piecewise quadratic. A
+        // change of slab selects a different pair of cap coordinates.
+        let t=cap(-(x*u+y*v+z*w)/max(1e-12,u*u+v*v+w*w));
+        if(block)for(let m=0;m<4;m++){
+          const Y=y+t*v,Z=z+t*w,vy=abs(Y)>ly?v:0,wz=abs(Z)>lz?w:0;
+          const denom=u*u+vy*vy+wz*wz;if(denom<1e-12)break;
+          const next=cap(-(x*u+(y-sign(Y)*ly)*vy+(z-sign(Z)*lz)*wz)/denom);
+          if(abs(t-next)<1e-6)break;
+          t=next
+        }
+        const X=x+t*u,Y=y+t*v-cap(y+t*v,-ly,ly),Z=z+t*w-cap(z+t*w,-lz,lz);
+        const d2=X*X+Y*Y+Z*Z;
+        if(d2>=best||d2<1e-12)continue;
+        const point=this.hull[i].map((e,f)=>lerp(e,this.hull[j][f],t));
+        const r=this.offset(point),n=[X,Y*k,Z-bend*r[2]*X];
+        const distance=Math.sqrt(d2);
+        best=d2;
+        hit=[(R-distance)*distance/magnitude(n),point,r,Vnorm(n)]
+      }
+      return hit
+    }
     // Contact candidates are measured at the actual support points. A post
     // sees a continuous bumper or door edge, not the gaps between vertices.
     collide(c,lane,road,g,h,near){
       const hits=[],side=sign(c.x)||1,curve=lane.curvature||0;
       const up=this.basis[1],floor=up[1]<.94||this.y<.516||abs(this.basis[2][1])>.107||abs(this.basis[0][1])>.12;
       const soft=road.berm||Infinity;
-      const push=(gap,p,r,n,e,mu,kind)=>{
-        if(gap>=-.0003)hits.push({gap,p,r,n,e,mu,kind})
+      const push=(gap,p,r,n,e,mu,kind,ob)=>{
+        if(gap>=-.0003)hits.push({gap,p,r,n,e,mu,kind,ob})
       };
       const footprint=this.hull,pts=footprint.map(p=>this.offset(p));
       // Wheel springs handle ordinary ground contact. The lower hull,
@@ -436,43 +575,55 @@
         const denom=max(.37,1-curve*c.x);
         const items=road.obstacles?road.obstacles(c.s,c.x):[{kind:'wall',side,x:side*(lane.width||5.02),s0:-Infinity,s1:Infinity,bottom:-10,top:10,radius:0}];
         for(const ob of items){
-          if(ob.kind==='berm')continue;
+          if(ob.broken||ob.kind==='berm')continue;
           if(abs(ob.x)-ob.radius>abs(c.x)+2.59)continue;
+          if(ob.kind==='rock'||ob.kind==='block'){
+            if(abs(ob.x-c.x)>ob.radius+2.59||max(ob.s0-c.s,c.s-ob.s1)*denom>2.59+ob.radius)continue;
+            const contact=this.solid(c,ob,curve,pts),stone=ob.kind==='rock';
+            if(contact)push(...contact,stone?.21:.085,stone?.43:.56,ob.kind,ob);
+            continue
+          }
           if(ob.kind==='post'||ob.kind==='end'){
             if(abs(ob.s0-c.s)*denom>2.72)continue;
             const contact=this.post(c,ob,curve);
-            if(contact)push(...contact,.12,.3,ob.kind);
+            if(contact)push(...contact,.12,.3,ob.kind,ob);
             continue
           }
           const dir=ob.kind==='rail'&&side*(c.x-ob.x)>0?-side:side;
           const bound=dir*ob.x-ob.radius;
           const kappa=curve/max(.4,1-curve*dir*bound);
+          const flex=ob.kind==='rail'&&road.obstacleX;
+          const slope=flex?(road.obstacleX(ob,ob.s1)-road.obstacleX(ob,ob.s0))/(ob.s1-ob.s0):0;
           const group=[];
           for(let i=0;i<pts.length;i++){
             const p=footprint[i],r=pts[i],z=c.s+r[2]/denom;
             if(z<ob.s0||z>ob.s1)continue;
-            const gap=dir*(c.x+r[0]-.5*kappa*r[2]*r[2])-bound;
+            const bow=flex?road.obstacleX(ob,z)-ob.x:0;
+            const gap=dir*(c.x+r[0]-.5*kappa*r[2]*r[2]-bow)-bound;
             if(gap<-.0003)continue;
             let arm=r;
             if(ob.kind==='rail'){
               // Steel has two faces. A point already clear of the far face
               // must not push the whole shell back across the rail.
               if(gap>2*ob.radius+.10)continue;
-              const y=this.y+r[1];
-              if(y<ob.bottom-.32||y>ob.top+.02)continue;
-              const topGap=ob.top+.02-y;
+              const y=this.y+r[1],t=(z-ob.s0)/(ob.s1-ob.s0);
+              const dropped=ob.a&&ob.b?lerp(ob.a.drop,ob.b.drop,t):0;
+              const top=ob.a?ob.top+min(ob.a.drop,ob.b.drop)-dropped:ob.top;
+              const bottom=ob.a?ob.bottom+max(ob.a.drop,ob.b.drop)-dropped:ob.bottom;
+              if(y<bottom-.32||y>top+.02)continue;
+              const topGap=top+.02-y;
               if(topGap<.11&&gap<=2*ob.radius+.02){
                 const b=this.oldBasis;
                 const prevY=this.oldY+b[0][1]*p[0]+b[1][1]*p[1]+b[2][1]*p[2];
-                if(prevY>=ob.top+.013&&topGap<gap+.003){
-                  push(topGap,p,r,[0,1,0],.105,.28,ob.kind);
+                if(prevY>=top+.013&&topGap<gap+.003){
+                  push(topGap,p,r,[0,1,0],.105,.28,ob.kind,ob);
                   continue
                 }
               }
-              arm=[r[0],cap(y,ob.bottom,ob.top)-this.y,r[2]]
+              arm=[r[0],cap(y,bottom,top)-this.y,r[2]]
             }
-            const n=Vnorm([-dir,0,dir*kappa*r[2]]);
-            group.push({gap,p,r:arm,n,e:.159,mu:.19,kind:ob.kind})
+            const n=Vnorm([-dir,0,dir*(kappa*r[2]+slope/denom)]);
+            group.push({gap,p,r:arm,n,e:flex?.061:.159,mu:.19,kind:ob.kind,ob})
           }
           // Merge paired supports into their common centre of pressure at
           // broadside / square hits. Tiny changes in incidence must not pick
@@ -480,7 +631,7 @@
           if(group.length){
             group.sort((a,b)=>b.gap-a.gap);
             const dominant=group[0],closing=-dot3(this.v,dominant.n);
-            if(group.length>1&&closing>2){
+            if(group.length>1&&(closing>2||flex)){
               const eps=min(.045,closing*h+.002);
               let total=0,center=[0,0,0],local=[0,0,0];
               for(const a of group){
@@ -488,14 +639,25 @@
                 center=add(center,a.r,w);local=add(local,a.p,w);total+=w
               }
               hits.push({...dominant,p:Vmul(local,1/total),r:Vmul(center,1/total)});
-              for(const a of group)if(dominant.gap-a.gap>=eps)hits.push(a);
+              if(!flex)for(const a of group)if(dominant.gap-a.gap>=eps)hits.push(a);
             }else hits.push(...group)
           }
         }
       }
+      if(near&&this.nearTrees.length){
+        const start=treeFrame(road(this.oldS),this.oldX,this.oldY),end=treeFrame(road(c.s),c.x,this.y);
+        for(const tree of this.nearTrees){
+          if(min(start.center[1],end.center[1])>tree.top+2.6||max(start.center[1],end.center[1])<tree.base-2.6)continue;
+          const impact=stemHit(this,tree,start,end);
+          if(impact)hits.push(impact)
+        }
+      }
       if(!hits.length)return false;
-      const normalMass=(n,r)=>{const a=cross3(r,n);return 1/(1/mass+dot3(a,this.inertia(a)))};
-      const velocity=r=>add(this.v,cross3(this.inertia(this.L),r));
+      const normalMass=(n,r,inv=0)=>{const a=cross3(r,n);return 1/(1/mass+inv+dot3(a,this.inertia(a)))};
+      const velocity=hit=>{
+        const v=add(this.v,cross3(this.inertia(this.L),hit.r));
+        return hit.other?add(v,hit.other,-1):v
+      };
       const impulse=(axis,r,j)=>{
         this.v=add(this.v,axis,j/mass);
         this.L=add(this.L,cross3(r,axis),j)
@@ -504,10 +666,33 @@
       let floorGap=0,wallGap=0,onGround=false;
       const correction=[0,0,0];
       for(const hit of hits){
-        const {r,n,gap,kind}=hit;
-        hit.before=dot3(velocity(r),n);
+        const {r,n,ob,kind}=hit;
+        hit.limit=Infinity;hit.inv=0;
+        // A loose obstacle takes an equal and opposite impulse. Include
+        // its trial velocity in every solver pass so a light rock cannot
+        // oppose the car like a rigid wall or gain speed on each iteration.
+        if(ob?.mass>0&&(kind==='rock'||kind==='block')&&road.yieldObstacle){
+          hit.inv=1/ob.mass;hit.other=[ob.vx||0,ob.vy||0,ob.vs||0]
+        }
+        hit.before=dot3(velocity(hit),n);
         hit.goal=hit.e*max(0,-hit.before-.55);
-        hit.me=normalMass(n,r);
+        hit.me=normalMass(n,r,hit.inv);
+        let gap=hit.gap*(1-hit.inv*hit.me);
+        if(ob?.strength>0&&road.yieldObstacle&&hit.before<0&&!hit.other){
+          // Spend a finite amount in plastic bending and local body crush.
+          // Only the remaining closing velocity can entrain the freed mass.
+          // Resolve v_after² = v_before² - 2W/m at the contact patch.
+          hit.share=kind==='rail'?.34:kind==='end'?.23:.12;
+          const cost=ob.strength/(1-hit.share),speed=-hit.before;
+          const left=speed*speed-2*cost/hit.me;
+          if(left>0){
+            const residual=Math.sqrt(left);
+            const kg=ob.mass||(kind==='rail'?68:kind==='end'?32:8);
+            hit.anchor=2*cost/(speed+residual);
+            hit.limit=hit.anchor+residual/(1/hit.me+1/kg);
+            hit.goal=0;gap=0
+          }
+        }
         hit.normal=0;hit.tangent=[0,0,0];
         if(n[1]>.5){onGround=true;floorGap=max(floorGap,gap)}
         else if(gap>wallGap){wallGap=gap;correction[0]=gap*n[0];correction[2]=gap*n[2]}
@@ -516,21 +701,44 @@
       // on closing speed only. Tangent impulse is bounded by contact friction.
       for(let pass=0;pass<6;pass++)for(const hit of hits){
         const {n,r}=hit;
-        const vn=dot3(velocity(r),n),jn=max(-hit.normal,(hit.goal-vn)*hit.me);
-        if(abs(jn)>.000001){impulse(n,r,jn);hit.normal+=jn}
+        const vn=dot3(velocity(hit),n),jn=cap((hit.goal-vn)*hit.me,-hit.normal,hit.limit-hit.normal);
+        if(abs(jn)>.000001){
+          impulse(n,r,jn);hit.normal+=jn;
+          if(hit.other)hit.other=add(hit.other,n,-jn*hit.inv)
+        }
         if(hit.normal<.00001)continue;
-        const vel=velocity(r),along=add(vel,n,-dot3(vel,n)),length=magnitude(along);
+        const vel=velocity(hit),along=add(vel,n,-dot3(vel,n)),length=magnitude(along);
         if(length<.00001)continue;
         const t=Vmul(along,1/length);
-        let jt=add(hit.tangent,t,-length*normalMass(t,r));
+        let jt=add(hit.tangent,t,-length*normalMass(t,r,hit.inv));
         const friction=hit.normal*hit.mu,mag=magnitude(jt);
         if(mag>friction)jt=Vmul(jt,friction/mag);
-        impulse(add(jt,hit.tangent,-1),r,1);hit.tangent=jt
+        const change=add(jt,hit.tangent,-1);
+        impulse(change,r,1);hit.tangent=jt;
+        if(hit.other)hit.other=add(hit.other,change,-hit.inv)
       }
       for(const a of hits){
-        const closing=-a.before;
+        const closing=-a.before,ob=a.ob;
+        let work=.5*a.normal*max(0,closing-a.goal);
+        if((a.other||a.share)&&a.normal>.01&&!ob.broken){
+          const freed=a.anchor!==undefined&&a.normal>=a.anchor;
+          const moving=freed?max(0,a.normal-a.anchor)/a.normal:1;
+          const j=Vmul(add(a.tangent,a.n,a.normal),-moving);
+          let spent;
+          if(a.other){
+            spent=work*(a.kind==='rock'?.51:.26);
+            work-=spent
+          }else if(freed){
+            spent=ob.strength;
+            work=spent*a.share/(1-a.share)+.5*(a.normal-a.anchor)*max(0,closing-a.anchor/a.me)
+          }else{
+            if(a.anchor!==undefined)work=a.normal*max(0,closing-.5*a.normal/a.me);
+            spent=work*(1-a.share);work-=spent
+          }
+          if(a.other||spent>20||freed)
+            road.yieldObstacle(ob,c.s+a.r[2]/max(.37,1-curve*c.x),ob.side||side,spent,j[0],j[2],j[1])
+        }
         if(a.normal<1||closing<.5)continue;
-        const work=.5*a.normal*max(0,closing-a.goal);
         // The skid plate can scrape the crown of a rut. Friction already
         // consumed that energy, so reserve body damage for a harder strike.
         if(work>(a.kind==='floor'&&g?370:25)){
@@ -548,12 +756,22 @@
     }
     step(c,dt,road,g,lane){
       const v0=Math.hypot(this.v[0],this.v[2]),yaw0=c.yaw,travel=Math.atan2(this.v[0],this.v[2]);
-      const close=abs(c.x)+2.56+dt*(v0+1)>(lane.width||5.02);
+      const reach=2.56+dt*(v0+1);
+      const close=abs(c.x)+reach>(lane.width||5.02)||road.looseOnRoad&&
+        road.obstacles(c.s,c.x).some(ob=>ob.mass&&abs(c.x-ob.x)<reach+ob.radius+1);
       const count=close?max(4,Math.ceil((v0+2.45*magnitude(this.inertia(this.L)))*dt/.082)):c.crashing?3:1;
       const h=dt/count;
+      // Planted roots are at least 6.8 m from the road centre. Query once
+      // per tick when close to a verge, covering the car, lean and travel.
+      this.nearTrees.length=0;
+      if(close&&road.trunks){
+        const p=at(lane,c.x);
+        road.trunks(p[0],p[2],4+2*dt*(v0+2),this.nearTrees)
+      }
       this.flash=max(0,this.flash-dt);
       let ground=false;
       for(let j=0;j<count;j++){
+        road.stepObstacles?.(h);
         const curvature=lane.curvature||0;
         this.tyres(c,h,g,this.inertia(this.L),lane,road);
         if(close){

@@ -20,6 +20,23 @@ async function createResidentTreeFrustum(wasmBytes) {
       ex.build_cmd_frame(0, 0, 0, 0, 0, 0, 0, 1);
       ready = true;
     },
+    // For a hierarchy, a child needs tests only against the planes its
+    // parent straddled. A negative result rejects the entire subtree,
+    // zero accepts it, positive bits select the remaining clip planes.
+    classifySphere(sphere, mask = 63) {
+      if (!ready) throw new Error("Frustum clip matrix not set");
+      const { x, y, z } = sphere.center;
+      let partial = 0;
+      while (mask > 0) {
+        const bit = mask & -mask;
+        const j = 4 * (31 - Math.clz32(bit));
+        const d = planes[j]*x + planes[j+1]*y + planes[j+2]*z + planes[j+3];
+        if (d < -sphere.radius) return -1;
+        if (d < sphere.radius) partial |= bit;
+        mask ^= bit;
+      }
+      return partial;
+    },
     intersectsSphere(sphere) {
       if (!ready) throw new Error("Frustum clip matrix not set");
       const { x, y, z } = sphere.center;

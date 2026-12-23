@@ -3,7 +3,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const src=n=>fs.readFileSync(path.join(__dirname,'source',n+'.js'),'utf8');
-const srcs=['route','dem','table','world','memory','car','frame','structure','skin','physics'];
+const srcs=['route','dem','table','world','memory','car','frame','structure','trim','skin','physics'];
 const {Car,Structure,rig,buildCar,createBodyMesh,road}=new Function(srcs.map(src).join('\n;\n')+
   ';return {Car,Structure,rig:VIREK_RIG,buildCar,createBodyMesh,road}')();
 const flat=Object.assign(()=>({grade:0,bank:0,heading:0,width:5.02,curvature:0,rut:()=>0}),{lengthMeters:20000});
