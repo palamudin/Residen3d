@@ -37,9 +37,22 @@ fn rot(p:vec2f,a:f32)->vec2f{return vec2f(cos(a)*p.x-sin(a)*p.y,sin(a)*p.x+cos(a
 // GRADE
 fn skyCol(ray:vec3f)->vec3f{
  let d=normalize(vec3f(ray.x,max(.00022,ray.y),ray.z));
- let adj=vec2f(C.eye.x+C.met.y*C.eye.w,C.eye.z+C.met.y*C.eye.w*.48)*.000018;
- let uv=octSky(normalize(vec3f(d.x+adj.x*d.y,d.y,d.z+adj.y*d.y)));
- return textureSampleLevel(dome,sm,uv,0.).rgb;
+ let clear=textureSampleLevel(dome,sm,domeUV(d,false),0.).rgb;
+ // Anchor the solar disc and aureole to the very same direction used
+ // by the shadows, even in the glass and on polished bodywork.
+ let mu=sat(dot(ray,C.sun.xyz));
+ let halo=.64*pow(mu,1540.)+3.6*pow(mu,26500.);
+ let disc=16.*smoothstep(.999982,.999995,mu);
+ let height=smoothstep(2850.,4300.,C.eye.y);
+ let sky=clear*mix(vec3f(1.),vec3f(.47,.69,.84),height*smoothstep(.015,.36,d.y));
+ // Translate the weather in its own horizontal plane, never rotate
+ // the sky with the car. The distant layer moves less near the horizon.
+ let wind=vec2f(.819,.574)*(C.met.y*C.eye.w);
+ let travel=(C.eye.xz-vec2f(-1740.,4480.)-wind)*.000042;
+ let shift=travel*inverseSqrt(1.+3.*dot(travel,travel));
+ let incident=normalize(vec3f(d.xz*(1.-.16*height)+shift*d.y,d.y)).xzy;
+ let cloud=textureSampleLevel(dome,sm,domeUV(incident,true),0.);
+ return sky*(1.-cloud.a)+cloud.rgb+C.beam.rgb*(halo+disc)*(1.-cloud.a);
 }
 fn worldRay(uv:vec2f)->vec3f{
  let p=uv*2.-1.;
@@ -48,39 +61,46 @@ fn worldRay(uv:vec2f)->vec3f{
 // Distant Front Range silhouettes beyond the sampled elevation patch.
 // Local occlusion is still determined by the depth buffer and the DEM.
 fn skyline(ray:vec3f,sky:vec3f)->vec3f{
- if(ray.y>.14){return sky;}
+ if(ray.y>.15){return sky;}
  let az=ray.xz*inverseSqrt(max(.0001,dot(ray.xz,ray.xz)));
  let across=vec2f(-az.y,az.x);
- let height=(C.eye.y-3300.)/1000.;
+ let heading=.5+atan2(az.x,select(-az.y,1.,dot(az,az)<.000001))/(2.*PI);
+ let parallax=dot(across,C.eye.xz-vec2f(-1740.,4480.))*(.001/(2.*PI));
+ let warm=1.-smoothstep(.24,.5,C.sun.y);
  let haze=pow(sat(dot(ray,C.sun.xyz)),5.);
- let air=mix(vec3f(.259,.373,.539),C.beam.rgb*.53,haze*.71);
- let side=dot(across,C.sun.xz);
+ let base=mix(vec3f(.28,.395,.545),vec3f(.405,.358,.373),warm);
+ let air=mix(base,C.beam.rgb*.66,haze*.69);
+ let horizon=mix(air,sky,.49);
  var land=sky;
- // Each range follows a different contour. Sampling along an arc keeps
- // the 360-degree join continuous, even while orbiting in reverse.
+ // Profiles are in kilometres. A small displacement along the viewing
+ // tangent gives nearby foothills more parallax than the distant crest.
  for(var i=0;i<4;i++){
   let k=f32(i);
-  let t=az*(3.2+1.42*k)+C.eye.xz*(.000068+.000063*k)+vec2f(14.74*k,43.72*k);
-  let mass=noise(t);
-  let spine=abs(noise(t*2.74+mass)*2.-1.);
-  let crags=noise(t*8.42+spine*.5);
-  let crest=(mass-.5)*.132+(.41-spine)*.045+(crags-.5)*.022
-       +(noise(t*22.)-.5)*.009+(noise(t*68.)-.5)*.0032;
-  let h=.016-k*(.033+.004*k)-height*(.036+.018*k)+crest;
+  let u=heading+parallax/rangeRadius[i];
+  let profile=textureSampleLevel(dome,sm,vec2f(u,(k+.5)/C.info.w),0.);
+  let h=(profile.x-C.eye.y*.001)*profile.y-.0000785/profile.y;
   let below=h-ray.y;
-  if(below<-.0011){continue;}
-  // Light the spurs, let drainage channels taper into the valley haze.
-  let u=t+az*(3.7*ray.y)+across*(2.8*ray.y+.11*(mass-.5));
-  let spur=noise(u*6.2+crags*.18);
-  let ribs=noise(u*22.+az*ray.y*6.+1.28*spur);
-  let sun=smoothstep(.28,.74,.67*spur+.36*ribs+side*(crags-.5)*.28);
-  let shade=mix(vec3f(.075,.129,.203),vec3f(.018,.041,.064),k*.31);
-  let lit=shade+C.beam.rgb*sun*(.024+.01*k)*(.66+.61*ribs);
-  let mist=mix(air,sky,.54-.17*k);
-  let valley=smoothstep(.009,.134,below+(.5-ribs)*.031);
-  let amount=.75-.194*k+(.16+.056*k)*valley;
-  let rock=mix(lit,mist,amount)+C.beam.rgb*haze*.051;
-  land=mix(land,rock,smoothstep(-.0011,.0011,below));
+  let edge=.0048-.0012*k;
+  if(below < -edge){continue;}
+  // Softer distant shoulders. Haze gathers in valleys and along the
+  // eastern plain, where elevation alone should not make a dark band.
+  let plain=smoothstep(.36,.96,az.x);
+  // Break up the near two slopes below the crest. Use a continuous
+  // arc here too, so the gullies don't crawl on a camera turn.
+  var spur=0.;
+  if(i>=2){
+   let body=az*(31.+k*8.+ray.y*32.)+across*(19.*ray.y)+C.eye.xz*(.00028*k);
+   let folds=noise(body);
+   spur=(folds-.5)+.36*(noise(body*4.2+folds)-.5);
+  }
+  let foot=smoothstep(.002,.021+.022*k,below-.026*spur);
+  let mist=mix(horizon,air,sat(.28*k+.34*foot));
+  let ridge=sat((profile.z-.5)*(1.-foot)+.52+.79*spur);
+  let tone=vec3f(.036,.091,.157)+C.beam.rgb*(.045+.054*plain)*ridge;
+  let relief=1.+.12*(profile.w-.5)*(1.-foot)+.24*spur;
+  let amount=(.065+.151*k)*relief*(1.-.38*foot)*(1.-.48*plain);
+  let rock=mix(mist,tone,amount);
+  land=mix(land,rock,smoothstep(-edge,edge,below));
  }
  return land;
 }
@@ -142,12 +162,16 @@ fn light(p:vec3f,n:vec3f)->f32{
 }
 fn fog(c:vec3f,d:f32,dir:vec3f)->vec3f{
  let mu=sat(dot(C.sun.xyz,dir));
- let warm=smoothstep(.08,.72,C.beam.x-C.beam.y);
- let mist=mix(mix(vec3f(.22,.325,.495),vec3f(.33,.318,.406),warm),C.beam.rgb*.66,pow(mu,5.)*.74);
- let valley=(1.-smoothstep(-.32,.09,dir.y))*(1.-exp(-d*.00108));
- let farSky=mist+vec3f(.133,.128,.136)+vec3f(.14,.091,.042)*pow(mu,6.);
- let base=mix(c,mist+valley*vec3f(.115,.113,.105),1.-exp(-d*.000398*C.met.z-.19*valley));
- return mix(base,farSky,smoothstep(2680.,6480.,d));
+ let warm=1.-smoothstep(.23,.51,C.sun.y);
+ let along=pow(mu,6.);
+ let valley=(1.-smoothstep(-.28,.09,dir.y))*(1.-exp(-d*.00095));
+ // Keep ridges above the driver crisp. Valleys below the road have
+ // a longer path through dense air and lose red contrast first.
+ let colour=mix(vec3f(.28,.395,.545),vec3f(.405,.358,.373),warm);
+ let mist=mix(colour,C.beam.rgb*.58,.54*along);
+ let extinction=d*C.met.z*(.000228+.00022*valley+.00008*warm);
+ let base=mix(c,mist,1.-exp(-extinction*vec3f(.84,1.,1.24)));
+ return mix(base,mist,smoothstep(3120.,4930.,d));
 }
 @group(0) @binding(13) var relief:texture_2d<f32>;
 @group(0) @binding(14) var spill:texture_2d<f32>;
@@ -331,6 +355,38 @@ fn gradeLight(base:vec3f,n:vec3f,ao:f32,vis:f32)->vec3f{
  let tint=smoothstep(4.,16.,C.quality.w);
  return base*ao*(fill+C.beam.rgb*ndl*vis*1.42+tint*bounce);
 }
+// Thin foliage, in linear light. Approximate a single diffuse transmission
+// event. The longer paths inside a folded blade lose more red and blue.
+// Thickness is relative optical depth, not a measured extinction coefficient.
+fn leafTransmission(ray:vec3f,n:vec3f,thickness:f32,dry:f32,access:f32)->vec3f{
+ let incidence=dot(n,C.sun.xyz);
+ let through=sat(.35-.78*incidence);
+ let forward=sat(dot(ray,C.sun.xyz));
+ let path=thickness*(1.33-.48*abs(incidence));
+ let pigment=mix(vec3f(1.86,1.31,3.02),vec3f(.97,1.35,2.64),dry);
+ let trans=exp(-pigment*path);
+ let phase=.22+.41*forward*forward+.73*pow(forward,9.);
+ return C.beam.rgb*access*trans*phase*(.18+.82*through);
+}
+// Both SDF needles and their atlases use this model. The tips and gaps
+// admit direct sunlight while the interior gets mostly cool skylight.
+fn coniferLight(ray:vec3f,n:vec3f,albedo:vec3f,height:f32,air:f32,gap:f32,vis:f32,tip:f32)->vec3f{
+ let sky=(.29+.71*height)*(.65+.35*air);
+ let incidence=dot(n,C.sun.xyz);
+ let sunlight=sat(.31+.78*incidence+.17*tip);
+ let exposed=vis*(.17+.83*gap);
+ let ambient=vec3f(.235,.325,.447)*sky+vec3f(.055,.049,.037)*(1.-height);
+ let key=C.beam.rgb*(.066+vis*.934)*(.11+sunlight*(.46+.85*gap)+.13*tip);
+ var c=albedo*(ambient+key);
+ if(C.sunOffset.w>.5){
+  let thickness=1.81-.57*tip-.24*gap+.28*(1.-air);
+  let scatter=leafTransmission(ray,n,thickness,.09,exposed*sky*tip);
+  let lobe=sat(dot(reflect(ray,n),C.sun.xyz));
+  let wax=(.0019+.015*pow(lobe,17.))*exposed*tip;
+  c+=scatter*.75+wax*C.beam.rgb+albedo*vec3f(.023,.031,.045)*(1.-vis)*sky;
+ }
+ return c;
+}
 fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
  let v=normalize(C.eye.xyz-p);let n=select(n0,-n0,dot(n0,v)<0.);
  let view=sat(dot(n,v));let r=reflect(-v,n);
@@ -435,6 +491,33 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
  if(k==15){c+=vec3f(.77,.76,.69);}
  return c;
 }
+// Granite fragments between the metric boulders. Each candidate lies in
+// one cell, with a shared tangent frame for light and the displaced shadow.
+// Optical relief only. Physics and large blocks retain their original mesh.
+fn talusRelief(xz:vec2f,scale:f32,span:f32,density:f32)->vec3f{
+ let pixel=span*scale;
+ if(pixel>.51||density<=.001){return vec3f(0.);}
+ let uv=xz*scale;
+ let row=floor(uv);let f=fract(uv);
+ let centre=vec2f(hash2(row),hash2(row+vec2f(18.2,47.3)));
+ let seed=fract(37.*centre.x+41.*centre.y);
+ let p=f-(.24+.52*centre);
+ let v=normalize(centre+vec2f(-.5,-.5001));
+ let r=vec2f(v.y,-v.x);
+ let radius=.056+.166*seed*seed;
+ // Vary flat faces and fracture planes without stretching the cast shadow.
+ let q=vec2f(dot(p,v),dot(p,r)*1.28)/radius;
+ let sq=abs(q+vec2f(q.y*.12,q.x*.23));
+ let edge=max(max(sq.x,sq.y),.73*(sq.x+sq.y));
+ let a=min(.72,.56*pixel/radius+.03);
+ let mask=1.-smoothstep(1.-a,1.+a,edge);
+ let sh=p+C.sun.xz*radius*.72;
+ let rim=1.-smoothstep(.92-a,1.45+a,length(sh)/radius);
+ let facets=sign(q)*smoothstep(vec2f(.14),vec2f(.37),sq);
+ let tilt=facets.x*v+facets.y*r;
+ let weight=density*(1.-smoothstep(.14,.51,pixel));
+ return vec3f(tilt*.85*mask,(.37*seed-.06)*mask-.64*rim*(1.-mask))*weight;
+}
 @fragment fn shade(v:V)->@location(0)vec4f{
  let p=v.p;let delta=p-C.eye.xyz;let dist=length(delta);let ray=delta/dist;
  let kind=i32(round(v.a.w));var n=normalize(v.n);let L=C.sun.xyz;
@@ -458,12 +541,16 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
   let span=max(length(dx),length(dy));
   let coarse=mix(noise(plane*.087),.5,smoothstep(4.,14.,span));
   let fine=mix(noise(plane*.94),.5,smoothstep(.36,1.54,span));
-  let warm=noise(plane*.021);
-  let tree=smoothstep(3400.,3730.,p.y);
+  // Two oblique projections give outcrops a broken, irregular grain even
+  // on steep banks. Do not use elevation alone for the granite layers.
+  let land=vec2f(dot(p,vec3f(.83,.38,.56)),dot(p,vec3f(-.54,.63,.82)));
+  let basin=noise(land*.0072);
+  let warm=noise(land*.021+basin*.93);
+  let tree=smoothstep(3370.,3660.,p.y+104.*(warm-.5));
   let slope=1.-smoothstep(.59,.955,n.y);
-  let band=noise(vec2f(p.x*.026+p.z*.016,p.y*.135+coarse*.72+warm*1.9));
-  let ridge=noise(plane*.012+vec2f(warm*.65,v.a.y));
-  let stripe=noise(vec2f(dot(plane,vec2f(.097,-.125)),p.y*.39+1.3*ridge+.48*coarse));
+  let band=noise(land*vec2f(.049,.096)+coarse*.47+warm*1.6);
+  let ridge=noise(plane*.016+vec2f(warm*.65,v.a.y)+band*.12);
+  let stripe=noise(land*vec2f(.24,.39)+1.3*ridge+.48*coarse);
   let stratum=mix(stripe,.5,smoothstep(2.,6.7,span));
   let crag=smoothstep(.34,.765,.46*ridge+.33*band+.21*coarse);
   let scree=smoothstep(.32,.76,.44*coarse+.24*stratum+.32*warm);
@@ -474,28 +561,41 @@ fn carPaint(p:vec3f,n0:vec3f,L:vec3f,srgb:vec3f,k:i32,vis:f32)->vec3f{
   let cuts=mix(noise(plane*.38+vec2f(band+.33*coarse,.64*stratum)),.5,fade);
   let chip=mix(cuts,fine,detailFade*.58);
   let facet=smoothstep(.22,.73,.48*chip+.31*stratum+.21*coarse);
-  let j=vec3f(.68*(facet-.5)+.39*(coarse-.5),0.,.51*(chip-.5)+.42*(band-.5));
-  n=normalize(mix(n,geom,.24+.26*slope)+j*(.19+stoneWeight*(.42+.5*crag))
+  let j=vec3f(.48*(facet-.5)+.26*(coarse-.5),0.,.49*(chip-.5)+.34*(band-.5));
+  let field=stoneWeight*(.21+.79*scree)*smoothstep(5.75,9.,v.a.x);
+  let screeLight=talusRelief(p.xz,.87,span,field)+talusRelief(p.xz+vec2f(19.,41.),4.51,span,.26+field*.62);
+  let split=vec2f(noise(p.xz*.223+vec2f(.36*ridge,.17*coarse)),noise(p.xz*.311+band));
+  let slopeCrack=(split-.5)*stoneWeight*(1.-smoothstep(1.4,4.2,span));
+  let fracture=screeLight.xy+.36*slopeCrack;
+  n=normalize(mix(n,geom,.24+.26*slope)+vec3f(fracture.x,0.,fracture.y)+j*(.19+stoneWeight*(.31+.37*crag))
     +vec3f(m.g-.5,0.,m.b-.5)*(.87+.51*stoneWeight));
-  let soil=mix(vec3f(.27,.177,.114),vec3f(.535,.374,.215),.55*fine+.45*coarse);
-  let turf=mix(vec3f(.117,.146,.061),vec3f(.426,.353,.153),warm*.33+.37*coarse+.30*stratum);
-  var stone=mix(vec3f(.246,.18,.154),vec3f(.553,.434,.343),.21*v.a.z+.27*m.w+.52*scree);
-  stone=mix(stone,vec3f(.323,.307,.299),.63*warm);
-  stone=mix(stone,vec3f(.623,.505,.407),crag*.62)*(.74+.34*stratum+.18*coarse);
-  let snow=smoothstep(4050.,4390.,p.y+195.*coarse-113.+86.*warm)*smoothstep(.74,.93,n.y);
-  let weight=smoothstep(.49,.93,n.y*.85+.25*(coarse+v.a.y)-.42*tree);
-  let verge=mix(soil,turf,smoothstep(5.,13.,v.a.x+4.*fine));
+  let soil=mix(vec3f(.278,.188,.128),vec3f(.536,.41,.305),.55*fine+.45*coarse);
+  let turf=mix(vec3f(.181,.224,.099),vec3f(.432,.388,.19),warm*.33+.37*coarse+.30*stratum);
+  var stone=mix(vec3f(.327,.233,.187),vec3f(.626,.466,.368),.21*v.a.z+.27*m.w+.52*scree);
+  stone=mix(stone,vec3f(.335,.315,.297),.47*warm);
+  stone=mix(stone,vec3f(.572,.432,.364),crag*.61)*(.78+.26*stratum+.18*coarse);
+  // Late summer. Residual snow collects only in sheltered, north-facing
+  // hollows. Broken alpine turf follows sheltered contours into the scree.
+  let hollow=smoothstep(.36,.74,.58*basin+.26*band+.16*stratum);
+  let snow=smoothstep(4060.,4350.,p.y+57.*fine)*hollow*smoothstep(.12,.48,-n.z)*smoothstep(.69,.88,n.y);
+  let meadow=smoothstep(.24,.72,.53*basin+.29*ridge+.18*coarse);
+  let weight=smoothstep(.52,.96,n.y*.77+.24*(coarse+v.a.y)+.16*meadow-.25*tree-.27*smoothstep(3660.,4100.,p.y));
+  let verge=mix(soil,turf,smoothstep(5.46,8.2,v.a.x+1.38*(fine-.35)));
   let cliff=smoothstep(.39,.85,crag*.48+facet*.31+scree*.26)*tree;
   let joint=(1.-fade)*(1.-smoothstep(.015,.104,abs(cuts-.45)))*smoothstep(.22,.75,stratum);
-  stone*=(1.-joint*.28)*(.77+.35*facet+.14*band);
+  stone*=(1.-joint*.24)*(.81+.27*facet+.12*band);
   let scattered=mix(stone,verge,weight*(1.-cliff*.94));
   let thicket=smoothstep(.4,.72,noise(plane*.037)*.50+coarse*.32+v.a.y*.29)*(1.-smoothstep(3270.,3620.,p.y));
   base=mix(scattered,vec3f(.082,.128,.073)*(.63+.71*fine+.46*coarse),thicket*smoothstep(7.,27.,v.a.x));
-  base*=.84+.17*warm+.125*scree+.104*cliff;
+  base*=.89+.104*warm+.085*scree+.034*cliff;
   base=mix(base,vec3f(.947,.951,.94),snow);
-  base*=.473+.618*m.w+.228*fine+.168*crag;
-  base*=mix(.97,.74,smoothstep(5.3,6.9,v.a.x)*(1.-smoothstep(6.9,9.8,v.a.x)));
-  ao=.71+.29*v.a.y;
+  base*=.643+.421*m.w+.184*fine+.051*crag+.51*screeLight.z+.16*slopeCrack.y;
+  let grove=smoothstep(7.,19.,v.a.x)*(1.-smoothstep(3140.,3560.,p.y+86.*(warm-.5)));
+  let bed=smoothstep(.25,.69,.36*coarse+.44*v.a.y+.2*facet);
+  base=mix(base,vec3f(.132,.193,.112)*(.62+.44*band+.61*fine),grove*bed);
+  let shoulder=smoothstep(5.87,6.63,v.a.x)*(1.-smoothstep(9.,13.4,v.a.x))*(1.-tree);
+  base=mix(base,turf,shoulder*(.28+.44*bed));
+  ao=(.80+.20*v.a.y)*(1.-.25*grove-.15*shoulder*bed);
  }else if(kind==1){
   let uv=v.a.xy+vec2f(0.,roadOrigin());
   let f=uv.x;let side=abs(f);let s=uv.y;
@@ -714,17 +814,24 @@ struct GroundCover {
  // Fixed world headings. Wind travels across whole patches rather than
  // moving screen-space billboards. Only the tops of the stems flex.
  let sage=v.b.z==6.;
- let dir=vec2f(cos(v.b.w),sin(v.b.w));
+ let spruce=v.b.z==8.;
+ let mat=v.b.z>=9.;
  let eyeDelta=v.a.xyz-C.eye.xyz;
- let reach=select(59.,79.,sage)+22.*v.b.x;
- let fade=1.-smoothstep(reach*.54,reach,length(eyeDelta));
+ let reach=min(103.,35.+min(48.,v.a.w*65.)+20.*v.b.x);
+ let d2=dot(eyeDelta,eyeDelta);
+ if(d2>=reach*reach){return GroundCover(vec4f(0.,0.,-1.,1.),v.a.xyz,uv,v.b);}
+ let dir=vec2f(cos(v.b.w),sin(v.b.w));
+ let fade=1.-smoothstep(reach*.58,reach,sqrt(d2));
  let size=v.a.w*fade;
  let field=dot(v.a.xz,vec2f(.51,.33));
  let sway=.094*sin(field+C.eye.w*1.74)+.037*sin(v.b.x*19.+C.eye.w*3.1);
- let spread=dir*x*select(.96,1.34,sage);
- let bend=vec2f(.87,.48)*sway*select(1.,.46,sage)+vec2f(-dir.y,dir.x)*(.33*v.b.x-.165);
- let span=(spread+bend*h)*size;
- let p=v.a.xyz+vec3f(span.x,h*size,span.y);
+ let spread=dir*x*select(select(1.04,1.35,sage||v.b.z==5.),.84,spruce);
+ let bend=vec2f(.87,.48)*sway*select(1.,.39,sage||spruce)
+         +vec2f(-dir.y,dir.x)*select(.31*v.b.x-.155,0.,spruce);
+ let run=x*(1.18+.49*v.b.x)*fade;
+ let span=select(spread*size,dir*run,mat)+bend*(h*size);
+ let up=h*size+select(0.,run*4.*(v.b.z-9.5),mat);
+ let p=v.a.xyz+vec3f(span.x,up,span.y);
  return GroundCover(C.vp*vec4f(p,1.),p,uv,v.b);
 }
 // An inexpensive cylindrical environment capture anchored at the cabin.
@@ -774,52 +881,113 @@ struct BranchProbe {
 }
 @fragment fn leaves(v:GroundCover)->@location(0) vec4f{
  let dif=v.p-C.eye.xyz;let dist=length(dif);let d=dif/dist;
- let h=1.-v.uv.y;let seed=v.seed.x;let dry=v.seed.y;let sage=v.seed.z>5.5;
- let spread=select(.25+1.47*h-.48*h*h,.31+1.58*h-.76*h*h,sage);
- let x=(v.uv.x-.5+.23*(seed-.5)*h*h)/spread;
- if(abs(x)>.49){discard;}
- let u=x*select(17.,10.,sage)+seed*81.;
- let slot=floor(u);
- let s=hash2(vec2f(slot,seed*73.));
- let len=.38+.61*s-1.04*x*x;
- if(h>len){discard;}
- let t=h/len;
- let bend=fract(27.6*s)-.5;
- let twig=fract(u)-.5-bend*(.16+.41*t*t)-.099*sin(s*29.+t*6.);
- let width=abs(twig);
+ let h=1.-v.uv.y;let seed=v.seed.x;let dry=v.seed.y;
+ let kind=v.seed.z;let sage=kind==6.||kind==8.;
+ let sedge=kind==5.;let flower=kind==7.;
  let far=smoothstep(9.,41.,dist);
  var albedo:vec3f;
- var facet=s;
- if(sage){
-  // Alternating pairs of narrow, tilted leaves on a woody spur.
-  let rank=t*(6.+4.*s)+.39*sign(twig)+s*9.;
-  let bud=hash2(vec2f(floor(rank),s*57.));
-  let offset=fract(rank)-.42;
-  let lateral=.23+.16*bud;
-  let blade=vec2f((width-lateral*.52)/(.57*lateral),(offset-.84*(width-.17))/(.29+.13*bud+.14*far));
-  let lamina=dot(blade,blade);
-  let stem=width<.056*(1.-.61*t);
-  if(!stem&&(lamina>1.||t<.14+.15*bud)){discard;}
-  let green=mix(vec3f(.048,.088,.042),vec3f(.193,.24,.139),bud);
-  let silver=mix(green,vec3f(.258,.227,.134),dry*.67);
-  albedo=select(silver*(1.12-.39*lamina),vec3f(.105,.071,.038),stem);
+ var facet=seed;
+ var x=v.uv.x-.5;
+ if(kind>=9.){
+  // Short continuous grass. Common root density breaks into separate
+  // blades and groups of similar length toward the top of the strip.
+  let across=v.uv.x*(42.+17.*seed)+seed*17.;
+  let fan=abs(2.*fract(across*.113+seed*29.)-1.)-.5;
+  let u=across+(.5-seed)*h*2.8+fan*h*h*3.7;
+  let grain=hash2(vec2f(floor(u),seed*71.));
+  let group=hash2(vec2f(floor(u*.18),seed*27.));
+  let rim=1.-.89*smoothstep(.34,.51,abs(x));
+  let height=(.26+.36*group+.38*grain)*(1.-.67*x*x)*rim;
+  if(h>height){discard;}
+  let t=h/height;
+  let twist=fract(u)-.5+(group-.5)*t*.51;
+  if(abs(twist)>.51-.405*t+.06*far){discard;}
+  let green=mix(vec3f(.047,.081,.017),vec3f(.136,.169,.053),.52*group+.48*grain);
+  albedo=mix(green,vec3f(.21,.157,.057),dry)*(.77+.23*t);
+  facet=.31+.38*grain;
+ }else if(kind==8.){
+  // The crown is built from three intersecting fans. Staggered branch
+  // whorls and short, upward-pointing sprays break up the cone silhouette.
+  let radius=abs(x);
+  let width=.47*(1.-h)+.012;
+  if(radius>width){discard;}
+  let side=select(.33,0.,x>0.);
+  let tier=(h+.125*radius)*(6.2+seed*2.4)+side+seed;
+  let bud=hash2(vec2f(floor(tier)+side,seed*17.));
+  let needle=1.-abs(fract(49.*radius+bud*8.-h*6.)*2.-1.);
+  let reach=radius/width;
+  let whorl=fract(tier)-.31;
+  let tuft=(.68+.62*needle+.24*far)*(.49-.29*reach);
+  let stem=radius<.023*(1.-.76*h);
+  if(!stem&&(h<.072||abs(whorl-.21*needle)>tuft||reach>.57+.35*bud+.08*needle)){discard;}
+  let tip=mix(vec3f(.037,.077,.051),vec3f(.145,.209,.071),sat(.2*seed+.56*reach+.33*needle));
+  albedo=select(tip*(.69+.45*bud),vec3f(.103,.066,.03),stem);
   facet=bud;
  }else{
-  let ear=s>.67&&t>.77;
-  let grain=1.-abs(fract((t-.77)*27.+s*53.)*2.-1.);
-  let limit=select((.226+.076*seed)*(1.-t)+.027,.076+grain*.066,ear);
-  if(width>limit+.038*far){discard;}
-  let green=mix(vec3f(.032,.061,.013),vec3f(.158,.174,.05),s);
-  let blade=mix(green,vec3f(.279,.192,.072),dry);
-  albedo=select(blade*(.92+.19*sat(twig/limit+.5)),vec3f(.41,.312,.144),ear);
+  let spread=select(.35+1.55*h-.64*h*h,.34+1.4*h-.71*h*h,sage||flower);
+  x=(x+.21*(seed-.5)*h*h)/spread;
+  if(abs(x)>.49){discard;}
+  let stems=select(15.+7.*seed,select(9.,5.,flower),sage||flower);
+  let u=x*stems+seed*81.;
+  let s=hash2(vec2f(floor(u),seed*73.));
+  let len=.4+.59*s-.96*x*x;
+  if(h>len){discard;}
+  let t=h/len;
+  let bend=fract(27.6*s)-.5;
+  let twig=fract(u)-.5-bend*(.16+.45*t*t)-.091*sin(s*29.+t*6.);
+  let width=abs(twig);
+  facet=s;
+  if(sage||flower){
+   if(flower&&t>.887){
+    // A small disk and notched petals on the tips of the wetter patches.
+    let q=vec2f(twig*4.9,(t-.94)*17.);
+    let r=dot(q,q);
+    if(r>1.){discard;}
+    let petal=.5+.5*cos(5.*atan2(q.y,q.x)+s*7.);
+    if(r>.43+.55*petal){discard;}
+    let tint=select(vec3f(.51,.34,.055),vec3f(.46,.43,.34),seed<.3);
+    albedo=select(tint*(1.-.21*r),vec3f(.34,.16,.038),r<.13);
+   }else{
+    let rank=t*(6.+4.*s)+.39*sign(twig)+s*9.;
+    let bud=hash2(vec2f(floor(rank),s*57.));
+    let offset=fract(rank)-.42;
+    let lateral=.23+.16*bud;
+    let blade=vec2f((width-lateral*.52)/(.57*lateral),(offset-.84*(width-.17))/(.29+.13*bud+.14*far));
+    let lamina=dot(blade,blade);
+    let stem=width<.056*(1.-.61*t);
+    if(!stem&&(lamina>1.||t<.14+.15*bud||(flower&&t>.67))){discard;}
+    let green=mix(vec3f(.046,.084,.027),vec3f(.176,.228,.091),bud);
+    let silver=mix(green,vec3f(.254,.214,.11),dry*.71);
+    albedo=select(silver*(1.12-.39*lamina),vec3f(.105,.071,.038),stem);
+    facet=bud;
+   }
+  }else{
+   let ear=s>.87&&t>.79&&!sedge;
+   let grain=1.-abs(fract((t-.74)*29.+s*53.)*2.-1.);
+   let limit=select((.306+.078*seed)*(1.-t)+.048,.064+grain*.087,ear)+select(0.,.052,sedge);
+   if(width>limit+.046*far){discard;}
+   let green=mix(vec3f(.036,.068,.015),vec3f(.14,.17,.041),s);
+   let straw=select(vec3f(.221,.169,.063),vec3f(.196,.157,.058),sedge);
+   let blade=mix(green,straw,sat(dry+.19*(t-.45)+.21*bend));
+   albedo=select(blade*(.91+.18*sat(twig/limit+.5)),vec3f(.254,.203,.083),ear);
+  }
  }
- // Rolled leaves take on the sky fill and a warm rim against low sun.
+ // Rolled leaves catch low sunlight on their thin, dry tips. The visible
+ // face determines which side reflects and which transmits the incident ray.
  let radial=x*2.4+.91*(facet-.5);
- let normal=normalize(vec3f(cos(v.seed.w)*radial,.84-.52*facet,sin(v.seed.w)*radial));
- let vis=sunVisibility(v.p,vec3f(0,.35,0),1);
- let scatter=.083+.54*pow(sat(dot(d,C.sun.xyz)),4.);
- let ao=.27+.73*smoothstep(.02,.74,h+.12*facet);
- let col=gradeLight(albedo,normal,ao,vis)+albedo*C.beam.rgb*scatter*vis*h;
+ let face=vec2f(cos(v.seed.w),sin(v.seed.w));
+ let curve=face*radial+vec2f(-face.y,face.x)*(.64-.36*h);
+ let bladeN=normalize(vec3f(curve.x,.39+.62*h-.35*facet,curve.y));
+ let normal=select(bladeN,-bladeN,dot(bladeN,d)>0.);
+ let vis=sunVisibility(v.p,vec3f(0,1,0),1);
+ let ao=.21+.79*smoothstep(.01,.76,h+.12*facet);
+ let exposure=smoothstep(.03,.62,h)*vis;
+ var col=gradeLight(albedo,normal,ao,vis);
+ if(C.sunOffset.w>.5){
+  let thick=mix(1.24,.69,h)+.26*(1.-facet)+select(0.,.31,sage);
+  let scatter=leafTransmission(d,normal,thick,dry,exposure);
+  col+=scatter*(.22+.59*sqrt(albedo))+.044*albedo*vis;
+ }
  return vec4f(fog(col,dist,d),1);
 }
 @vertex fn trail(v:Inst,@builtin(vertex_index)i:u32)->V{
@@ -914,10 +1082,13 @@ struct BranchProbe {
   let air=resolveMist(uv,center);
   c=c*(1.-air.a)+air.rgb;
  }
- let lum=dot(c,vec3f(.21,.72,.07));c=mix(vec3f(lum),c,1.048);
+ let alpine=C.sunOffset.z>.5;
+ let lum=dot(c,vec3f(.21,.72,.07));
+ if(!alpine){c=mix(vec3f(lum),c,1.048);}
  let dir=worldRay(uv);
  let mu=sat(dot(dir,C.sun.xyz));
- c+=C.beam.rgb*(pow(mu,16.)*.041+.059*pow(mu,67.));
+ // Shrink the veil around the sun. Keep backlit branches dark against it.
+ c+=C.beam.rgb*(pow(mu,16.)*.041+.059*pow(mu,67.))*select(1.,.38,alpine);
  // Fade shafts at the forest edge and when the sun is behind the camera.
  let sunZ=dot(C.aim.xyz,C.sun.xyz);
  if(sunZ>.42&&C.tune.x<.5){
@@ -935,12 +1106,14 @@ struct BranchProbe {
   let halo=length((uv+sunDir*1.51-.5)*vec2f(C.right.w,1.));
   c+=vec3f(.081,.078,.036)*(1.-smoothstep(.009,.102,halo))*visibility;
  }
+ let dither=(hash2(v.clip.xy)-.5)*.005;
+ if(alpine){return vec4f(alpineSdr(c,uv)+dither,1.);}
  let shadeSplit=1.-smoothstep(.04,.5,lum);
  c*=mix(vec3f(1.038,1.008,.978),vec3f(.928,.995,1.049),shadeSplit);
  let vig=1.-.41*dot(uv-.5,uv-.5);
  c*=vig*C.info.y;
  c+=vec3f(.0023,.0031,.0045);
- return vec4f(neutralSdr(c*1.19)+(hash2(v.clip.xy)-.5)*.005,1.);
+ return vec4f(neutralSdr(c*1.19)+dither,1.);
 }
 
 // Individually lit granite chips, anchored in the same moving window as the road.

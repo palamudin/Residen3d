@@ -69,7 +69,7 @@ struct CrownBake { @location(0) pigment:vec4f, @location(1) relief:vec4f, @built
   let m=textureSampleGrad(pineSprays,clampSam,v.uv,i32(v.paint.w),du*.76,dv*.76);
   if(m.a<.398){discard;}
   depth*=.25+.79*m.g;
-  let tint=vec3f(.61,.73,.79)+vec3f(.57,.39,.17)*(.28+.72*m.r);
+  let tint=vec3f(.76,.81,.83)+vec3f(.38,.30,.13)*(.28+.72*m.r);
   albedo*=tint*(.22+.99*m.r)*(.41+.97*m.g);
  }else{
   albedo*=.76;
@@ -234,18 +234,10 @@ fn crownChannels(map:texture_2d<f32>,v:CrownV,st:vec4f,lod:f32)->vec4f{
  let paint=c*c*tint;
  let cover=sunVisibility(surf,normal,1);
  let beam=C.beam.rgb*mix(.29,1.,cover);
- let sky=.32+.68*above;
- let fill=sky*vec3f(.23,.34,.48)*(.63+.36*air);
- let sun=sat(.425+.83*dot(normal,C.sun.xyz));
  let tier=mix(vec3f(.69,.79,.95),vec3f(1.03,1.035,.95),gap);
- let scatter=pow(sat(dot(ray,C.sun.xyz)),4.);
- var color=paint*tier*(fill+beam*(.208+sun*(.43+.99*gap)));
- color+=vec3f(.042,.057,.022)*gap*.28*cover*sky;
- color+=C.beam.rgb*vec3f(.11,.16,.044)*scatter*sky*cover*(.24+air)*.68;
- if(C.tune.x>.5){
-  let trans=sat(.24-dot(normal,C.sun.xyz))*(.24+.76*gap)*.68*sky;
-  color+=beam*vec3f(.062,.081,.026)*trans*(.60+scatter)*.78+paint*vec3f(.016,.037,.073)*sky*(1.-cover);
- }
+ // Subpixel sprays share the same energy response as the close canopy.
+ let tip=.51+.27*air+.09*above;
+ var color=coniferLight(ray,normal,paint*tier,above,air,gap,cover,tip);
  if(trunk){color=paint*(.38*vec3f(.51,.59,.72)+sat(.10+dot(normal,C.sun.xyz)*.92)*beam);}
  return vec4f(fog(color,dist,ray),1.);
 }

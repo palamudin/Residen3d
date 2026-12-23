@@ -3,11 +3,35 @@
 async function makeLite(canvas,assets,carURL){
  const ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true}),layer=document.createElement("canvas"),soft=layer.getContext("2d",{willReadFrequently:true});
  const sprites=new Image();sprites.src=carURL;await sprites.decode();
- const trees=[],mask=assets.pavement,dust=new Spray();
+ const trees=[],needles=[],mask=assets.pavement,dust=new Spray();
  for(let i=0;i<4;i++){
   const t=document.createElement('canvas');t.width=384;t.height=768;
   const g=t.getContext('2d',{willReadFrequently:true}),pic=g.createImageData(384,768);
-  pic.data.set(assets.trees.subarray(i*384*768*4,(i+1)*384*768*4));g.putImageData(pic,0,0);
+  const rgb=pic.data;
+  rgb.set(assets.trees.subarray(i*384*768*4,(i+1)*384*768*4));
+  // Estimate crown thickness from the original cutout. Only the porous
+  // tips transmit sunlight. The trunk and the centres stay in sky shade.
+  const rim=document.createElement('canvas');rim.width=384;rim.height=768;
+  const glow=rim.getContext('2d',{willReadFrequently:true}),coat=glow.createImageData(384,768);
+  for(let y=0;y<768;y++)for(let x=0;x<384;x++){
+   const j=(y*384+x)*4,alpha=rgb[j+3];
+   if(!alpha||rgb[j+1]<rgb[j])continue;
+   let occlusion=0;
+   for(let d=2;d<25;d=d*2+1){
+    if(y<d)continue;
+    const k=j-1536*d+3;
+    occlusion+=(x>=d?rgb[k-d*4]:0)+(x<384-d?rgb[k+d*4]:0)+rgb[k];
+   }
+   const through=(1-occlusion/3060)*(1-y*.00081);
+   const shade=.84+.21*through+.1*(1-y/768);
+   rgb[j]=rgb[j]*shade+through*15;
+   rgb[j+1]=rgb[j+1]*shade+through*11;
+   rgb[j+2]=rgb[j+2]*shade+6;
+   coat.data[j]=225;coat.data[j+1]=203;coat.data[j+2]=95;
+   coat.data[j+3]=alpha*through*through
+  }
+  glow.putImageData(coat,0,0);needles.push(rim);
+  g.putImageData(pic,0,0);
   const mips=[t];
   for(let j=1;j<=5;j++){
    const m=document.createElement('canvas');m.width=384>>j;m.height=768>>j;
@@ -37,25 +61,40 @@ async function makeLite(canvas,assets,carURL){
   g.putImageData(pic,0,0);stones.push(stone)
  }
  // Bunchgrass on the cut bank. Cache the individual blade silhouettes.
- const tufts=[];
- for(let n=0;n<6;n++){
-  const tuft=document.createElement('canvas');tuft.width=56;tuft.height=40;
+ const tufts=[],grassTips=[];
+ for(let n=0;n<12;n++){
+  const tuft=document.createElement('canvas');tuft.width=112;tuft.height=80;
   const g=tuft.getContext('2d',{willReadFrequently:true});
-  g.fillStyle='rgba(31,20,12,.29)';g.beginPath();g.ellipse(28,37,21,3,0,0,tau);g.fill();
-  for(let i=0;i<49;i++){
-   const u=hash01(n,i)-.5,h=hash01(n+10,i)*29+6,x=28+u*31;
-   const tone=hash01(i,107+n);
-   g.fillStyle=n<3?(tone<.48?'#37401b':tone<.8?'#838338':'#c6b768'):
-      (tone<.44?'#65452e':tone<.8?'#ba8945':'#ede2ae');
-   g.beginPath();g.moveTo(x,37);g.lineTo(x+u*19+5,37-h);g.lineTo(x+1.7,37);g.fill()
+  const dry=n>=8,meadow=n>=4,lean=hash01(n,31)*18-9;
+  const tint=document.createElement('canvas');tint.width=112;tint.height=80;
+  const tips=tint.getContext('2d',{willReadFrequently:true});
+  g.fillStyle='rgba(28,21,13,.29)';g.beginPath();g.ellipse(56,74,40,6,0,0,tau);g.fill();
+  for(let i=0;i<88;i++){
+   const u=hash01(n,i)-.5,h=(13+hash01(n+10,i)*55)*(1-.59*Math.abs(u));
+   const x=56+u*48,dx=lean+u*40+hash01(n-7,i)*9-4;
+   const tone=hash01(i,107+n),y=75-h;
+   g.fillStyle=dry?(tone<.44?'#65462e':tone<.81?'#ae804c':'#e0bd78'):
+    meadow?(tone<.42?'#383d1e':tone<.82?'#7a7839':'#b0a15e'):
+    (tone<.42?'#212e16':tone<.82?'#546333':'#999b5c');
+   tips.fillStyle=dry?'#ffdb8a':'#efd875';
+   for(const layer of tone>.34?[g,tips]:[g]){
+    layer.beginPath();layer.moveTo(x,74);
+    layer.quadraticCurveTo(x+dx*.32,74-h*.8,x+dx,y);
+    layer.quadraticCurveTo(x+dx*.32+2.3,74-h*.7,x+2,74);
+    layer.fill()
+   }
+   if(tone>.88&&h>37){
+    g.strokeStyle=dry?'#efca8c':meadow?'#bcac75':'#aaa15f';g.lineWidth=1.2;
+    g.beginPath();g.moveTo(x+dx,y);g.lineTo(x+dx*1.08,y-6);g.stroke()
+   }
   }
-  tufts.push(tuft)
+  tufts.push(tuft);grassTips.push(tint)
  }
  // Immutable sprites avoid taking hundreds of snapshots of canvas pixels
  // per frame on software-backed browsers. Keep the canvas if bitmaps are
  // unavailable or the browser rejects an individual conversion.
  if(typeof createImageBitmap==='function'){
-  await Promise.all([...trees,stones,tufts].map(list=>Promise.all(list.map(async (source,i)=>{
+  await Promise.all([...trees,needles,stones,tufts,grassTips].map(list=>Promise.all(list.map(async (source,i)=>{
    try{list[i]=await createImageBitmap(source)}catch{}
   }))))
  }
@@ -179,56 +218,114 @@ async function makeLite(canvas,assets,carURL){
   }
   ink.putImageData(mImage,0,0);ctx.drawImage(mist,0,0,2*w,2*h)
  }
- const skies=[];
- function panorama(light){
+ // Cylindrical azimuth and sin(elevation) give a seamless, uniformly
+ // sampled sky at the horizon. Bake the radiance once per light preset.
+ const skies=[],skyRows=640,skyPole=448;
+ function panorama(light,sun){
   if(skies[light])return skies[light];
-  // Extra valley depth below the horizon keeps the backdrop continuous when
-  // the road pitches down or a U-turn looks out across a steep drop.
-  const sky=document.createElement('canvas'),w=sky.width=2048,h=sky.height=464;
-  const g=sky.getContext('2d',{willReadFrequently:true}),pic=g.createImageData(w,h);
-  const warm=light===1;
+  sun=Vnorm(sun);
+  const warm=light===1,w=2048;
+  const sheet=skies[light]=new Uint32Array(w*skyRows);
+  const ridge=[],sunAngle=new Float32Array(w);
   const noise=(x,y)=>field[((y&511)<<9)+(x&511)];
-  const ridge=[];
-  for(let k=0;k<3;k++){
-   const line=new Float32Array(w);
-   for(let x=0;x<w;x++){
-    let a=x/w*tau,dx=6*Math.cos(a),dy=6*Math.sin(a),n=0;
-    for(let f=1,v=47;f<=64;f*=2,v*=.53)n+=v*(valnoise(dx*f+34*k,dy*f)-.5);
-    line[x]=222+14*k+.77*n
+  for(let x=0;x<w;x++){
+   const a=x*tau/w,dx=Math.sin(a),dz=-Math.cos(a);
+   sunAngle[x]=dx*sun[0]+dz*sun[2];
+   // Independent ridgelines, descending towards the distant plains.
+   for(let k=0;k<4;k++){
+    let n=0;
+    for(let f=1,v=32;f<180;f*=2,v*=.52)n+=v*(valnoise(dx*f*2.8+34*k,dz*f*2.8)-.5);
+    (ridge[k]??=new Float32Array(w))[x]=442+11*k+7*dx+.74*n
    }
-   ridge.push(line)
   }
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-   let r,g,b,alpha=0;
-   if(y<245){
-    const n=noise(x>>2,y>>1)*.45+noise((x+2)>>2,(y+1)>>1)*.23+noise(x,y)*.41+noise(x*3,y*3)*.12;
-    const d=noise((x+7)>>2,(y-11)>>1)*.68+noise(x+7,y-11)*.41;
-    const sun=lim(.62+1.8*(n-d)-1.63*n+(184-y)*.0025);
-    r=warm?146+135*sun:142+129*sun;
-    g=warm?101+129*sun:163+107*sun;
-    b=warm?95+86*sun:190+75*sun;
-    alpha=244*smooth(-.032,.108,n)*smooth(0,62,y)*smooth(244,179,y)
+  for(let y=0,j=0;y<skyRows;y++){
+   const el=1-y/skyPole,level=Math.sqrt(1-el*el);
+   const air=Math.exp(-Math.max(0,el)*4.2);
+   const r0=warm?37+224*air**.63:10+177*air;
+   const g0=warm?66+143*air:63+155*air**.75;
+   const b0=warm?119+28*air:128+119*air**.6;
+   const deck=smooth(7,51,y)*smooth(437,362,y);
+   for(let x=0;x<w;x++,j++){
+    const dot=level*sunAngle[x]+el*sun[1],sep=Math.max(0,1-dot);
+    const glow=.025/(.024+sep),disc=lim(.00009/(.00005+sep));
+    let r=r0+glow*(warm?135:94)+disc*242,g=g0+glow*79+disc*206,b=b0+glow*54+disc*184;
+    if(deck>0){
+     // Wide banks, curled edges and shaded undersides. The noise periods
+     // all divide the circumference, including the offset light sample.
+     const curl=noise(x,y)*12;
+     const X=x+2048+curl,Y=y+curl*.55;
+     const n=noise(X>>2,Y>>1)*.74+noise(X>>1,Y)*.35+noise(X,Y*2)*.17+noise(X*3,Y*4)*.10;
+     const cloud=deck*smooth(-.005,.138,n+.046*(air-.25));
+     if(cloud){
+      const top=noise((X+6)>>2,(Y-21)>>1)*.74+noise((X+6)>>1,Y-21)*.35+noise(X+6,Y*2-42)*.17;
+      const lit=lim(.75+(n-top)*1.21-.91*n-.19*air+glow*.27);
+      const silver=glow*(1-cloud)*73;
+      r=lerp(r,(warm?151:143)+lit*128+silver,cloud);
+      g=lerp(g,(warm?103:159)+lit*(warm?121:105)+silver,cloud);
+      b=lerp(b,(warm?92:186)+lit*(warm?84:76)+silver,cloud)
+     }
+    }
+    if(y>402)for(let k=3;k>=0;k--){
+     const dy=y-ridge[k][x];
+     if(dy<0)continue;
+     // Aerial perspective also fills the valleys below each crest.
+     const haze=smooth(0,78,dy),n=noise(x*2,y*3)+noise(x*7,y*9)*.43;
+     const l=(warm?8:6)*n*k,light=k*(1-.78*haze);
+     r=(warm?220:165)-light*32+l;
+     g=(warm?171:192)-light*26+l;
+     b=(warm?146:214)-light*(warm?9:21)+l;
+     break
+    }
+    sheet[j]=0xff000000|Math.min(255,r)|Math.min(255,g)<<8|Math.min(255,b)<<16
    }
-   for(let k=0;k<3;k++){
-    const l=ridge[k],dy=y-l[x];if(dy<0)continue;
-    const shift=(x+Math.round(dy*(.58-.205*k)+noise(x,y)*dy*.47))&2047;
-    const sun=lim(.41+(l[(shift-5)&2047]-l[(shift+5)&2047])*.11+
-                   noise(shift,y)*.81+noise(shift*4,y*4)*.46);
-    const snow=(1-smooth(184,217,y+noise(x,y)*46+noise(x*7,y*4)*21))*sun;
-    const haze=smooth(1,86,dy),diffuse=((12+13*k)*sun+snow*83)*(1-.83*haze);
-    r=lerp((warm?175:126)-35*k+diffuse,warm?185:134,haze*.87);
-    g=lerp((warm?133:160)-28*k+diffuse*(warm?.76:.89),warm?142:164,haze*.87);
-    b=lerp((warm?124:185)-19*k+diffuse*(warm?.49:.73),warm?129:188,haze*.87);
-    alpha=255
+  }
+  return sheet
+ }
+ // Project through the actual lens, including roll. Only sky holes sample
+ // the atlas. Interpolating the angles over short runs avoids per-pixel
+ // trigonometry, and wrapping the shorter arc keeps north seamless.
+ function drawSky(light,sun,eye,aim,right,top,F){
+  const atlas=panorama(light,sun),scale=2048/tau;
+  const dip=17*smooth(2870,4250,eye[1]);
+  for(let y=0,o=0;y<H;y++){
+   const dy=H*.5-y,xx=F*aim[0]+dy*top[0],yy=F*aim[1]+dy*top[1],zz=F*aim[2]+dy*top[2];
+   const len=F*F+dy*dy;
+   let u=0,v=0,du=0,dv=0,end=-1,midpoint=false;
+   for(let x=0;x<W;x++,o++){
+    if(zs[o])continue;
+    if(x>=end){
+     const dx=x-W*.5,a=dx+16;
+     if(x===end){
+      u+=16*du;v+=16*dv
+     }else{
+      u=Math.atan2(xx+dx*right[0],-zz-dx*right[2])*scale+2048;
+      v=skyPole*(1-(yy+dx*right[1])/Math.sqrt(len+dx*dx))
+     }
+     du=Math.atan2(xx+a*right[0],-zz-a*right[2])*scale+2048-u;
+     du=(du>1024?du-2048:du< -1024?du+2048:du)/16;
+     dv=(skyPole*(1-(yy+a*right[1])/Math.sqrt(len+a*a))-v)/16;
+     end=x+16
+    }
+    const offset=x-end+16,X=u+offset*du,Y=v+offset*dv;
+    const V=lim(Y-dip*lim((Y-345)/65),0,skyRows-2);
+    const i=(V|0)<<11,lo=i+(X&2047),hi=i+((X+1)&2047);
+    const fx=(X*256)&255,fy=(V*256)&255;
+    const a=atlas[lo],b=atlas[hi],c=atlas[lo+2048],d=atlas[hi+2048],rb=0xff00ff;
+    const r0=(((a&rb)*(256-fx)+(b&rb)*fx)>>>8)&rb;
+    const r1=(((c&rb)*(256-fx)+(d&rb)*fx)>>>8)&rb;
+    const g0=((a&65280)*(256-fx)+(b&65280)*fx)>>>8;
+    const g1=((c&65280)*(256-fx)+(d&65280)*fx)>>>8;
+    pix[o]=0xff000000|(((r0*(256-fy)+r1*fy)>>>8)&rb)|(((g0*(256-fy)+g1*fy)>>>8)&65280)
+    // Interpolate alternate pixels within the diffuse cloud deck. Preserve
+    // full sampling on the ridge lines and against foreground silhouettes.
+    if(midpoint){
+     const a=pix[o-2],b=pix[o];
+     pix[o-1]=(a&b)+(((a^b)&0xfefefefe)>>>1)
+    }
+    midpoint=Y<408&&x+2<W&&!zs[o+1]&&!zs[o+2];
+    if(midpoint){x++;o++}
    }
-   const j=(y*w+x)*4;pic.data[j]=r;pic.data[j+1]=g;pic.data[j+2]=b;pic.data[j+3]=alpha
   }
-  g.putImageData(pic,0,0);
-  skies[light]=sky;
-  if(typeof createImageBitmap==='function'){
-   createImageBitmap(sky).then(bitmap=>{skies[light]=bitmap},()=>{})
-  }
-  return sky
  }
  let W,H,image,pix,zs,cache=new Map(),lastBlock=0;
  // Lite has a different tree population. Keep its exact roadside sprites
@@ -256,15 +353,40 @@ async function makeLite(canvas,assets,carURL){
  function station(k){
   if(cache.has(k))return cache.get(k);
   const r=road(k),foliage=groves.get(k)||[];
+  const q={r,foliage};cache.set(k,q);return q
+ }
+ // Generate the near verge only on approach. A common moisture field
+ // groups fans into meadows, with pockets of straw and bare granite.
+ function grass(k,r){
   const sprouts=[];
-  for(let j=0;j<5;j++){
-   const u=hash01(k,j+68),sign=j%2?-1:1;
-   const x=sign*(5.81+u*u*4.1),pt=at(r,x);
-   if(hash01(k+23,j)<smooth(3430,4200,pt[1])*.83+.135)continue;
-   pt[1]=ground(pt[0],pt[2])-.11;
-   sprouts.push([pt,.078+.38*hash01(k,j+122),8,Math.floor(hash01(k-16,j)*3)+(pt[1]>3400?3:0)])
+  for(let j=0;j<6;j++){
+   const sign=j%2?-1:1,u=hash01(k,j+68),span=5.93+u*u*6.3;
+   const parent=at(r,sign*span),wet=valnoise(parent[0]*.15,parent[2]*.15);
+   const alpine=smooth(3350,3850,r.p[1]),summit=smooth(3820,4250,r.p[1]);
+   if(hash01(k+23,j)>.32+.83*wet-.25*alpine-.34*summit)continue;
+   const density=1+Math.floor(2*wet+2.7*hash01(k-7,j));
+   for(let i=0;i<density;i++){
+    const salt=i+j*17,along=hash01(k+38,salt)*2-1;
+    const side=span+.93*(hash01(k+44,salt)-.5);
+    const pt=at(r,side*sign);
+    pt[0]+=along*r.d[0];pt[2]+=along*r.d[2];
+    const near=nearest(pt[0],pt[2],true);
+    if(near[0]<5.48)continue;
+    pt[1]=ground(pt[0],pt[2],near)-.23;
+    if(side<7.22){
+     const start=along<0?k-2:k;
+     const lip=lerp(bermCrest(start,sign),bermCrest(start+2,sign),(k+along-start)*.5);
+     const h=side<5.95?.14*(side-5.95)/.62:side<6.35?lip*(side-5.95)/.4:lerp(lip,-.4,(side-6.35)/.87);
+     pt[1]=Math.max(pt[1],near[1]+h-.012*side-.022)
+    }
+    const seed=hash01(k,salt+122);
+    const size=(.17+.43*seed)*(.57+.72*wet)*(1-.43*alpine)*(1-.31*summit);
+    const band=lim(.56-.58*wet+.59*alpine+.34*(seed-.5));
+    const variant=Math.min(2,Math.floor(band*3))*4+Math.floor(hash01(k-16,salt)*4);
+    sprouts.push([pt,size,8,variant])
+   }
   }
-  const q={r,foliage,sprouts};cache.set(k,q);return q
+  return sprouts
  }
  // Keep the inexpensive sprite path on an intact car. During inspection, a
  // tumble and every subsequent drive with damage, project the same indexed
@@ -452,31 +574,17 @@ async function makeLite(canvas,assets,carURL){
   if(Math.abs(car.s-lastBlock)>1100){cache.clear();lastBlock=car.s}
   const view=rig(car,cam,gravel,time),{eye,aim,right,top,angle,p,x:axis,y:up,f,base,center}=view,F=H/(2*angle);
   const current=road(car.s),warm=cam.light===1,noon=cam.light===2, heading=Math.atan2(aim[0],-aim[2]);
-  const horizon=H*.5+F*aim[1]/Math.max(.28,top[1]);
   ctx.setTransform(w/W,0,0,h/H,0,0);ctx.globalAlpha=1;
-  let gradient=ctx.createLinearGradient(0,horizon-H*.73,0,horizon);
-  gradient.addColorStop(0,warm?'#243662':noon?'#08499c':'#07437b');
-  gradient.addColorStop(.61,warm?'#f49468':noon?'#52a8e2':'#5ca4d5');
-  gradient.addColorStop(1,warm?'#ffe8ae':'#e0f5ff');
-  ctx.fillStyle=gradient;ctx.fillRect(0,0,W,H);
   const sunDir=[[.46,.52,-.74],[-.93,.24,-.32],[.55,.85,.27]][cam.light];
-  const sx0=W*.5+F*axangle(Math.atan2(sunDir[0],-sunDir[2])-heading),sy0=horizon-F*sunDir[1];
-  if(sx0>-F&&sx0<W+F&&sy0>-F){
-   const halo=ctx.createRadialGradient(sx0,sy0,0,sx0,sy0,F*.85);
-   halo.addColorStop(0,'#fffffa');halo.addColorStop(.034,'#fffef0');halo.addColorStop(.045,'#ffeed7ca');
-   halo.addColorStop(.2,warm?'#ffbd7d88':'#ffefd945');halo.addColorStop(1,'#ffd6a000');
-   ctx.fillStyle=halo;ctx.fillRect(0,0,W,H)
-  }
-  const sky=panorama(cam.light),skyW=F*tau,skyH=F*.92;
-  const cx=W*.5-(heading/tau+.5)*skyW;
-  for(let x=cx-skyW;x<W;x+=skyW)if(x+skyW>0)ctx.drawImage(sky,x,horizon-.75*skyH,skyW+.8,skyH*sky.height/320);
   function project(a,u=0,v=0){
    const x=a[0]-eye[0],y=a[1]-eye[1],z=a[2]-eye[2];
    let depth=x*aim[0]+y*aim[1]+z*aim[2],inv=1/Math.max(depth,.16);
    return [W*.5+F*inv*(x*right[0]+y*right[1]+z*right[2]),H*.5-F*inv*(x*top[0]+y*top[1]+z*top[2]),inv,u*inv,v*inv,depth]
   }
-  pix.fill(0);zs.fill(0);
-  const fogR=warm?244:161,fogG=warm?181:193,fogB=warm?137:216;
+  zs.fill(0);
+  const toward=dot3(sunDir,aim);
+  const glow=smooth(.15,.92,toward);
+  const fogR=warm?204+40*glow:121+50*glow,fogG=warm?154+31*glow:162+35*glow,fogB=warm?143+18*glow:195+21*glow;
   const canopy=1-smooth(3330,3640,eye[1]);
   const lateral=dot3(current.right,sunDir),sunSlope=lim(lateral*1.4,-1,1);
   const rayX=Math.round(dot3(aim,current.right)),rayS=Math.round(dot3(aim,current.d));
@@ -520,7 +628,7 @@ async function makeLite(canvas,assets,carURL){
      if(terrain){
       const macro=field[((s*3&511)<<9)+(fx*3&511)];
       const chips=filtered[pixels+(s*23*texScale&wrap)*tile+(fx*23*texScale&wrap)];
-      const shade=macro*43+chips*Math.min(.66-.33*canopy,52*iz);
+      const shade=macro*Math.min(38,3100*iz)+chips*Math.min(.54-.21*canopy,26*iz);
       red=a[6]*t+b[6]*u+c[6]*v+shade;
       green=a[7]*t+b[7]*u+c[7]*v+shade;
       blue=a[8]*t+b[8]*u+c[8]*v+shade*.86
@@ -691,10 +799,10 @@ async function makeLite(canvas,assets,carURL){
    prev={row,xs}
   }
   for(let k=lo;k<hi;k+=2){
-   const {r,foliage,sprouts}=station(k),close=gravel&&Math.abs(k-car.s)<15;
+   const cell=station(k),{r,foliage}=cell,close=gravel&&Math.abs(k-car.s)<15;
    section(k,r,close);
    if(close)for(let j=1;j<2*alongGrid;j++)section(k+j/alongGrid,road(k+j/alongGrid),true);
-   if(Math.abs(k-car.s)<70)for(let [pt,size,type,idx] of sprouts){
+   if(Math.abs(k-car.s)<70)for(let [pt,size,type,idx] of (cell.sprouts??=grass(k,r))){
     const z=project(pt),h=size*F*z[2];
     if(h>1.9&&z[5]>.45&&z[0]>-h&&z[0]<W+h&&z[1]>=0&&z[1]-h<H)items.push([z,h,type,idx])
    }
@@ -728,14 +836,25 @@ async function makeLite(canvas,assets,carURL){
   }
   // Camera-facing rings sample the same elevation model as the 3D renderer.
   prev=null;const cols=32;
-  for(let d=1.35;d<3060;d=d*1.19+1.8){
+  for(let d=1.35;d<3460;d=d*1.19+1.8){
    let row=[];
    for(let i=0;i<=cols;i++){
-    let dx=(2*i/cols-1)*d*W/F,xx=eye[0]+right[2]*d+right[0]*dx,zz=eye[2]-right[0]*d+right[2]*dx;
-    let yy=(d<250?ground(xx,zz)-.21:dem(xx,zz)),q=project([xx,yy,zz],xx,zz);const hill=lim((dem(xx-5,zz+4)-dem(xx+5,zz-4))*.073,-1,1);
-    const n=valnoise(xx*.055,zz*.055),stone=lim((yy-3390)*.0045+.46*Math.abs(hill));
-    const light=.48+.7*n+.54*hill,snow=149*smooth(3960,4345,yy+155*(n-.5))*(1-Math.abs(hill));
-    q[6]=(73+99*stone)*light+snow;q[7]=(91+50*stone)*light+snow;q[8]=(46+71*stone)*light+snow;
+    const t=2*i/cols-1,dx=(.62+.38*t*t)*t*d*W/F;
+    const xx=eye[0]+right[2]*d+right[0]*dx,zz=eye[2]-right[0]*d+right[2]*dx;
+    const yy=d<250?ground(xx,zz)-.21:dem(xx,zz),q=project([xx,yy,zz],xx,zz);
+    // Broad swales keep rusty tundra above the last stands of pine.
+    // Gradually widen the DEM light sample so distant faces remain stable.
+    const reach=6+d*.019,sx=reach*sunDir[0],sz=reach*sunDir[2];
+    const slope=lim((dem(xx-sx,zz-sz)-dem(xx+sx,zz+sz))/(2*reach),-.85,.85);
+    const wet=valnoise(xx*.022,zz*.022),patch=d>520?.5:valnoise(xx*.11,zz*.11);
+    const forest=1-smooth(3340,3700,yy-96*(wet-.5));
+    const soil=smooth(3560,4100,yy+268*(.53-wet)+391*Math.abs(slope));
+    const tint=lerp(.78+.32*patch+.19*(wet-.46),.94,smooth(60,520,d));
+    const lit=tint*lim(.81+.25*sunDir[1]+.88*slope,.37,1.22);
+    const stone=soil*(1-forest);
+    q[6]=(139-73*forest+40*stone)*lit*(warm?1.11:1);
+    q[7]=(127-44*forest+13*stone)*lit;
+    q[8]=(75-31*forest+36*stone)*lit*(warm?.89:1)+15*lim(1.1-lit);
     row.push(q);
     if(prev&&i){
      const color=1;
@@ -744,6 +863,7 @@ async function makeLite(canvas,assets,carURL){
    }
    prev=row
   }
+  drawSky(cam.light,sunDir,eye,aim,right,top,F);
   soft.putImageData(image,0,0);ctx.drawImage(layer,0,0);
   items.sort((a,b)=>b[0][5]-a[0][5]);
   function line(x,y,a,b,c,w){
@@ -764,11 +884,22 @@ async function makeLite(canvas,assets,carURL){
    if(type>=0&&type<4){
     if(z<88){ctx.fillStyle='rgba(21,27,14,.26)';ctx.beginPath();ctx.ellipse(x+.024*h,y-.022*h,h*.138,h*.023,-.07,0,tau);ctx.fill()}
     const lod=lim(Math.round(Math.log2(768*shrink/h)),0,5);
-    ctx.drawImage(trees[type][lod],x-h*.25,y-h,h*.5,h);count++}
+    ctx.drawImage(trees[type][lod],x-h*.25,y-h,h*.5,h);count++;
+    const rim=glow*smooth(55,20,z);
+    if(rim>.02){
+     ctx.globalAlpha=rim*(warm?.65:.47);
+     ctx.drawImage(needles[type],x-h*.25,y-h,h*.5,h)
+    }
+   }
    else if(type<0){
     ctx.drawImage(stones[side],x-h*.94,y-h*.86,h*1.88,h*1.27);
    }else if(type===8){
-    ctx.drawImage(tufts[side],x-.71*h,y-.92*h,h*1.4,h)
+    ctx.globalAlpha=smooth(2,7,h)*smooth(65,42,z)*(.96-.2*canopy);
+    ctx.drawImage(tufts[side],x-.71*h,y-.92*h,h*1.4,h);
+    if(glow>.08&&h>8){
+     ctx.globalAlpha*=glow*.41;
+     ctx.drawImage(grassTips[side],x-.71*h,y-.92*h,h*1.4,h)
+    }
    }else if(type===4){
     line(x,y,x,y-h*.88,'#e6e4d9',h*.123);line(x,y-h*.63,x,y-h*.91,'#fd571d',h*.135)
    }else if(type===5){

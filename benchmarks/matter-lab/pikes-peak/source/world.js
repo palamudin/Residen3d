@@ -575,7 +575,11 @@ function worldData(){
  const rand=mountainRandom();
  const meshes=[],plants=[],blocks=[];
  let attachment=0;
- const vert=(a,p,n,t,u,v,k)=>{let i=a.length/10;a.push(...p,...n,t,u,v,k+64*attachment);return i};
+ const vert=(a,p,n,t,u,v,k)=>{
+  const i=a.length/10;
+  a.push(p[0],p[1],p[2],n[0],n[1],n[2],t,u,v,k+64*attachment);
+  return i
+ };
  function box(a,id,p,R,U,F,col,kind=3){
   const axes=[R,U,F];for(let i=0;i<3;i++)for(let s of [-1,1]){
    let axis=Vmul(axes[i],s),center=Vadd(p,axis),b=axes[(i+1)%3],c=axes[(i+2)%3],l=a.length/10;
@@ -587,7 +591,15 @@ function worldData(){
   if(a.length)meshes.push({buf:new Float32Array(a),ind:new Uint32Array(id),x,y,z,r,cat})
  }
  // Static LOD terrain patches. Split border triangles wherever a finer neighbour needs a shared vertex.
- const step=scatterStep;
+ // Terrain and understory sample the same 64 m cell resolution. A tuft
+ // needs a triangle lookup, not another nearest-road search for its LOD.
+ const cellStep=new Map();
+ function step(x,z){
+  const key=key64(x,z);
+  let q=cellStep.get(key);
+  if(!q){q=scatterStep(x,z);cellStep.set(key,q)}
+  return q
+ }
  for(let Z=-1536;Z<11520;Z+=256)for(let X=-5632;X<1792;X+=256){
   let a=[],id=[];
   let center=dem(X+128,Z+128),nearPatch=false;
@@ -675,7 +687,27 @@ function worldData(){
   const p=[[-1,-1,-.71],[.91,-1,-1],[.94,-1,.66],[-.68,-1,.96],[-.62,.8,-.48],[.82,.41,-.25],[-.18,1,.64]];
   return [[0,1,2,3],[4,6,5],[0,4,5],[0,5,1],[1,5,2],[2,5,6],[2,6,3],[3,6,4],[3,4,0]].map(f=>f.map(i=>p[i]))
  })();
+ // Keep a sparse footprint of exposed granite while seeding the ground cover.
+ // The shorter radius leaves pockets along the sunken sides of each shard.
+ const outcrops=new Map();
+ function rockFootprint(x,z,r){
+  if(r<.22)return;
+  r*=.76;
+  for(let i=Math.floor((x-r)/4);i<=Math.floor((x+r)/4);i++)
+   for(let j=Math.floor((z-r)/4);j<=Math.floor((z+r)/4);j++){
+    const key=i*8192+j;
+    if(!outcrops.has(key))outcrops.set(key,[]);
+    outcrops.get(key).push(x,z,r*r)
+   }
+ }
+ function onRock(x,z){
+  const list=outcrops.get(Math.floor(x/4)*8192+Math.floor(z/4));
+  if(list)for(let i=0;i<list.length;i+=3)
+   if((x-list[i])**2+(z-list[i+1])**2<list[i+2])return true;
+  return false
+ }
  function shard(a,id,x,z,radius,heading,tone,warm){
+  rockFootprint(x,z,radius);
   const [height,gx,gz]=footing(x,z);
   const c=Math.cos(heading),s=Math.sin(heading);
   const w=radius,d=radius*(.46+.48*rand()),h=radius*(.39+.62*rand());
@@ -767,37 +799,117 @@ function worldData(){
  }
  // Cache shared terrain corners when placing clusters. The DEM alone can
  // differ from a rendered triangle by several blade lengths on a steep bank.
- const roots=new Map();
+ const roots=new Map(),beds=new Map();
  function floorAt(x,z){
   const key=x*16384+z;
   if(!roots.has(key))roots.set(key,ground(x,z));
   return roots.get(key)
  }
- function tuft(fol,x,z,ne,size,seed,pair,turn,sage=false){
-  const span=ne[0];
-  if(span<(sage?6.93:5.38))return;
-  const foot=footing(x,z,floorAt),slope=foot[1]**2+foot[2]**2;
-  if(slope>1.86-.93*seed)return;
-  let y=foot[0];
+ // Retain the same eight floats per card. A cell stays compact even on a
+ // switchback where route stations on opposite sides of a slope are adjacent.
+ function sprig(x,z,ne,foot,h,seed,dry,kind,turn,count){
+  const span=ne[0],slope=foot[1]**2+foot[2]**2;
+  if(span<(kind===8?8.25:kind===6?6.92:5.43)||h<.082||slope>1.66-.65*seed||onRock(x,z))return;
+  let y=foot[0],grade=0;
+  if(kind===9)grade=Math.cos(tau*turn)*foot[1]+Math.sin(tau*turn)*foot[2];
   if(span<7.22){
    // Match the shoulder strip, including its irregular crest.
    const k=2*Math.floor(ne[2]/2),side=ne[3]>0?1:-1;
    const top=lerp(bermCrest(k,side),bermCrest(k+2,side),(ne[2]-k)/2);
    const lip=span<5.95?.14*(span-5.95)/.62:span<6.35?top*(span-5.95)/.4:
               lerp(top,-.4,(span-6.35)/.87);
-   y=Math.max(y,ne[1]+lip-.012*span)
+   const shoulder=ne[1]+lip-.012*span;
+   if(kind===9&&shoulder>y){
+    const r=road(ne[2]),crossSlope=(span<5.95 ? .14/.62 : span<6.35 ? top/.4 : (-.4-top)/.87)-.012;
+    const delta=tau*turn-r.heading;
+    grade=(r.bank+crossSlope*side)*Math.cos(delta)-r.grade*Math.sin(delta)
+   }
+   y=Math.max(y,shoulder)
   }
-  const wet=valnoise(x*.15,z*.15),patch=valnoise(x*.49,z*.49);
-  const alpine=smooth(3350,3850,y);
-  if(pair>.37+.64*wet+.26*patch-.48*alpine)return;
-  const dryness=lim(.64-.62*wet+.56*alpine+.48*(seed-.46)+.22*slope);
-  const h=size*(.62+.44*patch+.17*wet)*(1-.47*alpine);
-  // Tangled fans grow at fixed headings. A neighbouring fan is shorter,
-  // offset round the same root, with its own branch shape.
-  const n=sage?3:pair<.23+.55*patch?2:1;
-  for(let i=0;i<n;i++){
-   const phase=(seed+i*.382)%1,angle=tau*turn+i*(PI/n+.34*(seed-.5));
-   fol.push(x,y-.021,z,h*(i ? .74+.21*phase : 1),phase,dryness,sage?6:4,angle)
+  const key=Math.floor(x/40)*4096+Math.floor(z/40);
+  let bed=beds.get(key);
+  if(!bed){bed={chunks:[],used:0};beds.set(key,bed)}
+  // Sink the root mat on steep ground so its outer blades meet the hillside.
+  y-=.012+h*(.015+.064*Math.sqrt(slope));
+  for(let i=0;i<count;i++){
+   const phase=(seed+i*.382)%1,angle=tau*turn+i*(PI/count+.32*(seed-.5));
+   const offset=bed.used&511;
+   if(!offset)bed.chunks.push(new Float32Array(512));
+   const a=bed.chunks[bed.chunks.length-1];
+   a[offset]=x;a[offset+1]=y;a[offset+2]=z;
+   a[offset+3]=h*(i&&kind!==8 ? .73+.22*phase : 1);
+   a[offset+4]=phase;a[offset+5]=dry;
+   // Wide strips carry their signed grade in the species' fractional bits.
+   a[offset+6]=kind===9?9.5+.25*lim(grade,-1.9,1.9):kind;
+   a[offset+7]=angle;
+   bed.used+=8
+  }
+ }
+ // Pikes Peak goes from dry montane forest through spruce, stunted conifers
+ // and short sedge mats to mainly bare talus. South-facing slopes lose water
+ // faster (world +Z points south). Use independent scales for drainage, scree
+ // and the close, irregular edges of each clump. No camera or clock input.
+ function tuft(x,z,ne,size,seed,pair,turn,wood=false,shade=0){
+  const span=ne[0];
+  if(span<5.43||size<.09)return;
+  const foot=footing(x,z,floorAt),y=foot[0],slope=foot[1]**2+foot[2]**2;
+  if(slope>1.66)return;
+  const patch=valnoise(x*.47,z*.47),wash=valnoise(x*.059,z*.059);
+  const wet=lim(.64*wash+.36*valnoise(x*.18,z*.18)+.22*foot[2]+.15*shade-.14*slope);
+  const treeline=smooth(3340,3600,y+110*(.5-wash));
+  const scree=smooth(3600,4250,y+155*(valnoise(x*.042,z*.042)-.5));
+  const verge=smooth(5.39,6.25,span);
+  const density=(.16+.81*wet+.31*patch+.13*shade)*(.31+.69*verge)*(1-.96*scree);
+  if(pair>density||onRock(x,z))return;
+  const dry=lim(.79-.82*wet+.34*treeline+.25*scree+.28*(seed-.5)+.15*slope-.1*shade);
+  const id=Math.floor(seed*2147483647),roll=hash01(id,31);
+  const alpine=treeline>hash01(id,39);
+  const kind=alpine?5:wood?(shade&&span>8.25&&roll<.23?8:6):4;
+  const height=(.55+.36*patch+.34*wet)*(.66+.34*verge);
+  const h=kind===8?(.62+1.23*seed)*height:kind===5?(.112+.245*size)*height*(1-.33*scree):
+          size*height*(kind===6?1.13:.88);
+  sprig(x,z,ne,foot,h,seed,dry,kind,turn,kind>=6?3:2);
+  // An irregular skirt of shorter tufts and occasional flowering stems.
+  // Each satellite samples its own triangle (including the berm), rather
+  // than sharing one floating horizontal plane across a road cut.
+  const n=Math.floor(.56+1.43*patch+1.47*wet+.72*shade+hash01(id,43));
+  const bloom=wet>.51&&shade<.75&&scree<.48&&valnoise(x*.24+17,z*.24)>.71;
+  for(let j=0;j<n;j++){
+   const t=turn+j*.381966+.14*hash01(id,j),angle=t*tau;
+   const radius=(.21+.41*hash01(id,7+j))*(1+.35*j)*(kind>=6?1.58:.9);
+   const u=x+Math.cos(angle)*radius,v=z+Math.sin(angle)*radius;
+   // Beyond the berm only the distance threshold matters. A satellite
+   // cannot be closer to any section of road than span minus its radius.
+   const edge=span-radius>7.22?ne:nearest(u,v,true);
+   if(edge[0]<5.43)continue;
+   const p=hash01(id,17+j),flower=bloom&&p>.78;
+   const scale=flower ? .32+.27*p : (alpine ? .16 : .24)+.13*patch;
+   const small=scale*(.51+.54*p)*(1-.31*treeline)*smooth(5.28,5.86,edge[0]);
+   sprig(u,v,edge,footing(u,v,floorAt),small,p,lim(dry+.22*(p-.5)),flower?7:alpine?5:4,
+     t+.11,p<.36||flower?2:1)
+  }
+ }
+ // Connected strips of fine blades fill the forest verge between the
+ // individual bunches. Breaks follow runoff and exposed cuts over metres
+ // rather than tossing a separate coin for each blade.
+ function verge(k,side){
+  const r=road(k),low=1-smooth(3380,3790,r.p[1]);
+  if(!low)return;
+  const wash=valnoise(k*.067,side*8.05);
+  const vigor=low*smooth(.065,.44,wash+.11*valnoise(k*.26,side*11.2));
+  if(vigor<.04)return;
+  const id=(k+83)*side;
+  for(let j=0;j<7;j++){
+   const seed=hash01(id,69+j),edge=j<4;
+   if(hash01(id,83+j)>vigor*(j===0 ? .64 : edge ? 1.13 : .91))continue;
+   const span=edge ? 5.58+j*.255+.22*(seed-.5) : 6.7+(j-4)*1.55+seed*1.1;
+   const shift=hash01(id,97+j),lean=(hash01(id,113+j)-.5)*(edge ? .56 : 1.9);
+   const x=r.p[0]+r.right[0]*side*span+r.d[0]*shift,z=r.p[2]+r.right[2]*side*span+r.d[2]*shift;
+   const ne=nearest(x,z,true),foot=footing(x,z,floorAt);
+   const wet=lim(.57*wash+.43*valnoise(x*.34,z*.34)+.15*foot[2]);
+   const dry=lim(.68-.66*wet+.26*(1-low)+.13*(seed-.5));
+   const h=(.17+.22*wet+.17*hash01(id,129+j))*(j===0 ? .65 : 1)*(.54+.46*low);
+   sprig(x,z,ne,foot,h,seed,dry,9,(r.heading-PI*.5+lean)/tau,1)
   }
  }
  function grove(fol,patches){
@@ -813,7 +925,7 @@ function worldData(){
     const u=X+Math.cos(angle)*r,v=Z+Math.sin(angle)*r;
     const seed=hash01(root+i,salt+13),sage=i<2||seed>.69;
     const reach=(sage?scale:.61)*(.61+.39*seed)*(1-i*.045);
-    tuft(fol,u,v,nearest(u,v,true),reach,seed,hash01(root+i,salt-7),angle/tau,sage)
+    fol.push([u,v,nearest(u,v,true),reach,seed,hash01(root+i,salt-7),angle/tau,sage,.63+.37*wet])
    }
   }
  }
@@ -908,12 +1020,17 @@ function worldData(){
       }
      }
     }
-    if(r.p[1]<3840)for(let h=0;h<5;h++){
-     const u=sign*(5.28+rand()**1.8*8.4),q=at(road(k+rand()),u),ne=nearest(q[0],q[2],true);
+    // Above the old cutoff use a separate stream so granite placement and
+    // all collision anchors remain identical below and above treeline.
+    const high=r.p[1]>=3840;
+    if(r.p[1]<4260)for(let h=0;h<5;h++){
+     let serial=h*8;
+     const draw=high?()=>hash01((k+61)*sign,serial++):rand;
+     const u=sign*(5.28+draw()**1.8*8.4),q=at(road(k+draw()),u),ne=nearest(q[0],q[2],true);
      if(ne[0]>5.25){
-      const size=.21+rand()**2*.74,seed=rand(),pair=rand(),turn=rand();
+      const size=.21+draw()**2*.74,seed=draw(),pair=draw(),turn=draw();
       const sage=ne[0]>7.1&&size>.56&&seed>.68;
-      tuft(fol,q[0],q[2],ne,size*smooth(5.23,5.8,ne[0]),seed,pair,turn,sage)
+      fol.push([q[0],q[2],ne,size*smooth(5.23,5.8,ne[0]),seed,pair,turn,sage])
      }
     }
    }
@@ -932,7 +1049,24 @@ function worldData(){
     attachment=0;
   }
   storeMesh(a,id,...r0.p,66,1);meshes.at(-1).start=s;storeMesh(bits,bidx,...r0.p,112,2);
-  if(fol.length)blocks.push({buf:new Float32Array(fol),x:r0.p[0],y:r0.p[1],z:r0.p[2],r:105});
+  for(const seed of fol)tuft(...seed);
+  if(r0.p[1]<3810)for(let k=s;k<s+96;k++){verge(k,-1);verge(k,1)}
+  roots.clear()
+ }
+ // Tight three-dimensional bounds matter at hairpins. Include the tallest
+ // card, its full horizontal spread and its wind excursion in the sphere.
+ for(const bed of beds.values()){
+  const buf=new Float32Array(bed.used);
+  for(let i=0;i<bed.chunks.length;i++)buf.set(bed.chunks[i].subarray(0,bed.used-i*512),i*512);
+  bed.chunks.length=0;
+  let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+  for(let i=0;i<buf.length;i+=8){
+   x0=Math.min(x0,buf[i]);x1=Math.max(x1,buf[i]);
+   y0=Math.min(y0,buf[i+1]);y1=Math.max(y1,buf[i+1]+buf[i+3]);
+   z0=Math.min(z0,buf[i+2]);z1=Math.max(z1,buf[i+2])
+  }
+  const x=(x0+x1)*.5,y=(y0+y1)*.5,z=(z0+z1)*.5;
+  blocks.push({buf,x,y,z,r:Math.hypot(x-x0,y-y0,z-z0)+3})
  }
  return {meshes,plants,blocks}
 }

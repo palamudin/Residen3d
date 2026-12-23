@@ -1,12 +1,42 @@
-# Pikes Peak · Surface Shift 12
+# Pikes Peak · Surface Shift 13
 
-**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.74 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
+**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.77 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
 
 Open the downloaded file in a WebGPU browser and select **Quick Drive**. To host it yourself, serve this one file over HTTPS. It includes the car, road, renderer and sound. Click or press a key to enable audio.
 
 Drive the Virek 218 HT15 from the start line to the summit or from the summit down to the base. Turn back anywhere along the way. Tap **Ctrl** at any point. The road, grip, steering response, rolling resistance, suspension inputs, tyre sounds and debris change on the next update. The car keeps its speed, gear, steering, damage and position. Gravel tracks stay across surface changes, restarts, recovery and subsequent visits in the same browser. This edition uses an independent, inspectable JavaScript rigid-body model. No proprietary Tarmac drivechain or crash solver is included.
 
 Select **Quick Drive** to start Free Drive immediately at the base. **Course** opens the map. **Settings** collects car setup, camera, sound, HUD, track backups and graphics. **Benchmark** opens the automated run and **Telemetry** shows the car state. Press **Esc** while driving for the pause menu. Choose **Main menu** to return to the title. URLs with test options still open directly. Append `&menu` to open the title with those options applied. The Telemetry tab shows wheel loads and contact patches at the instant you paused.
+
+## Photo comparisons
+
+Each pair uses the same route position, lighting preset, camera and 60° vertical field of view at 1280 × 720. Open an image for the full frame. The photographs are references for lighting and materials. They cover different viewpoints, seasons and exposures.
+
+| Surface Shift 12 | Surface Shift 13 | Photo and comparison |
+|---|---|---|
+| ![Previous upper road](views/upper-road-12.jpg) | ![New upper road](views/upper-road-13.jpg) | **High sun, 17,500 m** · [Pikes Peak Highway](https://www.roadtrippin.fr/colorado/pikes-peak/photo-pikes-peak.php). The sky has a deeper blue overhead. Warm granite breaks up the slope where the older build showed bright stripes. |
+| ![Previous forest](views/forest-12.jpg) | ![New forest](views/forest-13.jpg) | **Morning, 350 m** · [Road Biking Colorado](https://www.roadbikingcolorado.com/post/pikes-peak-highway-the-hardest-paved-climb-in-the-united-states). Look for dark gaps inside each pine and lighter needles at the outside of the crown. The real stand shows more variation in tree shapes. |
+| ![Previous verge](views/verge-12.jpg) | ![New verge](views/verge-13.jpg) | **Morning, 2,170 m** · [Pikes Peak Sunrise](https://fstoppers.com/media/1050448) by Ron Graham-Becker. Grass now follows the slope beyond the gravel shoulder, especially below the left rail. The photograph has more continuous cover around the bend. |
+| ![Previous low sun](views/low-sun-12.jpg) | ![New low sun](views/low-sun-13.jpg) | **Golden hour, 6,300 m** · [Pikes Peak in low light](https://fstoppers.com/media/1050448) and [forest backlight](https://unsplash.com/photos/sun-rays-coming-through-trees-6YHlHIVROzg). The camera faces more directly into the sun than in the Pikes Peak photograph. The new grade keeps colour around the sun and separates the backlit tips from the forest interior. |
+
+To visit these sections, append one of the following to the page address. Distances are measured along the road from the start. The captures use a moving car on WebGPU with the HUD omitted. The software WebGPU test device used for these images gives no indication of gaming GPU frame rates.
+
+| View | Start options |
+|---|---|
+| Upper road | `?s=17500&tarmac&cam=0&light=2&fov=60&preset=High&sky=1` |
+| Forest | `?s=350&tarmac&cam=0&light=0&fov=60&preset=High&sky=1` |
+| Verge | `?s=2170&tarmac&cam=2&light=0&fov=60&preset=High&sky=1` |
+| Low sun | `?s=6300&tarmac&cam=0&light=1&fov=60&preset=High&sky=1` |
+
+## Light and ground cover
+
+The sun, shadows, mirrors and paint reflections use the same direction. Clouds drift independently of the distant ridges and clear sky. The view changes with altitude, heading and camera pitch.
+
+Grass, sedges, shrubs, wildflowers and saplings grow in patches. A separate strip of blades follows the roadside, thinning across bare rock and at altitude. The WebGPU course has 688,702 ground-cover instances in 994 visibility cells. Their instance data takes about 21 MiB, up from 6 MiB. Generation adds work at startup. Lite uses a simpler projected forest, grass and sky.
+
+Open **Settings → Graphics** on WebGPU. **Colour grade** switches between Alpine and Classic. **Foliage lighting** switches between Transmission and Reflection only. Transmission approximates single scattering through grass and pine needles using thickness, pigment and light direction. Detailed pines and distant impostors share the same lighting model.
+
+Append `&grade=0` for Classic or `&sss=0` for Reflection only. Both controls default to 1. The benchmark resets the sample when either changes and saves `alpine_grade` and `foliage_transmission` in the CSV. These switches isolate two shading changes. The version 12 images above also use the original sky, terrain and vegetation.
 
 ## Free Drive
 
@@ -198,6 +228,8 @@ Open **Esc → Gravel tracks**. The storage indicator reports whether the browse
 * **Lite** shares the road, contact history and handling. It uses a software surface renderer, pre-rendered body angles and projected wheels, with the 3D mesh for damaged cars and inspection. It simplifies the lighting, terrain, vegetation and car. On a device without hardware WebGPU the credit reads Lite. Use `?lite` to request it or `?gpu` to permit a software WebGPU adapter for diagnostics. Press T to see the renderer, any fallback reason and draw cadence.
 
 ## Rebuild and test
+
+Run `node sky-test.cjs` to check the camera rays and four dome layouts. A tightly packed RGBA16F dome readback can be passed as a file argument. Use `node grass-test.cjs` to check the distribution, cell bounds and ground-cover data.
 
 Run `node audio-test.cjs` with Playwright and its Chromium installed, or use `CHROME_BIN` to specify a Chrome executable. The offline render checks stereo balance, surface contrast, cockpit damping, glass, peak levels, pause and mute. The menu test runs both surface orders through the actual game clock with a stubbed renderer. It expects 2,400 intervals at simulated 120 Hz, 600 per leg. Hardware performance must be measured in the game.
 

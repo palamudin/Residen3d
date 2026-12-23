@@ -49,10 +49,17 @@ async function run(q){
   eq(state.cam.graphics.cache,1);eq(state.cam.graphics.rich,+['High','Ultra'].includes(preset));
  }
  const change=(id,v)=>{get(id).value=String(v);get(id).onchange()};
+ eq(state.cam.graphics.grade,1);eq(state.cam.graphics.sss,1);
+ change('colourGrade',0);change('leafLight',0);
+ eq(state.cam.graphics.grade,0);eq(state.cam.graphics.sss,0);
+ eq(state.cam.preset,'Custom');
  change('richDetail',0);change('shadowCache',0);eq(state.cam.preset,'Custom');
  eq(get('shadowSize').value,'8192');
  const conf=JSON.parse(saved['peak-graphics-11']);eq(conf.rich,0);eq(conf.cache,0);
  state=await run('?s=610');eq(state.cam.preset,'Custom');eq(state.cam.graphics.rich,0);eq(state.cam.graphics.cache,0);
+ eq(state.cam.graphics.grade,0);eq(state.cam.graphics.sss,0);
+ state=await run('?s=610&preset=High&grade=0&sss=1');
+ eq(state.cam.graphics.grade,0);eq(state.cam.graphics.sss,1);
  state=await run('?s=610&preset=Ultra&rich=0&cache=1&scale=125');eq(state.cam.preset,'Custom');eq(state.cam.graphics.rich,0);eq(state.cam.graphics.cache,1);eq(state.cam.scale,125);
  state=await run('?s=610&preset=Ultra&cache=9&rich=4&demo');eq(state.cam.preset,'Ultra');eq(state.cam.graphics.cache,1);eq(state.cam.graphics.rich,1);
  let t=performance.now();for(let i=0;i<130;i++)fn(t+=8.4);

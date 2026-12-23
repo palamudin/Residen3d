@@ -13,10 +13,10 @@ function pineRecipes(){
  const {min,max,cos,sin,PI,pow}=Math,r=(lo,hi)=>lo+(hi-lo)*random();
  const forms=[
  // Stem clearance, radius, taper, droop, terminal lift, arch, boughs, colour.
-  [.114,.195,.87,.40,.075,.19,144,.094,.161,.067],
-  [.118,.204,.79,.48,.11,.19,134,.087,.171,.125],
-  [.229,.191,.67,.22,.29,.25,109,.138,.189,.073],
-  [.123,.169,.84,.56,.13,.10,151,.091,.167,.098]
+  [.134,.190,.87,.40,.075,.19,144,.054,.096,.042],
+  [.153,.199,.79,.48,.11,.19,134,.051,.091,.066],
+  [.257,.189,.67,.22,.29,.25,109,.081,.114,.043],
+  [.123,.159,.84,.56,.13,.10,151,.041,.078,.046]
  ];
  const parts=new Float32Array(variants*capacity*12);
  let maxCount=0;
@@ -46,12 +46,15 @@ function pineRecipes(){
   for(let tier=0;tier<branches;){
    const n=min(branches-tier,4+Math.floor(3*random())),phase=2*PI*random();
    // Break up the otherwise even cone with shorter, shaded tiers.
-   const tierScale=.73+.27*Math.sin(phase*4.17+tier*.43)**2;
+   const tierScale=.62+.38*Math.sin(phase*4.17+tier*.43)**2;
    for(let i=0;i<n;i++){
     const t=(tier+n*(.38+.19*(i+.5)/n+.09*random()))/branches;
     const theta=phase+((i%2)*Math.ceil(n/2)+(i>>1))*2*PI/n+r(-.11,.11);
     const y=base+(height-base)*t+r(-.009,.009)*(1-t),s=stem(y);
-    const reach=width*pow(1-t,taper)*tierScale*r(.8,1.19)*(random()<.12?.68:1)+.005;
+    // The leeward half carries longer asymmetric tiers. Correlate a few
+    // whorls at a time so the outline breaks up even in the distant atlas.
+    const shelter=.92+.08*sin(theta+type*2.17+t*9);
+    const reach=width*pow(1-t,taper)*tierScale*r(.79,1.21)*(random()<.17?.54:1)*shelter+.005;
     const slope=droop+r(-.11,.12)-t*.47,curve=lift+r(-.047,.13),curl=r(-.18,.18);
     const dx=cos(theta),dz=sin(theta);
     const at=(u,side=0,up=0)=>{
@@ -71,9 +74,9 @@ function pineRecipes(){
      const side=leader?r(-.08,.08):r(.15,.34)*(j%2?1:-1)*(1-.55*f);
      const point=at(leader?1.035+r(0,.078):min(.98,u+r(.27,.41)),side,
       leader?r(.006,.07):r(-.128,.062)-Math.abs(side)*droop*.42);
-     const radius=min(.025,.0046+reach*.125)*r(.78,1.20)*(1-f*.17);
+     const radius=min(.022,.0036+reach*.114)*r(.67,1.22)*(1-f*.22);
      const socket=knuckle.map((v,k)=>u<.58?s[k]+(v-s[k])*u/.58:v+(tip[k]-v)*(u-.58)/.405);
-     emit(socket,point,radius,radius*.83,green,rim*r(.76,1.15)*(.68+.18*t+.24*f),Math.floor(random()*8))
+     emit(socket,point,radius,radius*.64,green,rim*r(.74,1.22)*(.69+.15*t+.22*f),Math.floor(random()*8))
     }
    }
    tier+=n

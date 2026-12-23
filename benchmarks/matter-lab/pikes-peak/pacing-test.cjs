@@ -4,6 +4,7 @@ let now=100;
 const pace=new Function('performance',fs.readFileSync(__dirname+'/source/pacing.js','utf8')+';return drivePacing()')({now:()=>now+2});
 let w=1920,gravel=true;
 const cam={mode:3,light:1,air:2,scale:150,preset:'Custom',graphics:{shadow:4096,trees:3,sky:2,road:2,light:2,post:2,fog:1,mirror:2,cache:1,rich:1}};
+Object.assign(cam.graphics,{grade:1,sss:0});
 function send(dt=10,held=false){
  now+=dt;
  const row=pace.next(now,.5,1,held);
@@ -52,6 +53,8 @@ assert(rows.every(row=>row.length===rows[0].length));
 assert.deepEqual(rows.at(-1).slice(1,10),['WebGPU','Gravel','1920','1080','345','23','3','1','2']);
 for(const [k,v] of Object.entries({roll_deg:2,lateral_g:1,rack_deg:10,tyres_grounded:4,fl_N:2400,rr_N:3800,vertical_fov_deg:66}))assert.equal(+rows.at(-1)[rows[0].indexOf(k)],v);
 assert.equal(rows.at(-1)[rows[0].indexOf('preset')],'Custom');
+assert.equal(rows.at(-1)[rows[0].indexOf('alpine_grade')],'1');
+assert.equal(rows.at(-1)[rows[0].indexOf('foliage_transmission')],'0');
 for(const [k,v] of Object.entries({shadow_cache:1,rich_detail:1,shadow_area:.25,shadow_update:2,sdf_parts:22222,prior_in_flight:1,raf_start_offset_ms:.42,gpu_vehicle_shadow_ms:.15,gpu_bounce_ms:.43}))assert.equal(+rows.at(-1)[rows[0].indexOf(k)],v,k);
 const index=rows[0].indexOf('completion_callback_ms');
 assert.equal(rows.at(-1)[index],'');
@@ -72,7 +75,7 @@ pace.stop();cam.air=0;send();assert.equal(pace.report().count,0);
 for(const field of Object.keys(cam.graphics)){
  for(let i=0;i<120;i++)send();
  assert(pace.report().count>0);
- cam.graphics[field]=field==='shadow'?8192:0;
+ cam.graphics[field]=field==='shadow'?8192:cam.graphics[field]===0?1:0;
  send();assert.equal(pace.report().count,0,'Stale timing after '+field+' changed');
 }
 // A scheduled switch happens before physics, even if this RAF ends up

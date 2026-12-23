@@ -30,7 +30,7 @@ for(const cut of [
  ()=>cam.rear=true,()=>cam.rear=false,()=>cam.mode=7,()=>cam.light=2,
  ()=>frame[47]=1,()=>frame[110]=0.5,()=>frame[39]=.68,()=>frame[35]+=.5,
  ()=>frame[35]=0,()=>frame[32]+=5,()=>frame[36]*=-1,
- ()=>cam.inspect=true,()=>cam.section=1,()=>camera.reset()
+ ()=>cam.inspect=true,()=>cam.section=1,()=>frame[155]=1,()=>camera.reset()
 ]){
  cut();assert.equal(camera.step(frame,cam)[12],0);assert(camera.step(frame,cam)[12]>0)
 }
@@ -73,6 +73,6 @@ async function lifecycle(){
  frame[148]=0;const count=draws;
  assert.equal(draw().target,bindings[8]);assert.equal(draws,count);assert.equal(created,destroyed);
  frame[148]=1;draw();assert.equal(trust,0);assert.equal(draws,count+1);
- console.log('Diffuse history reprojection, 14 camera cuts, texture reuse, resizing and quality switches passed.')
+ console.log('Diffuse history reprojection, camera cuts, transmission, texture reuse, resizing and quality switches passed.')
 }
 lifecycle().catch(e=>{console.error(e);process.exitCode=1})

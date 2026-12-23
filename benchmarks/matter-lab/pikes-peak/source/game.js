@@ -262,7 +262,7 @@
  };
  $('exportRun').onclick=()=>{
    const url=URL.createObjectURL(new Blob([pace.csv()],{type:'text/csv'})),a=document.createElement('a');
-   a.href=url;a.download='Pikes-Peak-12-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+   a.href=url;a.download='Pikes-Peak-13-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
  };
  // Menu changes are event-driven. Driving frames never build tables or charts.
  const menuTabs=['tabDrive','tabSetup','tabGraphics','tele','tabTelemetry'];
@@ -658,9 +658,10 @@
  // Presets keep output scale independent for comparisons at the same resolution.
  const choices={shadow:'shadowSize',trees:'treeDetail',sky:'skySize',road:'roadDetail',light:'lightSamples',
    post:'postSamples',fog:'fogSteps',mirror:'mirrorSize',air:'airQuality',scale:'quality',cache:'shadowCache',rich:'richDetail'};
- const tiers=[0,1,2,3],allowed={shadow:[1024,2048,4096,8192],air:[0,1,2],scale:[67,83,100,125,150,175,200],cache:[0,1],rich:[0,1]};
+ choices.grade='colourGrade';choices.sss='leafLight';
+ const tiers=[0,1,2,3],allowed={shadow:[1024,2048,4096,8192],air:[0,1,2],scale:[67,83,100,125,150,175,200],cache:[0,1],rich:[0,1],grade:[0,1],sss:[0,1]};
  const modes=['Low','07','High','Ultra'].map((name,i)=>({
-  name,values:{shadow:allowed.shadow[i],trees:i===1?0:i,sky:i,road:i,light:i,post:i,fog:i,mirror:i,air:i===3?2:1,cache:1,rich:+(i>=2)}
+  name,values:{shadow:allowed.shadow[i],trees:i===1?0:i,sky:i,road:i,light:i,post:i,fog:i,mirror:i,air:i===3?2:1,cache:1,rich:+(i>=2),grade:1,sss:1}
  }));
  function refreshSettings(){
    pace.reset();redraw=true;
@@ -687,7 +688,7 @@
    $('fogSteps').disabled=air===0;
    label('graphicsName',cam.preset+' · '+percent+'%'+(hasGPU?' · '+detail.shadow+'²':''));
    label('graphicsNote',hasGPU?
-    'Presets keep your render scale. Enhanced adds reflected light, forest shafts, canopy reflections, contact shadows and dust lighting.'+
+    'Presets keep your render scale. Alpine softens bright highlights. Transmission lets sunlight through grass and pine needles. Enhanced adds reflected light, shafts, contact shadows and dust lighting.'+
      (detail.shadow===8192?' The 8K shadow map uses 256 MiB.':''):
     'Lite uses adaptive resolution. WebGPU enables the shadow map, procedural pines, volumetric dust and shader controls.');
    if(save){

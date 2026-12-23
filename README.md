@@ -26,7 +26,7 @@ Select **Raster** to see how many cubes the GPU rejects using its depth pyramid.
 
 Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. Choose **Surface studio** for the mineral slab, lava and [PBR map exports](benchmarks/matter-lab/#bake-maps-for-another-renderer). Both views use Residen3d's staging ring and GPU timestamps with a SIMD WebAssembly fallback.
 
-### [Pikes Peak · Surface Shift 12](benchmarks/matter-lab/pikes-peak/)
+### [Pikes Peak · Surface Shift 13](benchmarks/matter-lab/pikes-peak/)
 
 [Download the standalone game](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html) and choose **Quick Drive** to drive the Virek 218 HT15 uphill or downhill. Ctrl switches between tarmac and persistent gravel. Press Z for the cockpit, hold X for the dust plume and press I to inspect damage. Trunks, yielding guardrails, breakaway posts, movable rocks and concrete blocks all respond to impacts. Choose **Benchmark → Run benchmark** for a 20-second drive that switches surfaces every five seconds. The [surface relief lab](benchmarks/matter-lab/relief/) isolates the wheel and material response.
 

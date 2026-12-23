@@ -2,13 +2,13 @@
 // depth differences survive even several kilometres from the origin.
 function bounceCamera(){
  const last=new Float32Array(48),packet=new Float32Array(16);
- let valid=false,phase=0,mode,section,lamp,cameraCut;
+ let valid=false,phase=0,mode,section,lamp,cameraCut,transmission;
  function step(frame,cam){
   const dx=frame[32]-last[32],dy=frame[33]-last[33],dz=frame[34]-last[34];
   const dt=frame[35]-last[35];
   const facing=frame[36]*last[36]+frame[37]*last[37]+frame[38]*last[38];
   const next=cam.rear?8:cam.inspect?9:cam.mode;
-  const hold=valid&&mode===next&&lamp===cam.light&&section===cam.section&&
+  const hold=valid&&mode===next&&lamp===cam.light&&section===cam.section&&transmission===frame[155]&&
    cameraCut===frame[110]&&frame[47]===last[47]&&dx*dx+dy*dy+dz*dz<9&&
    facing>.96&&Math.abs(frame[39]-last[39])<.024&&dt>=0&&dt<.14;
   // Rows 0, 1 and 3 of last frame's perspective projection. The third
@@ -25,7 +25,7 @@ function bounceCamera(){
   packet[14]=Math.cos(phase*2.399963);
   packet[15]=Math.sin(phase*2.399963);
   last.set(frame.subarray(0,48));section=cam.section;lamp=cam.light;
-  mode=next;cameraCut=frame[110];valid=true;
+  mode=next;cameraCut=frame[110];transmission=frame[155];valid=true;
   return packet
  }
  return {step,reset(){valid=false}}

@@ -135,28 +135,9 @@ struct PineHit{@location(0) color:vec4f,@builtin(frag_depth) depth:f32}
  var color=vec3f(0.);
  if(leaf){
   let tip=.28+.72*sat(tex.r);
-  let sky=.32+.68*h;
-  let sun=sat(.32+.83*dot(normal,L)+.21*tex.g);
-  let scatter=pow(sat(dot(ray,L)),4.);
-  let tint=vec3f(.61,.73,.79)+vec3f(.57,.39,.17)*tip;
+  let tint=vec3f(.76,.81,.83)+vec3f(.38,.30,.13)*tip;
   let reflectance=v.paint.rgb*tint*(.22+.99*tex.r)*(.41+.97*tex.g);
-  let gap=v.params.w;
-  let edgeLight=gap*smoothstep(.22,.95,t)*tip;
-  let fill=sky*vec3f(.23,.34,.48)*(.63+.36*air);
-  color=reflectance*(fill+beam*(.09+sun*(.43+.99*gap)+.235*t));
-  color+=vec3f(.042,.057,.022)*edgeLight*shadow*sky;
-  color+=C.beam.rgb*vec3f(.11,.16,.044)*scatter*sky*shadow*(.24+air)*tip;
-  if(C.tune.x>.5){
-   // Backlit needle wax, warm new growth and blue sky in shaded gaps.
-   // The tip mask follows local distance-field relief, even below a pixel.
-   let trans=sat(.24-dot(normal,L))*(.24+.76*gap)*tip*sky;
-   let sheen=sat(dot(reflect(ray,normal),L));
-   let glint=sheen*sheen;
-   let gloss=glint*glint*glint;
-   let wax=.004+.024*gloss*gloss*tex.g;
-   let warm=vec3f(.062,.081,.026)*trans*(.60+scatter)*(.34+.66*tex.r);
-   color+=beam*(warm+wax*air*tip)+reflectance*vec3f(.016,.037,.073)*sky*(1.-shadow);
-  }
+  color=coniferLight(ray,normal,reflectance,h,air,v.params.w,shadow,tip);
  }else{
   let p=surface-v.a.xyz;
   let bark=vec2f(atan2(normal.x,normal.z)*10.8,h*74.+p.y*4.);

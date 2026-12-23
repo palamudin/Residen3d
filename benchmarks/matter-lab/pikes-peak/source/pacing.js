@@ -99,6 +99,7 @@ function drivePacing(){
   if(!scenario||(timed&&!run)||settings.backend!==backend||changed||settings.w!==w||settings.h!==h||
      settings.preset!==preset||settings.dust!==dust||settings.scale!==cam.scale||settings.sun!==cam.light||
      settings.cache!==quality?.cache||settings.rich!==quality?.rich||settings.shadow!==quality?.shadow||
+     settings.grade!==quality?.grade||settings.sss!==quality?.sss||
      settings.trees!==quality?.trees||settings.sky!==quality?.sky||settings.road!==quality?.road||
      settings.light!==quality?.light||settings.post!==quality?.post||settings.fog!==quality?.fog||settings.mirror!==quality?.mirror){
    reset(run,mixed);
@@ -168,9 +169,9 @@ function drivePacing(){
   const header='frame,renderer,surface,width,height,station_m,speed_mps,camera,light,dust_quality,vertical_fov_deg,raf_time_ms,draw_interval_ms,submit_interval_ms,cpu_ms,physics_ticks,raf_callbacks,queue_busy,trees,draws,air_sources,relief_passes,roll_deg,lateral_g,rack_deg,tyres_grounded,fl_N,fr_N,rl_N,rr_N,query,preset,scale_pct,shadow_size,trees_quality,sky_quality,road_quality,lighting_quality,post_quality,fog_quality,mirror_quality,sdf_pines,'+stages.map(k=>'gpu_'+k+'_ms').join(',');
   const {backend,w,h,preset,scale,shadow,trees,sky,road,light,post,fog,mirror}=settings;
   const quality=[preset,scale,shadow,trees,sky,road,light,post,fog,mirror];
-  const extra=',shadow_cache,rich_detail,shadow_update,shadow_area,sdf_parts,prior_in_flight,completion_callback_ms,raf_start_offset_ms,gpu_vehicle_shadow_ms,phase';
+  const extra=',shadow_cache,rich_detail,shadow_update,shadow_area,sdf_parts,prior_in_flight,completion_callback_ms,raf_start_offset_ms,gpu_vehicle_shadow_ms,phase,alpine_grade,foliage_transmission';
   return [header+extra,...rows().map((r,i)=>[i,backend,r.surface,w,h,r.station,r.speed,r.camera,r.light,r.dust,r.fov,r.now,r.interval,r.submit,r.cpu,r.steps,r.raf,r.queued,r.trees,r.draws,r.air,r.passes,r.roll,r.lateral,r.rack,r.grounded,r.fl,r.fr,r.rl,r.rr,r.query,...quality,r.nearTrees,...stages.map(k=>r.gpu?.[k]??''),
-   settings.cache,settings.rich,r.shadowUpdate,r.shadowArea,r.pineParts,r.inFlight,r.queueMs,r.rafOffset,r.gpu?r.vehicleShadow:undefined,r.phase
+   settings.cache,settings.rich,r.shadowUpdate,r.shadowArea,r.pineParts,r.inFlight,r.queueMs,r.rafOffset,r.gpu?r.vehicleShadow:undefined,r.phase,settings.grade,settings.sss
   ].map(v=>typeof v==='number'?Math.round(v*1e5)/1e5:v).join(','))].join('\r\n')
  }
  return {reset,pause,record,next,report,csv,mixedSurface,get mixed(){return run&&mixed},

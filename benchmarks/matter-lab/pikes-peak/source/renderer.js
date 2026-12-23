@@ -642,7 +642,8 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   // backwards, going in-car or orbiting does not invalidate the window.
   const sm=lens(Vadd(p,Vmul(f,12)),Vmul(L,-1),sr,su,1/72,1/72,true);
   const plan=sunPlan(sm,cam.light,shadowSide,g.cache!==0,updateObstacles());
-  frame.set([g.rich??+(g.light>=2),plan.u,plan.v,1/shadowSide,plan.fadeX,plan.fadeY,0,0],148);
+  // sunOffset.zw are shared by the scene, mirror and finishing pass.
+  frame.set([g.rich??+(g.light>=2),plan.u,plan.v,1/shadowSide,plan.fadeX,plan.fadeY,g.grade??1,g.sss??1],148);
   frame.set(vp);frame.set(sm,16);frame.set([...eye,time,...aim,angle,...right,w/h,...top,+gravel,
    ...L,warm?.734:.759, .295,.395,.545,.11,...(warm?[1.56,.784,.38]:[1.35,1.134,.898]),time,
    .16,9,cam.light===2?.79:1,steeringRotation(car),small?0:1,car.x,Math.sin(car.yaw),Math.cos(car.yaw),
