@@ -11,7 +11,7 @@ function send(dt=10,held=false){
  const row=pace.next(now,.5,1,held);
  if(!row)return;
  row.gpu={span:4,scene:2,bounce:.43,meadow:.17};row.query='ok';row.inFlight=1;row.rafOffset=.42;row.vehicleShadow=.15;
- return pace.record(row,now,{s:345,speed:23,roll:Math.PI/90,steer:Math.PI/18,ay:9.81,grounded:4,wheels:[2400,4100,2500,3800].map(load=>({load}))},cam,true,gravel,w,1080,{calls:323,trees:21312,nearTrees:53,passes:4,fov:66,pineParts:22222,shadowUpdate:2,shadowArea:.25,grassDraws:23,blades:now>1000?189426:undefined,blooms:477,cards:4453},14)
+ return pace.record(row,now,{s:345,speed:23,roll:Math.PI/90,steer:Math.PI/18,ay:9.81,grounded:4,wheels:[2400,4100,2500,3800].map(load=>({load}))},cam,true,gravel,w,1080,{calls:323,trees:21312,nearTrees:53,passes:4,fov:66,pineParts:22222,shadowUpdate:2,shadowArea:.25,grassDraws:2,blades:now>1000?189426:undefined,blooms:477,cards:0,shrubs:353},14)
 }
 assert.equal(pace.report().count,0);
 for(let i=0;i<171;i++)send();
@@ -60,7 +60,7 @@ for(const [k,v] of Object.entries({roll_deg:2,lateral_g:1,rack_deg:10,tyres_grou
 assert.equal(rows.at(-1)[rows[0].indexOf('preset')],'Custom');
 assert.equal(rows.at(-1)[rows[0].indexOf('alpine_grade')],'1');
 assert.equal(rows.at(-1)[rows[0].indexOf('foliage_transmission')],'0');
-for(const [k,v] of Object.entries({...quality,grass_draws:23,blades_delayed:189426,blooms_delayed:477,cards:4453,gpu_meadow_ms:.17})){
+for(const [k,v] of Object.entries({...quality,grass_draws:2,blades_delayed:189426,blooms_delayed:477,cards:0,woody_delayed:353,gpu_meadow_ms:.17})){
  assert.equal(+rows.at(-1)[rows[0].indexOf(k)],v,k)
 }
 assert.equal(rows[1][rows[0].indexOf('blades_delayed')],'');

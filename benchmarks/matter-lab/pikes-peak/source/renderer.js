@@ -508,7 +508,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   const patches=[];
   let group,alternate;
   const link=()=>{alternate=null;group=d.createBindGroup({layout:pip.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:bindings[binding]}))})};
-  if(mode!=='post'&&mode!=='wake'&&f!=='cabinFS')link();
+  if(mode!=='post'&&mode!=='wake'&&f!=='cabinFS'&&!ids.includes(50))link();
   return {use(pass,stamp=-1){
    if(stamp>=0){
     if(!patches[stamp])patches[stamp]=d.createBindGroup({layout:pip.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:binding===0?{buffer:stampBuffers[stamp].uniform}:bindings[binding]}))});
@@ -525,11 +525,11 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   make('fullscreen','skyFS',null,'back',[0,1,12]),
   make('shadowGeo',null,geo,'shadow',[0,42]),
   make('treeSilhouette','cutCrown',plant,'shadow',[0,2,29]),
-  make('geo','shade',geo,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,42]),
+  make('geo','shade',geo,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,42,50]),
   make('distantTree','shadeCrown',plant,'shade',[0,1,2,6,7,12,28,29,30]),
   make('trail','dust',plant,'trail',[0]),
   make('fullscreen','finish',null,'post',[0,2,8,9,20,40]),
-  make('fineRoad','shade',null,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28]),
+  make('fineRoad','shade',null,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,50]),
   make('shadowCar',null,geo,'shadow',[0,1,2,5,13]),
   make('chipsVS','chipsFS',null,'shade',[0,1,2,6,7,12,13,14,15,28]),relief,
   kernel('seedWake',[0,16,17]),kernel('lightWake',[0,1,6,7,12,17,18,28]),
@@ -538,10 +538,10 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   make('cabinVS','crackFS',geo,'trail',[0,1,2,5,13,22]),
   make('clearSun',null,null,'shadow',[]),kernel('clearWake',[17,18]),
   make('probeVS','probeFS',plant,'shade',[0,1,2,6,7,12,28,29]),
-  make('plant','leaves',plant,'shade',[0,1,6,7,12,28]),
+  make('botanyVS','grassFS',plant,'shade',[0,1,6,7,12,28]),
   make('fullscreen','finish',null,'post',[0,2,8,9,20,40]),
-  make('grassVS','grassFS',plant,'shade',[0,1,6,7,12,28]),
-  kernel('collectSprigs',[0,45,47,48,49]),kernel('sow',[0,44,46,47,48])
+  make('grassVS','grassFS',{arrayStride:16,stepMode:'instance',attributes:[{shaderLocation:0,format:'uint32x4',offset:0}]},'shade',[0,1,6,7,12,28]),
+  kernel('collectSprigs',[0,45,47,48,49,50]),kernel('sow',[0,44,46,47,48,50])
  ]);
  await report('Building the road and tree cover');
  let env;
@@ -582,10 +582,14 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
  const terrain=combine(env.meshes,true),forest=combine(env.plants,false),scatter=combine(env.blocks,false);
  await report('Binding the Virek body and wheels');
  const vehicle=await createGpuBody(d,create);
- const [bake,skyg,castG,castP,scene,grove,clouds,post,fine,castCar,chips,refresh,seedWake,lightWake,march,cabin,glass,clearSun,clearWake,probe,groundCover,post2,grass,plantCards,plantBlades]=await ready;
- // Each drawIndirect packet has its own compacted instance buffer. The
- // indexed packet describes 12 blades, each with 7 vertices and 5 triangles.
- // The second packet mixes distant meadow strips and existing undergrowth.
+ const [bake,skyg,castG,castP,scene,grove,clouds,post,fine,castCar,chips,refresh,seedWake,lightWake,march,cabin,glass,clearSun,clearWake,probe,groundCover,post2,grass,selectWoody,sowBlades]=await ready;
+ // The soil and the population shader read exactly the same tree and
+ // granite footprints. The growth index exists independently of the LOD.
+ const roots=env.roots[0].buf;env.roots=null;
+ bindings[50]={buffer:create(roots.byteLength,U.STORAGE,roots)};
+ scene.link();fine.link();
+ // One vertex stream per entity class. A blade is one 16-byte record.
+ // A flower or woody plant uses twelve strips with independent orientations.
  let field=env.field[0].buf;env.field=null;
  const fieldJobs=new Uint32Array(2*scatter.list.reduce((n,a)=>n+Math.ceil(a.n/64),0));
  const grassIndex=new Uint16Array(12*15);
@@ -593,28 +597,34 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   const n=7*k+t;
   grassIndex.set([n+(t&1),n+1-(t&1),n+2],15*k+3*t)
  }
- let meadow,grassDraws=0,samplePending=false,grassStats={},grassMode=0,sampleAfter=0;
- const initArgs=new Uint32Array([180,0,0,0,0,6,0,0,0,0,0]);
- function createField(){
+ let meadow,grassDraws=0,samplePending=false,grassStats={},grassMode=-1,sampleAfter=0;
+ const initArgs=new Uint32Array([15,0,0,0,0,180,0,0,0,0,0,0]);
+ function createField(capacity){
   // Keep the two large append buffers off the GPU until requested.
-  const blade=create(131072*32,U.STORAGE|U.VERTEX);
-  const card=create(262144*32,U.STORAGE|U.VERTEX);
+  const blade=create(capacity*16,U.STORAGE|U.VERTEX);
+  const botany=create(131072*32,U.STORAGE|U.VERTEX);
   const args=create(initArgs.byteLength,U.STORAGE|U.INDIRECT|U.COPY_SRC);
   const jobs=create(fieldJobs.byteLength,U.STORAGE);
   const pages=create(field.byteLength,U.STORAGE,field);field=null;
   const index=create(grassIndex.byteLength,U.INDEX,grassIndex);
   const stage=d.createBuffer({size:initArgs.byteLength,usage:U.MAP_READ|U.COPY_DST});
-  [pages,scatter.buf,blade,card,args,jobs].forEach((buffer,i)=>bindings[44+i]={buffer});
-  plantCards.link();plantBlades.link();
-  return {blade,card,args,jobs,pages,index,stage}
+  [pages,scatter.buf,blade,botany,args,jobs].forEach((buffer,i)=>bindings[44+i]={buffer});
+  selectWoody.link();sowBlades.link();
+  return {blade,botany,args,jobs,pages,index,stage,capacity}
  }
  function sowField(enc,timing,eye,vp,quality){
   grassDraws=0;
   if(quality!==grassMode){
    grassMode=quality;grassStats={};sampleAfter=0;
   }
-  if(!quality)return null;
-  if(!meadow)meadow=createField();
+  const capacity=[1048576,2097152,3145728,5242880][quality];
+  if(!meadow)meadow=createField(capacity);
+  if(capacity>meadow.capacity){
+   meadow.blade.destroy();
+   meadow.capacity=capacity;
+   meadow.blade=create(capacity*16,U.STORAGE|U.VERTEX);
+   bindings[46]={buffer:meadow.blade};sowBlades.link()
+  }
   const {args,jobs,stage}=meadow;
   // Retain CPU culling at the level of whole 40 m plant beds. Only batch
   // ranges cross the bus. The GPU selects individual shrubs and flowers.
@@ -628,8 +638,9 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   q.writeBuffer(args,0,initArgs);
   if(n)q.writeBuffer(jobs,0,fieldJobs,0,n);
   const cp=enc.beginComputePass({label:'Meadow selection',timestampWrites:timing?.stamp('meadow')});
-  if(n)plantCards(cp,n/2,1,1);
-  plantBlades(cp,160,160,1);cp.end();
+  if(n)selectWoody(cp,n/2,1,1);
+  const size=[112,160,224,288][quality];
+  sowBlades(cp,size,size,1);cp.end();
   // Sparse asynchronous counts for telemetry. No count is required to draw.
   if(samplePending||performance.now()<sampleAfter)return null;
   samplePending=true;sampleAfter=performance.now()+333;
@@ -637,7 +648,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   return ()=>{
    stage.mapAsync(GPUMapMode.READ).then(()=>{
     const words=new Uint32Array(stage.getMappedRange());
-    if(quality===grassMode)grassStats={blades:(words[1]-words[10])*12,blooms:words[10],cards:words[6],grassOverflow:words[9]};
+    if(quality===grassMode)grassStats={blades:words[1],blooms:words[11],shrubs:words[6]-words[11],cards:0,grassOverflow:words[10]};
     stage.unmap();samplePending=false
    },()=>{samplePending=false})
   }
@@ -827,17 +838,12 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
    for(const a of trees){
     pass.draw(6,a.n,0,a.offset);drawCount++;if(!rearPass)covered+=a.n
    }
-   if(!rearPass&&grassMode){
-    const {blade,card,args,index}=meadow;
+   if(!rearPass){
+    const {blade,botany,args,index}=meadow;
     grass.use(pass);pass.setVertexBuffer(0,blade);pass.setIndexBuffer(index,'uint16');
     pass.drawIndexedIndirect(args,0);
-    groundCover.use(pass);pass.setVertexBuffer(0,card);
-    pass.drawIndirect(args,20);grassDraws=2;drawCount+=2
-   }else if(!rearPass){
-    groundCover.use(pass);pass.setVertexBuffer(0,scatter.buf);
-    for(const a of scatter.list)if(visible(a,104)){
-     pass.draw(6,a.n,0,a.offset);drawCount++;grassDraws++
-    }
+    groundCover.use(pass);pass.setVertexBuffer(0,botany);pass.setIndexBuffer(index,'uint16');
+    pass.drawIndexedIndirect(args,20);grassDraws=2;drawCount+=2
    }
   }
   if(plan.mode){

@@ -1,6 +1,6 @@
-# Pikes Peak · Surface Shift 14
+# Pikes Peak · Surface Shift 15
 
-**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.84 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
+**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.83 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
 
 Open the downloaded file in a WebGPU browser and select **Quick Drive**. To host it yourself, serve this one file over HTTPS. It includes the car, road, renderer and sound. Click or press a key to enable audio.
 
@@ -8,29 +8,49 @@ Drive the Virek 218 HT15 from the start line to the summit or from the summit do
 
 Select **Quick Drive** to start Free Drive immediately at the base. **Course** opens the map. **Settings** collects car setup, camera, sound, HUD, track backups and graphics. **Benchmark** opens the automated run and **Telemetry** shows the car state. Press **Esc** while driving for the pause menu. Choose **Main menu** to return to the title. URLs with test options still open directly. Append `&menu` to open the title with those options applied. The Telemetry tab shows wheel loads and contact patches at the instant you paused.
 
+## Hillside comparisons
+
+**Quick Drive** starts new WebGPU players on High with Dense grass. Open **Settings → Graphics → Grass** to change just the population and range. Select **Apex** for Wild grass and all the lighting effects together. The upper road gives way to bare rock as the course climbs.
+
+| Surface Shift 14 | Surface Shift 15 | Camera and conditions |
+| --- | --- | --- |
+| ![Previous bumper view at the bank](views/bank-14.jpg) | ![Individual blades beside the gravel shoulder](views/bank-15.jpg) | **350 m, bumper.** The car sits 5.55 m right of centre. Follow the shoulder up to the marker. |
+| ![Previous High grass strips beside the car](views/chase-14.jpg) | ![Continuous grass on the hill beside the car](views/chase-15.jpg) | **6,031 m, chase.** Look past the right wing mirror and under the pines. |
+| ![Previous ground beneath a pine](views/trunk-14.jpg) | ![Pine litter and soil showing through the grass](views/trunk-15.jpg) | **6,034 m, test camera under a pine.** Roots compete for the same patch of ground. |
+| ![Previous high meadow](views/hill-14.jpg) | ![Flowers and individual grass blades across a hillside](views/hill-15.jpg) | **8,416 m, test camera on the bank.** Look around the boulders and across the slope. |
+| ![Previous wheel view](views/wheel-14.jpg) | ![Flowers in the front tyre view](views/wheel-15.jpg) | **2,000 m, front tyre.** The car sits 3.95 m right of centre. |
+| ![Previous 350 m chase camera](views/forest-14.jpg) | ![Grass along the forest road](views/forest-15.jpg) | **350 m, chase.** Check the shaded verge down the road. |
+
+Each pair uses matching morning sun, pose and field of view. The bumper, tyre and 350 m chase shots use the earlier gallery settings of High, sky level 1 and all eight Apex effects at 1,280 × 720 and 60°. The three middle rows use High, sky level 1 and each version’s normal High grass at 896 × 504 and 56°. These are direct WebGPU captures on software Vulkan with the HUD omitted. The two test cameras only change the viewpoint. The images demonstrate coverage and lighting. Use the built-in benchmark for hardware timings.
+
+At the 350 m bumper position, the version 15 GPU buffers held **1,076,146 blades, 11,231 flowers and 141 woody plants** for the two vegetation draws. These counts measure submitted geometry, including anything hidden by terrain and other plants. No records were dropped.
+
 ## Apex
 
-Open **Settings → Graphics → Apex** to turn on all eight new effects. High remains the initial WebGPU setting. Presets keep your chosen render scale. Start at 100% for a fair comparison with Ultra.
-
-![Front tyre passing a flowering grass bank in the morning, WebGPU](views/wheel-14.jpg)
-
-The close-up is a 1,280 × 720 frame from the front tyre camera at 2,000 m, with the car moved 3.95 m right of centre. It uses the same road, lighting and shaders as Free Drive. The original grass clumps are still available under **Grass → Clumps**.
+Open **Settings → Graphics → Apex** to turn on the full set. Presets keep your chosen render scale. Start at 100% for a fair comparison with Ultra.
 
 ### Where the grass comes from
 
-The terrain worker packs height, road distance, banked road height and shoulder crest into two words per grid point. The 23,664 pages take 9,662,464 bytes in memory and are regenerated on load. They cover the whole mountain. The page buffer and the two 12 MiB combined instance lists are uploaded or allocated on first use of Meadow. The renderer then releases its CPU copy of the pages.
+The terrain worker packs height, road distance, banked road height and shoulder crest into 23,664 pages (9,662,464 bytes). A second index records the influence of 252,527 trees and 17,437 rock footprints across eight-metre bins (12,613,524 bytes). An object reaches every bin it overlaps, including across page boundaries. Another 510,816 bytes describe 13,204 shrubs and 2,759 saplings.
 
-Two GPU compute dispatches select plants. One compacts existing shrubs, saplings, flowers and grass strips in visible cells. The other rejects distant and off-camera tiles before testing a world-aligned 25 cm planting grid. The shader estimates moisture from local terrain and noise, then uses slope, height and distance to the road to control growth. This is an artistic model of vegetation. It does not simulate soil hydrology.
+The GPU rejects off-camera tiles, then evaluates the terrain in 25 cm cells. Moisture, disturbance, slope, height, road clearance and overlapping roots control growth. Each blade has its own position inside the cell, follows the underlying triangle or road lip and has its own height, curvature and heading. Wind and the car’s wake bend the tips. Blossoms form colonies with stems, leaves, pollen centres and six petals. This is a procedural growth model with an estimated moisture field. Exposed ground uses the Matter Lab mineral, grit and pine litter shaders. Grass colour comes from the plants themselves.
 
-* **Meadow** draws curved blades up to 27 m. **Dense meadow** extends that to 43 m and adds up to four short clumps per cell near the lens. A world seed keeps plants in place as the car moves. The root samples follow the terrain triangle and raised road edge. Each plant bends in gusts and in the car’s wake.
-* The first indirect draw uses twelve tapered blade strips per clump. Flower instances reuse the same index pattern for a stalk, leaves, a pollen disc and six petals. The second indirect draw handles the remaining ground cover, including the transition to oriented grass strips out to about 155 m. Beyond that the shader carries the colour into the terrain. Mirrors omit the ground cover.
-* Both meadow modes use **two ground-cover draws**. GPU selection and the cost of shading those blades still count. Compare the full frame span and Scene alongside Grass cull. Only a 44-byte diagnostic packet is read back at most three times a second. Rendering never waits for these counts.
+| Grass | Preset | Maximum range | Blade buffer |
+| --- | --- | ---: | ---: |
+| Light | Low | 112 m | 16 MiB |
+| Meadow | 07 | 160 m | 32 MiB |
+| Dense | High and Ultra | 224 m | 48 MiB |
+| Wild | Apex | 288 m | 80 MiB |
+
+Density falls with distance. The GPU keeps a stable subset of the same roots and widens distant blades to limit subpixel flicker. Flowers taper out by 105 m and woody undergrowth by 144 m. Beyond the grass range the exposed terrain remains visible. Mirrors omit these plants. The blade allocation grows when switching to a higher tier and is reused until reload. Flowers and woody plants share another 4 MiB.
+
+Two indirect draws cover the main view. The first draws one tapered seven-vertex blade per instance. The second draws flowers, shrubs and saplings. The GPU returns a 48-byte diagnostic sample at most three times per second. The renderer can draw before that readback completes. **Grass cull** measures selection and generation. Shading is included in **Scene**. Compare both and the full frame span.
 
 The design draws on [Inkwell’s WebGPU grass](https://github.com/siliconjungle/inkwell-webgpu-grass), [SamG-Coder’s meadow notes](https://github.com/SamG-Coder/EnglandRPG/blob/main/docs/engineering/holding/meadow.md), the [Hearth and Levy plant generator](https://github.com/SamG-Coder/hearth-and-levy/tree/main/treegen/src/plants) and [GPUOpen’s procedural grass article](https://gpuopen.com/learn/mesh_shaders/mesh_shaders-procedural_grass_rendering/). The WebGPU implementation here uses the existing Matter Lab terrain and ordinary indexed vertex shaders. It requires no mesh shader extension or external plant assets.
 
 ### Measuring the cost
 
-In **Benchmark → Ultra vs Apex**, use three links at the same scale. **Ultra** is the baseline. **Ultra + grass** changes only the ground cover. **Apex** turns on the full set. The panel keeps the latest nine results in the current tab when session storage is available. Save a CSV before switching. Results at different output sizes are marked as mismatched.
+In **Benchmark → Ultra vs Apex**, use three links at the same scale. **Ultra** is the baseline. **Ultra + grass** switches Dense to Wild while holding the other settings constant. **Apex** turns on the full set. The panel keeps the latest nine results in the current tab when session storage is available. Save a CSV before switching. Results at different output sizes are marked as mismatched.
 
 Each link reloads the forest at 688 m with the same 56° chase camera and morning sun. The demo warms up for 2.5 seconds, then drives four five-second legs alternating tarmac and gravel. The comparison uses a fresh gravel surface, discards the test tracks and restores your road on completion, pause or takeover. Ordinary driving and the regular **Run benchmark** button keep the persistent surface.
 
@@ -39,10 +59,10 @@ For hosted runs, add the query to the HTML URL. Keep the browser size unchanged.
 | Run | Query at 100% |
 |---|---|
 | Ultra | `?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=Ultra&scale=100` |
-| Ultra + grass | `?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=Ultra&scale=100&meadow=2` |
+| Ultra + grass | `?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=Ultra&scale=100&meadow=3` |
 | Apex | `?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=Apex&scale=100` |
 
-At 120 Hz the frame interval is 8.33 ms. At 117 Hz it is 8.55 ms. GPU margin equals that interval minus the 95th percentile of measured GPU spans. Draw FPS counts submitted frames and RAF/s counts browser callbacks. Neither measures display presentation. Without GPU timestamps the GPU results stay blank. The CSV includes `gpu_meadow_ms`, `grass_draws`, `blades_delayed`, `blooms_delayed`, `cards` and `grass_overflow`. The vegetation counts refer to the most recent completed diagnostic sample. Overflow counts records dropped at the capacity limit.
+At 120 Hz the frame interval is 8.33 ms. At 117 Hz it is 8.55 ms. GPU margin equals that interval minus the 95th percentile of measured GPU spans. Draw FPS counts submitted frames and RAF/s counts browser callbacks. Neither measures display presentation. Without GPU timestamps the GPU results stay blank. The CSV includes `gpu_meadow_ms`, `grass_draws`, `blades_delayed`, `blooms_delayed`, `woody_delayed`, `cards` and `grass_overflow`. The legacy grass `cards` column stays at zero. The vegetation counts refer to the most recent completed diagnostic sample. Overflow counts records dropped at the capacity limit.
 
 ### Effects and overrides
 
@@ -50,7 +70,7 @@ Apex starts with the Ultra resolutions and adds the following. Use the selectors
 
 | Control | Apex option | What changes |
 |---|---|---|
-| Grass | `meadow=2` | Dense meadow. Use 1 for Meadow or 0 for the earlier clumps. |
+| Grass | `meadow=3` | Wild. Use 2 for Dense, 1 for Meadow or 0 for Light. |
 | Pine detail | `forest=1` | Extra asymmetric branch sprays, bark and variation across the hillside. |
 | Surface detail | `material=1` | Mineral relief, self-shadowed aggregate, tar patches, road wear and a shared gravel-to-soil transition. |
 | Sun and sky | `weather=1` | Shared projected cloud cover for the sun, forest, car and wake. Shadow edges soften with blocker distance at higher filter settings. |
@@ -62,6 +82,8 @@ Apex starts with the Ultra resolutions and adds the following. Use the selectors
 The two light paths are screen-space approximations. A reflection cannot recover an off-screen vehicle from the depth buffer. The sky and canopy probes fill misses. Toggling any effect resets the timing window. Use 0 to restore an individual Ultra setting.
 
 ## Apex comparisons
+
+These are archived version 13 and 14 renders. See [Hillside comparisons](#hillside-comparisons) for the current renderer.
 
 The paired frames use identical route positions, cameras, 60° vertical FOV, lighting and 1,280 × 720 resolution. Both use High with sky level 1 to match the earlier captures. The right side enables the eight Apex effects. The photos below are visual references under similar light, with different viewpoints and exposure. All game frames were rendered through WebGPU on software Vulkan. They do not establish a frame rate on a discrete GPU.
 
@@ -102,7 +124,7 @@ To visit these sections, append one of the following to the page address. Distan
 
 The sun, shadows, mirrors and paint reflections use the same direction. Clouds drift independently of the distant ridges and clear sky. The view changes with altitude, heading and camera pitch.
 
-Grass, sedges, shrubs, wildflowers and saplings grow in patches. A separate strip of blades follows the roadside, thinning across bare rock and at altitude. The WebGPU course has 688,702 ground-cover instances in 994 visibility cells. Their instance data takes about 21 MiB, up from 6 MiB. Generation adds work at startup. Lite uses a simpler projected forest, grass and sky.
+All WebGPU presets use [the same growth model](#where-the-grass-comes-from) across the verge and hillside. Lite uses a simpler projected forest, grass and sky.
 
 Open **Settings → Graphics** on WebGPU. **Colour grade** switches between Alpine and Classic. **Foliage lighting** switches between Transmission and Reflection only. Transmission approximates single scattering through grass and pine needles using thickness, pigment and light direction. Detailed pines and distant impostors share the same lighting model.
 
@@ -299,7 +321,7 @@ Open **Esc → Gravel tracks**. The storage indicator reports whether the browse
 
 ## Rebuild and test
 
-For optional GPU checks, install the Node package `webgpu` and run `node meadow-check.mjs` and `node bounce-colour.mjs`. With `@onirenaud/swiftshader-vulkan` also installed, append `--software` for a CPU Vulkan test. The meadow test checks deterministic roots across camera motion, bank alignment, culling, flower counts and bounded indirect packets. The colour test checks a neutral receiver beside a red wall and the weaker indirect return around a step.
+For optional GPU checks, install the Node package `webgpu` and run `node meadow-check.mjs` and `node bounce-colour.mjs`. With `@onirenaud/swiftshader-vulkan` also installed, append `--software` for a CPU Vulkan test. The meadow test checks deterministic roots across camera motion, quality changes, bank alignment, trunk and rock exclusion, root distribution, flower geometry and deliberately undersized indirect buffers. The colour test checks a neutral receiver beside a red wall and the weaker indirect return around a step.
 
 Run `node sky-test.cjs` to check the camera rays and four dome layouts. A tightly packed RGBA16F dome readback can be passed as a file argument. Use `node grass-test.cjs` to check the distribution, cell bounds and ground-cover data.
 

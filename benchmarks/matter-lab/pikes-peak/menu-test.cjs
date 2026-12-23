@@ -25,7 +25,7 @@ async function launch(q){
 }
 const saved={},stubDevice={features:new Set(['timestamp-query']),limits:{maxTextureDimension2D:8192},lost:new Promise(()=>{}),queue:{onSubmittedWorkDone:async()=>{}},pushErrorScope:noop,popErrorScope:async()=>null,addEventListener:noop};
 map.configure=noop;map.getCurrentTexture=()=>({createView:noop});
-globals.localStorage={getItem(k){return saved[k]},setItem(k,v){saved[k]=v}};
+globals.localStorage={getItem(k){return saved[k]??null},setItem(k,v){saved[k]=v}};
 globals.navigator.gpu={getPreferredCanvasFormat:()=>'',requestAdapter:async()=>({features:new Set(),requestDevice:async()=>stubDevice})};
 const rendererCode=code.replace('async function makeRenderer(','async function unusedRenderer(');
 assert.notEqual(code,rendererCode);
@@ -50,7 +50,7 @@ async function run(q){
  for(const preset of ['07','Low','High','Apex','Ultra']){
   get('preset'+preset).onclick();eq(state.cam.preset,preset);
   eq(state.cam.graphics.cache,1);eq(state.cam.graphics.rich,+['High','Ultra','Apex'].includes(preset));
-  for(const k of ['material','indirect','forest','weather','multibounce','aa','meadow','reflections'])eq(state.cam.graphics[k],preset==='Apex'?(k==='meadow'?2:1):0);
+  for(const k of ['material','indirect','forest','weather','multibounce','aa','meadow','reflections'])eq(state.cam.graphics[k],k==='meadow'?({Low:0,'07':1,High:2,Ultra:2,Apex:3})[preset]:+(preset==='Apex'));
  }
  const change=(id,v)=>{get(id).value=String(v);get(id).onchange()};
  eq(state.cam.graphics.grade,1);eq(state.cam.graphics.sss,1);
@@ -59,11 +59,11 @@ async function run(q){
  eq(state.cam.preset,'Custom');
  change('richDetail',0);change('shadowCache',0);eq(state.cam.preset,'Custom');
  eq(get('shadowSize').value,'8192');
- const conf=JSON.parse(saved['peak-graphics-11']);eq(conf.rich,0);eq(conf.cache,0);
+ const conf=JSON.parse(saved['peak-graphics-15']);eq(conf.rich,0);eq(conf.cache,0);
  state=await run('?s=610');eq(state.cam.preset,'Custom');eq(state.cam.graphics.rich,0);eq(state.cam.graphics.cache,0);
  eq(state.cam.graphics.grade,0);eq(state.cam.graphics.sss,0);
  state=await run('?s=610&preset=Apex&scale=150');
- eq(state.cam.preset,'Apex');eq(state.cam.scale,150);eq(state.cam.graphics.weather,1);eq(state.cam.graphics.meadow,2);
+ eq(state.cam.preset,'Apex');eq(state.cam.scale,150);eq(state.cam.graphics.weather,1);eq(state.cam.graphics.meadow,3);
  change('groundDensity',1);eq(state.cam.preset,'Custom');eq(state.cam.graphics.meadow,1);
  state=await run('?s=610&preset=High&grade=0&sss=1');
  eq(state.cam.graphics.grade,0);eq(state.cam.graphics.sss,1);
@@ -93,6 +93,11 @@ async function run(q){
  get('tele').onclick();
  change('shadowCache',0);eq(state.pace.report().count,0);eq(get('renderNumbers').textContent,'');
  saved['peak-graphics-08']=JSON.stringify({shadow:1024,trees:0,light:0,sky:0,mirror:0,road:0,post:0,fog:0,air:1,scale:100});
+ delete saved['peak-graphics-15'];
+ saved['peak-graphics-11']=JSON.stringify({light:3,meadow:0});
+ state=await run('?s=245');eq(state.cam.graphics.meadow,2);
+ saved['peak-graphics-11']=JSON.stringify({light:3,meadow:2});
+ state=await run('?s=245');eq(state.cam.graphics.meadow,3);
  delete saved['peak-graphics-11'];
  state=await run('');eq(state.cam.preset,'Low');eq(state.cam.graphics.cache,1);eq(state.cam.graphics.rich,0);eq(get('gpuOptions').hidden,false);
  eq(get('launch').hidden,false);eq(state.mode[2],true);
@@ -122,7 +127,7 @@ async function run(q){
  act('sampleRun');fn(t+=8.34);key('KeyW');eq(state.pilot,false);eq(state.pace.running,false);
  console.log('Title, course cancel, free drive, timed descent, shared graphics, handoff and both 2400-frame mixed runs passed');
  const compare='?bench&mixed&compare&s=688&tarmac&cam=0&light=0&fov=56&preset=';
- state=await run(compare+'Ultra&scale=100&meadow=2');
+ state=await run(compare+'Ultra&scale=100&meadow=3');
  eq(state.cam.preset,'Ultra + grass');eq(trial,true);
  t=performance.now();
  for(let i=1;i<=2701;i++)fn(t+1000*i/120);

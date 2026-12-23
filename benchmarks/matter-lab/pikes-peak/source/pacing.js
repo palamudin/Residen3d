@@ -126,7 +126,7 @@ function drivePacing(){
   if(wheels){row.fl=wheels[0].load;row.fr=wheels[1].load;row.rl=wheels[2].load;row.rr=wheels[3].load}
   row.fov=stats.fov;row.light=cam.light;row.dust=dust;row.trees=stats.trees;row.nearTrees=stats.nearTrees??0;row.draws=stats.calls;row.air=air;row.passes=stats.passes||0;
   row.pineParts=stats.pineParts;row.shadowUpdate=stats.shadowUpdate;row.shadowArea=stats.shadowArea;
-  row.grassDraws=stats.grassDraws;row.blades=stats.blades;row.blooms=stats.blooms;row.cards=stats.cards;row.grassOverflow=stats.grassOverflow;
+  row.grassDraws=stats.grassDraws;row.blades=stats.blades;row.blooms=stats.blooms;row.shrubs=stats.shrubs;row.cards=stats.cards;row.grassOverflow=stats.grassOverflow;
   if(warm===null)warm=now;
   if(since!==null){
    row.surface=surface;row.phase=phaseAt(now);
@@ -182,11 +182,11 @@ function drivePacing(){
   const header='frame,renderer,surface,width,height,station_m,speed_mps,camera,light,dust_quality,vertical_fov_deg,raf_time_ms,draw_interval_ms,submit_interval_ms,cpu_ms,physics_ticks,raf_callbacks,queue_busy,trees,draws,air_sources,relief_passes,roll_deg,lateral_g,rack_deg,tyres_grounded,fl_N,fr_N,rl_N,rr_N,query,preset,scale_pct,shadow_size,trees_quality,sky_quality,road_quality,lighting_quality,post_quality,fog_quality,mirror_quality,sdf_pines,'+stages.map(k=>'gpu_'+k+'_ms').join(',');
   const {backend,w,h,preset,scale,shadow,trees,sky,road,light,post,fog,mirror}=settings;
   const quality=[preset,scale,shadow,trees,sky,road,light,post,fog,mirror];
-  const extra=',shadow_cache,rich_detail,shadow_update,shadow_area,sdf_parts,prior_in_flight,completion_callback_ms,raf_start_offset_ms,gpu_vehicle_shadow_ms,phase,alpine_grade,foliage_transmission,'+options.join(',')+',gpu_meadow_ms,grass_draws,blades_delayed,cards,grass_overflow,blooms_delayed';
+  const extra=',shadow_cache,rich_detail,shadow_update,shadow_area,sdf_parts,prior_in_flight,completion_callback_ms,raf_start_offset_ms,gpu_vehicle_shadow_ms,phase,alpine_grade,foliage_transmission,'+options.join(',')+',gpu_meadow_ms,grass_draws,blades_delayed,cards,grass_overflow,blooms_delayed,woody_delayed';
   const values=options.map(k=>settings[k]);
   return [header+extra,...rows().map((r,i)=>[i,backend,r.surface,w,h,r.station,r.speed,r.camera,r.light,r.dust,r.fov,r.now,r.interval,r.submit,r.cpu,r.steps,r.raf,r.queued,r.trees,r.draws,r.air,r.passes,r.roll,r.lateral,r.rack,r.grounded,r.fl,r.fr,r.rl,r.rr,r.query,...quality,r.nearTrees,...stages.map(k=>r.gpu?.[k]??''),
    settings.cache,settings.rich,r.shadowUpdate,r.shadowArea,r.pineParts,r.inFlight,r.queueMs,r.rafOffset,r.gpu?r.vehicleShadow:undefined,r.phase,settings.grade,settings.sss,
-   ...values,r.gpu?.meadow,r.grassDraws,r.blades,r.cards,r.grassOverflow,r.blooms
+   ...values,r.gpu?.meadow,r.grassDraws,r.blades,r.cards,r.grassOverflow,r.blooms,r.shrubs
   ].map(v=>typeof v==='number'?Math.round(v*1e5)/1e5:v).join(','))].join('\r\n')
  }
  // Summaries belong to this tab and this copy of the benchmark. Never store
@@ -194,7 +194,7 @@ function drivePacing(){
  const scores={};
  function compare(a,publish=false){
   const s=a.settings;
-  let key='peak-ab-14',saved=false;
+  let key='peak-ab-15',saved=false;
   try{
    key+=':'+location.pathname;
    const prior=JSON.parse(sessionStorage.getItem(key));

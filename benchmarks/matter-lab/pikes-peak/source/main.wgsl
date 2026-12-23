@@ -632,6 +632,48 @@ fn talusRelief(xz:vec2f,scale:f32,span:f32,density:f32)->vec3f{
  let weight=density*(1.-smoothstep(.14,.51,pixel));
  return vec3f(tilt*.85*mask,(.37*seed-.06)*mask-.64*rim*(1.-mask))*weight;
 }
+// Reuse the loose aggregate field at its design scale (a 1.70 m tile).
+// Follow a short ray through the same height samples used by the normals.
+// Coherent rotation and offsets come from the world, even at a hairpin.
+fn weatheredSoil(xz:vec2f,view:vec3f,up:vec3f,span:f32,depthM:f32)->vec4f{
+ let tile=xz*.588;
+ let cells=mosaic(xz*.827);
+ let lod=clamp(log2(max(1.,span*602.)),0.,9.);
+ var uv=tile;
+ if(span<.021&&C.apex.x>.5){
+  let angle=dot(view,up);
+  let tangent=view.xz-angle*up.xz;
+  let path=tangent*(depthM*.588*(1.-smoothstep(.004,.021,span))/max(.24,-angle));
+  let start=tile-path*.48;
+  var previous=1.-mixStone(sm,start,cells,1,lod).x;
+  var t=0.;
+  for(var i=1;i<=7;i++){
+   t=f32(i)/7.;
+   let error=1.-t-mixStone(sm,start+t*path,cells,1,lod).x;
+   if(error<=0.){t-=sat(-error/max(.00001,previous-error))/7.;break;}
+   previous=error;
+  }
+  uv=start+t*path;
+ }
+ return mixStone(sm,uv,cells,1,lod);
+}
+// Fallen needles in the duff. The curved, tapered sections have finite
+// width in metres, with coverage integrated over the projected pixel.
+fn pineLitter(uv:vec2f,foot:f32)->vec2f{
+ let id=floor(uv);
+ let a=hash2(id+7.19);
+ let b=hash2(id+vec2f(17.4,8.5));
+ let axis=rot(vec2f(1.,0.),a*6.283185);
+ let q=fract(uv)-.34-.32*vec2f(b,fract(a*37.3));
+ let along=dot(q,axis);
+ let side=dot(q,vec2f(-axis.y,axis.x))+.68*along*along*(b-.5);
+ let profile=1.-smoothstep(.55,1.,abs(along)/(.17+.14*b));
+ let width=.0095*profile;
+ let footprint=max(.0001,foot);
+ let coverage=(1.-smoothstep(max(0.,width-footprint*.5),width+footprint*.5,abs(side)))
+   *min(1.,2.*width/footprint)*(1.-smoothstep(.07,.29,foot));
+ return vec2f(coverage,coverage*(.55+.6*fract(b*23.14)));
+}
 @fragment fn shade(v:V)->@location(0)vec4f{
  let p=v.p;let delta=p-C.eye.xyz;let dist=length(delta);let ray=delta/dist;
  let kind=i32(round(v.a.w));var n=normalize(v.n);let L=C.sun.xyz;
@@ -651,7 +693,9 @@ fn talusRelief(xz:vec2f,scale:f32,span:f32,density:f32)->vec3f{
  let cloud=mix(.68,1.,smoothstep(.19,.61,noise(p.xz*.00104+C.eye.w*.0013)));
  var vis=flatVis*select(cloud,1.,C.apex.w>.5);
  if(kind==0){
-  let calc=normalize(cross(dx,dy));let geom=select(calc,-calc,calc.y<0.);
+  let area=cross(dx,dy);
+  let calc=area*inverseSqrt(max(1.e-28,dot(area,area)));
+  let geom=select(n,select(calc,-calc,calc.y<0.),dot(calc,calc)>.99);
   // Attenuate detail smaller than the projected footprint, including
   // grazing-angle pixels that can cover many metres of hillside.
   let span=max(length(dx),length(dy));
@@ -685,41 +729,49 @@ fn talusRelief(xz:vec2f,scale:f32,span:f32,density:f32)->vec3f{
   let fracture=screeLight.xy+.36*slopeCrack;
   n=normalize(mix(n,geom,.24+.26*slope)+vec3f(fracture.x,0.,fracture.y)+j*(.19+stoneWeight*(.31+.37*crag))
     +vec3f(m.g-.5,0.,m.b-.5)*(.87+.51*stoneWeight));
-  let soil=mix(vec3f(.278,.188,.128),vec3f(.536,.41,.305),.55*fine+.45*coarse);
-  let turf=mix(vec3f(.181,.224,.099),vec3f(.432,.388,.19),warm*.33+.37*coarse+.30*stratum);
   var stone=mix(vec3f(.327,.233,.187),vec3f(.626,.466,.368),.21*v.a.z+.27*m.w+.52*scree);
   stone=mix(stone,vec3f(.335,.315,.297),.47*warm);
   stone=mix(stone,vec3f(.572,.432,.364),crag*.61)*(.78+.26*stratum+.18*coarse);
-  // Late summer. Residual snow collects only in sheltered, north-facing
-  // hollows. Broken alpine turf follows sheltered contours into the scree.
+  // Residual snow collects in sheltered, north-facing hollows.
   let hollow=smoothstep(.36,.74,.58*basin+.26*band+.16*stratum);
   let snow=smoothstep(4060.,4350.,p.y+57.*fine)*hollow*smoothstep(.12,.48,-n.z)*smoothstep(.69,.88,n.y);
-  let meadow=smoothstep(.24,.72,.53*basin+.29*ridge+.18*coarse);
-  let weight=smoothstep(.52,.96,n.y*.77+.24*(coarse+v.a.y)+.16*meadow-.25*tree-.27*smoothstep(3660.,4100.,p.y));
-  let verge=mix(soil,turf,smoothstep(5.46,8.2,v.a.x+1.38*(fine-.35)));
   let cliff=smoothstep(.39,.85,crag*.48+facet*.31+scree*.26)*tree;
   let joint=(1.-fade)*(1.-smoothstep(.015,.104,abs(cuts-.45)))*smoothstep(.22,.75,stratum);
   stone*=(1.-joint*.24)*(.81+.27*facet+.12*band);
-  let scattered=mix(stone,verge,weight*(1.-cliff*.94));
-  let thicket=smoothstep(.4,.72,noise(plane*.037)*.50+coarse*.32+v.a.y*.29)*(1.-smoothstep(3270.,3620.,p.y));
-  base=mix(scattered,vec3f(.082,.128,.073)*(.63+.71*fine+.46*coarse),thicket*smoothstep(7.,27.,v.a.x));
-  base*=.89+.104*warm+.085*scree+.034*cliff;
-  base=mix(base,vec3f(.947,.951,.94),snow);
-  base*=.643+.421*m.w+.184*fine+.051*crag+.51*screeLight.z+.16*slopeCrack.y;
-  let grove=smoothstep(7.,19.,v.a.x)*(1.-smoothstep(3140.,3560.,p.y+86.*(warm-.5)));
+
+  // This is the ground below the plants at every distance. Light and
+  // water change the mineral exposure and humus, never paint in grass.
+  let grade=dot(geom.xz,geom.xz)/max(.001,geom.y*geom.y);
+  let site=growthAt(p.xz,p.y,v.a.x,grade);
+  let runout=smoothstep(5.45,7.7,v.a.x+.64*(fine-.5));
+  let roots=site.roots*runout;
+  let cover=site.density*runout;
+  let duff=sat(.84*roots+.39*cover+.11*site.moisture*runout);
   let bed=smoothstep(.25,.69,.36*coarse+.44*v.a.y+.2*facet);
-  base=mix(base,vec3f(.132,.193,.112)*(.62+.44*band+.61*fine),grove*bed);
-  let shoulder=smoothstep(5.87,6.63,v.a.x)*(1.-smoothstep(9.,13.4,v.a.x))*(1.-tree);
-  base=mix(base,turf,shoulder*(.28+.44*bed));
-  if(C.optics.z>.5){
-   // Beyond the last blades preserve the colour of their root mat.
-   let moisture=.53*noise(p.xz*.064)+.34*noise(p.xz*.37)+.13*fine;
-   let fieldTint=mix(vec3f(.215,.15,.048),vec3f(.062,.122,.025),smoothstep(.11,.78,moisture));
-   let growth=smoothstep(5.51,6.42,v.a.x+.19*(fine-.5))*(1.-smoothstep(3540.,4100.,p.y));
-   let density=smoothstep(.06,.49,moisture)*smoothstep(.61,.91,geom.y);
-   base=mix(base,fieldTint*(.71+.47*fine+.27*band),growth*(.24+.59*density));
+  let outcrop=sat(.71*slope+.32*cliff+.48*tree+.46*smoothstep(3630.,4090.,p.y)
+                 +.28*bed-.18-.44*duff)*runout;
+  let exposed=1.-duff*.77;
+  let mineral=weatheredSoil(p.xz,ray,geom,span,.006+.014*exposed);
+  let fragments=talusRelief(p.xz+vec2f(5.16,8.83),11.17,span,exposed);
+  let colour=sat(.28*warm+.22*bed+.32*fine+.18*site.dry);
+  let ochre=mix(vec3f(.293,.202,.144),vec3f(.511,.382,.255),colour);
+  let quartz=smoothstep(.55,.86,mineral.a+.28*(mineral.r-.51));
+  let sand=mix(ochre,vec3f(.61,.54,.44),quartz*(.54+.21*bed));
+  let humus=mix(vec3f(.188,.115,.069),vec3f(.331,.221,.14),.63*fine+.37*band);
+  let floorTone=mix(sand,humus,duff*(1.-.63*quartz))*(1.-.17*site.moisture);
+  let chipRelief=(.44+.72*exposed)*(mineral.gb-.5)+fragments.xy;
+  n=normalize(n+vec3f(chipRelief.x,0.,chipRelief.y)*(1.-.86*outcrop));
+  base=mix(floorTone*(.59+.48*mineral.a+.25*mineral.r+.51*fragments.z),stone,outcrop);
+  base*=.69+.22*m.a+.17*fine+.051*crag+.44*screeLight.z+.16*slopeCrack.y;
+  if(roots>.001&&span<.049){
+   let needles=pineLitter(p.xz*6.3,span*6.3)
+                +pineLitter(vec2f(.8*p.x+.6*p.z,.8*p.z-.6*p.x)*9.1+4.37,span*9.1);
+   let litter=roots*sat(needles.x);
+   let rust=mix(vec3f(.31,.194,.09),vec3f(.61,.415,.211),sat(needles.y));
+   base=mix(base,rust,litter);
   }
-  ao=(.80+.20*v.a.y)*(1.-.25*grove-.15*shoulder*bed);
+  base=mix(base,vec3f(.947,.951,.94),snow);
+  ao=(.79+.16*v.a.y+.1*mineral.r)*(1.-.29*cover-.35*roots);
   if(minerals){
    // Exposed granite breaks up along joint sets. The channels between
    // outcrops accumulate finer, warmer material and shelter short grass.
@@ -1056,16 +1108,6 @@ fn talusRelief(xz:vec2f,scale:f32,span:f32,density:f32)->vec3f{
    ao=mix(ao,.57+.27*grain+.17*gravel.r,cover);
    sparkle*=1.-cover;
    reflected*=1.-cover;
-   if(C.optics.z>.5&&width>5.26&&dist<19.){
-    // A contact footprint for the closest tuft. Reconstruct its stable
-    // seed even when the root is just outside the viewing frustum.
-    let cell=vec2i(floor(p.xz*4.));
-    let seed=fieldHash((u32(cell.x)*1836311903u)^(u32(cell.y)*2971215073u));
-    let shift=fract(p.xz*4.)-.03-.94*vec2f(fieldRnd(seed),fieldRnd(seed+1u));
-    let footprint=dot(shift,shift);
-    let coverRoot=smoothstep(5.26,6.04,width)*(1.-smoothstep(9.,19.,dist))*(1.-smoothstep(3600.,4140.,p.y));
-    ao*=1.-coverRoot*(.15+.36*exp(-4.6*footprint))*(1.-smoothstep(.25,.5,max(abs(fract(p.xz*4.).x-.5),abs(fract(p.xz*4.).y-.5))));
-   }
   }
  }
  c=gradeLight(base,n,ao,vis)+sparkle*C.beam.rgb*vis;
@@ -1075,43 +1117,6 @@ fn talusRelief(xz:vec2f,scale:f32,span:f32,density:f32)->vec3f{
 
 struct Inst { @location(0) a:vec4f,@location(1) b:vec4f }
 const QUAD=array<vec2f,6>(vec2f(0,1),vec2f(1,1),vec2f(0,0),vec2f(0,0),vec2f(1,1),vec2f(1,0));
-struct GroundCover {
- @builtin(position) clip:vec4f,
- @location(0) p:vec3f,
- @location(1) uv:vec2f,
- @location(2) @interpolate(flat) seed:vec4f
-}
-@vertex fn plant(v:Inst,@builtin(vertex_index)i:u32)->GroundCover{
- let uv=QUAD[i%6u];let x=uv.x-.5;let h=1.-uv.y;
- // Fixed world headings. Wind travels across whole patches rather than
- // moving screen-space billboards. Only the tops of the stems flex.
- let sage=v.b.z==6.;
- let spruce=v.b.z==8.;
- let mat=v.b.z>=9.;
- let eyeDelta=v.a.xyz-C.eye.xyz;
- let reach=select(min(103.,35.+min(48.,v.a.w*65.)+20.*v.b.x),111.+45.*v.b.x,C.optics.z>.5);
- let d2=dot(eyeDelta,eyeDelta);
- if(d2>=reach*reach){return GroundCover(vec4f(0.,0.,-1.,1.),v.a.xyz,uv,v.b);}
- let dir=vec2f(cos(v.b.w),sin(v.b.w));
- var fade=1.-smoothstep(reach*.58,reach,sqrt(d2));
- if(C.optics.z>.5&&mat){
-  // A grazing camera can see the straight footprint of a grass strip.
-  // Fade it out where geometry now supplies the near blades.
-  fade*=smoothstep(3.,select(9.,15.,C.optics.z>1.5),sqrt(d2));
-  if(fade<.001){return GroundCover(vec4f(0.,0.,-1.,1.),v.a.xyz,uv,v.b);}
- }
- let size=v.a.w*fade;
- let field=dot(v.a.xz,vec2f(.51,.33));
- let sway=.094*sin(field+C.eye.w*1.74)+.037*sin(v.b.x*19.+C.eye.w*3.1);
- let spread=dir*x*select(select(1.04,1.35,sage||v.b.z==5.),.84,spruce);
- let bend=vec2f(.87,.48)*sway*select(1.,.39,sage||spruce)
-         +vec2f(-dir.y,dir.x)*select(.31*v.b.x-.155,0.,spruce);
- let run=x*(1.18+.49*v.b.x)*fade;
- let span=select(spread*size,dir*run,mat)+bend*(h*size);
- let up=h*size+select(0.,run*4.*(v.b.z-9.5),mat);
- let p=v.a.xyz+vec3f(span.x,up,span.y);
- return GroundCover(C.vp*vec4f(p,1.),p,uv,v.b);
-}
 // An inexpensive cylindrical environment capture anchored at the cabin.
 // Take the two neighbouring azimuths at the car for each tree. The second
 // quad stitches only the trees crossing the back seam. Alpha marks sky.
@@ -1156,117 +1161,6 @@ struct BranchProbe {
  let coverage=v.params.w;
  let color=tex.rgb*tex.rgb*tint*(.76+.63*v.params.y)*v.illumination/(tex.a*tex.a);
  return vec4f(color*coverage,coverage);
-}
-@fragment fn leaves(v:GroundCover)->@location(0) vec4f{
- let dif=v.p-C.eye.xyz;let dist=length(dif);let d=dif/dist;
- let h=1.-v.uv.y;let seed=v.seed.x;let dry=v.seed.y;
- let kind=v.seed.z;let sage=kind==6.||kind==8.;
- let sedge=kind==5.;let flower=kind==7.;
- let far=smoothstep(9.,41.,dist);
- var albedo:vec3f;
- var facet=seed;
- var x=v.uv.x-.5;
- if(kind>=9.){
-  // Short continuous grass. Common root density breaks into separate
-  // blades and groups of similar length toward the top of the strip.
-  let across=v.uv.x*(42.+17.*seed)+seed*17.;
-  let fan=abs(2.*fract(across*.113+seed*29.)-1.)-.5;
-  let u=across+(.5-seed)*h*2.8+fan*h*h*3.7;
-  let grain=hash2(vec2f(floor(u),seed*71.));
-  let group=hash2(vec2f(floor(u*.18),seed*27.));
-  let rim=1.-.89*smoothstep(.34,.51,abs(x));
-  let height=(.26+.36*group+.38*grain)*(1.-.67*x*x)*rim;
-  if(h>height){discard;}
-  let t=h/height;
-  let twist=fract(u)-.5+(group-.5)*t*.51;
-  if(abs(twist)>.51-.405*t+.06*far){discard;}
-  let green=mix(vec3f(.047,.081,.017),vec3f(.136,.169,.053),.52*group+.48*grain);
-  albedo=mix(green,vec3f(.21,.157,.057),dry)*(.77+.23*t);
-  facet=.31+.38*grain;
- }else if(kind==8.){
-  // The crown is built from three intersecting fans. Staggered branch
-  // whorls and short, upward-pointing sprays break up the cone silhouette.
-  let radius=abs(x);
-  let width=.47*(1.-h)+.012;
-  if(radius>width){discard;}
-  let side=select(.33,0.,x>0.);
-  let tier=(h+.125*radius)*(6.2+seed*2.4)+side+seed;
-  let bud=hash2(vec2f(floor(tier)+side,seed*17.));
-  let needle=1.-abs(fract(49.*radius+bud*8.-h*6.)*2.-1.);
-  let reach=radius/width;
-  let whorl=fract(tier)-.31;
-  let tuft=(.68+.62*needle+.24*far)*(.49-.29*reach);
-  let stem=radius<.023*(1.-.76*h);
-  if(!stem&&(h<.072||abs(whorl-.21*needle)>tuft||reach>.57+.35*bud+.08*needle)){discard;}
-  let tip=mix(vec3f(.037,.077,.051),vec3f(.145,.209,.071),sat(.2*seed+.56*reach+.33*needle));
-  albedo=select(tip*(.69+.45*bud),vec3f(.103,.066,.03),stem);
-  facet=bud;
- }else{
-  let spread=select(.35+1.55*h-.64*h*h,.34+1.4*h-.71*h*h,sage||flower);
-  x=(x+.21*(seed-.5)*h*h)/spread;
-  if(abs(x)>.49){discard;}
-  let stems=select(15.+7.*seed,select(9.,5.,flower),sage||flower);
-  let u=x*stems+seed*81.;
-  let s=hash2(vec2f(floor(u),seed*73.));
-  let len=.4+.59*s-.96*x*x;
-  if(h>len){discard;}
-  let t=h/len;
-  let bend=fract(27.6*s)-.5;
-  let twig=fract(u)-.5-bend*(.16+.45*t*t)-.091*sin(s*29.+t*6.);
-  let width=abs(twig);
-  facet=s;
-  if(sage||flower){
-   if(flower&&t>.887){
-    // A small disk and notched petals on the tips of the wetter patches.
-    let q=vec2f(twig*4.9,(t-.94)*17.);
-    let r=dot(q,q);
-    if(r>1.){discard;}
-    let petal=.5+.5*cos(5.*atan2(q.y,q.x)+s*7.);
-    if(r>.43+.55*petal){discard;}
-    let tint=select(vec3f(.51,.34,.055),vec3f(.46,.43,.34),seed<.3);
-    albedo=select(tint*(1.-.21*r),vec3f(.34,.16,.038),r<.13);
-   }else{
-    let rank=t*(6.+4.*s)+.39*sign(twig)+s*9.;
-    let bud=hash2(vec2f(floor(rank),s*57.));
-    let offset=fract(rank)-.42;
-    let lateral=.23+.16*bud;
-    let blade=vec2f((width-lateral*.52)/(.57*lateral),(offset-.84*(width-.17))/(.29+.13*bud+.14*far));
-    let lamina=dot(blade,blade);
-    let stem=width<.056*(1.-.61*t);
-    if(!stem&&(lamina>1.||t<.14+.15*bud||(flower&&t>.67))){discard;}
-    let green=mix(vec3f(.046,.084,.027),vec3f(.176,.228,.091),bud);
-    let silver=mix(green,vec3f(.254,.214,.11),dry*.71);
-    albedo=select(silver*(1.12-.39*lamina),vec3f(.105,.071,.038),stem);
-    facet=bud;
-   }
-  }else{
-   let ear=s>.87&&t>.79&&!sedge;
-   let grain=1.-abs(fract((t-.74)*29.+s*53.)*2.-1.);
-   let limit=select((.306+.078*seed)*(1.-t)+.048,.064+grain*.087,ear)+select(0.,.052,sedge);
-   if(width>limit+.046*far){discard;}
-   let green=mix(vec3f(.036,.068,.015),vec3f(.14,.17,.041),s);
-   let straw=select(vec3f(.221,.169,.063),vec3f(.196,.157,.058),sedge);
-   let blade=mix(green,straw,sat(dry+.19*(t-.45)+.21*bend));
-   albedo=select(blade*(.91+.18*sat(twig/limit+.5)),vec3f(.254,.203,.083),ear);
-  }
- }
- // Rolled leaves catch low sunlight on their thin, dry tips. The visible
- // face determines which side reflects and which transmits the incident ray.
- let radial=x*2.4+.91*(facet-.5);
- let face=vec2f(cos(v.seed.w),sin(v.seed.w));
- let curve=face*radial+vec2f(-face.y,face.x)*(.64-.36*h);
- let bladeN=normalize(vec3f(curve.x,.39+.62*h-.35*facet,curve.y));
- let normal=select(bladeN,-bladeN,dot(bladeN,d)>0.);
- let vis=sunVisibility(v.p,vec3f(0,1,0),1);
- let ao=.21+.79*smoothstep(.01,.76,h+.12*facet);
- let exposure=smoothstep(.03,.62,h)*vis;
- var col=gradeLight(albedo,normal,ao,vis);
- if(C.sunOffset.w>.5){
-  let thick=mix(1.24,.69,h)+.26*(1.-facet)+select(0.,.31,sage);
-  let scatter=leafTransmission(d,normal,thick,dry,exposure);
-  col+=scatter*(.22+.59*sqrt(albedo))+.044*albedo*vis;
- }
- return vec4f(fog(col,dist,d),1);
 }
 @vertex fn trail(v:Inst,@builtin(vertex_index)i:u32)->V{
  let uv=QUAD[i];let p=v.a.xyz+(C.right.xyz*(uv.x-.5)+C.up.xyz*(uv.y-.5))*v.a.w;

@@ -259,8 +259,8 @@
     extra.push('Static shadows  ·  '+(s.cached?fixed(100*s.reuse,1)+'% reused  ·  '+fixed(100*s.redrawn,2)+'% mean area redrawn':'Full redraw every frame'))
    }
    const plants=a.list.at(-1);
-   if(Number.isFinite(plants?.blades)&&Number.isFinite(plants.cards)){
-    extra.push('Last grass sample · '+plants.blades.toLocaleString('en-US')+' blades · '+(plants.blooms||0).toLocaleString('en-US')+' blooms · '+plants.cards.toLocaleString('en-US')+' cards')
+   if(Number.isFinite(plants?.blades)&&Number.isFinite(plants.shrubs)){
+    extra.push('Last grass sample · '+plants.blades.toLocaleString('en-US')+' blades · '+(plants.blooms||0).toLocaleString('en-US')+' blooms · '+plants.shrubs.toLocaleString('en-US')+' shrubs and saplings'+(plants.grassOverflow?' · '+plants.grassOverflow+' culled at limit':''))
    }
    label('renderNumbers',extra.join('\n'));
    if(stamps){
@@ -304,7 +304,7 @@
  };
  $('exportRun').onclick=()=>{
    const url=URL.createObjectURL(new Blob([pace.csv()],{type:'text/csv'})),a=document.createElement('a');
-   a.href=url;a.download='Pikes-Peak-14-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+   a.href=url;a.download='Pikes-Peak-15-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
  };
  // Menu changes are event-driven. Driving frames never build tables or charts.
  const menuTabs=['tabDrive','tabSetup','tabGraphics','tele','tabTelemetry'];
@@ -535,7 +535,7 @@
     row('Load kN',w=>(w.load*.001).toFixed(1)),
     row('Air kPa',w=>Math.round(w.pressure)),
     (stats.trees||0).toLocaleString('en-US')+' trees  ·  '+(hasGPU?(stats.nearTrees||0)+' SDF  ·  ':'')+(stats.calls||0)+(hasGPU?' draws':' items'),
-    ...(hasGPU&&stats.grassDraws?[stats.grassDraws+' vegetation draws'+(Number.isFinite(stats.blades)?'  ·  '+stats.blades.toLocaleString('en-US')+' blades  ·  '+stats.cards.toLocaleString('en-US')+' cards (sample)':'')]:[]),
+    ...(hasGPU&&stats.grassDraws?[stats.grassDraws+' vegetation draws'+(Number.isFinite(stats.blades)?'  ·  '+stats.blades.toLocaleString('en-US')+' blades  ·  '+stats.blooms.toLocaleString('en-US')+' blooms  ·  '+stats.shrubs.toLocaleString('en-US')+' woody plants (sample)':'')]:[]),
     ...(hasGPU&&Number.isFinite(stats.pineParts)?[stats.pineParts.toLocaleString('en-US')+' pine parts submitted']:[]),
     ...(hasGPU&&Number.isFinite(stats.shadowArea)?['Static shadows  ·  '+['Reused','Rebuilt',(100*stats.shadowArea).toFixed(2)+'% updated','Uncached'][stats.shadowUpdate]]:[])
    ].join('\n'))
@@ -706,12 +706,15 @@
  const effects={meadow:'groundDensity',forest:'branchDensity',material:'mineralDetail',weather:'skyLighting',indirect:'horizonLight',reflections:'reflectionMode',multibounce:'bounceCount',aa:'edgeMode'};
  Object.assign(choices,effects);
  const tiers=[0,1,2,3],allowed={shadow:[1024,2048,4096,8192],air:[0,1,2],scale:[67,83,100,125,150,175,200],cache:[0,1],rich:[0,1],grade:[0,1],sss:[0,1]};
- for(const key in effects)allowed[key]=key==='meadow'?[0,1,2]:[0,1];
+ for(const key in effects)allowed[key]=key==='meadow'?tiers:[0,1];
  const modes=['Low','07','High','Ultra'].map((name,i)=>({
   name,values:{shadow:allowed.shadow[i],trees:i===1?0:i,sky:i,road:i,light:i,post:i,fog:i,mirror:i,air:i===3?2:1,cache:1,rich:+(i>=2),grade:1,sss:1}
  }));
- for(const m of modes)for(const key in effects)m.values[key]=0;
- modes.push({name:'Apex',values:{...modes[3].values,...Object.fromEntries(Object.keys(effects).map(k=>[k,k==='meadow'?2:1]))}});
+ for(const [i,m] of modes.entries()){
+  for(const key in effects)m.values[key]=0;
+  m.values.meadow=Math.min(i,2)
+ }
+ modes.push({name:'Apex',values:{...modes[3].values,...Object.fromEntries(Object.keys(effects).map(k=>[k,k==='meadow'?3:1]))}});
  function refreshSettings(){
    pace.reset();redraw=true;
    if(!$('timings').hidden)readPacing()
@@ -728,7 +731,7 @@
    }
    const {air,scale:percent,...detail}=values;
    const active=modes.find(m=>Object.keys(m.values).every(k=>values[k]===m.values[k]));
-   const grassOnly=values.meadow===2&&Object.entries(modes[3].values).every(([key,v])=>key==='meadow'||values[key]===v);
+   const grassOnly=values.meadow===3&&Object.entries(modes[3].values).every(([key,v])=>key==='meadow'||values[key]===v);
    cam.preset=hasGPU?(active?.name||(grassOnly?'Ultra + grass':'Custom')):'Lite';
    cam.graphics=detail;cam.scale=percent;scale=percent*.01;cam.air=air;
    $('benchRoutes').hidden=$('graphicsPresets').hidden=$('gpuOptions').hidden=!hasGPU;
@@ -741,11 +744,11 @@
    $('branchDensity').disabled=!detail.trees;
    label('graphicsName',cam.preset+' · '+percent+'%'+(hasGPU?' · '+detail.shadow+'²':''));
    label('graphicsNote',hasGPU?
-    'Presets keep your render scale. Enhanced lighting enables Horizon GI. Double bounces apply to Horizon GI and screen reflections. Grass density is independent of the pines.'+
+    'Presets keep your render scale. Enhanced lighting enables Horizon GI. Double bounces apply to Horizon GI and screen reflections. Grass uses individual blades. Growth thins over roots and exposed rock.'+
      (detail.shadow===8192?' The 8K shadow map uses 256 MiB.':''):
     'Lite uses adaptive resolution. WebGPU enables the shadow map, procedural pines, volumetric dust and shader controls.');
    if(save){
-    try{localStorage.setItem(hasGPU?'peak-graphics-11':'peak-lite-11',JSON.stringify(values))}catch{}
+    try{localStorage.setItem(hasGPU?'peak-graphics-15':'peak-lite-11',JSON.stringify(values))}catch{}
     refreshSettings()
    }
  }
@@ -753,7 +756,13 @@
    let stored;
    try{
     const key=hasGPU?'peak-graphics-':'peak-lite-';
-    stored=JSON.parse(localStorage.getItem(key+'11')??localStorage.getItem(key+'10')??localStorage.getItem(key+'09')??localStorage.getItem(key+'08'));
+    const current=hasGPU?localStorage.getItem(key+'15'):null;
+    stored=JSON.parse(current??localStorage.getItem(key+'11')??localStorage.getItem(key+'10')??localStorage.getItem(key+'09')??localStorage.getItem(key+'08'));
+    // Old clump-only profiles map by quality instead of forcing the
+    // lightest setting on an existing High or Ultra installation.
+    if(stored&&hasGPU&&current===null){
+     stored.meadow=stored.meadow===2?3:Math.min(2,stored.meadow===1?2:stored.light??2)
+    }
     if(stored&&stored.rich==null&&stored.light<=1)stored.rich=0
    }catch{}
    const preset=modes.find(m=>m.name.toLowerCase()===params.get('preset')?.toLowerCase());
