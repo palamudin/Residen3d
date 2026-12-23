@@ -30,13 +30,26 @@ fn pineGust(t:f32)->f32{
  let f=4.*abs(fract(t)-.5)-1.;
  return .5*f*(3.-f*f);
 }
+// Match pigment in the live crown and all 64 atlas directions. Some
+// high-elevation stands have a blue, waxy cuticle. Older sheltered
+// needles tend toward ochre, leaving the exposed end growth fresh.
+fn crownPigment(seed:f32,altitude:f32,age:f32)->vec3f{
+ let mature=smoothstep(.51,.94,fract(seed*37.793));
+ let high=smoothstep(2930.,3610.,altitude);
+ let wax=smoothstep(.23,.97,fract(seed*51.75))*(.61+.39*high);
+ let straw=mature*sat(.23+.77*age);
+ return mix(vec3f(.94,1.,.98),vec3f(.84,1.04,1.37),wax)
+       *mix(vec3f(1.),vec3f(1.84,.94,.72),straw);
+}
 @vertex fn pineVS(@location(0) key:u32,@location(1) coverage:f32,@builtin(vertex_index) id:u32)->PineVertex{
  let tree=pineTrees[key>>16u];
  let root=tree.root.xyz;let h=tree.root.w;
- let part=pineParts[(key&65535u)+(id>>2u)];
+ let index=(key&16383u)+(id>>2u);
+ let shoot=(key>>14u)&3u;
+ let part=pineParts[index];
  var output:PineVertex;
  output.clip=vec4f(0.,0.,-1.,1.);
- if(part.a.w<=0.){return output;}
+ if(part.a.w<=0.||(shoot>0u&&part.albedo.w<0.)){return output;}
  let spin=mat2x2f(tree.spin.xy,vec2f(-tree.spin.y,tree.spin.x));
  let local=root-C.eye.xyz;
  var a=local+vec3f(spin*part.a.xz,h*part.a.y).xzy;
@@ -59,12 +72,50 @@ fn pineGust(t:f32)->f32{
   a+=wind*part.a.y*part.a.y;
   b+=wind*part.b.y*part.b.y;
  }
+ var r=part.a.w*h;
+ var endRadius=part.b.w*h;
+ var pigment=part.albedo;
+ if(C.apex.z>.5&&part.albedo.w>=0.){
+  let range=length(local.xz);
+  let scaled=range*min(1.,C.aim.w/.445)/h;
+  let live=(1.-smoothstep(2.37,5.5,scaled))*(1.-smoothstep(.32,.49,range/max(C.quality.x,.01)));
+  let age=1.-.55*part.scatter.x-.45*part.scatter.y;
+  let tint=crownPigment(tree.spin.w,root.y,age);
+  let id0=vec2f(f32(index),tree.spin.w*487.);
+  let habit=hash2(id0);
+  let bud=hash2(id0.yx+f32(shoot)*7.31);
+  // Replace the envelope by its leader and three shorter sprays. The
+  // attachment is on the bent, wind-displaced axis. Local asymmetry is
+  // seeded by tree and bough, independent of sample time or camera.
+  var gain=1.+(.28*habit-.14)*live;
+  if(shoot>0u){
+   if(live<.01){return output;}
+   let stem=b-a;
+   let side=normalize(vec3f(-stem.z,.000001,stem.x));
+   let crossAxis=normalize(cross(stem,side)+vec3f(.000001));
+   let phase=(f32(shoot)-1.)*2.094395+habit*5.95+.57*bud;
+   let direction=side*cos(phase)+crossAxis*sin(phase);
+   let joint=.16+.32*bud+.086*f32(shoot);
+   let extent=min(1.-joint,.26+.22*habit);
+   let offset=direction*(1.14+.93*bud)+vec3f(0.,.46*part.scatter.x-.24,0.);
+   a+=joint*stem;
+   b=a+live*(extent*stem+r*offset);
+   r*=live*(.27+.25*habit);
+   endRadius=r*(.37+.28*bud);
+   gain*=.84+.53*bud;
+   pigment.w=floor(bud*8.);
+  }else{
+   // The old broad proxy is restored as the side shoots recede.
+   r*=1.-live*(.46-.18*habit);
+   endRadius*=1.-live*(.61-.23*bud);
+  }
+  pigment=vec4f(pigment.rgb*tint*gain,pigment.w);
+ }
  let axis=b-a;
  let ortho=cross(axis,a+b);
  let side=ortho*inverseSqrt(max(.00000001,dot(ortho,ortho)));
  let lim=cross(a+b,side);
  let facing=lim*inverseSqrt(max(.00000001,dot(lim,lim)));
- let r=part.a.w*h;
  let uv=vec2f(f32(id&1u),1.-f32((id>>1u)&1u));
  // The proxy only limits raster work. Intersection, surface normal,
  // width, shading, and fragment depth are calculated against the field.
@@ -72,7 +123,7 @@ fn pineGust(t:f32)->f32{
  output.clip=C.vp*vec4f(proxy,0.);
  output.clip.z-=.085*6900./(6900.-.085);
  output.ray=proxy;
- output.a=vec4f(a,r);output.b=vec4f(b,part.b.w*h);
+ output.a=vec4f(a,r);output.b=vec4f(b,endRadius);
  let height=part.scatter.x;
  let open=part.scatter.y;
  // The baked local sky visibility retains tier shadows as the tree turns
@@ -84,7 +135,7 @@ fn pineGust(t:f32)->f32{
  let tier=mix(vec3f(.69,.79,.95),vec3f(1.03,1.035,.95),sunGap);
  let lightWrap=select(vec3f(1.),tier,part.albedo.w>=0.);
  let filtered=mix(vec3f(1.),mix(vec3f(.52,.65,.84),vec3f(1.15,1.12,1.08),part.scatter.z),C.tune.x);
- output.paint=vec4f(part.albedo.rgb*tree.tint.rgb*gain*lightWrap*filtered,part.albedo.w);
+ output.paint=vec4f(pigment.rgb*tree.tint.rgb*gain*lightWrap*filtered,pigment.w);
  output.params=vec4f(weight,height,open,sunGap);
  output.uv=uv;
  return output;
@@ -112,7 +163,7 @@ struct PineHit{@location(0) color:vec4f,@builtin(frag_depth) depth:f32}
  if(leaf){
   // Distance to the union of needle capsules cuts into the bough envelope.
   // Mips carry integrated coverage to avoid glitter at grazing angles.
-  let bias=1.07-.11*C.quality.y;
+  let bias=(1.07-.11*C.quality.y)*select(1.,.84,C.apex.z>.5);
   let m=textureSampleGrad(pineSprays,clampSam,v.uv,i32(v.paint.w),du*bias,dv*bias);
   let size=(abs(du)+abs(dv))*vec2f(256.,128.);
   let footprint=max(size.x,size.y);
@@ -140,12 +191,23 @@ struct PineHit{@location(0) color:vec4f,@builtin(frag_depth) depth:f32}
   color=coniferLight(ray,normal,reflectance,h,air,v.params.w,shadow,tip);
  }else{
   let p=surface-v.a.xyz;
-  let bark=vec2f(atan2(normal.x,normal.z)*10.8,h*74.+p.y*4.);
+  var bark=vec2f(atan2(normal.x,normal.z)*10.8,h*74.+p.y*4.);
+  let closeBark=C.apex.z>.5&&v.paint.w== -1.;
+  if(closeBark){
+   // Continuous world height keeps fissures joined across stem segments.
+   let y=(surface.y+C.eye.y)*3.7;
+   bark=vec2f(atan2(normal.x,normal.z)*4.774648,y);
+  }
   let split=abs(noise(bark+noise(bark*.32)*1.7)-.53);
   let plate=smoothstep(.012,.129,split);
   let grain=noise(bark*vec2f(3.,5.));
   let diffuse=sat(.1+dot(normal,L)*.92+.21*(grain-.5));
   color=v.paint.rgb*(.47+.52*plate+.29*grain)*(.38*vec3f(.51,.59,.72)+diffuse*beam);
+  if(closeBark&&viewZ<32.){
+   let lichen=smoothstep(.68,.82,noise((surface+C.eye.xyz).xy*5.7)+.23*(grain-.5));
+   let flake=mix(vec3f(.25,.29,.33),vec3f(1.37,1.16,1.07),plate)*(.65+.73*grain);
+   color*=mix(vec3f(1.),mix(flake,vec3f(1.16,1.58,1.31),lichen),1.-smoothstep(18.,32.,viewZ));
+  }
  }
  let z=(viewZ-.085)*6900./(6900.-.085);
  return PineHit(vec4f(fog(color,d,ray),1.),z/viewZ);

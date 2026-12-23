@@ -3,7 +3,23 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const source=f=>fs.readFileSync(path.join(__dirname,'source',f+'.js'),'utf8');
 const code=['route','dem','table','world','memory','frame','structure','physics','pilot'].map(source).join('\n');
-const {road,autopilot,imprint,clearRuts,END,rdata,RESPONSE,Car,packRuts,unpackRuts,roadSurface,pageSize,signedRut,gritAt}=new Function(code+';return {road,autopilot,imprint,clearRuts,END,rdata,RESPONSE,Car,packRuts,unpackRuts,roadSurface,pageSize,signedRut,gritAt}')();
+const {road,autopilot,imprint,clearRuts,END,rdata,RESPONSE,Car,packRuts,unpackRuts,roadSurface,pageSize,signedRut,gritAt,createMemory,pendingPages}=new Function(code+';return {road,autopilot,imprint,clearRuts,END,rdata,RESPONSE,Car,packRuts,unpackRuts,roadSurface,pageSize,signedRut,gritAt,createMemory,pendingPages}')();
+// Fixed-route comparisons must not inherit or overwrite saved tyre prints.
+{
+ const memory=createMemory(()=>{});
+ rdata[7]=191;rdata[pageSize+71]=110;
+ pendingPages.add(0);pendingPages.add(1);
+ memory.beginComparison();
+ assert.equal(rdata[7],128);assert.equal(rdata[pageSize+71],128);
+ assert.equal(pendingPages.size,0);
+ rdata[7]=208;rdata[3*pageSize]=142;
+ pendingPages.add(0);pendingPages.add(3);memory.flush(true);
+ assert.equal(memory.endComparison(),true);
+ assert.equal(memory.endComparison(),false);
+ assert.equal(rdata[7],191);assert.equal(rdata[pageSize+71],110);
+ assert.equal(rdata[3*pageSize],128);assert.deepEqual([...pendingPages],[0,1]);
+ clearRuts()
+}
 const dt=1/120;
 for(let i=0;i<END;i+=2){
   const r=road(i);

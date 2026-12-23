@@ -4,13 +4,14 @@ let now=100;
 const pace=new Function('performance',fs.readFileSync(__dirname+'/source/pacing.js','utf8')+';return drivePacing()')({now:()=>now+2});
 let w=1920,gravel=true;
 const cam={mode:3,light:1,air:2,scale:150,preset:'Custom',graphics:{shadow:4096,trees:3,sky:2,road:2,light:2,post:2,fog:1,mirror:2,cache:1,rich:1}};
-Object.assign(cam.graphics,{grade:1,sss:0});
+const quality={material:1,indirect:1,forest:1,weather:1,multibounce:1,aa:1,meadow:2,reflections:1};
+Object.assign(cam.graphics,{grade:1,sss:0,...quality});
 function send(dt=10,held=false){
  now+=dt;
  const row=pace.next(now,.5,1,held);
  if(!row)return;
- row.gpu={span:4,scene:2,bounce:.43};row.query='ok';row.inFlight=1;row.rafOffset=.42;row.vehicleShadow=.15;
- return pace.record(row,now,{s:345,speed:23,roll:Math.PI/90,steer:Math.PI/18,ay:9.81,grounded:4,wheels:[2400,4100,2500,3800].map(load=>({load}))},cam,true,gravel,w,1080,{calls:323,trees:21312,nearTrees:53,passes:4,fov:66,pineParts:22222,shadowUpdate:2,shadowArea:.25},14)
+ row.gpu={span:4,scene:2,bounce:.43,meadow:.17};row.query='ok';row.inFlight=1;row.rafOffset=.42;row.vehicleShadow=.15;
+ return pace.record(row,now,{s:345,speed:23,roll:Math.PI/90,steer:Math.PI/18,ay:9.81,grounded:4,wheels:[2400,4100,2500,3800].map(load=>({load}))},cam,true,gravel,w,1080,{calls:323,trees:21312,nearTrees:53,passes:4,fov:66,pineParts:22222,shadowUpdate:2,shadowArea:.25,grassDraws:23,blades:now>1000?189426:undefined,blooms:477,cards:4453},14)
 }
 assert.equal(pace.report().count,0);
 for(let i=0;i<171;i++)send();
@@ -39,11 +40,15 @@ assert.equal(snap.callback,23.5);
 assert.equal(snap.shadow.reuse,.2);
 assert.equal(snap.shadow.redrawn,.2);
 assert.equal(snap.gpuOver,1);
+assert.deepEqual(snap.budgets.map(x=>x.over),[1,0]);
+assert.equal(snap.budgets[1].margin,1000/117-4);
+assert.equal(snap.rafHz,100);
 send(20,true);send(5,true);send(5);
 snap=pace.report();
 assert.equal(snap.worst,30);
 assert.equal(snap.stalls,1);
 assert.equal(snap.held,2);
+assert(snap.rafHz>snap.fps);
 const last=snap.list.at(-1);
 assert.equal(last.raf,3);assert.equal(last.steps,3);assert.equal(last.cpu,3.5);
 assert.equal(snap.slow,50);
@@ -55,6 +60,10 @@ for(const [k,v] of Object.entries({roll_deg:2,lateral_g:1,rack_deg:10,tyres_grou
 assert.equal(rows.at(-1)[rows[0].indexOf('preset')],'Custom');
 assert.equal(rows.at(-1)[rows[0].indexOf('alpine_grade')],'1');
 assert.equal(rows.at(-1)[rows[0].indexOf('foliage_transmission')],'0');
+for(const [k,v] of Object.entries({...quality,grass_draws:23,blades_delayed:189426,blooms_delayed:477,cards:4453,gpu_meadow_ms:.17})){
+ assert.equal(+rows.at(-1)[rows[0].indexOf(k)],v,k)
+}
+assert.equal(rows[1][rows[0].indexOf('blades_delayed')],'');
 for(const [k,v] of Object.entries({shadow_cache:1,rich_detail:1,shadow_area:.25,shadow_update:2,sdf_parts:22222,prior_in_flight:1,raf_start_offset_ms:.42,gpu_vehicle_shadow_ms:.15,gpu_bounce_ms:.43}))assert.equal(+rows.at(-1)[rows[0].indexOf(k)],v,k);
 const index=rows[0].indexOf('completion_callback_ms');
 assert.equal(rows.at(-1)[index],'');
@@ -143,11 +152,47 @@ pace.reset(true);
 for(let i=0;i<=2250;i++)mixedFrame(i*10);
 snap=pace.report();assert(!snap.mixed&&snap.done);assert.equal(snap.count,2000);
 assert(snap.list.every(r=>r.phase===1&&r.surface==='Tarmac'));
+// Mixed runs are matched on route, light, camera and scale. Missing GPU
+// timestamps can never be substituted with browser callback timings.
+const cache=new Map();
+function newSeries(){
+ return new Function('location','sessionStorage',fs.readFileSync(__dirname+'/source/pacing.js','utf8')+';return drivePacing()')(
+  {pathname:'/peak.html'},{setItem:(k,v)=>cache.set(k,v),getItem:k=>cache.get(k)??null})
+}
+function fixed(name,scale=100,ms=8.4){
+ const series=newSeries(),lens={mode:0,light:0,air:2,scale,preset:name,graphics:quality};
+ series.reset(true,true);
+ let loose=false;
+ for(let t=0;t<=22500;t+=10){
+  loose=series.mixedSurface(t)??loose;
+  const row=series.next(t,.02,1,false);if(ms)row.gpu={span:ms};
+  series.record(row,now,{s:688+t*.02,direction:1},lens,true,loose,1920,919,{fov:56},0)
+ }
+ return [series,series.report()]
+}
+{
+ const [one,a]=fixed('Ultra',100,3.28);
+ assert.equal(one.compare(a,true).id,'Ultra100');
+ const [field,dense]=fixed('Ultra + grass',100,3.58);
+ assert.equal(field.compare(dense,true).id,'Field100');
+ const [two,b]=fixed('Apex');
+ const result=two.compare(b,true);
+ assert.equal(result.id,'Apex100');assert.equal(result.scores.Ultra100.p95,3.28);
+ assert.equal(result.scores.Apex100.p95,8.4);assert.equal(result.scores.Field100.p95,3.58);
+ assert(b.budgets[0].margin<0&&b.budgets[1].margin>0);
+ assert.deepEqual(b.budgets.map(x=>x.over),[2000,0]);
+ assert.equal(two.compare(b,false).id,'');
+ b.list[10].camera=7;assert.equal(two.compare(b,true).id,'');
+ const [three,c]=fixed('Apex',150,0);
+ assert.deepEqual(c.budgets,[]);
+ assert.equal(three.compare(c,true).scores.Apex150.p95,null);
+ c.settings.start=5930;assert.equal(three.compare(c,true).id,'')
+}
 // Check both shadow timings are summed once, even for repeated partial
 // passes. Use the same asynchronous timestamp reader as the application.
 async function checkClock(){
- const stages=['shadows','shadows','vehicleShadow','scene'];
- const raw=new BigUint64Array([1n,3n,4n,7n,8n,9n,10n,14n].map(t=>t*1000000n));
+ const stages=['shadows','shadows','vehicleShadow','scene','bounce','bounce','meadow'];
+ const raw=new BigUint64Array([1n,3n,4n,7n,8n,9n,10n,14n,14n,15n,15n,17n,17n,18n].map(t=>t*1000000n));
  const timer=new Function('GPUBufferUsage','GPUMapMode',fs.readFileSync(__dirname+'/source/pacing.js','utf8')+';return makePassTimer')({},{});
  const gpu={features:new Set(['timestamp-query']),createQuerySet:()=>({}),createBuffer:()=>({
     mapAsync:async()=>{},getMappedRange:()=>raw.buffer,unmap(){}
@@ -157,7 +202,9 @@ async function checkClock(){
  assert.equal(row.query,'pending');
  await Promise.resolve();
  assert.equal(row.query,'ok');
- assert.equal(row.gpu.span,13);
+ assert.equal(row.gpu.span,17);
+ assert.equal(row.gpu.bounce,3);
+ assert.equal(row.gpu.meadow,1);
  assert.equal(row.gpu.shadows,6);
  assert.equal(row.vehicleShadow,1);
  assert.equal(row.gpu.scene,4);

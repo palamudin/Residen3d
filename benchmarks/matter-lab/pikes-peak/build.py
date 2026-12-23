@@ -68,7 +68,7 @@ if compact:
 else:
     assets['pavement']=asset('pavement')
 
-shader=(text('main.wgsl')+'\n'+text('pines.wgsl')+'\n'+text('impostors.wgsl')+'\n'+text('bounce.wgsl')+'\n'+text('instruments.wgsl')).replace('// WAKE',text('wake.wgsl')).replace('// ATMOSPHERE',text('clouds.wgsl')).replace('// GRADE',text('grade.wgsl'))
+shader=(text('main.wgsl')+'\n'+text('pines.wgsl')+'\n'+text('impostors.wgsl')+'\n'+text('bounce.wgsl')+'\n'+text('instruments.wgsl')+'\n'+text('reflections.wgsl')+'\n'+text('aa.wgsl')+'\n'+text('meadow.wgsl')).replace('// WAKE',text('wake.wgsl')).replace('// ATMOSPHERE',text('clouds.wgsl')).replace('// GRADE',text('grade.wgsl'))
 css=text('hud.css')+'\n'+text('menu.css')+'\n'+text('telemetry.css')
 for key,name in [('H','h.woff2'),('B','b.woff2'),('POSTER','pass.jpg')]:
     css=css.replace('%%'+key+'%%',encode((src/name).read_bytes()))
@@ -77,7 +77,7 @@ if (src/'pacing.js').exists():
     scripts.insert(scripts.index('renderer'),'pacing')
 js='const packed='+json.dumps(assets)+';\nconst shader='+json.dumps(shader)+';\nconst liteURL="data:image/png;base64,'+encode((src/'lite-car.png').read_bytes())+'";\n'
 worker='const terrainWorker=true;\n'+';\n'.join(text(s+'.js') for s in ['route','dem','table','world'])
-worker+="\nonmessage=()=>{const w=worldData(),buffers=[];for(let a of Object.values(w))for(let m of a){buffers.push(m.buf.buffer);if(m.ind)buffers.push(m.ind.buffer)}postMessage(w,buffers)}"
+worker+="\nonmessage=()=>{const w=worldData(true),buffers=[];for(let a of Object.values(w))for(let m of a){buffers.push(m.buf.buffer);if(m.ind)buffers.push(m.ind.buffer)}postMessage(w,buffers)}"
 js+='const worldWorkerSource='+json.dumps(worker,ensure_ascii=False)+';\n'
 js+=boot+';\n'.join(car if s=='car' else text(s+'.js') for s in scripts)
 assert '</script' not in js.lower()

@@ -4,9 +4,38 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const code=['route','dem','world'].map(name=>
  fs.readFileSync(path.join(__dirname,'source',name+'.js'),'utf8')).join('\n');
-const {worldData,nearest}=new Function('terrainWorker',code+
- ';return {worldData,nearest}')(true);
-const {blocks}=worldData();
+const {worldData,nearest,ground}=new Function('terrainWorker',code+
+ ';return {worldData,nearest,ground}')(true);
+const {blocks,field}=worldData(true);
+const bed=field[0].buf,header=116*204;
+assert(bed instanceof Uint32Array);
+let end=header,samples=0;
+const spans=new Set();
+for(const tile of bed.slice(0,header).sort()){
+ const n=tile&63;
+ spans.add(n);
+ assert.equal(tile>>>6,end,'Gap or alias in the root height pages');
+ end+=2*(n+1)**2;
+}
+assert.deepEqual([...spans].sort((a,b)=>a-b),[4,16,32]);
+assert.equal(end,bed.length);
+// Sample actual grid corners and interiors on each LOD, including negative coordinates.
+for(let page=0;page<header;page+=11){
+ const n=bed[page]&63;
+ for(const [i,j] of [[0,n],[n,0],[n/2,n/2]]){
+  const x=(page%116-88+i/n)*64,z=(Math.floor(page/116)-24+j/n)*64;
+  const near=nearest(x,z),k=(bed[page]>>>6)+2*(j*(n+1)+i);
+  const h=1024+(bed[k]&2097151)/512;
+  assert(Math.abs(h-Math.max(1024,ground(x,z,near)))<=1/1024);
+  assert(Math.abs((bed[k]>>>21)/32-Math.min(63.96,near[0]))<=1/64);
+  if(near[0]<12){
+   assert(Math.abs(1024+(bed[k+1]&2097151)/512-near[1])<=1/1024);
+   assert((bed[k+1]>>>21)>0);
+  }
+  samples++;
+ }
+}
+console.log({pages:header,soilBytes:bed.byteLength,samples});
 const count=new Uint32Array(10);
 let bytes=0,low=0,tall=0,alpine=0,short=0;
 for(const cell of blocks){

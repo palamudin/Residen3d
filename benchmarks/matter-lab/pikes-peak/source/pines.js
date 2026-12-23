@@ -248,18 +248,19 @@ function pineClusters(recipe){
   // Whole groups come and go under a continuous dither. Pad only the last
   // group. A group crossing a layer boundary keeps the higher detail.
   for(let first=0;first<parts.length;first+=block){
-   let lo=Infinity,hi=-Infinity,wide=0;
+   let lo=Infinity,hi=-Infinity,wide=0,sprayRadius=0;
    const base=type*cap+first;
    for(let k=0;k<block&&first+k<parts.length;k++){
     const part=parts[first+k],a=part.data,j=(base+k)*16;
     packed.set(a,j);
     packed.set([part.height,part.open,part.exposure,part.layer],j+12);
     const pad=a[3]*1.48+.004;
+    if(a[11]>=0)sprayRadius=Math.max(sprayRadius,a[3]);
     lo=Math.min(lo,a[1]-pad,a[5]-pad);
     hi=Math.max(hi,a[1]+pad,a[5]+pad);
     wide=Math.max(wide,1.18*Math.max(Math.hypot(a[0],a[2]),Math.hypot(a[4],a[6]))+pad)
    }
-   clusters.push({base,mid:(lo+hi)*.5,r:Math.hypot(wide,(hi-lo)*.5),layer:parts[first].layer})
+   clusters.push({base,mid:(lo+hi)*.5,r:Math.hypot(wide,(hi-lo)*.5),layer:parts[first].layer,sprayRadius})
   }
   stride=Math.max(stride,clusters.length)
  }
@@ -310,7 +311,7 @@ async function makePines(d,module,bindings,groups){
  }
  function link(){
   if(!transforms)return;
-  const entries=[0,2,6,7,28].map(binding=>({binding,resource:bindings[binding]}));
+  const entries=[0,1,2,6,7,12,28].map(binding=>({binding,resource:bindings[binding]}));
   entries.push(...resources,{binding:36,resource:{buffer:transforms}});
   group=d.createBindGroup({layout:pip.getBindGroupLayout(0),entries})
  }
@@ -344,9 +345,9 @@ async function makePines(d,module,bindings,groups){
   link()
  }
  const near=[];
- let submitted=0,drawn=0,lastX=Infinity,lastZ=Infinity,lastRange=0,batch,opacity;
- function gather(x,z,range){
-  lastX=x;lastZ=z;lastRange=range;
+ let submitted=0,drawn=0,lastX=Infinity,lastZ=Infinity,lastRange=0,lastSlots=0,batch,opacity;
+ function gather(x,z,range,slots){
+  lastX=x;lastZ=z;lastRange=range;lastSlots=slots;
   near.length=0;
   const r=range+12;
   for(const cell of forest){
@@ -360,8 +361,8 @@ async function makePines(d,module,bindings,groups){
    }
   }
   near.sort((a,b)=>a.distance-b.distance);
-  if(near.length>capacity){
-   capacity=Math.max(near.length*2,512);
+  if(near.length*slots>capacity){
+   capacity=Math.max(near.length*2,128)*slots;
    batch=new Uint32Array(capacity*stride*2);
    opacity=new Float32Array(batch.buffer);
    stream?.destroy();
@@ -370,10 +371,11 @@ async function makePines(d,module,bindings,groups){
  }
  const test={center:{x:0,y:0,z:0},radius:0};
  const fade=u=>u<=0?1:u>=1?0:1-u*u*(3-2*u);
- function draw(pass,eye,range,fr,angle=.445){
+ function draw(pass,eye,range,fr,angle=.445,forest=false){
   submitted=drawn=0;
   if(!(range>0))return 0;
-  if(lastRange!==range||(lastX-eye[0])**2+(lastZ-eye[2])**2>=100)gather(eye[0],eye[2],range);
+  const slots=forest?4:1;
+  if(lastSlots!==slots||lastRange!==range||(lastX-eye[0])**2+(lastZ-eye[2])**2>=100)gather(eye[0],eye[2],range,slots);
   let n=0;
   for(let j=0;j<near.length;j++){
    const t=near[j],a=t.center,dx=a.x-eye[0],dz=a.z-eye[2],d2=dx*dx+dz*dz;
@@ -381,8 +383,14 @@ async function makePines(d,module,bindings,groups){
    const partial=fr?.classifySphere?fr.classifySphere(t):fr?(fr.intersectsSphere(t)?63:-1):0;
    if(partial<0)continue;
    const dist=Math.sqrt(d2),h=t.h,scaled=dist*Math.min(1,angle/.445)/h;
+   // Finish tapering individual shoots before the atlas handoff, even
+   // for the innermost reach of the fourth row. Match pineVS exactly.
+   const forks=forest&&scaled<5.5&&dist<range*.49;
    const silhouette=fade((dist-t.reach)/(.245*range)+1);
-   const wood=fade((scaled-1.52)/1.80),inner=fade((scaled-2.28)/2.45);
+   // At larger projected heights keep the sockets beneath the new
+   // sprays. Otherwise the fine tips appear to float between tiers.
+   const wood=forest?fade((scaled-3.15)/2.35):fade((scaled-1.52)/1.80);
+   const inner=forest?fade((scaled-4.26)/3.14):fade((scaled-2.28)/2.45);
    const start=n;
    test.center.x=a.x;test.center.z=a.z;
    const blocks=t.blocks;
@@ -390,10 +398,17 @@ async function makePines(d,module,bindings,groups){
     const block=blocks[k],alpha=block.layer===0?1:block.layer===1?inner:wood;
     if(alpha===0)break;
     if(partial){
-     test.center.y=t.y+block.mid*h;test.radius=block.r*h;
+     test.center.y=t.y+block.mid*h;test.radius=(block.r+(forks?3*block.sprayRadius:0))*h;
      if(fr.classifySphere?fr.classifySphere(test,partial)<0:!fr.intersectsSphere(test))continue
     }
     batch[n++]=t.key|block.base;opacity[n++]=silhouette*alpha
+    // 16 x 1024 parts use 14 bits. The two spare bits select a side
+    // shoot on the same parent without allocating more tree transforms.
+    if(forks&&block.sprayRadius){
+     for(let shoot=1;shoot<=3;shoot++){
+      batch[n++]=t.key|block.base|(shoot<<14);opacity[n++]=silhouette*alpha
+     }
+    }
    }
    if(n>start)submitted++
   }

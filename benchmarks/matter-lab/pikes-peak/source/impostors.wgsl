@@ -231,7 +231,10 @@ fn crownChannels(map:texture_2d<f32>,v:CrownV,st:vec4f,lod:f32)->vec4f{
  let gap=smoothstep(.34,1.44,air+.74*dot(outward,C.sun.xz)+.43*above+.3*C.sun.y);
  let tint=mix(vec3f(.89,.976,.987),vec3f(1.29,1.067,.772),v.tree.x)*(.76+.63*v.tree.y);
  let c=tex.rgb/tex.a;
- let paint=c*c*tint;
+ var paint=c*c*tint;
+ if(C.apex.z>.5&&!trunk){
+  paint*=crownPigment(fract(v.tree.w),v.origin.y,1.-.55*above-.45*air);
+ }
  let cover=sunVisibility(surf,normal,1);
  let beam=C.beam.rgb*mix(.29,1.,cover);
  let tier=mix(vec3f(.69,.79,.95),vec3f(1.03,1.035,.95),gap);

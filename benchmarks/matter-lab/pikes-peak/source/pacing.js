@@ -31,7 +31,7 @@ function makePassTimer(device){
     b.mapAsync(GPUMapMode.READ,0,n*8).then(()=>{
      try{
       const t=new BigUint64Array(b.getMappedRange(0,n*8));
-      const gpu={bounce:0,probe:0,mirror:0,deform:0,road:0,sky:0,shadows:0,scene:0,volume:0,march:0,post:0};
+      const gpu={bounce:0,probe:0,mirror:0,deform:0,road:0,sky:0,shadows:0,scene:0,volume:0,march:0,post:0,meadow:0};
       const total=Number(t[n-1]-t[0])/1e6;
       if(!(total>0&&total<60000)){row.query='invalid';return}
       for(let i=0;i<n;i+=2){
@@ -56,6 +56,7 @@ function makePassTimer(device){
 // Capture the raw browser clock. The fixed physics step and its catch-up clamp
 // must never change a measured interval. Use a larger ring during timed tests to fit fast displays.
 function drivePacing(){
+ const options=['material','indirect','forest','weather','multibounce','aa','meadow','reflections'];
  const samples=new Array(16384);
  let capacity=4096,settings={};
  let n=0,prev=null,submitted=0,warm=null,since=null,queued=0,cpu=0,steps=0,raf=0,scenario='',run=false,done=false;
@@ -101,7 +102,10 @@ function drivePacing(){
      settings.cache!==quality?.cache||settings.rich!==quality?.rich||settings.shadow!==quality?.shadow||
      settings.grade!==quality?.grade||settings.sss!==quality?.sss||
      settings.trees!==quality?.trees||settings.sky!==quality?.sky||settings.road!==quality?.road||
-     settings.light!==quality?.light||settings.post!==quality?.post||settings.fog!==quality?.fog||settings.mirror!==quality?.mirror){
+     settings.light!==quality?.light||settings.post!==quality?.post||settings.fog!==quality?.fog||settings.mirror!==quality?.mirror||
+     settings.material!==quality?.material||settings.indirect!==quality?.indirect||settings.forest!==quality?.forest||
+     settings.weather!==quality?.weather||settings.multibounce!==quality?.multibounce||settings.aa!==quality?.aa||
+     settings.meadow!==quality?.meadow||settings.reflections!==quality?.reflections){
    reset(run,mixed);
    first=requested=gravel;
    // Construct display strings only at a boundary, never on the hot path.
@@ -109,7 +113,8 @@ function drivePacing(){
    scenario=backend+'  '+w+'×'+h+'  ·  '+route+'  ·  '+['Dust off','Half-res dust','Full-res dust'][dust]+
     (quality?'  ·  '+preset+'  ·  '+quality.shadow+'² shadows  ·  '+(quality.cache?'Cached':'Redraw all')+
       '  ·  '+(quality.rich?'Enhanced':'Standard'):'');
-   settings={backend,surface,w,h,preset,scale:cam.scale,sun:cam.light,dust,...quality}
+   settings={backend,surface,w,h,preset,scale:cam.scale,sun:cam.light,dust,...quality,
+    start:model.s,direction:model.direction}
   }
   row.cpu+=submit-start;
   row.interval=now-prev;row.submit=submit-submitted;
@@ -121,6 +126,7 @@ function drivePacing(){
   if(wheels){row.fl=wheels[0].load;row.fr=wheels[1].load;row.rl=wheels[2].load;row.rr=wheels[3].load}
   row.fov=stats.fov;row.light=cam.light;row.dust=dust;row.trees=stats.trees;row.nearTrees=stats.nearTrees??0;row.draws=stats.calls;row.air=air;row.passes=stats.passes||0;
   row.pineParts=stats.pineParts;row.shadowUpdate=stats.shadowUpdate;row.shadowArea=stats.shadowArea;
+  row.grassDraws=stats.grassDraws;row.blades=stats.blades;row.blooms=stats.blooms;row.cards=stats.cards;row.grassOverflow=stats.grassOverflow;
   if(warm===null)warm=now;
   if(since!==null){
    row.surface=surface;row.phase=phaseAt(now);
@@ -136,11 +142,16 @@ function drivePacing(){
   const pct=(a,p)=>a[Math.max(0,Math.ceil(p*a.length)-1)];
   const times=asc(list.map(r=>r.interval));
   const count=list.length;
-  const data={list,count,scenario,done,mixed};
+  const data={list,count,scenario,done,mixed,settings};
   if(!count)return data;
   const elapsed=sum(times);
   const vals=key=>asc(list.map(r=>r[key]));
   const stamps=list.filter(r=>r.gpu);
+  const spans=asc(stamps.map(r=>r.gpu.span));
+  const budgets=spans.length?[120,117].map(hz=>{
+   const target=1000/hz;
+   return {hz,target,margin:target-pct(spans,.95),over:spans.filter(v=>v>target).length}
+  }):[];
   // Completed callbacks can trail their submitted frames. Pending, missing
   // and unsupported values stay blank and never appear as zero latency.
   const completed=asc(list.map(r=>r.queueMs).filter(Number.isFinite));
@@ -157,10 +168,12 @@ function drivePacing(){
    p50:pct(times,.5),p95:pct(times,.95),p99:pct(times,.99),worst:times.at(-1),
    stalls:times.filter(v=>v>12.5).length,held:sum(list.map(r=>r.queued)),
    callback:pct(completed,.95),completed:completed.length,shadow,
-   gpuOver:stamps.filter(r=>r.gpu.span>1000/120).length,
+   // RAF callbacks may be skipped while two GPU submissions are in flight.
+   // Neither browser clock measures presentation at the panel.
+   rafHz:1000*sum(list.map(r=>r.raf))/elapsed,budgets,gpuOver:budgets[0]?.over??0,
    cpu:pct(vals('cpu'),.95),submit:pct(vals('submit'),.95),timed:stamps.length,
    gpu:stamps.length?Object.fromEntries(Object.keys(stamps[0].gpu).map(k=>{
-    const a=asc(stamps.map(r=>r.gpu[k]));return [k,[pct(a,.5),pct(a,.95)]]
+    const a=k==='span'?spans:asc(stamps.map(r=>r.gpu[k]));return [k,[pct(a,.5),pct(a,.95)]]
    })):null
   })
  }
@@ -169,11 +182,39 @@ function drivePacing(){
   const header='frame,renderer,surface,width,height,station_m,speed_mps,camera,light,dust_quality,vertical_fov_deg,raf_time_ms,draw_interval_ms,submit_interval_ms,cpu_ms,physics_ticks,raf_callbacks,queue_busy,trees,draws,air_sources,relief_passes,roll_deg,lateral_g,rack_deg,tyres_grounded,fl_N,fr_N,rl_N,rr_N,query,preset,scale_pct,shadow_size,trees_quality,sky_quality,road_quality,lighting_quality,post_quality,fog_quality,mirror_quality,sdf_pines,'+stages.map(k=>'gpu_'+k+'_ms').join(',');
   const {backend,w,h,preset,scale,shadow,trees,sky,road,light,post,fog,mirror}=settings;
   const quality=[preset,scale,shadow,trees,sky,road,light,post,fog,mirror];
-  const extra=',shadow_cache,rich_detail,shadow_update,shadow_area,sdf_parts,prior_in_flight,completion_callback_ms,raf_start_offset_ms,gpu_vehicle_shadow_ms,phase,alpine_grade,foliage_transmission';
+  const extra=',shadow_cache,rich_detail,shadow_update,shadow_area,sdf_parts,prior_in_flight,completion_callback_ms,raf_start_offset_ms,gpu_vehicle_shadow_ms,phase,alpine_grade,foliage_transmission,'+options.join(',')+',gpu_meadow_ms,grass_draws,blades_delayed,cards,grass_overflow,blooms_delayed';
+  const values=options.map(k=>settings[k]);
   return [header+extra,...rows().map((r,i)=>[i,backend,r.surface,w,h,r.station,r.speed,r.camera,r.light,r.dust,r.fov,r.now,r.interval,r.submit,r.cpu,r.steps,r.raf,r.queued,r.trees,r.draws,r.air,r.passes,r.roll,r.lateral,r.rack,r.grounded,r.fl,r.fr,r.rl,r.rr,r.query,...quality,r.nearTrees,...stages.map(k=>r.gpu?.[k]??''),
-   settings.cache,settings.rich,r.shadowUpdate,r.shadowArea,r.pineParts,r.inFlight,r.queueMs,r.rafOffset,r.gpu?r.vehicleShadow:undefined,r.phase,settings.grade,settings.sss
+   settings.cache,settings.rich,r.shadowUpdate,r.shadowArea,r.pineParts,r.inFlight,r.queueMs,r.rafOffset,r.gpu?r.vehicleShadow:undefined,r.phase,settings.grade,settings.sss,
+   ...values,r.gpu?.meadow,r.grassDraws,r.blades,r.cards,r.grassOverflow,r.blooms
   ].map(v=>typeof v==='number'?Math.round(v*1e5)/1e5:v).join(','))].join('\r\n')
  }
- return {reset,pause,record,next,report,csv,mixedSurface,get mixed(){return run&&mixed},
+ // Summaries belong to this tab and this copy of the benchmark. Never store
+ // a custom run or a camera change in one of the nine fixed-route slots.
+ const scores={};
+ function compare(a,publish=false){
+  const s=a.settings;
+  let key='peak-ab-14',saved=false;
+  try{
+   key+=':'+location.pathname;
+   const prior=JSON.parse(sessionStorage.getItem(key));
+   if(prior)for(const k of ['Ultra100','Apex100','Field100','Ultra150','Apex150','Field150','Ultra200','Apex200','Field200']){
+    const old=prior[k];
+    if(old&&[old.w,old.h,old.fps,old.raf,old.timed,old.count].every(Number.isFinite))scores[k]??=old
+   }
+   saved=true
+  }catch{}
+  let id='';
+  if(publish&&a.done&&a.mixed&&s.backend==='WebGPU'&&s.surface==='Tarmac'&&s.direction===1&&
+     Math.abs(s.start-688)<.5&&s.sun===0&&['Ultra','Apex','Ultra + grass'].includes(s.preset)&&
+     [100,150,200].includes(s.scale)&&a.list.at(-1)?.phase===4&&
+     a.list.every(r=>r.camera===0&&Math.abs(r.fov-56)<.01)){
+   id=(s.preset==='Ultra + grass'?'Field':s.preset)+s.scale;
+   scores[id]={w:s.w,h:s.h,fps:a.fps,raf:a.rafHz,timed:a.timed,count:a.count,p95:a.gpu?.span?.[1]??null};
+   if(saved)try{sessionStorage.setItem(key,JSON.stringify(scores))}catch{saved=false}
+  }
+  return {scores,id,saved}
+ }
+ return {reset,pause,record,next,report,csv,mixedSurface,compare,get mixed(){return run&&mixed},
   get running(){return run},stop(){done=false;pause()}}
 }

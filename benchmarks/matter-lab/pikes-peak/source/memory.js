@@ -117,10 +117,30 @@ function createMemory(state){
    publish()
   }catch{warn()}
  }
+ // A matched run starts on clean hardpack. Keep a private, sparse copy
+ // of the player's road and never journal the demo driver's prints.
+ // Only called immediately after loading, before the first simulation tick.
+ let baseline=null;
+ function beginComparison(){
+  if(baseline)return;
+  const pending=[...pendingPages];
+  const keys=new Set([...saved,...pending,...inflight.keys()]);
+  baseline={pending,records:Array.from(keys,k=>[k,packRuts(getPage(k))])};
+  clearRuts()
+ }
+ function endComparison(){
+  if(!baseline)return false;
+  clearRuts();
+  restore(baseline.records);
+  for(const k of baseline.pending)pendingPages.add(k);
+  baseline=null;
+  publish();
+  return true
+ }
  let sequence=0;
  const inflight=new Map();
  function flush(final=false){
-  if(!db||failed)return;
+  if(baseline||!db||failed)return;
   const keys=new Set(pendingPages);if(final)for(const k of inflight.keys())keys.add(k);
   if(!keys.size)return;
   const records=Array.from(keys,k=>[k,packRuts(getPage(k))]);
@@ -186,5 +206,5 @@ function createMemory(state){
   const pages=o.format===legacy?refineRoad02(records):records;
   restore(pages);for(const [k] of pages)pendingPages.add(k);flush();publish()
  }
- return {load,clear,backup,merge,flush,tick(now){if(now-stamp>950){stamp=now;flush()}}}
+ return {load,clear,backup,merge,flush,beginComparison,endComparison,tick(now){if(now-stamp>950){stamp=now;flush()}}}
 }

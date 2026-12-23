@@ -9,6 +9,10 @@
  let driving=false,hud=true,gravel=false,ready=false,shift=0,noticeUntil=0,scale=1,drag=null,driven=0;
  let redraw=true,last=0,carry=0,prevDraw=-1,drawTime=0,stats={},lastMeter=-1;
  const params=new URLSearchParams(location.search),pace=drivePacing();
+ let matched=false;
+ function finishComparison(){
+  if(matched&&memory.endComparison())settleRoad()
+ }
  const report=async(str,p)=>{label('status',str);$('progress').style.width=(p|| (str.startsWith('Building')?48:78))+'%';await new Promise(ok=>setTimeout(ok,20))};
  // Map selection is a preview. Nothing on the car or the road changes until
  // the driver accepts. Pausing at an arbitrary station keeps exact precision.
@@ -176,6 +180,7 @@
  function demo(v=!pilot,silent=false){
    if(v&&car.wrecked)return;
    if(!v&&pace.running)pace.stop();
+   if(!v)finishComparison();
    pilot=v;$('demo').classList.toggle('active',v);$('demo').setAttribute('aria-pressed',v);
    $('demo').querySelector('use').setAttribute('href',v?'#wheel':'#play');
    $('demo').querySelector('span').textContent=v?'Take over':'Demo drive';
@@ -194,6 +199,38 @@
    label('paceRate',fixed(a.fps,1));label('paceLow',fixed(a.slow,1));label('pace99',fixed(a.p99));
    $('sampleRun').disabled=false;
    label('benchQuality',cam.preset+' · '+cam.scale+'%');
+   $('benchCompare').hidden=!hasGPU;
+   if(hasGPU){
+    const {scores,id,saved}=pace.compare(a,matched);
+    for(const scale of [100,150,200]){
+     for(const preset of ['Ultra','Apex','Field']){
+      const slot=preset+scale,r=scores[slot];
+      $('link'+slot).classList.toggle('lastRun',slot===id);
+      label('score'+slot,r?r.w+'×'+r.h+' · '+fixed(r.fps,1)+' FPS · '+fixed(r.raf,1)+' RAF/s\n'+
+       (r.timed?'GPU P95 '+fixed(r.p95)+' ms'+(r.timed<r.count?' · partial':''):'GPU timing unavailable'):'')
+     }
+     const u=scores['Ultra'+scale],diffs=[];
+     for(const [prefix,name] of [['Apex','Apex'],['Field','Grass only']]){
+      const p=scores[prefix+scale];
+      if(!u||!p)continue;
+      if(u.w!==p.w||u.h!==p.h){diffs.push(name+' · size mismatch');continue}
+      if(Number.isFinite(u.p95)&&Number.isFinite(p.p95)){
+       const diff=p.p95-u.p95;
+       diffs.push(name+' P95 '+(diff>0?'+':'')+fixed(diff)+' ms'+(u.timed<u.count||p.timed<p.count?' · partial':''))
+      }
+     }
+     label('delta'+scale,diffs.join('\n'))
+    }
+    label('compareNote','Forest · 688 m · 56° FOV · Morning. Each run uses fresh gravel and preserves your saved tracks. Deltas are relative to Ultra. Save CSV before switching runs. '+
+     (saved?'Latest results stay in this tab.':'Tab storage unavailable.'))
+   }
+   $('gpuBudget').hidden=!a.gpu;
+   for(const b of a.budgets||[]){
+    const k=b.hz;
+    $('left'+k).classList.toggle('exceeded',b.margin<0);
+    label('left'+k,fixed(Math.abs(b.margin))+' ms '+(b.margin<0?'over':'left'));
+    label('over'+k,'at P95 · '+b.over+' over budget')
+   }
    $('legResults').hidden=!a.count||!a.mixed;
    if(a.count&&a.mixed){
     const legs=Array.from({length:4},()=>({ms:0,n:0,road:''}));
@@ -215,18 +252,22 @@
     'CPU P95 '+fixed(a.cpu)+' ms   ·   Submit interval P95 '+fixed(a.submit)+' ms'
    ].join('\n'));
    const stamps=a.gpu;
-   const extra=[];
+   const extra=['Browser callbacks '+fixed(a.rafHz,1)+'/s  ·  Display presentation is unmeasured'];
    if(a.completed)extra.push('Completion callback P95 '+fixed(a.callback)+' ms  ·  Includes browser delay');
    if(a.shadow){
     const s=a.shadow;
     extra.push('Static shadows  ·  '+(s.cached?fixed(100*s.reuse,1)+'% reused  ·  '+fixed(100*s.redrawn,2)+'% mean area redrawn':'Full redraw every frame'))
    }
+   const plants=a.list.at(-1);
+   if(Number.isFinite(plants?.blades)&&Number.isFinite(plants.cards)){
+    extra.push('Last grass sample · '+plants.blades.toLocaleString('en-US')+' blades · '+(plants.blooms||0).toLocaleString('en-US')+' blooms · '+plants.cards.toLocaleString('en-US')+' cards')
+   }
    label('renderNumbers',extra.join('\n'));
    if(stamps){
-     const names={span:'Frame span',scene:'Scene',probe:'Reflections',bounce:'GI and shafts',shadows:'Shadows',mirror:'Mirrors',road:'Road relief',volume:'Dust field',march:'Ray march',post:'Post',sky:'Sky bake',deform:'Car damage'};
+     const names={span:'Frame span',scene:'Scene',probe:'Canopy probe',bounce:'GI and shafts',meadow:'Grass cull',shadows:'Shadows',mirror:'Mirrors',road:'Road relief',volume:'Dust field',march:'Ray march',post:'Post'+(a.settings.reflections?' + SSR':'')+(a.settings.aa?' + AA':''),sky:'Sky bake',deform:'Car damage'};
      const timing=(k)=>names[k].padEnd(13)+stamps[k].map(n=>fixed(n).padStart(8)).join('');
      label('passSummary',['GPU ms'.padEnd(13)+'     P50     P95',...Object.keys(names).filter(k=>stamps[k]?.[1]>0).map(timing),
-      a.timed+' of '+a.count+' frames timed  ·  '+a.gpuOver+' over 8.33 ms'].join('\n'))
+      a.timed+' of '+a.count+' frames timed'].join('\n'))
    }else label('passSummary',!hasGPU?'GPU timings unavailable in Lite mode':device.features.has('timestamp-query')?'No GPU timestamps returned':'GPU timestamps unavailable');
    // Keep spikes even when several draws fall inside one column.
    ctx.clearRect(0,0,800,148);
@@ -242,6 +283,7 @@
  }
  function sampleRun(mixed=false){
    if(!ready)return;
+   $('benchCompare').open=params.has('compare');
    if(paused)pause(false);
    freeDrive=true;
    demo(true,true);pace.reset(true,mixed)
@@ -251,7 +293,7 @@
    '2.5 s warm-up, then one 20 s run. Steer or brake to take over.');
  $('sampleRun').onclick=()=>{
    if(!ready)return;
-   wake();
+   wake();matched=false;
    const plan=$('benchPlan').selectedIndex||0;
    const station=[688,5930,10700,car.s][$('benchStartAt').selectedIndex||0];
    const dir=station===0?1:station===END?-1:$('benchDir').selectedIndex===1?-1:1;
@@ -262,7 +304,7 @@
  };
  $('exportRun').onclick=()=>{
    const url=URL.createObjectURL(new Blob([pace.csv()],{type:'text/csv'})),a=document.createElement('a');
-   a.href=url;a.download='Pikes-Peak-13-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+   a.href=url;a.download='Pikes-Peak-14-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
  };
  // Menu changes are event-driven. Driving frames never build tables or charts.
  const menuTabs=['tabDrive','tabSetup','tabGraphics','tele','tabTelemetry'];
@@ -393,6 +435,7 @@
     $('panel').hidden=$('resume').hidden=false
    }
    if(v&&!pace.running)pace.pause();else pace.stop();
+   if(v)finishComparison();
    paused=v;if(v)syncFov();controlsOff();gradePrompt(false);carry=0;last=0;redraw=true;
    $('overlay').hidden=!v;$('hud').hidden=!hud||v;$('touch').hidden=v;showPage(0);
    $('notice').style.opacity=0;
@@ -492,6 +535,7 @@
     row('Load kN',w=>(w.load*.001).toFixed(1)),
     row('Air kPa',w=>Math.round(w.pressure)),
     (stats.trees||0).toLocaleString('en-US')+' trees  ·  '+(hasGPU?(stats.nearTrees||0)+' SDF  ·  ':'')+(stats.calls||0)+(hasGPU?' draws':' items'),
+    ...(hasGPU&&stats.grassDraws?[stats.grassDraws+' vegetation draws'+(Number.isFinite(stats.blades)?'  ·  '+stats.blades.toLocaleString('en-US')+' blades  ·  '+stats.cards.toLocaleString('en-US')+' cards (sample)':'')]:[]),
     ...(hasGPU&&Number.isFinite(stats.pineParts)?[stats.pineParts.toLocaleString('en-US')+' pine parts submitted']:[]),
     ...(hasGPU&&Number.isFinite(stats.shadowArea)?['Static shadows  ·  '+['Reused','Rebuilt',(100*stats.shadowArea).toFixed(2)+'% updated','Uncached'][stats.shadowUpdate]]:[])
    ].join('\n'))
@@ -659,10 +703,15 @@
  const choices={shadow:'shadowSize',trees:'treeDetail',sky:'skySize',road:'roadDetail',light:'lightSamples',
    post:'postSamples',fog:'fogSteps',mirror:'mirrorSize',air:'airQuality',scale:'quality',cache:'shadowCache',rich:'richDetail'};
  choices.grade='colourGrade';choices.sss='leafLight';
+ const effects={meadow:'groundDensity',forest:'branchDensity',material:'mineralDetail',weather:'skyLighting',indirect:'horizonLight',reflections:'reflectionMode',multibounce:'bounceCount',aa:'edgeMode'};
+ Object.assign(choices,effects);
  const tiers=[0,1,2,3],allowed={shadow:[1024,2048,4096,8192],air:[0,1,2],scale:[67,83,100,125,150,175,200],cache:[0,1],rich:[0,1],grade:[0,1],sss:[0,1]};
+ for(const key in effects)allowed[key]=key==='meadow'?[0,1,2]:[0,1];
  const modes=['Low','07','High','Ultra'].map((name,i)=>({
   name,values:{shadow:allowed.shadow[i],trees:i===1?0:i,sky:i,road:i,light:i,post:i,fog:i,mirror:i,air:i===3?2:1,cache:1,rich:+(i>=2),grade:1,sss:1}
  }));
+ for(const m of modes)for(const key in effects)m.values[key]=0;
+ modes.push({name:'Apex',values:{...modes[3].values,...Object.fromEntries(Object.keys(effects).map(k=>[k,k==='meadow'?2:1]))}});
  function refreshSettings(){
    pace.reset();redraw=true;
    if(!$('timings').hidden)readPacing()
@@ -679,16 +728,20 @@
    }
    const {air,scale:percent,...detail}=values;
    const active=modes.find(m=>Object.keys(m.values).every(k=>values[k]===m.values[k]));
-   cam.preset=hasGPU?(active?.name||'Custom'):'Lite';
+   const grassOnly=values.meadow===2&&Object.entries(modes[3].values).every(([key,v])=>key==='meadow'||values[key]===v);
+   cam.preset=hasGPU?(active?.name||(grassOnly?'Ultra + grass':'Custom')):'Lite';
    cam.graphics=detail;cam.scale=percent;scale=percent*.01;cam.air=air;
    $('benchRoutes').hidden=$('graphicsPresets').hidden=$('gpuOptions').hidden=!hasGPU;
    for(const mode of modes)$('preset'+mode.name).setAttribute('aria-pressed',mode===active);
    for(const option of $('shadowSize').options)option.disabled=+option.value>maxSize;
    if($('airQuality').options[2])$('airQuality').options[2].disabled=!hasGPU;
    $('fogSteps').disabled=air===0;
+   $('horizonLight').disabled=!detail.rich;
+   $('bounceCount').disabled=!(detail.rich&&detail.indirect||detail.reflections);
+   $('branchDensity').disabled=!detail.trees;
    label('graphicsName',cam.preset+' · '+percent+'%'+(hasGPU?' · '+detail.shadow+'²':''));
    label('graphicsNote',hasGPU?
-    'Presets keep your render scale. Alpine softens bright highlights. Transmission lets sunlight through grass and pine needles. Enhanced adds reflected light, shafts, contact shadows and dust lighting.'+
+    'Presets keep your render scale. Enhanced lighting enables Horizon GI. Double bounces apply to Horizon GI and screen reflections. Grass density is independent of the pines.'+
      (detail.shadow===8192?' The 8K shadow map uses 256 MiB.':''):
     'Lite uses adaptive resolution. WebGPU enables the shadow map, procedural pines, volumetric dust and shader controls.');
    if(save){
@@ -892,7 +945,11 @@
   if(params.has('demo'))demo(true,true);
   else if(freeDrive)startDrive();
   ready=true;$('hud').hidden=false;
-  if(params.has('bench')&&!params.has('inspect'))sampleRun(params.has('mixed'));
+  if(params.has('bench')&&!params.has('inspect')){
+   matched=hasGPU&&params.has('mixed')&&params.has('compare');
+   if(matched)memory.beginComparison();
+   sampleRun(params.has('mixed'))
+  }
   if(params.has('inspect')){
    // Optional reproducible example. Use a normal approach against the actual
    // rail at Elk Park. All geometry still comes from the live contacts.

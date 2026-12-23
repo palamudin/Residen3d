@@ -80,7 +80,7 @@
 #panel #handling p{margin:10px 0}
 #panel #lensControls{margin:25px 0}#setupPage .twoPane>div+div p{margin-top:18px}
 #panel #graphics{border:none;padding:0}
-#graphicsPresets{margin:14px 0 18px;gap:8px;grid-template-columns:repeat(4,1fr)}
+#graphicsPresets{margin:14px 0 18px;gap:8px;grid-template-columns:repeat(5,1fr)}
 #graphicsPresets button{height:40px;font-size:16px}
 #panel .graphicsGrid{display:contents}
 #panel #graphics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 20px}
@@ -150,7 +150,7 @@
  #tabs button{text-transform:none}
  .courseRead svg{min-width:22px}
  #panel #timings #passSummary{font-size:12px}
- #panel #graphicsPresets{gap:3px;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #panel #graphicsPresets{gap:3px;grid-template-columns:repeat(5,minmax(0,1fr))}
  #panel #graphicsPresets button{font-size:12px}
  #panel .actions .pair button{font-size:14px}
  #explore h1{font-size:31px}
@@ -228,3 +228,5 @@
 #panel #mainMenu+div{margin-right:auto}
 #panel #sampleRun{color:#121519}
 @media(max-width:540px){#benchSetup label:first-child{grid-column:1/-1}#panel #mainMenu+div{display:none}}
+
+#panel .apexLabel{grid-column:1/-1;border-top:1px solid #364351;padding-top:12px;margin:0;color:#92d7de}

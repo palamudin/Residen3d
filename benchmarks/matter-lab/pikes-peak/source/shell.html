@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#11151a">
-<title>Pikes Peak · Surface Shift 13</title>
+<title>Pikes Peak · Surface Shift 14</title>
 <style>%%CSS%%
 #savedRoad{float:right;font-size:14px;color:#d8e4ee}
 #grade,#eraseRoad{color:#ff9879;border-color:#ff825f77}
@@ -175,8 +175,8 @@
    <section id="graphicsPage" role="tabpanel" aria-labelledby="tabGraphics" hidden>
     <div id="graphics"><h2 class="kicker">Render quality <span id="graphicsName"></span></h2>
         <div id="graphicsPresets" role="group" aria-label="WebGPU quality preset">
-    <button id="presetLow">Low</button><button id="preset07" title="Match Surface Shift 07">07 baseline</button>
-    <button id="presetHigh">High</button><button id="presetUltra">Ultra</button>
+    <button id="presetLow">Low</button><button id="preset07" title="Match Surface Shift 07">07</button>
+    <button id="presetHigh">High</button><button id="presetUltra">Ultra</button><button id="presetApex">Apex</button>
    </div>
    <div class="graphicsGrid">
     <label>Render scale<select id="quality">
@@ -227,6 +227,15 @@
     <label>Post-processing<select id="postSamples">
      <option value="0">4 taps</option><option value="1">8 taps</option><option value="2">12 taps</option><option value="3">16 taps</option>
     </select></label>
+    <h2 class="kicker apexLabel">Apex effects</h2>
+    <label>Grass<select id="groundDensity"><option value="0">Clumps</option><option value="1">Meadow</option><option value="2">Dense meadow</option></select></label>
+    <label>Pine detail<select id="branchDensity"><option value="0">Standard</option><option value="1">Fine branches</option></select></label>
+    <label>Surface detail<select id="mineralDetail"><option value="0">Standard</option><option value="1">Microrelief</option></select></label>
+    <label>Sun and sky<select id="skyLighting"><option value="0">Clear light</option><option value="1">Cloud shadows</option></select></label>
+    <label>Indirect light<select id="horizonLight"><option value="0">Standard</option><option value="1">Horizon GI</option></select></label>
+    <label>Reflections<select id="reflectionMode"><option value="0">Probes</option><option value="1">Screen + probes</option></select></label>
+    <label>Light bounces<select id="bounceCount"><option value="0">Single</option><option value="1">Double</option></select></label>
+    <label>Antialiasing<select id="edgeMode"><option value="0">Luma</option><option value="1">Directional</option></select></label>
    </div>
    <div id="outputSize" role="status"></div>
    <p id="graphicsNote"></p>
@@ -247,11 +256,35 @@
      <label>Light<select id="benchLight"><option>Current</option><option>Morning</option><option>Golden hour</option><option>High sun</option></select></label>
     </div>
     <details id="benchTuning"><summary>Graphics settings <span id="benchQuality"></span></summary><div id="benchGraphics"></div></details>
+    <details id="benchCompare" hidden open>
+     <summary>Ultra vs Apex <span>Mixed · 20 s · Chase</span></summary>
+     <nav aria-label="Run matched forest benchmarks">
+      <div>
+       <a id="linkUltra100" href="?bench&amp;mixed&amp;compare&amp;s=688&amp;tarmac&amp;cam=0&amp;light=0&amp;fov=56&amp;preset=Ultra&amp;scale=100">Ultra · 100%<span id="scoreUltra100"></span></a>
+       <a id="linkApex100" href="?bench&amp;mixed&amp;compare&amp;s=688&amp;tarmac&amp;cam=0&amp;light=0&amp;fov=56&amp;preset=Apex&amp;scale=100">Apex · 100%<span id="scoreApex100"></span></a>
+       <a id="linkField100" href="?bench&amp;mixed&amp;compare&amp;s=688&amp;tarmac&amp;cam=0&amp;light=0&amp;fov=56&amp;preset=Ultra&amp;scale=100&amp;meadow=2">Ultra + grass · 100%<span id="scoreField100"></span></a>
+       <span id="delta100"></span>
+      </div>
+      <div>
+       <a id="linkUltra150" href="?bench&amp;mixed&amp;compare&amp;s=688&amp;tarmac&amp;cam=0&amp;light=0&amp;fov=56&amp;preset=Ultra&amp;scale=150">Ultra · 150%<span id="scoreUltra150"></span></a>
+       <a id="linkApex150" href="?bench&amp;mixed&amp;compare&amp;s=688&amp;tarmac&amp;cam=0&amp;light=0&amp;fov=56&amp;preset=Apex&amp;scale=150">Apex · 150%<span id="scoreApex150"></span></a>
+       <a id="linkField150" href="?bench&amp;mixed&amp;compare&amp;s=688&amp;tarmac&amp;cam=0&amp;light=0&amp;fov=56&amp;preset=Ultra&amp;scale=150&amp;meadow=2">Ultra + grass · 150%<span id="scoreField150"></span></a>
+       <span id="delta150"></span>
+      </div>
+      <div>
+       <a id="linkUltra200" href="?bench&amp;mixed&amp;compare&amp;s=688&amp;tarmac&amp;cam=0&amp;light=0&amp;fov=56&amp;preset=Ultra&amp;scale=200">Ultra · 200%<span id="scoreUltra200"></span></a>
+       <a id="linkApex200" href="?bench&amp;mixed&amp;compare&amp;s=688&amp;tarmac&amp;cam=0&amp;light=0&amp;fov=56&amp;preset=Apex&amp;scale=200">Apex · 200%<span id="scoreApex200"></span></a>
+       <a id="linkField200" href="?bench&amp;mixed&amp;compare&amp;s=688&amp;tarmac&amp;cam=0&amp;light=0&amp;fov=56&amp;preset=Ultra&amp;scale=200&amp;meadow=2">Ultra + grass · 200%<span id="scoreField200"></span></a>
+       <span id="delta200"></span>
+      </div>
+     </nav>
+     <p id="compareNote"></p>
+    </details>
     <div id="legResults" hidden></div>
     <div class="twoPane benchGrid">
      <div>   <header><strong>Frame pacing</strong><span id="runWindow"></span></header>
    <div id="deviceLabel"></div><div id="backendReason" hidden></div>
-   <div id="rateCards"><div><span>Average FPS</span><b id="paceRate">—</b></div><div><span>1% low</span><b id="paceLow">—</b></div><div><span>P99 · ms</span><b id="pace99">—</b></div></div>
+   <div id="rateCards"><div><span>Draw FPS</span><b id="paceRate">—</b></div><div><span>1% low</span><b id="paceLow">—</b></div><div><span>P99 · ms</span><b id="pace99">—</b></div></div>
    <canvas id="pacingGraph" width="800" height="148" aria-label="Draw intervals over time, target 8.33 milliseconds"></canvas>
    <div id="paceNumbers"></div>
    <div id="renderNumbers"></div>
@@ -259,6 +292,10 @@
      </div>
      <div>
       <h2 class="kicker">GPU passes</h2>
+      <div id="gpuBudget" hidden>
+       <div><span>120 Hz · 8.33 ms</span><b id="left120"></b><span id="over120"></span></div>
+       <div><span>117 Hz · 8.55 ms</span><b id="left117"></b><span id="over117"></span></div>
+      </div>
       <div id="passSummary"></div>
          <details id="benchRoutes" hidden>
     <summary>Ultra comparisons <span>100% · 20 s</span></summary>

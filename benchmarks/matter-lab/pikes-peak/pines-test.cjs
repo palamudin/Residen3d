@@ -141,9 +141,9 @@ async function check(){
  }
  test(0,0,[]);test(22,0,[9]);
  assert.equal(p.parts,pineBatchSize*shape[5].length);
- inputs[6]={shadow:8192};inputs[28]={moving:512};
+ inputs[6]={shadow:8192};inputs[12]={sky:4096};inputs[28]={moving:512};
  p.link();
- for(const id of [6,28])assert.equal(bound.entries.find(e=>e.binding===id).resource,inputs[id]);
+ for(const id of [1,6,12,28])assert.equal(bound.entries.find(e=>e.binding===id).resource,inputs[id]);
  test(22,5,[9,25]);assert.equal(regathers,1);
  test(42,0,[9,25]);test(42,5,[9,25,44]);
  test(72,0,[9,25,44,66]);
@@ -160,6 +160,29 @@ async function check(){
  // group's submitted opacity to detect any distance or cache pop.
  const range=pineRanges[3],far=range*pineReach(groups[0].buf[7]),seen=[];
  const onlyFirst={intersectsSphere:t=>t.center.x===9};
+ // The two spare bits select child shoots, leaving the parent recipe
+ // and transform intact. Crossing the atlas transition is unchanged.
+ p.draw(pass,[0,0,3],range,onlyFirst);
+ const normalBatch=uploaded.slice();
+ assert.equal(p.draw(pass,[0,0,3],range,onlyFirst,.445,true),1);
+ const own=new Set(),child=new Set();
+ for(let j=0;j<uploaded.length;j+=2){
+  const key=uploaded[j],arm=key>>>14&3;
+  assert.equal(key>>>16,0);
+  if(!arm)own.add(key);
+  else{
+   assert(own.has(key&16383));
+   child.add(arm)
+  }
+ }
+ assert.equal(own.size,normalBatch.length/2);
+ assert.deepEqual(child,new Set([1,2,3]));
+ p.draw(pass,[0,0,3],range,onlyFirst);
+ assert.deepEqual(uploaded,normalBatch);
+ p.draw(pass,[9-far+6,0,3],range,onlyFirst,.445,true);
+ assert(uploaded.length);
+ for(let j=0;j<uploaded.length;j+=2)assert.equal(uploaded[j]&49152,0);
+ assert.equal(regathers,1);
  function fadeAt(distance){
   const n=p.draw(pass,[9-distance,0,3],range,onlyFirst);
   return n?new Float32Array(uploaded.buffer)[1]:0

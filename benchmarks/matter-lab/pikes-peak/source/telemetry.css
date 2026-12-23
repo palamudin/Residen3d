@@ -50,3 +50,30 @@
  #telemetryVisual .tmPairs{column-gap:3%}
  #telemetryVisual small{margin:0;font-size:11px}
 }
+
+/* Fixed-route A/B results stay together when the two benchmark panes stack. */
+#timings #benchCompare{margin:0 0 18px;padding:0 0 12px;border-bottom:1px solid var(--hair)}
+#benchCompare summary{font:19px Race,sans-serif;text-transform:uppercase}
+#benchCompare summary span{color:#aebeca;float:right;font:14px Bar,sans-serif;text-transform:none}
+#benchCompare nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:9px}
+#benchCompare nav>div{display:grid;align-content:start;gap:3px}
+#benchCompare nav a{display:block;padding:8px 11px;background:#192634;text-decoration:none;color:white;border-left:3px solid #72cad5;font:16px/1.15 Bar,sans-serif}
+#benchCompare nav a:nth-child(2){border-color:#ef9060}
+#benchCompare nav a:nth-child(3){border-color:#a2cc79}
+#benchCompare nav a:is(:hover,:focus-visible){background:#293f50;outline:1px solid #97dce5}
+#benchCompare nav a.lastRun{background:#263745}
+#benchCompare nav span:not(:empty){display:block;white-space:pre-line;font-size:13px;line-height:1.3;color:#c2d3e1;margin-top:3px}
+#benchCompare nav div>span:not(:empty){color:#91dbe3}
+#panel #benchCompare p{font-size:13px;color:#aebeca;margin:8px 0 0}
+#gpuBudget{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-bottom:12px}
+#gpuBudget>div{background:#16232e;padding:9px 12px;color:#bacbd6;font-size:13px}
+#gpuBudget b{display:block;color:#8fdae2;font:24px/1.3 Race,sans-serif}
+#gpuBudget b.exceeded{color:#ff986a}
+@media(max-width:690px){
+ #benchCompare nav{grid-template-columns:1fr}
+ #benchCompare nav>div{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #benchCompare nav div>span,#benchCompare nav a:nth-child(3){grid-column:1/-1}
+ #benchCompare nav a{font-size:14px}
+ #gpuBudget>div{padding:7px;font-size:12px}
+ #gpuBudget b{font-size:21px}
+}

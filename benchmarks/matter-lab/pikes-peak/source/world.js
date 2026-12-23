@@ -571,7 +571,7 @@ road.bindTrees=(plants,lite=false)=>{
  }}
 };
 road.trunks=(x,z,r,out)=> (treeGrid||road.bindTrees(forestOnly())).query(x,z,r,out);
-function worldData(){
+function worldData(plantField=false){
  const rand=mountainRandom();
  const meshes=[],plants=[],blocks=[];
  let attachment=0;
@@ -600,17 +600,35 @@ function worldData(){
   if(!q){q=scatterStep(x,z);cellStep.set(key,q)}
   return q
  }
+ // Grass and the terrain use the same triangle diagonal and the same
+ // 64 m patch grid. Two words per original sample, no per-blade database.
+ // The first 116*204 words index pages with 4, 16 or 32 intervals.
+ let soil,soilEnd=116*204;
+ if(plantField){
+  let length=soilEnd;
+  for(let z=-1536;z<11520;z+=64)for(let x=-5632;x<1792;x+=64)
+   length+=2*(64/step(x,z)+1)**2;
+  soil=new Uint32Array(length)
+ }
  for(let Z=-1536;Z<11520;Z+=256)for(let X=-5632;X<1792;X+=256){
   let a=[],id=[];
   let center=dem(X+128,Z+128),nearPatch=false;
-  const point=(x,z)=>{
-   let p=nearest(x,z),h=ground(x,z,p),u=dem(x-7,z)-dem(x+7,z),v=dem(x,z-7)-dem(x,z+7);
+  const point=(x,z,regular=false)=>{
+   let p=nearest(x,z,plantField&&regular),h=ground(x,z,p),u=dem(x-7,z)-dem(x+7,z),v=dem(x,z-7)-dem(x,z+7);
+   if(soil&&regular){
+    // Millimetre vertical precision. Road level follows banking. Keep
+    // the embankment crest so the narrow verge can sit on the road mesh.
+    const rim=p[0]<12?bermCrest(2*Math.floor(p[2]/2),p[3]>0?1:-1):.25;
+    soil[soilEnd++]=Math.round(lim(h-1024,0,4095)*512)+2097152*Math.round(Math.min(63.96,p[0])*32);
+    soil[soilEnd++]=Math.round(lim(p[1]-1024,0,4095)*512)+2097152*Math.round(rim*1024);
+   }
    return vert(a,[x,h,z],Vnorm([u,14,v]),Math.min(80,p[0]),valnoise(x/46,z/46),valnoise(x/12,z/12),0)
   };
   for(let z=Z;z<Z+256;z+=64)for(let x=X;x<X+256;x+=64){
    let q=step(x,z),n=64/q,st=a.length/10;
    if(q<16)nearPatch=true;
-   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++)point(x+i*q,z+j*q);
+   if(soil)soil[(z/64+24)*116+x/64+88]=64*soilEnd+n;
+   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++)point(x+i*q,z+j*q,true);
    let edges=[step(x,z-64),step(x+64,z),step(x,z+64),step(x-64,z)];
    for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     let b=st+j*(n+1)+i,A=b+1,B=b+n+1,C=B+1;
@@ -1068,5 +1086,6 @@ function worldData(){
   const x=(x0+x1)*.5,y=(y0+y1)*.5,z=(z0+z1)*.5;
   blocks.push({buf,x,y,z,r:Math.hypot(x-x0,y-y0,z-z0)+3})
  }
- return {meshes,plants,blocks}
+ if(soil&&soilEnd!==soil.length)throw Error('Inconsistent field page size');
+ return {meshes,plants,blocks,field:soil?[{buf:soil}]:[]}
 }

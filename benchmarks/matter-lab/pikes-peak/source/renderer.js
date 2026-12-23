@@ -398,7 +398,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   const t=Math.fround(i*Math.fround(2.399963)),a=Math.fround(i*Math.fround(2.39996)),r=Math.sqrt(i+.5);
   spiral.set([Math.cos(t)*r,Math.sin(t)*r,Math.cos(a),Math.sin(a)],i*4)
  }
- const frame=new Float32Array(160),uniformBytes=frame.byteLength+spiral.byteLength;
+ const frame=new Float32Array(168),uniformBytes=frame.byteLength+spiral.byteLength;
  const constants=create(uniformBytes,U.UNIFORM),rearFrame=frame.slice(),rearConstants=create(uniformBytes,U.UNIFORM);
  for(const b of [constants,rearConstants])q.writeBuffer(b,frame.byteLength,spiral);
  let rearPass=false,mirrorView,mirrorDepth,mirrorColor;
@@ -493,7 +493,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   let group;
   const run=(pass,...size)=>{pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.dispatchWorkgroups(...size)};
   run.link=()=>{group=d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:bindings[binding]}))})};
-  run.link();return run
+  if(!ids.includes(48))run.link();return run
  }
  const geo={arrayStride:40,attributes:[{shaderLocation:0,format:'float32x3',offset:0},{shaderLocation:1,format:'float32x3',offset:12},{shaderLocation:2,format:'float32x4',offset:24}]};
  const plant={arrayStride:32,stepMode:'instance',attributes:[{shaderLocation:0,format:'float32x4',offset:0},{shaderLocation:1,format:'float32x4',offset:16}]};
@@ -501,7 +501,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   const depth=mode==='shade'||mode==='shadow'||mode==='back'||mode==='trail',shadowOnly=mode==='shadow';
   const alpha={srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha',operation:'add'};
   const target={format:mode==='post'?format:'rgba16float'};
-  if(mode==='trail')target.blend={color:alpha,alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}};
+  if(mode==='trail')target.blend={color:alpha,alpha:{srcFactor:'one',dstFactor:'zero'}};
   const pip=await d.createRenderPipelineAsync({label:v+'/'+f,layout:'auto',vertex:{module:code,entryPoint:v,buffers:v==='cabinVS'?[geo,{arrayStride:40,attributes:[{shaderLocation:3,format:'float32x3',offset:0}]}]:b?[b]:[]},fragment:f?{module:code,entryPoint:f,targets:shadowOnly?[]:[target]}:undefined,primitive:{topology:'triangle-list',cullMode:'none'},
    depthStencil:depth?{format:'depth32float',depthCompare:v==='clearSun'?'always':'less-equal',depthWriteEnabled:mode!=='trail'&&mode!=='back',depthBias:shadowOnly?2:0,depthBiasSlopeScale:shadowOnly?1.3:0}:undefined});
   if(!ids.length)return {use(pass){pass.setPipeline(pip)}};
@@ -526,20 +526,22 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   make('shadowGeo',null,geo,'shadow',[0,42]),
   make('treeSilhouette','cutCrown',plant,'shadow',[0,2,29]),
   make('geo','shade',geo,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,42]),
-  make('distantTree','shadeCrown',plant,'shade',[0,2,6,7,28,29,30]),
+  make('distantTree','shadeCrown',plant,'shade',[0,1,2,6,7,12,28,29,30]),
   make('trail','dust',plant,'trail',[0]),
   make('fullscreen','finish',null,'post',[0,2,8,9,20,40]),
   make('fineRoad','shade',null,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28]),
   make('shadowCar',null,geo,'shadow',[0,1,2,5,13]),
-  make('chipsVS','chipsFS',null,'shade',[0,1,2,6,7,13,14,15,28]),relief,
-  kernel('seedWake',[0,16,17]),kernel('lightWake',[0,6,7,17,18,28]),
+  make('chipsVS','chipsFS',null,'shade',[0,1,2,6,7,12,13,14,15,28]),relief,
+  kernel('seedWake',[0,16,17]),kernel('lightWake',[0,1,6,7,12,17,18,28]),
   make('fullscreen','wakeFS',null,'wake',[0,1,2,9,11,19]),
   make('cabinVS','cabinFS',geo,'shade',[0,1,2,5,6,7,12,13,15,21,22,23,28]),
   make('cabinVS','crackFS',geo,'trail',[0,1,2,5,13,22]),
   make('clearSun',null,null,'shadow',[]),kernel('clearWake',[17,18]),
-  make('probeVS','probeFS',plant,'shade',[0,2,6,7,28,29]),
-  make('plant','leaves',plant,'shade',[0,6,7,28]),
-  make('fullscreen','finish',null,'post',[0,2,8,9,20,40])
+  make('probeVS','probeFS',plant,'shade',[0,1,2,6,7,12,28,29]),
+  make('plant','leaves',plant,'shade',[0,1,6,7,12,28]),
+  make('fullscreen','finish',null,'post',[0,2,8,9,20,40]),
+  make('grassVS','grassFS',plant,'shade',[0,1,6,7,12,28]),
+  kernel('collectSprigs',[0,45,47,48,49]),kernel('sow',[0,44,46,47,48])
  ]);
  await report('Building the road and tree cover');
  let env;
@@ -557,12 +559,12 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   }catch(e){console.warn('Using local terrain build',e)}
   finally{worker?.terminate();URL.revokeObjectURL(url)}
  }
- env=env||worldData();
+ env=env||worldData(true);
  road.bindTrees(env.plants);
  function combine(list,indexed){
   let v=0,i=0;
   for(let a of list){v+=a.buf.length;i+=a.ind?.length||0}
-  const buf=create(v*4,U.VERTEX),ind=indexed?create(i*4,U.INDEX):null;
+  const buf=create(v*4,U.VERTEX|(list===env.blocks?U.STORAGE:0)),ind=indexed?create(i*4,U.INDEX):null;
   v=i=0;
   for(let a of list){
    if(list!==env.blocks)a.box=casterBounds(a,!indexed);
@@ -580,7 +582,67 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
  const terrain=combine(env.meshes,true),forest=combine(env.plants,false),scatter=combine(env.blocks,false);
  await report('Binding the Virek body and wheels');
  const vehicle=await createGpuBody(d,create);
- const [bake,skyg,castG,castP,scene,grove,clouds,post,fine,castCar,chips,refresh,seedWake,lightWake,march,cabin,glass,clearSun,clearWake,probe,groundCover,post2]=await ready;
+ const [bake,skyg,castG,castP,scene,grove,clouds,post,fine,castCar,chips,refresh,seedWake,lightWake,march,cabin,glass,clearSun,clearWake,probe,groundCover,post2,grass,plantCards,plantBlades]=await ready;
+ // Each drawIndirect packet has its own compacted instance buffer. The
+ // indexed packet describes 12 blades, each with 7 vertices and 5 triangles.
+ // The second packet mixes distant meadow strips and existing undergrowth.
+ let field=env.field[0].buf;env.field=null;
+ const fieldJobs=new Uint32Array(2*scatter.list.reduce((n,a)=>n+Math.ceil(a.n/64),0));
+ const grassIndex=new Uint16Array(12*15);
+ for(let k=0;k<12;k++)for(let t=0;t<5;t++){
+  const n=7*k+t;
+  grassIndex.set([n+(t&1),n+1-(t&1),n+2],15*k+3*t)
+ }
+ let meadow,grassDraws=0,samplePending=false,grassStats={},grassMode=0,sampleAfter=0;
+ const initArgs=new Uint32Array([180,0,0,0,0,6,0,0,0,0,0]);
+ function createField(){
+  // Keep the two large append buffers off the GPU until requested.
+  const blade=create(131072*32,U.STORAGE|U.VERTEX);
+  const card=create(262144*32,U.STORAGE|U.VERTEX);
+  const args=create(initArgs.byteLength,U.STORAGE|U.INDIRECT|U.COPY_SRC);
+  const jobs=create(fieldJobs.byteLength,U.STORAGE);
+  const pages=create(field.byteLength,U.STORAGE,field);field=null;
+  const index=create(grassIndex.byteLength,U.INDEX,grassIndex);
+  const stage=d.createBuffer({size:initArgs.byteLength,usage:U.MAP_READ|U.COPY_DST});
+  [pages,scatter.buf,blade,card,args,jobs].forEach((buffer,i)=>bindings[44+i]={buffer});
+  plantCards.link();plantBlades.link();
+  return {blade,card,args,jobs,pages,index,stage}
+ }
+ function sowField(enc,timing,eye,vp,quality){
+  grassDraws=0;
+  if(quality!==grassMode){
+   grassMode=quality;grassStats={};sampleAfter=0;
+  }
+  if(!quality)return null;
+  if(!meadow)meadow=createField();
+  const {args,jobs,stage}=meadow;
+  // Retain CPU culling at the level of whole 40 m plant beds. Only batch
+  // ranges cross the bus. The GPU selects individual shrubs and flowers.
+  fr.setFromProjectionMatrix({elements:vp});
+  let n=0;
+  for(const a of scatter.list){
+   const d2=(eye[0]-a.x)**2+(eye[1]-a.y)**2+(eye[2]-a.z)**2;
+   if(d2>(a.r+157)**2||!fr.intersectsSphere({center:a,radius:a.r}))continue;
+   for(let i=0;i<a.n;i+=64){fieldJobs[n++]=a.offset+i;fieldJobs[n++]=Math.min(64,a.n-i)}
+  }
+  q.writeBuffer(args,0,initArgs);
+  if(n)q.writeBuffer(jobs,0,fieldJobs,0,n);
+  const cp=enc.beginComputePass({label:'Meadow selection',timestampWrites:timing?.stamp('meadow')});
+  if(n)plantCards(cp,n/2,1,1);
+  plantBlades(cp,160,160,1);cp.end();
+  // Sparse asynchronous counts for telemetry. No count is required to draw.
+  if(samplePending||performance.now()<sampleAfter)return null;
+  samplePending=true;sampleAfter=performance.now()+333;
+  enc.copyBufferToBuffer(args,0,stage,0,initArgs.byteLength);
+  return ()=>{
+   stage.mapAsync(GPUMapMode.READ).then(()=>{
+    const words=new Uint32Array(stage.getMappedRange());
+    if(quality===grassMode)grassStats={blades:(words[1]-words[10])*12,blooms:words[10],cards:words[6],grassOverflow:words[9]};
+    stage.unmap();samplePending=false
+   },()=>{samplePending=false})
+  }
+ }
+
  const bounce=await makeBounce(d,code,bindings);
  let color,depth,mist,epoch=-1,oldH=0,oldW=0,oldDust=0,drawCount=0,covered=0,busy=0;
  const skyTable=[[768,192],[1728,448],[2560,672],[4096,1024]];
@@ -601,7 +663,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   const nextSky=skyTable[g.sky];
   if(skySize[0]!==nextSky[0]){
    skySize=nextSky;sky.destroy();epoch=-1;
-   sky=tex(...skySize,'rgba16float');bindings[12]=sky.createView();changed=true
+   sky=tex(...skySize,'rgba16float');bindings[12]=sky.createView();lightWake.link();changed=true
   }
   const scale=Math.max(1,g.road);
   if(roadScale!==scale){
@@ -611,7 +673,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
    bindings[13]=cache.createView();refresh.link(bindings[13],scale);changed=true
   }
   if(changed){
-   for(const pass of [skyg,scene,grove,fine,castCar,chips,glass,probe,groundCover])pass.link();
+   for(const pass of [skyg,scene,grove,fine,castCar,chips,glass,probe,groundCover,grass])pass.link();
    if(mirrorView)cabin.link();
    pines.link()
   }
@@ -633,6 +695,9 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   const treeDistance=pineRanges[g.trees];
   frame.set([treeDistance,g.trees,[4,7,12,20][g.road],[1,4,9,16][g.light],
     [4,8,12,16][g.post],[48,96,144,192][g.fog],[40,88,112,144][g.sky],[31,48,68,88][g.sky]],140);
+  // The eight extra effects are opt-in. Ultra keeps the original settings.
+  frame.set([g.material??0,g.rich?g.indirect??0:0,g.forest??0,g.weather??0],160);
+  frame.set([g.multibounce??0,g.aa??0,g.meadow??0,g.reflections??0],164);
   const rigCam=rig(car,cam,gravel,time);
   const {eye,aim,right,top,angle,p,x,y,f}=rigCam;
   const vp=lens(eye,aim,right,top,h/(angle*w),1/angle);
@@ -723,9 +788,11 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
    return enc.beginRenderPass({timestampWrites:timing?.stamp(stage),colorAttachments:view?[{view,loadOp:'clear',storeOp:'store',clearValue:[.07,.12,.24,1]}]:[],
    depthStencilAttachment:dep?{view:dep.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'store'}:undefined});
   }
-  if(cam.light!==epoch){
-   const pass=begin(sky.createView(),null,'sky');bake.use(pass);pass.draw(3);pass.end();epoch=cam.light
+  const skyKey=cam.light+4*frame[163];
+  if(skyKey!==epoch){
+   const pass=begin(sky.createView(),null,'sky');bake.use(pass);pass.draw(3);pass.end();epoch=skyKey
   }
+  const readGrass=sowField(enc,timing,eye,vp,g.meadow||0);
   function visible(a,limit){
    const from=rearPass?rearEye:eye;
    const dx=a.x-from[0],dy=a.y-from[1],dz=a.z-from[2],d2=dx*dx+dy*dy+dz*dz;
@@ -755,15 +822,21 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
     trees.push(a)
    }
    trees.sort((a,b)=>a.d2-b.d2);
-   if(!rearPass&&treeDistance)drawCount+=pines.draw(pass,eye,treeDistance,fr,angle);
+   if(!rearPass&&treeDistance)drawCount+=pines.draw(pass,eye,treeDistance,fr,angle,g.forest);
    grove.use(pass);pass.setVertexBuffer(0,forest.buf);
    for(const a of trees){
     pass.draw(6,a.n,0,a.offset);drawCount++;if(!rearPass)covered+=a.n
    }
-   if(!rearPass){
+   if(!rearPass&&grassMode){
+    const {blade,card,args,index}=meadow;
+    grass.use(pass);pass.setVertexBuffer(0,blade);pass.setIndexBuffer(index,'uint16');
+    pass.drawIndexedIndirect(args,0);
+    groundCover.use(pass);pass.setVertexBuffer(0,card);
+    pass.drawIndirect(args,20);grassDraws=2;drawCount+=2
+   }else if(!rearPass){
     groundCover.use(pass);pass.setVertexBuffer(0,scatter.buf);
     for(const a of scatter.list)if(visible(a,104)){
-     pass.draw(6,a.n,0,a.offset);drawCount++
+     pass.draw(6,a.n,0,a.offset);drawCount++;grassDraws++
     }
    }
   }
@@ -828,18 +901,18 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
    march.use(pass);pass.draw(3);pass.end();
    drawCount++
   }
-  const finishPass=bounce.render(enc,frame,cam,timing);if(frame[148]>.5)drawCount++;
+  const finishPass=bounce.render(enc,frame,cam,timing);if(frame[148]>.5)drawCount+=1+(frame[161]>.5&&frame[164]>.5?1:0);
   pass=begin(view,null,'post');finishPass.use(pass);pass.draw(3);pass.end();
   timing?.resolve(enc);
   const cmd=enc.finish();
   if(record)record.inFlight=busy;
   const start=record?performance.now():0;
-  q.submit([cmd]);busy++;
+  q.submit([cmd]);busy++;readGrass?.();
   q.onSubmittedWorkDone().then(()=>{
    busy--;if(record)record.queueMs=performance.now()-start
   },()=>busy--);
   timing?.read();
-  return {calls:drawCount+2,trees:covered,shadowUpdate:plan.mode,shadowArea:plan.area,pineParts:treeDistance?pines.parts:0,nearTrees:treeDistance?pines.submitted:0,passes,fov:Math.atan(angle)*360/Math.PI}
+  return {calls:drawCount+2,grassDraws,...grassStats,trees:covered,shadowUpdate:plan.mode,shadowArea:plan.area,pineParts:treeDistance?pines.parts:0,nearTrees:treeDistance?pines.submitted:0,passes,fov:Math.atan(angle)*360/Math.PI}
  }
  return {render,dust,get busy(){return busy>=2}}
 }

@@ -1,4 +1,5 @@
 // RGB stores bounded single-bounce diffuse irradiance plus in-scattering.
+// In Apex it also carries a signed correction for lost sky illumination.
 // Alpha records opaque eye depth for reprojection and edge-aware resolve.
 // Never feed the composite back into the diffuse gather.
 struct PriorLens{
@@ -6,6 +7,7 @@ struct PriorLens{
 }
 @group(0) @binding(40) var indirectMap:texture_2d<f32>;
 @group(0) @binding(41) var<uniform> prior:PriorLens;
+@group(0) @binding(43) var firstReturn:texture_2d<f32>;
 
 fn diffuseGather(uv:vec2f,view:vec3f,z:f32)->vec3f{
  let size=vec2f(textureDimensions(depth));
@@ -43,6 +45,84 @@ fn diffuseGather(uv:vec2f,view:vec3f,z:f32)->vec3f{
  return min(flux*reflectance*.090,vec3f(.084))*(1.-smoothstep(24.,42.,z));
 }
 
+// Walk ten azimuths outwards. Each new horizon segment replaces part of
+// the sky with indirect light from the surface that hides it. Only count
+// newly covered angles so a long wall doesn't contribute once per tap.
+fn horizonGather(uv:vec2f,view:vec3f,z:f32,pixel:vec2f,radiance:texture_2d<f32>,second:bool)->vec4f{
+ let dim=vec2i(textureDimensions(depth));
+ let size=vec2f(dim);
+ let support=vec2f(textureDimensions(radiance));
+ let pos=vec2i(uv*size);
+ let dx=vec2f(1./size.x,0.);
+ let dy=vec2f(0.,1./size.y);
+ let left=z-zView(uv-dx);let right=zView(uv+dx)-z;
+ let up=z-zView(uv-dy);let down=zView(uv+dy)-z;
+ let m=z*2.*C.aim.w/size.y;
+ let slope=vec2f(select(right,left,abs(left)<abs(right)),select(down,up,abs(up)<abs(down)));
+ let normal=normalize(vec3f(slope,-m-dot(view.xy,slope)));
+ let worldUp=vec3f(C.right.y,-C.up.y,C.aim.y);
+ let base=textureLoad(hdr,pos,0).rgb;
+ // Snap samples to the exact projection of the depth texel. Assuming
+ // continuous offsets here produces false occlusion on tilted roads.
+ let radius=max(5.,min(.16*size.y,2.18/m));
+ let jitter=fract(52.982*fract(dot(pixel,vec2f(.06711056,.00583715))));
+ let angle=.62831853*jitter+select(0.,.31415927,second);
+ var dir=vec2f(cos(angle),sin(angle));
+ let turn=mat2x2f(vec2f(.809016994,.587785252),vec2f(-.587785252,.809016994));
+ var flux=vec3f(0.);
+ var occlusion=0.;
+ for(var sector=0;sector<10;sector++){
+  var horizon=0.;
+  let phase=fract(jitter+.381966*f32(sector));
+  for(var j=0;j<5;j++){
+   let u=(f32(j)+phase+.25)*.2;
+   var tap=pos+vec2i(round(dir*(1.25+radius*u*u*u)));
+   if(any(tap<vec2i(0))||any(tap>=dim)){break;}
+   var emitter=tap;
+   if(second){
+    // Depth and radiance must address the same surface at the half-
+    // resolution source, even with odd viewport sizes or a thin rail.
+    emitter=vec2i((vec2f(tap)+.5)*support/size);
+    tap=vec2i((vec2f(emitter)+.5)*size/support);
+   }
+   let offset=vec2f(tap-pos);
+   let other=.085/max(.000001,1.0000123-textureLoad(depth,tap,0));
+   let delta=view*(other-z)+vec3f(offset*(2.*C.aim.w*other/size.y),0.);
+   let d2=dot(delta,delta);
+   let omega=delta*inverseSqrt(max(1.e-8,d2));
+   // Attenuate distant, disconnected silhouettes and ignore grazing
+   // tangents. Scale the minimum bias with the pixel cone at the receiver.
+   let facing=sat(dot(normal,omega)-.036-(.00075+.032*m)*inverseSqrt(max(1.e-8,d2)));
+   let block=facing*(1.-smoothstep(.08,5.29,d2))/(1.+.62*d2);
+   if(block>horizon){
+    let segment=block-horizon;
+    let skyFacing=sat(.5+.5*dot(worldUp,omega));
+    occlusion+=segment*(.66+.68*skyFacing);
+    let source=textureLoad(radiance,emitter,0).rgb;
+    // Limit direct glints and emission before estimating diffuse exitance.
+    flux+=min(source,vec3f(.96))*segment;
+    horizon=block;
+   }
+  }
+  dir=turn*dir;
+ }
+ let reflectance=sqrt(clamp(base,vec3f(.008),vec3f(.68)));
+ let bounce=min(flux*reflectance*select(.072,.058,second),vec3f(select(.102,.031,second)));
+ return vec4f(bounce,min(.48,occlusion*.066))*(1.-smoothstep(30.,56.,z));
+}
+
+// Only the nonnegative diffuse return enters the next transport step.
+// Occlusion in alpha is applied once at the receiver. No historical
+// samples, shafts or final display colour can become a secondary emitter.
+@fragment fn firstReturnFS(v:SkyV)->@location(0)vec4f{
+ let size=vec2f(textureDimensions(depth));
+ let uv=(floor(v.uv*size)+.5)/size;
+ let z=zView(uv);
+ if(z>=56.){return vec4f(0.);}
+ let view=vec3f((2.*uv-1.)*C.aim.w*vec2f(C.right.w,1.),1.);
+ return horizonGather(uv,view,z,v.clip.xy,hdr,false);
+}
+
 fn forestAir(dir:vec3f,z:f32,pixel:vec2f)->vec3f{
  let mu=sat(dot(dir,C.sun.xyz));
  let travel=min(48.,z/max(.15,dot(dir,C.aim.xyz)));
@@ -52,7 +132,8 @@ fn forestAir(dir:vec3f,z:f32,pixel:vec2f)->vec3f{
  // wrapping atlas as opaque receivers, including off-screen tree shadows.
  let origin=(C.sl*vec4f(C.eye.xyz,1.)).xyz;
  let slope=(C.sl*vec4f(dir,0.)).xyz;
- let taps=12;
+ let deep=C.apex.y>.5;
+ let taps=select(12,40,deep);
  let stride=travel/f32(taps);
  let shift=fract(52.982*fract(dot(pixel,vec2f(.06711056,.00583715)))+prior.sample.y);
  let originUV=origin.xy*vec2f(.5,-.5)+.5+C.tune.yz;
@@ -63,20 +144,44 @@ fn forestAir(dir:vec3f,z:f32,pixel:vec2f)->vec3f{
   let edge=abs(origin.xy+slope.xy*t-C.sunOffset.xy);
   let clear=textureSampleCompareLevel(shadows,shadSampler,originUV+stepUV*t,origin.z+slope.z*t-.0000008);
   let sun=mix(clear,1.,smoothstep(.76,.98,max(edge.x,edge.y)));
-  amount+=sun*(1.-t*.005);
+  amount+=sun*select(1.-t*.005,exp(-t*.009),deep);
  }
  let lobe=mu*mu*mu*mu;
- let beam=.00012+.00114*lobe+.00346*lobe*lobe*lobe*lobe*lobe*lobe;
+ var beam=.00012+.00114*lobe+.00346*lobe*lobe*lobe*lobe*lobe*lobe;
+ if(deep){
+  // Broad forward scattering plus a narrower core at low sun.
+  let core=.0039+.00165*(1.-smoothstep(.22,.48,C.sun.y));
+  beam=.00016+.00136*lobe+core*pow(mu,30.);
+ }
+ if(C.apex.w>.5){beam*=cloudVisibility(C.eye.xyz+dir*(.5*travel));}
  return C.beam.rgb*amount*stride*beam*woods*smoothstep(.035,.44,mu)*smoothstep(1.2,3.,travel);
 }
 
 @fragment fn bounceFS(v:SkyV)->@location(0)vec4f{
- let z=min(128.,zView(v.uv));
- let view=vec3f((2.*v.uv-1.)*C.aim.w*vec2f(C.right.w,1.),1.);
+ let deep=C.apex.y>.5;
+ var uv=v.uv;
+ if(deep){
+  let size=vec2f(textureDimensions(depth));
+  uv=(floor(uv*size)+.5)/size;
+ }
+ let z=min(128.,zView(uv));
+ let view=vec3f((2.*uv-1.)*C.aim.w*vec2f(C.right.w,1.),1.);
  let ray=C.aim.xyz+C.right.xyz*view.x-C.up.xyz*view.y;
  let local=ray*z;
  var light=forestAir(normalize(ray),z,v.clip.xy);
- if(z<42.){light+=diffuseGather(v.uv,view,z);}
+ if(deep){
+  if(z<56.){
+   var incoming:vec4f;
+   if(C.optics.x>.5){
+    incoming=textureLoad(firstReturn,vec2i(v.clip.xy),0);
+    light+=horizonGather(uv,view,z,v.clip.xy,firstReturn,true).rgb;
+   }else{
+    incoming=horizonGather(uv,view,z,v.clip.xy,hdr,false);
+   }
+   let base=textureLoad(hdr,vec2i(uv*vec2f(textureDimensions(depth))),0).rgb;
+   light+=incoming.rgb-min(base,vec3f(.38))*vec3f(.86,.94,1.)*incoming.a;
+  }
+ }else if(z<42.){light+=diffuseGather(v.uv,view,z);}
  let toBody=local+(C.eye.xyz-C.body.xyz);
  let body=abs(vec3f(dot(toBody,C.bx.xyz),dot(toBody,C.by.xyz)-.87,dot(toBody,C.bz.xyz)));
  // The Virek moves independently of the terrain. Never drag static
@@ -89,7 +194,7 @@ fn forestAir(dir:vec3f,z:f32,pixel:vec2f)->vec3f{
    let old=textureSampleLevel(indirectMap,clampSam,oldUV,0.);
    let error=abs(old.a-min(128.,clip.z))/(.035+z*.028);
    let trust=prior.sample.x*(1.-smoothstep(.22,1.,error));
-   let limit=.005+light*.62;
+   let limit=.005+abs(light)*.62;
    light=mix(light,clamp(old.rgb,light-limit,light+limit),trust);
   }
  }
@@ -98,9 +203,12 @@ fn forestAir(dir:vec3f,z:f32,pixel:vec2f)->vec3f{
 
 fn applyBounce(base:vec3f,uv:vec2f,center:f32)->vec3f{
  let z=min(128.,center);
- let sample=textureSampleLevel(indirectMap,clampSam,uv,0.);
- let threshold=.048+.043*z;
- if(abs(sample.a-z)<threshold){return base+sample.rgb;}
+ let deep=C.apex.y>.5;
+ let threshold=select(.048+.043*z,.013+.016*z,deep);
+ if(!deep){
+  let sample=textureSampleLevel(indirectMap,clampSam,uv,0.);
+  if(abs(sample.a-z)<threshold){return base+sample.rgb;}
+ }
  // Reconstruct only taps on the same side of a foreground edge. Tiny
  // features without any valid neighbours retain their original shading.
  let dim=vec2i(textureDimensions(indirectMap));
@@ -115,5 +223,7 @@ fn applyBounce(base:vec3f,uv:vec2f,center:f32)->vec3f{
   total+=weight;
   flux+=s.rgb*weight;
  }
- return base+flux/max(.15,total);
+ let resolved=base+flux/max(.15,total);
+ if(deep){return max(base*.56,resolved);}
+ return resolved;
 }
