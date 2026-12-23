@@ -26,6 +26,10 @@ Select **Raster** to see how many cubes the GPU rejects using its depth pyramid.
 
 Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. Choose **Surface studio** for the mineral slab, lava and [PBR map exports](benchmarks/matter-lab/#bake-maps-for-another-renderer). Both views use Residen3d's staging ring and GPU timestamps with a SIMD WebAssembly fallback.
 
+### [Pikes Peak · Surface Shift 06](benchmarks/matter-lab/pikes-peak/)
+
+Drive the Virek 218 HT15 uphill or downhill. Ctrl switches between tarmac and persistent gravel. Hold X to see the dust plume and press I to inspect crash deformation. The [surface relief lab](benchmarks/matter-lab/relief/) isolates the wheel and material response.
+
 ### [Water 04 and Foam 0.13](benchmarks/matter-lab/aeration/)
 
 The [water flume](benchmarks/matter-lab/aeration/water/) models air entrainment, bubble rise, breakup and foam drainage. Run `node benchmarks/matter-lab/aeration/water/serve.cjs` or open `Start-Water.cmd` in the aeration folder. After the drop hits, select **Pulse without new air · 35 steps** to see trapped gas continue to feed the foam. A separate [bubble bench](benchmarks/matter-lab/aeration/bench/) runs up to 8,388,608 gas pockets.

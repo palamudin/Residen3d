@@ -2,6 +2,10 @@
 
 Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node serve.cjs` from this folder. The server binds to the loopback interface and opens your browser. Both work offline. The standalone HTML also works in current browsers with WebAssembly SIMD. Use the local server for WebGPU.
 
+## Pikes Peak
+
+[Surface Shift 06](pikes-peak/) is the driving experiment. Drive the Virek 218 HT15 uphill or downhill. Ctrl switches between tarmac and persistent gravel. Hold X to see the dust plume and press I to inspect crash deformation. Launch with [Start-Pikes-Peak.cmd](pikes-peak/Start-Pikes-Peak.cmd) on Windows or run `python build.py` in that folder and open `dist/index.html`. The first build uses Python 3.9+.
+
 ## Surface relief
 
 [Relief 01](relief/) renders eight Ground materials directly from solver heights. Use [Start-Relief.cmd](relief/Start-Relief.cmd) or open [the standalone WebGPU lab](relief/index.html). Try the depth probe, compare a single screen triangle with the 74,490-triangle reference and [check the replay results](relief/qa/press.csv).

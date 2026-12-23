@@ -1,0 +1,6 @@
+source/pavement binary
+source/puffs binary
+source/sky binary
+source/*.rgba binary
+source/*.wasm binary
+*.cmd text eol=crlf
