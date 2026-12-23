@@ -1,0 +1,1109 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Wave Flume Wide</title>
+<!-- JOURNAL (kept in the page so any later session can pick the work up; newest last)
+GOAL  Jakov: neither webgpu-ocean nor water-webgpu is what he wants. Build on (a) the MLS-MPM paper (Hu et al. 2018) and (b) the
+      webgpu-ocean MLS-MPM core, expanded into a wave simulation that produces real water events from wave-forming inputs, and
+      see how that real sim can DRIVE the sheet and the splash programmatically (water proceduralized into "solid" = sheet-held
+      and "liquid" = free, with interchangeable states) instead of faking the surface. Standalone lab; port into Tubular Wave v1
+      as a 5th wave type once it behaves.
+V1.0  Own code, no libraries, WebGPU. A flume: piston wavemaker on the left, flat bed, plane beach (optional bar) on the right.
+      Solver = MLS-MPM fluid as in webgpu-ocean / nialltl: quadratic B-spline, APIC C matrix, fixed-point atomicAdd scatter (1e7),
+      two scatters (mass+momentum, then stress from grid density), Tait pressure (exp 5, clamped >= 0), volume = 1/density each step.
+      Added to it: piston moving-wall BC on grid nodes, bed BC from a height function (free-slip + friction), soft predictive walls.
+      Constants differ from the repo ON PURPOSE: g=0.1, stiffness 10, dt 0.15, 4 substeps. Repo values (g .3, K 3, dt .2) give a
+      sound speed below sqrt(g*depth) at flume depth, i.e. water too squashy to carry a gravity wave. Here c_sound ~3x c_wave.
+      Inputs: solitary push (Goring-style tanh stroke, S=sqrt(16Hh/3)), regular waves (piston transfer function from linear
+      dispersion), dam break. Prediction shown next to the result: solitary S0 = 1.521 tan(b)/sqrt(H/h) (Grilli et al. 1997:
+      <0.025 spilling, <0.30 plunging, <0.37 surging, above = no break); regular Iribarren xi0 = tan(b)/sqrt(H/L0) (Battjes 1974:
+      <0.5 spilling, <3.3 plunging, above surging).
+      DRIVER EXTRACTION (the point of the lab): one compute pass walks every (x,z) grid column upward from the bed. The first
+      contiguous run of wet nodes is the SHEET: height h, mean velocity u. Any water that re-appears above the first air gap is
+      FREE: mass, top, mean velocity. Particles above h+0.75 are drawn as free. State is re-derived every frame, so water moves
+      between the two states by itself. View modes: raw sim / sheet + free water / sheet only.
+      Recorder: logs/<session> in the page store (state, events, z-averaged surface profiles); ingest: config/wave.
+V1.1  Checked headless on a software GPU (Dawn + lavapipe in Node) before first publish: all shaders compile, water rests
+      after the hydrostatic start (level drift < 1 cell), the solitary push makes a clean soliton (measured H/h comes out ~1.3x
+      the requested one: the tanh stroke overshoots). Across the flume (z) is PERIODIC: walls there starved the kernel and the
+      slab compacted; periodic also allows a 4-cell "slice" that is nearly 2D and cheap. Results: D=12, H/h .45, 1:8 -> steep
+      front, surges, no lip (S0 .283, at the surging edge, and only ~6 cells of wave). D=16, H/h .6, 1:10 -> real plunger:
+      lip overturns at the toe, jet lands, splash-up throws a second jet, then a third (free water 4 -> 10 -> 17 cells^2).
+      D=16, H/h .5, 1:10 (the defaults) -> lip forms ~45 cells before the shoreline. Viscosity .05 (repo's .1 damps the lip).
+V1.2  Jakov ran v1.1 on his GPU: 120 fps at 218k particles (16 x 24). His log showed: (1) the sim ran at display rate, so
+      at 120 Hz the whole event took 3 s -> stepping is now tied to real time (36 sim units per second x Speed). (2) the run-up
+      reached the end wall (x=251) and the piston's retract plus leftovers polluted later cycles (2nd break at x=211, not 169)
+      -> flume is 18 D long with a steep berm behind the beach, and solitary / dam-break cycles restart clean. (3) the half-wet
+      column at the piston face showed up as free water -> masked. First cycle on his GPU: overturn at x=169, free water peak
+      18.4 cells^2 at x=189, rejoin, i.e. the same event as the headless run.
+      NEW, the actual point: BAKE + REPLAY. While a setup runs live its driver signals are written to a table (per sample
+      time, per x: sheet h, sheet u, free water F, its top, its velocity). "Replay the baked table" switches the solver OFF:
+      sheet = table lookup; free water = ballistic particles launched where the table holds more free water over a column than
+      is in the air there, with the recorded velocity; they die where they land (y < h + 0.6). Compute once, read forever.
+      The table is width-averaged (the flume is uniform across z), so the replay sheet is extruded.
+V1.3  Jakov: widen the sim, make a beach islet with a few different features, to see how the shoreline acts at larger scale
+      and how to optimize it for wider use. The seabed is now a HEIGHT MAP buffer (bed[x*nz+z]) read by the solver, the
+      extraction and the drawing, so any shoreline works; the formula bed is gone from the shaders. Scene 1 "islet" (20D x 16D,
+      default D=8, ~0.5M particles): 1:5 beach facing the waves, a spit, a steep rocky side, a lee cove, an offshore reef;
+      periodic in z, sponge at the far end. Optimization is approached by MEASURING first: an activity map accumulates which
+      columns ever held free water and which were swash, binned by still-water depth. That number is the size of the band
+      where a real solver pays; everything else is sheet. Bake/replay stays flume-only (a 2D table would be ~100x larger).
+V1.4  After reading World v3 and v4's water: their subsurface is solved several times over (swell field, cubes/columns,
+      currents, churn); what they lack is real water on top. Proposal agreed with Jakov ("lets go"): a SKIN of real particles
+      a few cells deep, riding on APPLIERS (no particles below: grid nodes carry the cheap model's flow as a moving floor).
+      Prior art: guide shapes (Nielsen & Bridson 2011), narrow band FLIP (Ferstl et al. 2016, who warn the naive coupling is
+      unstable). First test, here: source "Skin". Applier = this setup's baked table. Floor = material level at a fixed share
+      of the depth (still - N in still water; the bed where the water is shallower than N). Under the floor: a ghost pass
+      adds rho0 of water and the table's momentum to the grid cells (so the skin has a body under it), and the grid update
+      blends those nodes to the table's flow (u, and w linear in height from dh/dt), fully one "softness" below the floor.
+      Each cycle's result (overturn x/t, free peak, run-up, particles) is kept per mode for A/B against the full solver.
+      Also: his islet run (114 fps, 429k particles) showed free water in 11.7% of columns incl. 7.4% over open water behind
+      the island where the wrapped wave meets itself; islet cycle lengthened (it restarted every 7 s).
+V1.5  Skin mode, what the headless runs taught (flume slice, D=16, H/h .5, 1:10; full solver = 33k particles: lip over at
+      x=149 t=170, crest 10.0, run-up x=266):
+      a) fixed material floor (a set share of the depth) + ghost water: stable at once, but the skin's wave ran ~2 cells
+         ahead and 1.8 cells too high for any N (3: 11.1, 10: 9.5), and broke at x=60. Not the seam's density (a kernel-exact
+         ghost changed nothing), not missing ghost pressure (added: nothing), not softness. Cause: the top layer of a steep
+         wave gathers under the crest more than the depth-mean flow says, so "floor at a fixed share" + the skin's true
+         thickening counts the crest twice.
+      b) FLOATING floor: floor = table surface - the skin's own thickness, thickness by MASS (change of the column's water
+         since the still state, less what the floor's own move put under it), smoothed over 7 cells. Then the skin's surface
+         sits on the table's: crest 10.07 (full 10.03), lip over at x=132 t=164 (full 149, 170), run-up x=256 (266), with
+         9.3k particles (28%). This is the design to carry on with.
+      c) still wrong: a 2-column gap opens just behind the breaking crest (the skin hangs over the floor there), and the
+         free-water figure counts the water over that gap, so skin "free peak" reads 40+ against the full solver's 25: do not
+         trust that number in skin mode yet. A floor rate limit made it worse (crest back to 11.1). The table's own pits
+         under the tube are bridged (12 cells). With 6 cells there is also a false "lip" at the piston's face at t=69.
+V1.6  "How is that wave going to topple and crash?" Frame sheets, full solver against the skin, answered it and then showed
+      that v1.5's break was partly an accident. What was learned, in order:
+      a) Fixing the gap by making the floor track better (thickness = a part that travels with the wave + a slow part by
+         mass) pinned the skin's surface to the table to 0.1 cell (9.21 against 9.27) and the wave STOPPED breaking: a round
+         bore ran to the shoreline. v1.5 had broken because its crest stood 1 cell too high and leaned forward.
+      b) Measured in the full solver, under the crest just before the break (t=157): u = 0.76 at mid-depth, 1.23 three
+         cells under the surface, 1.46 at the surface, the wave's own speed 1.41. The table's depth-MEAN flow (0.75) is far
+         too slow for a floor that sits near the top. The applier now hands each ghost node the flow at ITS height,
+         u(z) = mean - (z^2/2 - d^2/6) mean_xx (Boussinesq; equals the measured profile to second order), held under 1.15x
+         the wave speed.
+      c) The applier is now the TOTAL standing water (sheet + its free water laid back on it) and that water's mean flow,
+         i.e. what a sheet model (v4's cubes) would hold; the table's sheet alone is the water under a lip and sinks there.
+      d) A thickness law in the local depth ratio dug the floor out from under the crest on the beach (the wave there is
+         higher than the still depth) and the crest fell into the hole: replaced by N + beta x surface rise (beta .40 for
+         3 of 16 cells, 1 for a full-depth skin), the mass feedback doing the rest within +-1.5 N.
+      Result, 3-cell skin, 9.3k particles against 33k: steep face, lip, landing, splash-up, and the splash-up now ARCHES
+      forward and lands ahead (the second fold) instead of flying off; lip over at x=131-134 t=163-164 (full 149, 170),
+      crest 10.9 (10.0), free peak 29-33 (25), run-up 251-261 (266). Soft floor (4 cells) is better than hard (1): smaller
+      gap behind the crest, lower rebound; it lets some particles sink under the skin (wasted, harmless).
+W.1   2026-11-14. A fork of Wave Flume v1 (all above is v1's journal, kept). His brief: "first wide flume for rolling sideway tubing
+      captured cause we only got the sideview here in flat 2d. once we got that we can build the driven mesh with spatial points
+      derived from recordings". Why: Flume XL's tracer line never held a tube (split of every table: no overhang in any), and the
+      sheet in the scene must only take height (his 'water addition'); the part that hangs over is to be generated mesh, and that
+      needs the lip and the tube's roof as points in space, across the width.
+      Scene 2, WIDE FLUME: v1's flume with a shore that swings across the width (one cosine, periodic like the solver's sides): a
+      point at z=0 and a bay at the middle. The wave meets the point first, so the break starts there and PEELS sideways both ways
+      along the crest, at an angle up to atan(pi x swing / width). Tank length follows the swing and the beach.
+      Layers: the column pass now also keeps the next two runs of water above the first air gap (underside and top of each, read
+      between the cells like the sheet's height): run 2 is the lip / the tube's roof, run 3 a second fold or the splash.
+      So every column is: sheet top h, [b2,t2], [b3,t3]: the surface as spatial points, overhang included, with no line to tear.
+      Recorder (scene 2, solitary push): every 0.1 sqrt(D/g) a window 10 depths long riding with the crest, every 2nd slice across:
+      h, b2, t2, b3, t3 (1/32 cell from the still level, -32768 = none), sheet flow along and across (x1024). Kept in the page;
+      'Download' hands over wide-flume-<time>.zip holding wide-runs.bin.gz: 'FLW1', u32 header length, header JSON (each run's
+      numbers, its bed every 2 cells, per record [t, window's first column, piston, crest]), then each run's records as int16
+      differenced along x (16-bit wrap). 'Record the set': 12 shots (beach 1:7, 1:10, 1:14 x H/h .35 to .65), each on a new terrain.
+      W.2: his run showed the cosine shore gives the same break every time ('the bottom shapes the wave ... not enough variety between
+      runs'). The shore is now made from a seed, new at every run: see the scene's own comment. The seed, the features' names and the
+      whole bed go into each recording. The window is 14 depths long.
+      Drawn: the layers in the section (cyan) and in the 3D view (pale: top and underside of run 2).
+      Checked headless only (software GPU, small tank): see the thread. NOT seen on his GPU.
+W.3   2026-11-14. His words: "im not seeing anywhere the x10/100/1000 controls that would provide us with 'large body' mimic ... we need
+      something that will take a minute to travel from sea to shore (or at least 20 seconds) wide enough to have waves induced by craggy
+      bottom push water sideways, sloshing, churning and causing smaller crest topping waves"; "havent seen the flume xl controls for
+      varied depth cell size/volume"; "necessary to simulate large, slow body of water in confined space cause we cant simulate 9
+      billion of those water blobs". Built:
+      SCALE (Ocean Tank T.2/T.3): x1, x10, x100, x1000: the size of a cell. Counted in cells, gravity is 0.1 / scale, and so are the
+      soft walls' push (T.3b: left alone they kick the water), and viscosity and bed friction go down by sqrt(scale) (a wave that takes
+      sqrt(scale) longer would otherwise be rubbed out on the way: my addition, not in Ocean Tank). Everything timed by the water
+      (the piston, the settle, the cycle, the records) follows. The same tank then moves sqrt(scale) slower: x10 about 3x, x100 10x.
+      SIZES BY DEPTH (Flume XL XL.13, here in three dimensions): each particle carries its water: 1 near the surface, 2 below d1, 4
+      below d2, 8 below d3 (depths from the still level, set by sliders). It lays that much on the grid and has that much volume.
+      Sinking past its depth by a cell, a particle joins another of its size in its cell (the first to ask holds the cell, the second
+      goes into it); rising a cell above, a heavy one parts in two, the half put in a freed place. Free places are two lists turn about.
+      Started that way too: the lattice thinned to a half, a quarter, an eighth. Drawn by size (cube root of its water).
+      ROUGH SEA input: the piston moves as seven waves of periods 0.6 to 1.5 of the set one, each with its own phase (from the terrain's
+      seed): crests of different lengths that catch each other up. Recorded in a window fixed at the shore.
+      Checked headless only, small: see the thread. NOT seen on his GPU.
+W.4   2026-11-14. His words: "width and length of the system needs to be dynamic as well as terrain cause we want open water churn as
+      well as island / beach wide or narrow fronts, so in some cases we will benefit from 100x wide 1x length and sometimes vice versa";
+      "we cant have recording blocking us, when i kickoff long session we have to autonomously push this to a branch on sting".
+      TANK: length and width are numbers now, in depths (the width is cut only where the particles would not fit the GPU buffer).
+      SHORE: 'beach' as before, or 'open water': no shore, a floor of seamounts, a ridge and crags that never comes dry.
+      LONG SESSION: runs without end, each with a new terrain, wave, slope, input (solitary or rough sea), shore or open water and,
+      if ticked, a new tank shape of the same area (long and narrow to short and wide). Each finished run is packed alone and sent
+      to the artifact's file store as text (base64 of the gzip, parts of 13 MB), with a small row in 'flwruns' naming the parts; the
+      run is then let go here. Sending happens beside the simulation, never in its way. If the store refuses, runs wait (at most 6,
+      or 500 MB), then the oldest is dropped and counted: the simulation does not stop. From the store they are moved to the branch
+      'flume-recordings' of the STING repository by Claude's scheduled task, which then empties the store.
+      A solitary run is kept from (slope + 10) depths before the shore; at most 400 records a run, twice as close in time while a lip is there or about to form (the solver waits for the recorder then); the width is sampled every
+      ceil(width/160) cells, at least every 2nd.
+OPEN  Skin: breaks ~6 time units early and 0.9 high; a short gap strip behind the crest at the moment of breaking remains;
+      sunk particles are not recycled; the applier is still the full solver's own table, not yet a sheet solver.
+      Replay's free water is ballistic only: no pressure, so a thick lip thins instead of holding together. The sheet is a
+      lookup, not yet its own solver. Next: a height-field sheet stepped from h,u with the table only as launch conditions. Sheet is drawn from the column field as-is (no
+      smoothing). No foam, no sheet-only solver yet: next step is to run a height field FROM h,u and launch free water from it.
+-->
+<style>
+:root{--bg:#0a1216;--fg:#dbe7ea;--dim:#8aa2a8;--line:#22343b;--accent:#5fd3e0;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:14px 16px}
+main{max-width:1280px;margin:0 auto;display:grid;gap:10px}
+h1{font-size:15px;letter-spacing:.08em;text-transform:uppercase;margin:0}h1 b{color:var(--accent)}
+p{margin:0;color:var(--dim);max-width:95ch}
+canvas{display:block;width:100%;border:1px solid var(--line);touch-action:none}
+#gl{aspect-ratio:16/7;cursor:grab}#sec{aspect-ratio:16/3.6}#map{aspect-ratio:20/16;max-width:560px;image-rendering:pixelated}#actstat{white-space:pre-wrap}[hidden]{display:none!important}
+.row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+button,select{font:inherit;color:var(--fg);background:#0e1b20;border:1px solid var(--line);border-radius:4px;padding:6px 10px;cursor:pointer}
+button:hover,select:hover{border-color:var(--accent)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+label{display:flex;gap:6px;align-items:center;color:var(--dim)}label output{color:var(--fg);font:12px ui-monospace,Menlo,Consolas,monospace;min-width:3.2ch}
+input[type=range]{accent-color:var(--accent);width:110px}
+.mono{font:12px ui-monospace,Menlo,Consolas,monospace}
+#pred{color:var(--accent)}#err{color:#ff9d7a;white-space:pre-wrap}
+fieldset{border:1px solid var(--line);border-radius:4px;margin:0;padding:6px 10px 8px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;min-width:0}
+legend{color:var(--dim);padding:0 4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+</style>
+<main>
+<div class="row"><h1>Wave flume <b>wide</b></h1><span id="tag" class="mono"></span></div>
+<div id="pred" class="mono"></div>
+<canvas id="gl"></canvas>
+<canvas id="sec"></canvas>
+<canvas id="map"></canvas>
+<div id="actstat" class="mono"></div>
+<div id="stat" class="mono"></div>
+<div id="err" class="mono"></div>
+<fieldset><legend>Scene</legend>
+<select id="scene" aria-label="Scene"><option value="0">Flume: one beach, cross-section</option><option value="1">Islet: beach, spit, rocky side, cove, reef</option><option value="2" selected>Wide flume: shore turned across the width (peeling break)</option></select>
+<label>Section at z <input type="range" id="secz" min="0" max="1" step="0.01" value="0.5"><output></output></label>
+</fieldset>
+<fieldset><legend>Wave input</legend>
+<select id="input" data-reset aria-label="Wave input"><option value="0" selected>Solitary push</option><option value="1">Regular waves</option><option value="2">Dam break</option><option value="3">Rough sea (seven waves at once)</option></select>
+<label>Height H/h <input type="range" id="Hh" data-reset min="0.1" max="0.8" step="0.05" value="0.5"><output></output></label>
+<label>Period T* <input type="range" id="Ts" data-reset min="5" max="20" step="0.5" value="9"><output></output></label>
+<label>Cycle T* <input type="range" id="rep" data-reset min="15" max="70" step="1" value="38"><output></output></label>
+</fieldset>
+<fieldset><legend>Seabed</legend>
+<label>Beach 1 : <input type="range" id="slopeN" data-reset min="3" max="20" step="0.5" value="10"><output></output></label>
+<label>Bar height /h <input type="range" id="bar" data-reset min="0" max="0.7" step="0.05" value="0"><output></output></label>
+<label>Bed friction <input type="range" id="fric" min="0" max="0.3" step="0.01" value="0.02"><output></output></label>
+</fieldset>
+<fieldset><legend>Large body of water</legend>
+<label>Scale of a cell <select id="scale" data-reset><option value="1">×1</option><option value="10" selected>×10</option><option value="100">×100</option><option value="1000">×1000</option></select></label>
+<label>Particle sizes by depth <select id="wts" data-reset><option value="0">off: all one size</option><option value="2">1 · 2</option><option value="4">1 · 2 · 4</option><option value="8" selected>1 · 2 · 4 · 8</option><option value="16">… 16 (test: breaks up)</option></select></label>
+<label>Fine surface layer (×1), % of depth <input type="range" id="wd1" data-reset min="5" max="80" step="5" value="25"><output></output></label>
+<label>Then doubling every, % of depth <input type="range" id="wd2" data-reset min="2" max="30" step="1" value="2"><output></output></label>
+<button id="bSizes">Count sizes now</button><label><input type="checkbox" id="cut"> cut the water open (hide half the width, to see the sizes down the depth)</label><span id="wstat" class="mono" style="flex-basis:100%"></span>
+</fieldset>
+<fieldset><legend>Wide flume</legend>
+<label>Tank length, depths <input type="number" id="lenD" data-reset value="26" min="6" max="800" step="1" style="width:7ch;font:inherit;color:var(--fg);background:#0e1b20;border:1px solid var(--line);border-radius:4px;padding:5px"></label>
+<label>Tank width, depths <input type="number" id="widD" data-reset value="4" min="0.25" max="800" step="0.25" style="width:7ch;font:inherit;color:var(--fg);background:#0e1b20;border:1px solid var(--line);border-radius:4px;padding:5px"></label>
+<label>Far end <select id="shoreK" data-reset><option value="0" selected>beach (shore made from the seed)</option><option value="1">open water (seamounts, ridge, crags)</option></select></label>
+<label>Relief <input type="range" id="swing" data-reset min="0" max="8" step="0.5" value="4"><output></output></label>
+<label>Terrain seed <input type="number" id="seed" value="1" min="1" max="999999999" style="width:9ch;font:inherit;color:var(--fg);background:#0e1b20;border:1px solid var(--line);border-radius:4px;padding:5px"></label>
+<label><input type="checkbox" id="newT" checked> new terrain every run</label><label><input type="checkbox" id="trk"> track the wave (the view follows the crest)</label><button id="bTer">New terrain now</button>
+<span id="ang" class="mono"></span>
+<button id="bRec">Record this setup</button><button id="bSet">Record the set (12 shots)</button><button id="bDl">Download recordings</button><button id="bLong">Long session (runs until stopped)</button><button id="bStop">Stop session</button><label><input type="checkbox" id="vary" checked> new tank shape every run (same area)</label>
+<span id="wrec" class="mono" style="flex-basis:100%"></span>
+</fieldset>
+<fieldset><legend>Solver</legend>
+<label>Depth cells <select id="D" data-reset><option>6</option><option>8</option><option>10</option><option>12</option><option selected>16</option><option>20</option><option>24</option><option>32</option><option>48</option></select></label>
+<label>Flume width <select id="nz" data-reset><option value="4">4 (slice)</option><option>12</option><option>24</option><option>40</option><option>48</option><option selected>64</option><option>96</option><option>128</option><option>192</option><option>256</option></select></label>
+<label>Speed <input type="range" id="speed" min="0.1" max="2" step="0.1" value="1"><output></output></label>
+<label>dt <input type="range" id="dt" min="0.05" max="0.2" step="0.01" value="0.15"><output></output></label>
+<label>Stiffness <input type="range" id="K" min="3" max="40" step="1" value="10"><output></output></label>
+<label>Viscosity <input type="range" id="mu" min="0" max="0.5" step="0.01" value="0.05"><output></output></label>
+</fieldset>
+<fieldset><legend>Water source</legend>
+<select id="source" aria-label="Water source"><option value="0" selected>Live solver (bakes each new setup)</option><option value="1">Replay the baked table (no solver)</option><option value="2">Skin: a few cells of real water over the table</option></select>
+<label>Skin cells <input type="range" id="skinN" min="2" max="8" step="1" value="3"><output></output></label>
+<label>Floor softness <input type="range" id="soft" min="0.2" max="6" step="0.1" value="4"><output></output></label>
+<span id="src" class="mono"></span>
+<div id="cmp" class="mono" style="white-space:pre-wrap;flex-basis:100%"></div>
+</fieldset>
+<fieldset><legend>Sheet / free split and view</legend>
+<select id="mode" aria-label="View mode"><option value="0">Raw sim, coloured by state</option><option value="1" selected>Sheet + free water</option><option value="2">Sheet only</option></select>
+<label>Sheet threshold <input type="range" id="thr" min="0.1" max="0.6" step="0.05" value="0.25"><output></output></label>
+<label>Point size <input type="range" id="psz" min="0.2" max="0.9" step="0.05" value="0.45"><output></output></label>
+<button id="bPlay">Pause</button><button id="bReset">Reset</button>
+<button id="vSide">Side</button><button id="vBeach">Beach</button><button id="vTop">Top</button>
+<button id="bSend">Send frame to Claude</button><button id="bCopy">Copy log</button><span id="rec" class="mono" style="color:var(--dim)"></span>
+</fieldset>
+<p><b>Large body:</b> <b>Scale</b> makes each cell that many times larger: the same tank then holds a body of water that moves the square root of that slower (×10 about three times, ×100 ten times), which is how a wave comes to take half a minute or more from the sea to the shore. <b>Particle sizes by depth</b> lets the deep water be carried by fewer, larger particles (a fine layer at the surface for the crests, then twice the water per particle with every further step down, up to 8 times, the most this grid can hold: a particle heavier than the water of about two cells has more mass than the cells it touches can take, and the water breaks up. The deep water that only carries the wave is held by few large particles), which join as they sink and part as they rise: the same water with far fewer particles, so the tank can be deeper, longer and wider. <b>Rough sea</b> drives seven waves at once.</p>
+<p><b>Tank:</b> length and width are free, in depths: long and narrow for one front travelling far, short and wide for a broad front, and <b>open water</b> instead of a beach for churn over seamounts and a ridge. <b>Long session</b> runs without end (tanks of 50 depths or shorter, since a wave is soaked up over longer runs; a run ends as soon as the water has calmed): every run gets a new terrain, wave and (if ticked) tank shape, is sent to the store when it ends and is let go, so nothing waits for a button; Claude moves the runs from the store to the STING repository.</p>
+<p><b>Wide flume:</b> the flume with a shore made from a seed, new at every run: headlands and coves, and by chance a peninsula, an inlet, a wide flat beach, an islet, a reef, a river mouth. Where the shore turns to the wave the break peels sideways along the crest. Every column keeps the sheet's top and, above the first air gap, the underside and top of the next two layers of water: the lip and the tube's roof (cyan in the cross-section, pale in the 3D view). <b>Record this setup</b> restarts the wave and keeps those layers across the width for one cycle; <b>Record the set</b> runs 12 setups unattended; <b>Download recordings</b> hands them over as one file.</p>
+<p><b>Islet scene:</b> the same solver in open water around an island with five different shores. The map under the cross-section builds up while it runs: <span style="color:#ffb44d">orange</span> = columns that have held free water (lip, splash), <span style="color:#9fe3ee">light</span> = swash (columns that were both wet and dry), white line = where the cross-section is cut. The numbers under it say how much of the area ever needed more than a sheet, and at what still-water depth: that is the budget for running real water only where it pays.</p>
+<p><b>Skin mode (flume):</b> real water only in the top few cells. Under its floor there are no particles: the grid there carries the flow from the baked table, as a moving, slightly soft floor. Where the water is shallower than the skin, the skin is all the water. Each finished cycle writes its result under the source selector, so the full solver and the skin can be compared on the same wave: where the lip first goes over, how much free water it throws, how far the swash runs.</p>
+<p>A real particle-grid water solver (MLS-MPM) in a flume: a piston makes the wave, the seabed makes it break. Every frame the solver's own grid is read column by column and split into <b>sheet</b> (the first unbroken run of water above the bed: height and flow) and <b>free water</b> (anything above an air gap: lip, tube roof, splash). The lower panel is the width-averaged cross-section: blue line = sheet height, orange = free water above it. While the solver runs one cycle it <b>bakes</b> those signals into a table (sheet height, sheet flow, free water and its velocity, per position and time). <b>Replay</b> then runs with the solver switched off: the sheet is read from the table and free water is launched from it as plain ballistic particles that rejoin the sheet where they land. Drag to orbit; W A S D or the arrows move over the terrain, E and Q up and down (Shift: faster); shift-drag or right-drag slides the view; wheel zooms, down to a few cells. T* is time in units of &radic;(h/g).</p>
+</main>
+<script>
+"use strict";
+const HEAD=new URLSearchParams(location.search).has('headless');
+const $=id=>document.getElementById(id);
+let G0=0.1,SETTLE=25,SCL=1;const WD=()=>{const D=val('D'),a=Math.max(2,Math.round(val('wd1')/100*D)),st=Math.max(1,val('wd2')/100*D),o=[a];for(let k=1;k<6;k++)o.push(Math.max(o[k-1]+1,Math.round(a+k*st)));return o};   // (the depths, in cells, below which a particle is x2, x4, x8: set as parts of the still depth)
+const RHO0=4, FPM=1e7, BEDFLAT=3, P0=4, SPACING=0.63;
+const SIMRATE=36; // sim time units per real second at speed 1 (independent of display refresh)
+const st={play:true,t:0,frame:0,sc:null,cycleEnd:0,nx:0,ny:0,nz:0,n:0,D:16,still:0,toe:0,shore:0,slope:0,barX:0,barH:0,barW:1,S:0,kc:0,t0:0,omega:0,L:0,cycle:0,piston:{x:P0,v:0}};
+const cam={yaw:0.25,pitch:0.2,dist:200,tx:0,ty:0,tz:0};
+let fps=0;
+const val=id=>+$(id).value;
+// ---------- slider read-outs
+for(const el of document.querySelectorAll('input[type=range]')){const o=el.parentElement.querySelector('output');const f=()=>{if(o)o.textContent=el.value};el.addEventListener('input',f);f()}
+
+// ---------- wave input: what the piston does, and what theory says the wave should do on this beach
+function setupInput(){
+  const h=st.D,H=val('Hh')*h,type=val('input'),tb=st.slope,Tu=Math.sqrt(h/G0),isl=st.sc&&st.sc.scene===1;
+  st.L=val('rep')*Tu;st.cycle=0;let txt='';
+  if(type===0){const kap=Math.sqrt(3*H/(4*h*h*h)),c=Math.sqrt(G0*(h+H));st.S=Math.sqrt(16*H*h/3);st.kc=kap*c;st.t0=3.8/st.kc+SETTLE;
+    const S0=1.521*tb/Math.sqrt(H/h);const kind=S0>0.37?'no breaking (runs up as a surge)':S0>0.30?'surging breaker':S0>0.025?'plunging breaker':'spilling breaker';
+    txt=`Solitary wave H/h=${(H/h).toFixed(2)} on a 1:${(1/tb).toFixed(1)} beach → slope parameter S0=${S0.toFixed(3)} → theory expects: ${kind}`;
+    st.pred={type:'solitary',Hh:H/h,slope:tb,S0:+S0.toFixed(4),expect:kind,stroke:+st.S.toFixed(2)}}
+  else if(type===1){const T=val('Ts')*Tu,w=2*Math.PI/T;let k=w/Math.sqrt(G0*h);for(let i=0;i<40;i++)k=w*w/(G0*Math.tanh(k*h));
+    const kh=k*h;st.S=Math.min(H*(Math.sinh(2*kh)+2*kh)/(2*(Math.cosh(2*kh)-1)),h*1.6);st.omega=w;
+    const L0=G0*T*T/(2*Math.PI),xi=tb/Math.sqrt(H/L0);const kind=xi>3.3?'surging / collapsing breaker':xi>0.5?'plunging breaker':'spilling breaker';
+    txt=`Regular waves H/h=${(H/h).toFixed(2)}, T*=${val('Ts')}, wavelength ${(2*Math.PI/k/h).toFixed(1)}h on 1:${(1/tb).toFixed(1)} → Iribarren ξ0=${xi.toFixed(2)} → theory expects: ${kind}`;
+    st.pred={type:'regular',Hh:H/h,Tstar:val('Ts'),slope:tb,xi0:+xi.toFixed(3),expect:kind,stroke:+st.S.toFixed(2)}}
+  else if(type===3){const T0=val('Ts')*Tu,N=7;let sd=((st.sc&&st.sc.feat&&st.sc.feat.seed)||7)>>>0;const R=()=>{sd=(Math.imul(sd,1664525)+1013904223)>>>0;return sd/4294967296};st.comp=[];let tot=0;
+    for(let i=0;i<N;i++){const T=T0*(0.6+0.9*i/(N-1)),w=2*Math.PI/T;let k=w/Math.sqrt(G0*h);for(let j=0;j<40;j++)k=w*w/(G0*Math.tanh(k*h));const kh=k*h,Hi=H/Math.sqrt(N)*(0.7+0.6*R()),S=Hi*(Math.sinh(2*kh)+2*kh)/(2*(Math.cosh(2*kh)-1));st.comp.push({w,S,ph:R()*6.2832});tot+=S}
+    const f=Math.min(1,h*1.8/tot);for(const c of st.comp)c.S*=f;st.S=tot*f;st.ramp=2*T0;
+    txt=`Rough sea: seven waves of periods ${(0.6*val('Ts')).toFixed(1)} to ${(1.5*val('Ts')).toFixed(1)} T*, about H/h=${(H/h).toFixed(2)} together, on the terrain as made`;st.pred={type:'rough',Hh:H/h,Tstar:val('Ts'),expect:'mixed',stroke:+st.S.toFixed(2)}}
+  else{st.S=0;txt=`Dam break: a block ${(1.5*val('Hh')).toFixed(2)}h above still water is released at the left and runs into the 1:${(1/tb).toFixed(1)} beach (a bore).`;
+    st.pred={type:'dambreak',Hh:val('Hh'),slope:tb,expect:'bore'}}
+  $('pred').textContent=(isl?'Islet, judged on its 1:5 beach face. ':'')+txt;
+}
+function pistonAt(t){
+  const type=val('input');
+  if(type===0){const S=st.S,a=st.kc*(t-st.t0),th=Math.tanh(a);return{x:P0+S/2*(1+th),v:S/2*st.kc*(1-th*th)}}
+  if(type===1){const w=st.omega,S=st.S,tt=Math.max(0,t-SETTLE);return{x:P0+S/2*(1-Math.cos(w*tt)),v:S/2*w*Math.sin(w*tt)}}
+  if(type===3&&st.comp){const tt=Math.max(0,t-SETTLE),r=Math.min(1,tt/st.ramp);let x=st.S/2,v=0;for(const c of st.comp){x+=c.S/2*Math.sin(c.w*tt+c.ph);v+=c.S/2*c.w*Math.cos(c.w*tt+c.ph)}return{x:P0+r*x,v:r*v+(r<1?x/st.ramp:0)}}
+  return{x:P0,v:0};
+}
+
+// ---------- shaders
+const W_SIM=`
+struct Sim{nx:f32,ny:f32,nz:f32,dt:f32,g:f32,K:f32,rho0:f32,mu:f32,pistonX:f32,pistonV:f32,bedFlat:f32,sponge:f32,toeX:f32,fpm:f32,n:f32,fric:f32,skin:f32,soft:f32,skinN:f32,thr:f32,still:f32,wallK:f32,r0:f32,d1:f32,d2:f32,d3:f32,cap:f32,cur:f32,pmax:f32,x0:f32,x1:f32,x2:f32}
+struct Particle{pos:vec3f,m:f32,v:vec3f,fl:f32,C:mat3x3f}   // (m: the water it carries, 1 2 4 or 8 light ones' worth; fl: marked to go into another)
+// the size a particle should be at a depth under the still level (off: a cell's leeway, so it does not flip back and forth)
+fn sizeAt(dep:f32,off:f32)->f32{var m=1.;if(dep>=S.d1+off){m=2.;}if(dep>=S.d2+off){m=4.;}if(dep>=S.d3+off){m=8.;}if(dep>=S.x0+off){m=16.;}if(dep>=S.x1+off){m=32.;}if(dep>=S.x2+off){m=64.;}return min(m,S.pmax);}
+struct Col{h:f32,free:f32,ux:f32,uz:f32,ftop:f32,fvx:f32,fvy:f32,m:f32,b2:f32,t2:f32,b3:f32,t3:f32}
+@group(0) @binding(0) var<uniform> S:Sim;
+@group(0) @binding(4) var<storage,read> BED:array<f32>; // seabed / land height per (x,z) column, built once on the CPU
+@group(0) @binding(5) var<storage,read> AP:array<vec4f>; // the applier, two per x: (floor height, flow's c0, vertical rate, surface slope), (flow's c2, -, -, -); u at height z over the bed = c0 + c2 z^2
+fn bedC(x:i32,z:i32)->f32{let nz=i32(S.nz);return BED[clamp(x,0,i32(S.nx)-1)*nz+((z%nz)+nz)%nz];}
+fn bedAt(x:f32,z:f32)->f32{let fx=x-0.5;let fz=z-0.5;let ix=floor(fx);let iz=floor(fz);let tx=fx-ix;let tz=fz-iz;let a=i32(ix);let c=i32(iz);
+  return mix(mix(bedC(a,c),bedC(a+1,c),tx),mix(bedC(a,c+1),bedC(a+1,c+1),tx),tz);}
+fn bedN(x:f32,z:f32)->vec3f{return normalize(vec3f(bedAt(x-0.5,z)-bedAt(x+0.5,z),1.,bedAt(x,z-0.5)-bedAt(x,z+0.5)));}
+fn cidx(x:i32,y:i32,z:i32)->i32{let nz=i32(S.nz);return (x*i32(S.ny)+y)*nz+((z%nz)+nz)%nz;} // periodic across the flume (z)
+fn enc(f:f32)->i32{return i32(f*S.fpm);}
+fn dec(i:i32)->f32{return f32(i)/S.fpm;}
+fn wts(d:vec3f)->array<vec3f,3>{return array<vec3f,3>(0.5*(0.5-d)*(0.5-d),vec3f(0.75)-d*d,0.5*(0.5+d)*(0.5+d));}
+`;
+const W_CLEAR=`
+struct Cell{vx:i32,vy:i32,vz:i32,m:i32}
+@group(0) @binding(0) var<storage,read_write> G:array<Cell>;
+@group(0) @binding(1) var<storage,read_write> KL:array<i32>;   // (a cell's claim: who asked first to be joined there)
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
+  if(id.x<arrayLength(&G)){G[id.x]=Cell(0,0,0,0);KL[id.x]=0;}
+}`;
+const W_P2G1=W_SIM+`
+struct Cell{vx:atomic<i32>,vy:atomic<i32>,vz:atomic<i32>,m:atomic<i32>}
+@group(0) @binding(1) var<storage,read_write> P:array<Particle>;
+@group(0) @binding(2) var<storage,read_write> G:array<Cell>;
+@group(0) @binding(3) var<storage,read_write> KL:array<atomic<i32>>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
+  if(id.x>=u32(S.n)){return;}
+  let p=P[id.x];if(p.pos.y<0.){return;}let ci=floor(p.pos);var w=wts(p.pos-(ci+0.5));
+  // sizes by depth: a particle lighter than its depth asks to join another of its own size in its cell. The first to ask
+  // holds the cell; the second marks itself to go into it (Flume XL's XL.13, here in three dimensions).
+  if(S.d1>0.){var flag=0.;let tgt=sizeAt(S.still-p.pos.y,1.);
+    if(p.m<tgt-0.5){let lv=i32(round(log2(p.m)));let me=i32((id.x+1u)<<4u)|(lv<<1u);let c0=cidx(i32(ci.x),i32(ci.y),i32(ci.z));let r=atomicCompareExchangeWeak(&KL[c0],0,me);
+      if(!r.exchanged){let o=r.old_value;if(o!=0&&(o&1)==0&&((o>>1u)&7)==lv){let r2=atomicCompareExchangeWeak(&KL[c0],o,o|1);if(r2.exchanged){flag=1.;}}}}
+    if(p.fl!=flag){P[id.x].fl=flag;}}
+  for(var gx=0;gx<3;gx++){for(var gy=0;gy<3;gy++){for(var gz=0;gz<3;gz++){
+    let wt=w[gx].x*w[gy].y*w[gz].z*p.m;
+    let cx=ci+vec3f(f32(gx)-1.,f32(gy)-1.,f32(gz)-1.);
+    let dist=(cx+0.5)-p.pos;
+    let mv=wt*(p.v+p.C*dist);
+    let i=cidx(i32(cx.x),i32(cx.y),i32(cx.z));
+    atomicAdd(&G[i].m,enc(wt));atomicAdd(&G[i].vx,enc(mv.x));atomicAdd(&G[i].vy,enc(mv.y));atomicAdd(&G[i].vz,enc(mv.z));
+  }}}
+}`;
+const W_P2G2=W_SIM+`
+struct Cell{vx:atomic<i32>,vy:atomic<i32>,vz:atomic<i32>,m:i32}
+@group(0) @binding(1) var<storage,read> P:array<Particle>;
+@group(0) @binding(2) var<storage,read_write> G:array<Cell>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
+  if(id.x>=u32(S.n)){return;}
+  let p=P[id.x];if(p.pos.y<0.){return;}let ci=floor(p.pos);var w=wts(p.pos-(ci+0.5));
+  var density=0.;
+  for(var gx=0;gx<3;gx++){for(var gy=0;gy<3;gy++){for(var gz=0;gz<3;gz++){
+    let wt=w[gx].x*w[gy].y*w[gz].z;
+    let i=cidx(i32(ci.x)+gx-1,i32(ci.y)+gy-1,i32(ci.z)+gz-1);
+    density+=dec(G[i].m)*wt;
+  }}}
+  density=max(density,0.05);
+  let volume=p.m/density;
+  let pressure=max(0.,S.K*(pow(min(density/S.rho0,select(9.,1.4,S.d1>0.)),5.)-1.));   // (with mixed sizes the density the pressure sees is bounded, as in Flume XL: a heavy particle rising among light ones must not burst)
+  var stress=mat3x3f(-pressure,0.,0.,0.,-pressure,0.,0.,0.,-pressure);
+  stress+=S.mu*(p.C+transpose(p.C));
+  let term=stress*(-volume*4.*S.dt);
+  for(var gx=0;gx<3;gx++){for(var gy=0;gy<3;gy++){for(var gz=0;gz<3;gz++){
+    let wt=w[gx].x*w[gy].y*w[gz].z;
+    let cx=ci+vec3f(f32(gx)-1.,f32(gy)-1.,f32(gz)-1.);
+    let dist=(cx+0.5)-p.pos;
+    let mom=term*(wt*dist);
+    let i=cidx(i32(cx.x),i32(cx.y),i32(cx.z));
+    atomicAdd(&G[i].vx,enc(mom.x));atomicAdd(&G[i].vy,enc(mom.y));atomicAdd(&G[i].vz,enc(mom.z));
+  }}}
+}`;
+const W_GRID=W_SIM+`
+@group(0) @binding(7) var<uniform> plunger:vec4f;
+struct Cell{vx:i32,vy:i32,vz:i32,m:i32}
+@group(0) @binding(1) var<storage,read_write> G:array<Cell>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
+  if(id.x>=arrayLength(&G)){return;}
+  let c=G[id.x];
+  if(c.m<=0){return;}
+  var v=vec3f(dec(c.vx),dec(c.vy),dec(c.vz))/dec(c.m);
+  v.y-=S.g*S.dt;
+  let nz=i32(S.nz);let ny=i32(S.ny);let nx=i32(S.nx);
+  let i=i32(id.x);let x=i/(ny*nz);let y=(i/nz)%ny;let z=i%nz;
+  let xc=f32(x)+0.5;let yc=f32(y)+0.5;let zc=f32(z)+0.5;
+  // seabed / land: dead inside, free-slip with a little friction in the layer that touches it
+  let b=bedAt(xc,zc);
+  if(yc<b-1.){v=vec3f(0.);}
+  else if(yc<b+1.){
+    let n=bedN(xc,zc);
+    let vn=dot(v,n);
+    if(vn<0.){v-=n*vn;}
+    v*=(1.-S.fric);
+  }
+  // skin mode: under the skin's floor there is no real water. Those nodes carry the applier's flow (hard deep down, soft near the floor).
+  if(S.skin>0.5){let a=AP[2*x];if(a.x>b+0.05&&yc<a.x){let k=clamp((a.x-yc)/max(S.soft,0.05),0.,1.);let zz=yc-b;v=mix(v,vec3f(a.y+AP[2*x+1].x*zz*zz,zz*a.z,0.),k);}}
+  // far end: a sponge that swallows the wave instead of bouncing it back (open-sea scenes)
+  let sp=(xc-(S.nx-12.))/10.;
+  if(S.sponge>0.5&&sp>0.){v*=(1.-0.2*min(sp,1.));}
+  // A local moving boundary, specified in m/s. It pushes water at
+  // the resting level. Neither this pass nor the pointer adds gas.
+  if(plunger.w>0.&&yc>b+.9&&xc>S.pistonX+1.){
+    let delta=vec3f(xc,yc,zc)-plunger.xyz;
+    let periodic=delta.z-round(delta.z/S.nz)*S.nz;
+    let r=length(vec3f(delta.x,delta.y*.66,periodic));
+    let weight=1.-smoothstep(.68,2.45,r);
+    let relaxation=1.-exp(-S.dt*S.sec*430.*weight);
+    v.y=mix(v.y,-plunger.w/S.ms,relaxation);
+  }
+  // tank walls
+  if(x<2||x>nx-3){v.x=0.;}
+  if(y<2||y>ny-3){v.y=0.;}
+  // piston wavemaker: a moving wall, nodes at or behind its face move with it
+  if(xc<S.pistonX+0.5){v.x=S.pistonV;}
+  v*=S.r0; // settle damping, 1 once the water is at rest
+  G[id.x]=Cell(enc(v.x),enc(v.y),enc(v.z),c.m);
+}`;
+// skin mode's ghost water: the cells under the floor are filled with the applier's water (mass and momentum on the grid only),
+// so the skin's particles feel a full body of water beneath them and not a void.
+const W_APPL=W_SIM+`
+struct Cell{vx:i32,vy:i32,vz:i32,m:i32}
+@group(0) @binding(1) var<storage,read_write> G:array<Cell>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
+  if(id.x>=arrayLength(&G)){return;}
+  let nz=i32(S.nz);let ny=i32(S.ny);let i=i32(id.x);let x=i/(ny*nz);let y=(i/nz)%ny;let z=i%nz;
+  let a=AP[2*x];let b=bedC(x,z);
+  if(a.x<=b+0.05||f32(y)+1.<=b){return;}
+  // how much of this node's kernel lies under the floor (the quadratic spline's own running sum), so ghost water and the
+  // skin's particles add up to exactly one body of water across the floor, with no dense seam
+  let d=a.x-(f32(y)+0.5);var frac=0.;
+  if(d>=1.5){frac=1.;}else if(d>0.5){let e=1.5-d;frac=1.-e*e*e/6.;}else if(d>-0.5){frac=1./6.+0.75*(d+0.5)-(d*d*d+0.125)/3.;}else if(d>-1.5){let e=d+1.5;frac=e*e*e/6.;}
+  if(frac<=0.){return;}
+  // the ghost water is water at its own depth: as dense as the water there would be, moving with the applier, and pushing
+  // as that water would push: up against gravity (it carries the skin) and sideways down the surface's slope (the long
+  // wave's own pressure gradient, g dh/dx, the same at every depth). Without that push the skin's lower cells lag the wave.
+  let yc=f32(y)+0.5;
+  let mg=frac*S.rho0*pow(1.+S.rho0*S.g*max(a.x+S.skinN-yc,0.)/S.K,0.2);let w=(yc-b)*a.z;
+  var c=G[id.x];c.m+=enc(mg);c.vx+=enc(mg*(a.y+AP[2*x+1].x*(yc-b)*(yc-b)-S.g*S.dt*a.w));c.vy+=enc(mg*(w+S.g*S.dt));G[id.x]=c;
+}`;
+const W_G2P=W_SIM+`
+struct Cell{vx:i32,vy:i32,vz:i32,m:i32}
+@group(0) @binding(1) var<storage,read_write> P:array<Particle>;
+@group(0) @binding(2) var<storage,read> G:array<Cell>;
+@group(0) @binding(3) var<storage,read> KL:array<i32>;
+@group(0) @binding(6) var<storage,read_write> FRL:array<u32>;              // (two lists of free particle places: taken from one, given to the other, turn about)
+@group(0) @binding(7) var<storage,read_write> TL:array<atomic<u32>,4>;     // (how many each list holds: [2] and [3])
+fn hsh(a:u32)->f32{var h=a*747796405u+2891336453u;h=((h>>((h>>28u)+4u))^h)*277803737u;return f32(((h>>22u)^h)&0xffffffu)/16777216.0;}
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
+  if(id.x>=u32(S.n)){return;}
+  var p=P[id.x];if(p.pos.y<0.){return;}let ci=floor(p.pos);var w=wts(p.pos-(ci+0.5));
+  var v=vec3f(0.);var B=mat3x3f(vec3f(0.),vec3f(0.),vec3f(0.));
+  for(var gx=0;gx<3;gx++){for(var gy=0;gy<3;gy++){for(var gz=0;gz<3;gz++){
+    let wt=w[gx].x*w[gy].y*w[gz].z;
+    let cx=ci+vec3f(f32(gx)-1.,f32(gy)-1.,f32(gz)-1.);
+    let dist=(cx+0.5)-p.pos;
+    let c=G[cidx(i32(cx.x),i32(cx.y),i32(cx.z))];
+    let wv=vec3f(dec(c.vx),dec(c.vy),dec(c.vz))*wt;
+    B+=mat3x3f(wv*dist.x,wv*dist.y,wv*dist.z);
+    v+=wv;
+  }}}
+  p.C=B*4.;
+  var pos=p.pos+v*S.dt;
+  let hi=vec3f(S.nx,S.ny,S.nz);
+  pos.x=clamp(pos.x,max(1.5,S.pistonX+0.6),hi.x-2.5);
+  pos.z=pos.z-floor(pos.z/hi.z)*hi.z;
+  pos.y=clamp(pos.y,max(1.5,bedAt(pos.x,pos.z)-0.5),hi.y-2.5);
+  if(S.d1>0.){let cap=u32(S.cap);let cur=u32(S.cur);
+    // marked to go into another: its water is the other's now, its place is free
+    if(p.fl>0.5){p.pos=vec3f(pos.x,-2000.,pos.z);p.v=vec3f(0.);p.C=mat3x3f(vec3f(0.),vec3f(0.),vec3f(0.));p.m=1.;p.fl=0.;P[id.x]=p;let j=atomicAdd(&TL[3u-cur],1u);if(j<cap){FRL[(1u-cur)*cap+j]=id.x;}return;}
+    // the one that held the cell and was joined: twice the water
+    if(p.m<S.pmax-0.5){let lv=i32(round(log2(p.m)));if(KL[cidx(i32(ci.x),i32(ci.y),i32(ci.z))]==(i32((id.x+1u)<<4u)|(lv<<1u)|1)){p.m*=2.;}}
+    // heavier than its depth: it parts in two, the other half in a free place
+    if(p.m>sizeAt(S.still-pos.y,-1.)+0.5){var old=atomicLoad(&TL[2u+cur]);var got=false;
+      for(var t=0;t<6;t++){if(old==0u||old>cap){break;}let r=atomicCompareExchangeWeak(&TL[2u+cur],old,old-1u);if(r.exchanged){got=true;break;}old=r.old_value;}
+      if(got){let nid=FRL[cur*cap+old-1u];p.m*=0.5;let a1=hsh(id.x*7u+u32(S.pistonX*977.))*6.2832;let cz=hsh(id.x*13u+5u)*2.-1.;let sz=sqrt(max(1.-cz*cz,0.));
+        let o=vec3f(cos(a1)*sz,cz,sin(a1)*sz)*0.22*pow(p.m,0.3333);var c2=p;c2.v=v;c2.fl=0.;var q2=pos+o;q2.x=clamp(q2.x,max(1.5,S.pistonX+0.6),hi.x-2.5);q2.z=q2.z-floor(q2.z/hi.z)*hi.z;q2.y=clamp(q2.y,max(1.5,bedAt(q2.x,q2.z)+0.3),hi.y-2.5);c2.pos=q2;P[nid]=c2;
+        pos-=o;pos.x=clamp(pos.x,max(1.5,S.pistonX+0.6),hi.x-2.5);pos.z=pos.z-floor(pos.z/hi.z)*hi.z;pos.y=clamp(pos.y,max(1.5,bedAt(pos.x,pos.z)+0.3),hi.y-2.5);}}}
+  // soft predictive walls (as in webgpu-ocean): look ahead, push back before the particle gets there
+  let xn=pos+v*S.dt*3.;
+  let lo=vec3f(max(3.,S.pistonX+1.5),3.,3.);let up=hi-4.;
+  if(xn.x<lo.x){v.x+=S.wallK*(lo.x-xn.x);}
+  if(xn.x>up.x){v.x+=S.wallK*(up.x-xn.x);}
+  if(xn.y>up.y){v.y+=S.wallK*(up.y-xn.y);}
+  let b=bedAt(xn.x,xn.z);
+  if(xn.y<b){v+=bedN(xn.x,xn.z)*(S.wallK*(b-xn.y));}
+  p.pos=pos;p.v=v;
+  P[id.x]=p;
+}`;
+// The driver extraction: per (x,z) column, split the solver's water into sheet and free water.
+const W_COLS=W_SIM+`
+struct Cell{vx:i32,vy:i32,vz:i32,m:i32}
+@group(0) @binding(1) var<storage,read> G:array<Cell>;
+@group(0) @binding(2) var<storage,read_write> C:array<Col>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id:vec3u){
+  let nz=i32(S.nz);let ny=i32(S.ny);
+  if(id.x>=u32(S.nx)*u32(nz)){return;}
+  let x=i32(id.x)/nz;let z=i32(id.x)%nz;
+  let b=bedC(x,z);
+  let thr=S.thr*S.rho0;
+  var found=false;var done=false;var infree=false;
+  var h=b;var mprev=0.;var mlast=0.;
+  var sm=0.;var sux=0.;var suz=0.;
+  var fm=0.;var fvx=0.;var fvy=0.;var ftop=b;var tot=0.;var lay=array<f32,4>(0.,0.,0.,0.);var nl=0;var inrun=false;let lt=0.6*thr;
+  for(var y=max(i32(floor(b))-1,0);y<ny;y++){
+    let c=G[cidx(x,y,z)];let m=dec(c.m);tot+=m;
+    if(!done){
+      if(m>thr){found=true;sm+=m;sux+=m*dec(c.vx);suz+=m*dec(c.vz);mprev=m;h=f32(y)+1.;}
+      else if(found){done=true;h=f32(y)-0.5+clamp((mprev-thr)/max(mprev-m,1e-4),0.,1.);}
+    }else{
+      if(!infree&&m>mlast+0.15&&m>0.3*thr){infree=true;}
+      if(infree&&m>0.02){fm+=m;fvx+=m*dec(c.vx);fvy+=m*dec(c.vy);ftop=f32(y)+0.5;}
+      // the layers: each further run of water over an air gap, its underside and its top read between the cells
+      if(!inrun){if(m>lt&&nl<2){inrun=true;lay[nl*2]=f32(y)-0.5+clamp((lt-mlast)/max(m-mlast,1e-4),0.,1.);lay[nl*2+1]=f32(y)+1.;}}
+      else if(m<=lt){inrun=false;lay[nl*2+1]=f32(y)-0.5+clamp((mlast-lt)/max(mlast-m,1e-4),0.,1.);nl++;}
+    }
+    mlast=m;
+  }
+  var o:Col;
+  if(f32(x)<S.pistonX+1.5){h=b;sm=0.;fm=0.;lay=array<f32,4>(0.,0.,0.,0.);} // the half-wet column at the piston face is not water surface
+  o.h=h;o.m=select(0.,tot,sm>0.);o.free=fm;o.ftop=ftop; // m: all the water standing in the column (0 = dry)
+  o.ux=0.;o.uz=0.;o.fvx=0.;o.fvy=0.;o.b2=lay[0];o.t2=lay[1];o.b3=lay[2];o.t3=lay[3];
+  if(sm>0.){o.ux=sux/sm;o.uz=suz/sm;}
+  if(fm>0.){o.fvx=fvx/fm;o.fvy=fvy/fm;}
+  C[id.x]=o;
+}`;
+const W_CAM=`
+struct Cam{vp:mat4x4f,right:vec4f,up:vec4f,prm:vec4f}
+@group(0) @binding(3) var<uniform> K:Cam;
+`;
+const W_PART=W_SIM+W_CAM+`
+@group(0) @binding(1) var<storage,read> P:array<Particle>;
+@group(0) @binding(2) var<storage,read> C:array<Col>;
+struct VO{@builtin(position) pos:vec4f,@location(0) uv:vec2f,@location(1) col:vec3f}
+@vertex fn vs(@builtin(vertex_index) vi:u32,@builtin(instance_index) ii:u32)->VO{
+  var q=array<vec2f,6>(vec2f(-1.,-1.),vec2f(1.,-1.),vec2f(1.,1.),vec2f(-1.,-1.),vec2f(1.,1.),vec2f(-1.,1.));
+  let p=P[ii];let c=q[vi];
+  let cx=clamp(i32(p.pos.x),0,i32(S.nx)-1);let cz=clamp(i32(p.pos.z),0,i32(S.nz)-1);
+  let col=C[cx*i32(S.nz)+cz];
+  let isfree=(p.pos.y>col.h+0.75&&p.pos.x>S.pistonX+2.5)||K.prm.z>0.5; // water on the piston face is not free water
+  let sp=length(p.v);
+  var o:VO;
+  let wpos=p.pos+(K.right.xyz*c.x+K.up.xyz*c.y)*K.prm.x*pow(max(p.m,1.),0.3333);
+  o.pos=K.vp*vec4f(wpos,1.);
+  o.uv=c;
+  if(isfree){o.col=mix(vec3f(1.,.72,.3),vec3f(1.,1.,1.),clamp(sp/2.5,0.,1.));}
+  else{o.col=mix(vec3f(.08,.3,.5),vec3f(.4,.8,.95),clamp(sp/1.8,0.,1.));}
+  let mode=K.prm.y;
+  if((mode>0.5&&mode<1.5&&!isfree)||mode>1.5||p.pos.y<0.||(K.prm.w>0.&&p.pos.z<K.prm.w)){o.pos=vec4f(2.,2.,2.,1.);}
+  return o;
+}
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let r2=dot(i.uv,i.uv);if(r2>1.){discard;}
+  return vec4f(i.col*(0.55+0.45*sqrt(1.-r2)),1.);
+}`;
+const W_MESH=W_SIM+W_CAM+`
+@group(0) @binding(2) var<storage,read> C:array<Col>;
+struct VO{@builtin(position) pos:vec4f,@location(0) n:vec3f,@location(1) a:vec4f,@location(2) w:vec3f}
+fn colAt(x:i32,z:i32)->Col{return C[clamp(x,0,i32(S.nx)-1)*i32(S.nz)+clamp(z,0,i32(S.nz)-1)];}
+@vertex fn vs(@builtin(vertex_index) vi:u32,@builtin(instance_index) kind:u32)->VO{
+  var q=array<vec2f,6>(vec2f(0.,0.),vec2f(1.,0.),vec2f(1.,1.),vec2f(0.,0.),vec2f(1.,1.),vec2f(0.,1.));
+  let nzq=u32(S.nz)-1u;
+  let quad=vi/6u;let c=q[vi%6u];
+  let gx=i32(quad/nzq)+i32(c.x);let gz=i32(quad%nzq)+i32(c.y);
+  var w=vec3f(f32(gx)+0.5,0.,f32(gz)+0.5);
+  var o:VO;o.n=vec3f(0.,1.,0.);o.a=vec4f(f32(kind),1.,0.,0.);
+  if(kind==0u){
+    w.y=bedC(gx,gz)-0.03;
+    o.n=bedN(w.x,w.z);
+    o.a.z=w.y-S.still;
+  }else if(kind==1u){
+    let col=colAt(gx,gz);
+    w.y=col.h;
+    let hx=colAt(gx+1,gz).h-colAt(gx-1,gz).h;let hz=colAt(gx,gz+1).h-colAt(gx,gz-1).h;
+    o.n=normalize(vec3f(-hx*0.5,1.,-hz*0.5));
+    o.a.y=select(0.,1.,col.m>0.);
+    o.a.z=col.free;
+    o.a.w=length(vec2f(col.ux,col.uz));
+  }else if(kind==2u){
+    w=vec3f(S.pistonX,c.y*S.ny,c.x*S.nz);
+    o.n=vec3f(1.,0.,0.);
+  }else if(kind>=4u){
+    let col=colAt(gx,gz);w.y=select(col.b2,col.t2,kind==4u);o.a.y=select(0.,1.,col.t2>col.b2&&col.b2>0.);
+  }else{
+    // curtain: the sheet's body seen through the near glass wall, from the bed up to the sheet height
+    let cx=i32(quad)+i32(c.x);let col=colAt(cx,i32(S.nz)-1);
+    w=vec3f(f32(cx)+0.5,mix(bedC(cx,i32(S.nz)-1),col.h,c.y),S.nz-0.5);
+    o.n=vec3f(0.,.6,.8);
+    o.a.y=select(0.,1.,col.m>0.);
+  }
+  o.w=w;
+  o.pos=K.vp*vec4f(w,1.);
+  return o;
+}
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let L=normalize(vec3f(.35,.9,.3));
+  let dif=0.35+0.65*abs(dot(normalize(i.n),L));
+  if(i.a.x<0.5){
+    let gl=step(0.96,fract(i.w.x*0.125))+step(0.96,fract(i.w.z*0.125));
+    let land=mix(vec3f(.30,.28,.24),vec3f(.62,.57,.42),smoothstep(-2.,1.,i.a.z)); // darker under water, sand above it
+    return vec4f((land+vec3f(.06)*gl)*dif,1.);
+  }
+  if(i.a.x<1.5){
+    if(i.a.y<0.5){discard;}
+    let base=mix(vec3f(.07,.33,.5),vec3f(.25,.62,.78),clamp(i.a.w/1.5,0.,1.));
+    let col=mix(base,vec3f(.95,.97,1.),clamp(i.a.z/(3.*S.rho0),0.,.85));
+    return vec4f(col*dif,1.);
+  }
+  if(i.a.x<2.5){return vec4f(vec3f(.5,.55,.58)*dif,1.);}
+  if(i.a.x>3.5){if(i.a.y<0.999){discard;}return vec4f(mix(vec3f(.62,.9,.97),vec3f(.3,.62,.8),i.a.x-4.)*dif,1.);}
+  if(i.a.y<0.5){discard;}
+  return vec4f(vec3f(.05,.2,.32)*dif,1.);
+}`;
+
+
+//<core>  pure code, no page or GPU access: the reduction of the solver's column field to driver signals, the bake table, the replay
+const CORE=(()=>{
+  // width-average one read-back of the column field (nx*nz*8 floats) into per-x driver signals
+  function reduce(f,nx,nz,bed,rho0,z0=0,z1=nz){const h=new Float32Array(nx),u=new Float32Array(nx),F=new Float32Array(nx),top=new Float32Array(nx),fvx=new Float32Array(nx),fvy=new Float32Array(nx),M=new Float32Array(nx);let bad=false;
+    for(let x=0;x<nx;x++){let hs=0,wet=0,us=0,fr=0,ft=0,sx=0,sy=0,ms=0;
+      for(let z=z0;z<z1;z++){const o=(x*nz+z)*12,hh=f[o];if(hh!==hh)bad=true;if(f[o+7]>0){hs+=hh;us+=f[o+2];wet++;ms+=f[o+7]}const m=f[o+1];if(m>0){fr+=m;sx+=m*f[o+5];sy+=m*f[o+6];if(f[o+4]>ft)ft=f[o+4]}}
+      const w=wet>(z1-z0)*0.3;h[x]=w?hs/wet:bed[x];u[x]=w?us/wet:0;F[x]=fr/((z1-z0)*rho0);top[x]=ft;fvx[x]=fr>0?sx/fr:0;fvy[x]=fr>0?sy/fr:0;M[x]=ms/(z1-z0)}
+    return{h,u,F,top,fvx,fvy,M,bad}}
+  // scenes: everything about the place lives in one height map, bed[x*nz+z], built once.
+  //   0 flume: flat bed, plane beach (optional bar), steep berm behind it. Uniform across z.
+  //   1 islet: an island in open water with different shores around it: a 1:5 sand beach facing the waves, a spit, a steep rocky
+  //     side, a cove on the lee side and an offshore reef. Periodic across z, sponge at the far end.
+  function makeScene(o){const D=o.D,BF=3,still=BF+D,ny=3*D+8;let nx,nz,bedF,toe,shore,slope,feat=null;
+    if(o.scene===1){nx=20*D;nz=16*D;const cx=0.62*nx,cz=0.5*nz,R=3.6*D,PI=Math.PI,wr=a=>{a%=2*PI;if(a>PI)a-=2*PI;if(a<-PI)a+=2*PI;return a},gs=(a,c,w)=>{const d=wr(a-c)/w;return Math.exp(-d*d)};
+      slope=0.2;shore=cx-R;toe=shore-D/slope;feat={cx,cz,R,beach:PI,spit:PI*0.72,rocky:PI*0.2,cove:-PI/2,reef:-PI*0.78};
+      bedF=(x,z)=>{const dx=x-cx,dz=z-cz,r=Math.hypot(dx,dz),th=Math.atan2(dz,dx);
+        const Rs=R*(1-0.42*gs(th,feat.cove,0.45)+0.55*gs(th,feat.spit,0.22));
+        const sl=0.2+0.35*Math.pow(0.5+0.5*Math.cos(th-feat.rocky),3);
+        const e=Math.max(-D,Math.min(0.55*D,(Rs-r)*sl));let b=still+e;
+        if(e<0){const reef=0.36*D*Math.exp(-Math.pow((r-(Rs+3.3*D))/(0.55*D),2))*gs(th,feat.reef,0.4);b=Math.min(b+reef,Math.max(b,still-0.1*D))}
+        return b}}
+    else if(o.scene===2){
+      // WIDE FLUME: a shore made from a seed, never twice the same, periodic across the width like the solver's sides.
+      // A shoreline (two long swings; by chance a peninsula, an inlet, a cove), a beach whose gradient changes along it (by
+      // chance a wide flat stretch), and by chance an islet, a reef off the shore, a river mouth (a channel through the land
+      // and its shoal fanned out to sea), and crags on the floor. The first depths by the piston stay a level floor.
+      const sN=o.slopeN,open=!!o.open;nx=Math.round(Math.min(Math.max(o.lenD||26,6),800)*D);nz=Math.max(4,Math.round((o.widD||4)*D));const nzAsk=nz;{const cap=Math.floor(Math.min(6e6/(nx*D*4.4*(o.pf||1)),6e7/(nx*ny)));if(nz>cap)nz=Math.max(4,cap)}
+      slope=1/sN;const f0=Math.min(4.5*D,0.16*nx),f1=Math.min(7*D,0.26*nx),sh0=nx-5.5*D,TAU=2*Math.PI,rel=o.swing/4,names=[];
+      let sd=(o.seed>>>0)||1;const R=()=>{sd=(sd+0x6D2B79F5)>>>0;let t=sd;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296};
+      const wz=d=>d-Math.round(d/nz)*nz,gz=(z,c,w)=>{const d=wz(z-c)/w;return Math.exp(-d*d)},ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+      const a1=(0.8+1.6*R())*D*rel,p1=R()*nz,a2=(0.3+0.9*R())*D*rel,p2=R()*nz,F=[];
+      if(R()<0.55){F.push({z:R()*nz,w:(0.05+0.07*R())*nz,a:(2.5+3.5*R())*D*rel});names.push('peninsula')}
+      if(R()<0.5){F.push({z:R()*nz,w:(0.04+0.05*R())*nz,a:-(1.5+2*R())*D*rel});names.push('inlet')}
+      if(R()<0.5){F.push({z:R()*nz,w:(0.12+0.1*R())*nz,a:-(1.5+2*R())*D*rel});names.push('cove')}
+      const flat=R()<0.4?{z:R()*nz,w:(0.15+0.15*R())*nz,f:2+2*R()}:null;if(flat)names.push('flat beach');
+      const isl=R()<0.45?{z:R()*nz,x:Math.max(0.45*nx,sh0-(5+3*R())*D),r:(0.9+0.9*R())*D,h:(0.9+0.5*R())*D}:null;if(isl)names.push(isl.h>D?'islet':'shoal');
+      const reef=R()<0.45?{z:R()*nz,w:(0.1+0.15*R())*nz,x:(3+2.5*R())*D,h:(0.35+0.3*R())*D}:null;if(reef)names.push('reef');
+      const riv=R()<0.4?{z:R()*nz,w:Math.max(2.5,0.035*nz),fan:(2+1.5*R())*D}:null;if(riv)names.push('river mouth');
+      const c1=R()*TAU,c2=R()*TAU,c3=R()*TAU,c4=R()*TAU,cr=0.03+0.06*R();
+      // open water: no shore. Seamounts, by chance a ridge winding across, larger crags; the floor never comes dry.
+      const MT=[];if(open){names.length=0;names.push('open water');const n=2+Math.floor(4*R());for(let i=0;i<n;i++)MT.push({x:(0.3+0.6*R())*nx,z:R()*nz,r:(0.8+1.6*R())*D,h:(0.35+0.5*R())*D});names.push(n+' seamounts')}
+      const RG=open&&R()<0.6?{x:(0.4+0.4*R())*nx,a:(0.5+1.5*R())*D,w:(0.5+0.5*R())*D,h:(0.4+0.35*R())*D}:null;if(RG)names.push('ridge');
+      const openF=(x,z)=>{let e=-D;for(const m of MT){const r=Math.hypot(x-m.x,wz(z-m.z))/m.r;e=Math.max(e,-D+m.h*Math.exp(-r*r))}
+        if(RG){const d=(x-RG.x-RG.a*Math.sin(TAU*z/nz))/RG.w;e=Math.max(e,-D+RG.h*Math.exp(-d*d))}
+        e+=2.5*cr*D*(Math.sin(x*0.21+c1)*Math.cos(TAU*3*z/nz+c2)+0.6*Math.sin(x*0.47+c3)*Math.cos(TAU*7*z/nz+c4));
+        e=Math.min(Math.max(e,-D),-0.1*D);return still-D+(e+D)*ss(f0,f1,x)};
+      const shoreX=z=>sh0-a1*(0.5+0.5*Math.cos(TAU*(z-p1)/nz))-a2*(0.5+0.5*Math.cos(2*TAU*(z-p2)/nz))-F.reduce((q,f)=>q+f.a*gz(z,f.z,f.w),0);
+      const slAt=z=>slope*(0.7+0.6*(0.5+0.5*Math.cos(TAU*(z-p2)/nz+1.3)))/(flat?1+(flat.f-1)*gz(z,flat.z,flat.w):1);
+      bedF=(x,z)=>{if(open)return openF(x,z);const xs=shoreX(z);let e=(x-xs)*slAt(z);if(e>0.6*D)e=0.6*D+(e-0.6*D)*0.3;e=Math.max(e,-D);
+        if(reef&&e<0){const d=(x-(xs-reef.x))/(0.55*D);e=Math.min(e+reef.h*Math.exp(-d*d)*gz(z,reef.z,reef.w),Math.max(e,-0.12*D))}
+        if(isl){const r=Math.hypot(x-isl.x,wz(z-isl.z))/isl.r;e=Math.max(e,-D+isl.h*Math.exp(-r*r))}
+        if(riv){const g=gz(z,riv.z,riv.w);if(x>xs-D)e=e+(Math.min(e,-0.3*D)-e)*g;else{const r=Math.hypot(x-xs,wz(z-riv.z))/riv.fan;e=Math.max(e,-0.15*D-D*r*r)}}
+        if(e<0)e+=cr*D*Math.min(1,-e/(0.4*D))*(Math.sin(x*0.21+c1)*Math.cos(TAU*3*z/nz+c2)+0.6*Math.sin(x*0.47+c3)*Math.cos(TAU*7*z/nz+c4));
+        e=-D+(Math.max(e,-D)+D)*ss(f0,f1,x);e+=Math.max(0,x-(nx-2.5*D))*0.5;return still+e};
+      let ms=0;for(let z=0;z<nz;z++)ms+=shoreX(z+0.5);shore=ms/nz;toe=Math.max(Math.min(6*D,0.25*nx),shore-D/slope);feat={seed:o.seed,names,angle:0,toeMin:f1,shoreMin:shore,open,nzAsk,recFrom:Math.max(f1-1.5*D,shore-(sN+10)*D)};
+      if(open){shore=nx-3;toe=nx-4;feat.shoreMin=shore;feat.recFrom=0}}
+    else{nx=18*D;nz=o.nzSel;slope=1/o.slopeN;shore=nx-4.5*D;toe=shore-D/slope;const berm=shore+2.5*D,barH=o.bar*D,barW=1.2*D,barX=toe+0.55*(shore-toe);
+      bedF=(x,z)=>{const d=(x-barX)/barW;return Math.max(BF,BF+(x-toe)*slope)+barH*Math.exp(-d*d)+Math.max(0,x-berm)*0.5}}
+    const bed=new Float32Array(nx*nz);for(let x=0;x<nx;x++)for(let z=0;z<nz;z++)bed[x*nz+z]=bedF(x+0.5,z+0.5);
+    return{scene:o.scene,D,nx,ny,nz,still,toe,shore,slope,bedF,bed,feat,sponge:o.scene===1}}
+  // still water as a jittered particle lattice; vertical spacing follows the hydrostatic density so the water starts at rest
+  function seed(sc,o){const SP=0.63,P0=4,rnd=o.rnd||Math.random;
+    // (rows are counted from the top down, so the thinning of the deep rows lines up from column to column)
+    const W=o.w,sz=d=>{if(!W)return 1;let m=1;for(const t of W.d)if(d>=t)m*=2;return Math.min(m,W.pmax)};
+    const each=cb=>{let ix=0;for(let x=P0+1.5;x<sc.nx-3;x+=SP,ix++){let iz=0;for(let z=SP/2;z<sc.nz;z+=SP,iz++){const top=sc.still+(x<o.damX?o.dam:0),b=Math.max(sc.bedF(x,z)+0.3,o.skin?top-o.skin:-1e9);if(b>=top)continue;
+      let iy=0;for(let y=top-SP*0.5;y>b;y-=SP/Math.pow(1+o.rho0*o.g*(top-y)/o.K,0.2),iy++){const m=sz(sc.still-y);
+        if(m===2&&((ix+iy+iz)&1))continue;if(m===4&&(((ix+iz)&1)||(iy&1)))continue;if(m>=8&&((ix&1)||(iy&1)||(iz&1)))continue;const jx=ix>>1,jy=iy>>1,jz=iz>>1;if(m===16&&((jx+jy+jz)&1))continue;if(m===32&&(((jx+jz)&1)||(jy&1)))continue;if(m===64&&((jx&1)||(jy&1)||(jz&1)))continue;cb(x,y,z,m)}}}};
+    let n=0,water=0;each((x,y,z,m)=>{n++;water+=m});const free=W?Math.ceil(0.6*n)+8192:0,tot=n+free,pa=new Float32Array(tot*20);let i=0;
+    each((x,y,z,m)=>{const q=i++*20,j=m>8?0.5:m>1?0.3:0.2;pa[q]=x+(rnd()-.5)*j;pa[q+1]=Math.min(y+(rnd()-.5)*j,sc.ny-3);pa[q+2]=Math.min(Math.max(z+(rnd()-.5)*j,0.01),sc.nz-0.01);pa[q+3]=m});
+    for(let k=n;k<tot;k++){const q=k*20;pa[q]=8;pa[q+1]=-2000;pa[q+2]=1;pa[q+3]=1}
+    return{pa,n:tot,live:n,free,water}}
+  // The applier for skin mode. From the baked table at time t, per x: where the skin's floor is and how it moves, the
+  // flow under it, and the surface's slope. The floor is not a fixed level: it FLOATS so that the skin's surface sits on the
+  // table's surface. floor = table surface - the skin's own thickness there (measured from the skin itself, smoothed over a
+  // few cells, fed back by feed()). So where the skin gathers (under a crest it thickens more than the mean flow says) the
+  // floor gives way under it, and only what is shorter than the smoothing (a steepening face, a lip, a splash) is the
+  // skin's own. In water shallower than the skin the floor is the bed: the skin is all the water.
+  function makeApplier(bk,sc,N,P){const nx=bk.nx,F=new Float32Array(nx),T=new Float32Array(nx),Tm=new Float32Array(nx),dl=new Float32Array(nx),tmp=new Float32Array(nx),M0=new Float32Array(nx),F0=new Float32Array(nx),T0=new Float32Array(nx),hc=new Float32Array(nx),hf=new Float32Array(nx),uc=new Float32Array(nx),us=new Float32Array(nx),fc=new Float32Array(nx);
+    let k=0,init=false,tPrev=0,cal=false,xpL=0;const nr=Math.min(1,N/sc.D),beta=nr*(1+1.4*(1-nr));
+    const A={F,T,dl,
+      // The skin's thickness has two parts. The part that travels with the wave is known at once from the table: the top
+      // layer of a wave gathers under its crest more than the mean flow does: N + beta x the surface's rise, beta 0.40 for
+      // 3 cells of 16 (measured on the full solver's own top layer) and 1 for a skin as deep as the water. (A law in the
+      // LOCAL depth ratio was tried first and failed on the beach: there the wave stands higher than the still water is
+      // deep, the law dug the floor far below the skin, and the crest sank into the hole instead of breaking.) The rest (dl) is what the skin's own water says, by MASS: the
+      // change of the column's water since the still state, less what the floor's own move put under it. It is slow and
+      // small, so its lag does no harm; the first version fed ALL the thickness back this way and the floor trailed the
+      // crest by a cell or two, which opened a gap behind every crest.
+      feed(M,t){if(!init)return;if(!cal||t<P.settle){M0.set(M);F0.set(F);T0.set(T);cal=true;return}
+        const cg=P.rho0*P.g/P.K,rs=P.rho0*(1+0.1*cg*N),rg=P.rho0*(1+0.2*cg*N);
+        for(let x=0;x<nx;x++)tmp[x]=T0[x]+(M[x]-M0[x]-rg*(F[x]-F0[x]))/rs-Tm[x];
+        for(let x=0;x<xpL+2&&x<nx;x++)tmp[x]=tmp[Math.min(nx-1,xpL+2)]; // (the columns at the piston's face are not water surface)
+        for(let x=0;x<nx;x++){let sm=0,c=0;for(let j=-4;j<=4;j++){const xx=x+j;if(xx>=0&&xx<nx){sm+=tmp[xx];c++}}dl[x]+=0.35*(Math.min(1.5*N,Math.max(-1.2*N,sm/c))-dl[x])}},
+      update(t,pistonX,out){const last=bk.t.length-1;if(t<bk.t[k])k=0;while(k<last-1&&bk.t[k+1]<t)k++;
+        const k1=Math.min(k+1,last),a=bk.fr[k],b=bk.fr[k1],t0=bk.t[k],t1=bk.t[k1],dtt=Math.max(t1-t0,1e-3),s=Math.min(1,Math.max(0,(t-t0)/dtt)),xp=Math.min(nx-1,Math.ceil(pistonX+3));xpL=xp;
+        // the table's sheet has a narrow pit wherever the full solver had a tube's air under the lip; a floor must not follow
+        // that pit down (the skin would hang over a hole), so pits narrower than a dozen cells are bridged
+        // The applier is the water a sheet model would hold: ALL the water standing over the place as one height (the
+        // table's sheet plus its free water laid back on it) and that water's mean flow. Taking the table's sheet alone
+        // (the first version) made the applier the water UNDER a lip: it sank as the full solver's lip left it, and pulled
+        // the skin's crest down just when it should have gone over.
+        for(let x=0;x<nx;x++){const o=x*6,f0=a[o+2],f1=b[o+2],fr=f0+(f1-f0)*s,hs=a[o]+(b[o]-a[o])*s,bd=sc.bed[x*sc.nz],dep=Math.max(hs-bd,0),fv=(f0>0&&f1>0)?a[o+4]+(b[o+4]-a[o+4])*s:(f0>0?a[o+4]:b[o+4]);
+          fc[x]=fr;hc[x]=hs;uc[x]=(dep+fr>0.05)?((a[o+1]+(b[o+1]-a[o+1])*s)*dep+fv*fr)/(dep+fr):0}
+        for(let x=0;x<nx;x++){let sm=0,c=0;for(let j=-3;j<=3;j++){const xx=x+j;if(xx>=0&&xx<nx){sm+=fc[xx];c++}}hc[x]+=sm/c}
+        for(let x=0;x<nx;x++){let L=-1e9,R=-1e9;for(let j=0;j<=6;j++){if(x-j>=0&&hc[x-j]>L)L=hc[x-j];if(x+j<nx&&hc[x+j]>R)R=hc[x+j]}hf[x]=Math.max(hc[x],Math.min(L,R))}
+        const H=xx=>hf[Math.min(nx-1,Math.max(xx,xp))],dts=Math.max(t-tPrev,1e-3),rl=init?1-Math.exp(-dts/0.6):1;tPrev=t;
+        // The flow is not the same at every depth. Under a crest the water near the surface runs faster than the mean (and at
+        // breaking it reaches the wave's own speed: that is what throws the lip). To the order that matters (Boussinesq):
+        // u(z) = mean - (z^2/2 - d^2/6) d2(mean)/dx2, z the height over the bed, d the depth now. The skin's floor is near the
+        // top, so handing it the plain mean (the first version) held the crest back and the skin never went over.
+        for(let x=0;x<nx;x++){let sm=0,c=0;for(let j=-2;j<=2;j++){const xx=Math.min(nx-1,Math.max(x+j,xp));sm+=uc[xx];c++}us[x]=sm/c}
+        for(let x=0;x<nx;x++){const xs=Math.max(x,xp),o=xs*6,bd=sc.bed[xs*sc.nz],h=H(xs),u=us[xs],D0=sc.still-bd,q=x*8;
+          const xa=Math.min(nx-1,xs+4),xb=Math.max(xp,xs-4),uxx=(us[xa]-2*u+us[xb])/16,d=Math.max(h-bd,0.1),cw=Math.sqrt(P.g*d),lim=z=>Math.min(1.15*cw,Math.max(-0.3*cw,u-(z*z/2-d*d/6)*uxx));
+          let Ft=bd;Tm[x]=N;
+          if(D0>N&&h>bd+0.3){Tm[x]=N+beta*Math.max(h-sc.still-0.45,-0.5*N);Ft=Math.max(bd,h-Tm[x]-dl[x])}
+          const Fn=F[x]+(Ft-F[x])*rl,dF=init?(Fn-F[x])/dts:0;F[x]=Fn;T[x]=h-Fn;
+          // (the profile as c0 + c2 z^2 through its values at mid-depth and at the floor, each held under the wave's own speed)
+          if(Fn>bd+0.05){const zf=Fn-bd,zm=zf*0.5,um=lim(zm),uf=lim(zf),c2=(uf-um)/(zf*zf-zm*zm);out[q]=Fn;out[q+1]=um-c2*zm*zm;out[q+2]=dF/Math.max(zf,0.5);out[q+3]=(H(xs+2)-H(xs-2))/4;out[q+4]=c2}
+          else{out[q]=bd;out[q+1]=0;out[q+2]=0;out[q+3]=0;out[q+4]=0}}
+        init=true}};return A}
+  // where does the water actually need a real solver? Accumulates, per column, free water and wet/dry changes, binned by still depth.
+  function makeActivity(sc,rho0){const N=sc.nx*sc.nz,act=new Float32Array(N),ever=new Uint8Array(N),wd=new Uint8Array(N),bin=new Uint8Array(N),bins=new Float64Array(5),cols=new Float64Array(5);
+    for(let i=0;i<N;i++){const d=(sc.still-sc.bed[i])/sc.D;bin[i]=d<=0?0:d<0.25?1:d<0.5?2:d<0.98?3:4}
+    const A={act,ever,wd,bins,samples:0,x0:0,x1:sc.nx,
+      add(f,pistonX){const x0=Math.ceil(pistonX)+3,x1=sc.nx-(sc.sponge?13:3);A.x0=x0;A.x1=x1;A.samples++;
+        for(let x=x0;x<x1;x++)for(let z=0;z<sc.nz;z++){const i=x*sc.nz+z,o=i*12,fm=f[o+1],a=act[i]*0.992;act[i]=fm>a?fm:a;if(fm>0.25*rho0){ever[i]=1;bins[bin[i]]+=fm}wd[i]|=f[o+7]>0?1:2}},
+      summary(){let tot=0,ev=0,sw=0;cols.fill(0);const evb=[0,0,0,0,0];for(let x=A.x0;x<A.x1;x++)for(let z=0;z<sc.nz;z++){const i=x*sc.nz+z;tot++;cols[bin[i]]++;if(ever[i]){ev++;evb[bin[i]]++}if(wd[i]===3)sw++}
+        const bs=bins[0]+bins[1]+bins[2]+bins[3]+bins[4]||1,pc=v=>+(100*v).toFixed(1);
+        const step=Math.max(1,Math.ceil(sc.nx/60)),map=[];for(let z=sc.nz-1;z>=0;z-=step*2){let row='';for(let x=0;x<sc.nx;x+=step){const i=x*sc.nz+z;row+=ever[i]?'*':wd[i]===3?'~':sc.bed[i]>sc.still?'#':bin[i]<4?':':'.'}map.push(row)}
+        return{samples:A.samples,columns:tot,everFreePct:pc(ev/tot),swashPct:pc(sw/tot),freeWaterByStillDepthPct:{land:pc(bins[0]/bs),to025h:pc(bins[1]/bs),to05h:pc(bins[2]/bs),to1h:pc(bins[3]/bs),deep:pc(bins[4]/bs)},
+          areaSharePct:{land:pc(cols[0]/tot),to025h:pc(cols[1]/tot),to05h:pc(cols[2]/tot),to1h:pc(cols[3]/tot),deep:pc(cols[4]/tot)},everFreeColsByDepth:{land:evb[0],to025h:evb[1],to05h:evb[2],to1h:evb[3],deep:evb[4]},map}}};
+    return A}
+  // the bake: one row per sample time, 6 signals per x (h, u, F, top, fvx, fvy). F = free water in cells^2 per unit width.
+  function newBake(nx,sig){const bk={nx,sig,t:[],fr:[],px:[],
+    add(t,r,pistonX){const a=new Float32Array(nx*6);for(let x=0;x<nx;x++){const o=x*6;a[o]=r.h[x];a[o+1]=r.u[x];a[o+2]=r.F[x];a[o+3]=r.top[x];a[o+4]=r.fvx[x];a[o+5]=r.fvy[x]}bk.t.push(t);bk.fr.push(a);bk.px.push(pistonX)},
+    get bytes(){return bk.fr.length*nx*24}};return bk}
+  // the replay: sheet straight from the table; free water = ballistic particles launched wherever the table holds more free
+  // water above a column than is currently in the air there, with the velocity the solver's free water had; they die on landing.
+  function makeReplay(bk,P){const nx=bk.nx,nz=P.nz,cap=P.cap,cur=new Float32Array(nx*6),cnt=new Float32Array(nx);
+    const px=new Float32Array(cap),py=new Float32Array(cap),pz=new Float32Array(cap),vx=new Float32Array(cap),vy=new Float32Array(cap),vz=new Float32Array(cap);
+    const R={t:bk.t[0],n:0,piston:bk.px[0],launched:0,landed:0,tableFree:0,cur,px,py,pz,vx,vy,vz,loops:0};let k=0,seed=7;
+    const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+    function sample(tt){const last=bk.t.length-1;while(k<last-1&&bk.t[k+1]<tt)k++;const k1=Math.min(k+1,last),a=bk.fr[k],b=bk.fr[k1],t0=bk.t[k],t1=bk.t[k1],s=t1>t0?Math.min(1,Math.max(0,(tt-t0)/(t1-t0))):0;
+      let tf=0;for(let x=0;x<nx;x++){const o=x*6;cur[o]=a[o]+(b[o]-a[o])*s;cur[o+1]=a[o+1]+(b[o+1]-a[o+1])*s;const F=a[o+2]+(b[o+2]-a[o+2])*s;cur[o+2]=F;tf+=F;
+        const src=(a[o+2]>0&&b[o+2]>0)?null:(a[o+2]>0?a:b); // top and velocity only mean something where there is free water
+        for(let j=3;j<6;j++)cur[o+j]=src?src[o+j]:a[o+j]+(b[o+j]-a[o+j])*s}
+      R.tableFree=tf;R.piston=bk.px[k]+(bk.px[k1]-bk.px[k])*s}
+    R.step=function(dt){R.t+=dt;if(R.t>=bk.t[bk.t.length-1]){R.t=bk.t[0];k=0;R.n=0;R.loops++}
+      sample(R.t);cnt.fill(0);let j=0;
+      for(let i=0;i<R.n;i++){vy[i]-=P.g*dt;const X=px[i]+vx[i]*dt,Y=py[i]+vy[i]*dt;let Z=pz[i]+vz[i]*dt;Z-=Math.floor(Z/nz)*nz;const xi=X|0;
+        if(xi<1||xi>=nx-1||Y<cur[xi*6]+0.6){R.landed++;continue}
+        px[j]=X;py[j]=Y;pz[j]=Z;vx[j]=vx[i];vy[j]=vy[i];vz[j]=vz[i];cnt[xi]++;j++}
+      R.n=j;
+      for(let x=Math.ceil(R.piston)+3;x<nx-2;x++){const o=x*6,F=cur[o+2];if(F<0.02)continue;const def=F*nz*P.rho0-cnt[x];if(def<=0)continue;
+        const m=def*0.6;let c=Math.floor(m)+(rnd()<m-Math.floor(m)?1:0);
+        const h=cur[o],top=Math.max(cur[o+3],h+1.6),lo=Math.max(h+1.0,top-Math.max(F,1.2));
+        while(c-->0&&R.n<cap){const i=R.n++;px[i]=x+rnd();py[i]=lo+(top-lo)*rnd();pz[i]=rnd()*nz;vx[i]=cur[o+4]+(rnd()-.5)*.08;vy[i]=cur[o+5]+(rnd()-.5)*.08;vz[i]=(rnd()-.5)*.05;R.launched++}}};
+    // the same column field the solver's extraction pass would have written, so the same drawing code shows it
+    R.fillCols=function(c,bed){for(let x=0;x<nx;x++){const o=x*6,wet=cur[o]-bed[x]>0.05?1:0;for(let z=0;z<nz;z++){const q=(x*nz+z)*12;c[q]=cur[o];c[q+1]=cur[o+2]*P.rho0;c[q+2]=cur[o+1];c[q+3]=0;c[q+4]=cur[o+3];c[q+5]=cur[o+4];c[q+6]=cur[o+5];c[q+7]=wet}}};
+    R.fillParts=function(a){for(let i=0;i<R.n;i++){const q=i*20;a[q]=px[i];a[q+1]=py[i];a[q+2]=pz[i];a[q+4]=vx[i];a[q+5]=vy[i];a[q+6]=vz[i]}};
+    sample(R.t);return R}
+  return{reduce,newBake,makeReplay,makeScene,seed,makeActivity,makeApplier}})();
+//</core>
+
+// ---------- recorder: what the page saw goes to the page's store (logs/<session>) where Claude reads it; ingest: config/wave
+const REC=(()=>{const sid=new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)+'-'+Math.random().toString(36).slice(2,6),T0=performance.now(),secs=()=>+((performance.now()-T0)/1000).toFixed(1);
+  const L={session:sid,page:'wave-flume-wide',started:new Date().toISOString(),ua:navigator.userAgent,gpu:null,pred:null,params:null,state:null,events:[],frames:[],config:null};
+  let db=null,dirty=true,urgent=true,writing=false,last=0,status='recording',lastRev;
+  const badge=$('rec'),paint=()=>{badge.textContent='● rec '+status};
+  const note=(kind,text)=>{L.events.push({t:secs(),simT:+st.t.toFixed(1),kind,text:String(text).slice(0,1500)});if(L.events.length>90)L.events.shift();dirty=urgent=true;
+    if(/error|rejection|gpu/.test(kind)){$('err').textContent=(kind+': '+text).slice(0,900)}};
+  const params=()=>{const o={};for(const el of document.querySelectorAll('input[type=range],select'))o[el.id]=+el.value;return o};
+  const state=()=>{L.params=params();L.pred=st.pred;L.state={t:secs(),simT:+st.t.toFixed(1),fps,play:st.play,grid:[st.nx,st.ny,st.nz],particles:st.n,still:st.still,toe:+st.toe.toFixed(1),shore:+st.shore.toFixed(1),piston:{x:+st.piston.x.toFixed(2),v:+st.piston.v.toFixed(3)},cam:{yaw:+cam.yaw.toFixed(3),pitch:+cam.pitch.toFixed(3),dist:+cam.dist.toFixed(1)},measured:OBS.summary(),activity:OBS.activity(),compare:window.__cmp||null,simSpeed:window.__spd||null,source:window.__src?window.__src():null};dirty=true};
+  const shot=why=>{const f=OBS.profile();if(!f)return;L.frames.push({t:secs(),simT:+st.t.toFixed(1),why,...f});if(L.frames.length>12)L.frames.shift();dirty=urgent=true};
+  async function flush(){if(!db||writing||!dirty)return;writing=true;dirty=false;urgent=false;
+    try{await db.doc('logs/'+sid).set(JSON.parse(JSON.stringify({...L,updated:new Date().toISOString(),uptime:secs()})));last=performance.now();status='sent '+new Date().toLocaleTimeString()}
+    catch(e){status='error '+(e&&e.code||e);dirty=true;if(e&&/quota|revoked|not_granted/.test(e.code||''))db=null}
+    writing=false;paint()}
+  const apply=c=>{if(!c||c.rev===lastRev)return;lastRev=c.rev;let re=false;
+    if(c.params)for(const k in c.params){const el=$(k);if(el&&Number.isFinite(+c.params[k])){el.value=c.params[k];el.dispatchEvent(new Event('input'));if(el.hasAttribute('data-reset'))re=true}}
+    if(c.cam)for(const k of['yaw','pitch','dist'])if(Number.isFinite(c.cam[k]))cam[k]=c.cam[k];
+    if(typeof c.play==='boolean'){st.play=c.play;$('bPlay').textContent=st.play?'Pause':'Play'}
+    if(re||c.reset)window.__reset&&window.__reset();
+    L.config={rev:c.rev??null,note:c.note??null,keys:Object.keys(c.params||{})};note('ingest','applied rev '+(c.rev??'?')+(re||c.reset?' (reset)':''));state()};
+  addEventListener('error',e=>note('pageerror',e.message+(e.lineno?' @'+e.lineno+':'+e.colno:'')));
+  addEventListener('unhandledrejection',e=>note('rejection',e.reason&&e.reason.message||e.reason));
+  const ce=console.error.bind(console);console.error=(...a)=>{try{note('console.error',a.join(' '))}catch(e){}ce(...a)};
+  $('bSend').onclick=()=>{state();shot('manual');flush()};
+  $('bCopy').onclick=()=>{state();shot('copy');try{navigator.clipboard.writeText(JSON.stringify(L)).then(()=>{status='copied';paint()},()=>{status='copy refused';paint()})}catch(e){status='copy refused';paint()}};
+  paint();setInterval(()=>{if(window.__ready)state()},5000);setInterval(()=>{const dt=performance.now()-last;if(db&&dirty&&((urgent&&dt>2000)||dt>5000))flush()},1000);
+  const connect=()=>{if(!(window.claude&&window.claude.use)){status='kept here (no store)';paint();return}
+    window.claude.use('db').then(async d=>{db=d;window.__db=d;status=d?'connected':'kept here (no store)';paint();if(!d)return;
+      d.doc('config/wide').onSnapshot(sn=>{if(sn.exists)apply(sn.data())},e=>note('ingest-error',e&&e.code||e));
+      try{const q=await d.collection('logs').orderBy('started','desc').get();for(const o of q.docs.slice(20))await d.doc('logs/'+o.id).delete()}catch(e){}}).catch(()=>{status='kept here';paint()})};
+  if(window.claude&&window.claude.use)connect();else setTimeout(connect,600);
+  return{L,note,shot,state,flush,apply}})();
+
+// ---------- observer: reads the column field back, measures, detects events, draws the cross-section
+const OBS=(()=>{let LF=null;let hA=null,fA=null,tA=null,uA=null,bA=null,zS=-1,ACT=null,nIn=0,img=null,off=null;
+  const m={crest:0,crestX:0,Hflat:0,freeArea:0,freeX:0,runup:0,freePeak:0,phase:'calm',nan:false,broke:false,firstX:0,firstT:0,firstCrest:0,maxFree:0,maxFreeX:0};
+  let peak=0,peakX=0,quiet=false;
+  function ingest(f,pistonX){const nx=st.nx,nz=st.nz;
+    const sc=st.sc,isl=sc.scene>=1,zc=isl?Math.min(nz-2,Math.max(1,Math.round(val('secz')*(nz-1)))):0;
+    if(!bA||bA.length!==nx||zS!==zc){zS=zc;bA=new Float32Array(nx);for(let x=0;x<nx;x++)bA[x]=sc.bed[x*nz+zc]}
+    const r=isl?CORE.reduce(f,nx,nz,bA,RHO0,zc-1,zc+2):CORE.reduce(f,nx,nz,bA,RHO0);hA=r.h;uA=r.u;fA=r.F;tA=r.top;LF=f;
+    if(isl&&!quiet){const key=sc.D+'|'+nx+'|'+nz;if(!ACT||ACT.key!==key){ACT=CORE.makeActivity(sc,RHO0);ACT.key=key}if(st.t>SETTLE)ACT.add(f,pistonX);if(++nIn%8===0)drawMap()}
+    let freeTot=0,freeMx=0,crest=-1e9,crestX=0,hflat=0,runup=0;
+    for(let x=Math.ceil(pistonX)+3;x<nx-4;x++){freeTot+=fA[x];freeMx+=fA[x]*x;if(hA[x]-bA[x]>0.05){const e=hA[x]-st.still;if(e>crest){crest=e;crestX=x}if(x<st.toe&&e>hflat)hflat=e;if(hA[x]-bA[x]>0.35)runup=x}}
+    if(freeTot>m.maxFree){m.maxFree=freeTot;m.maxFreeX=freeTot>0?freeMx/freeTot:0}m.nan=r.bad;m.crest=crest;m.crestX=crestX;if(!m.broke&&hflat>m.Hflat)m.Hflat=hflat;m.freeArea=freeTot;m.freeX=freeTot>0?freeMx/freeTot:0;if(runup>m.runup)m.runup=runup;
+    if(quiet)return r;
+    // events, edge-detected on the free-water cross-section (cells^2 of water above an air gap)
+    if(r.bad&&m.phase!=='nan'){m.phase='nan';REC.note('instability','NaN in the column field: solver blew up');return r}
+    if(m.phase==='calm'&&freeTot>2.5){if(!m.broke){m.firstX=freeMx/freeTot;m.firstT=st.t;m.firstCrest=crest}m.phase='over';m.broke=true;peak=0;REC.note('overturn',`free water appears at x=${m.freeX.toFixed(0)} (${((m.freeX-st.toe)/(st.shore-st.toe)).toFixed(2)} up the slope), crest ${crest.toFixed(1)} above still at x=${crestX}`);REC.shot('overturn')}
+    else if(m.phase==='over'){if(freeTot>peak){peak=freeTot;peakX=m.freeX}
+      else if(freeTot<peak*0.7&&peak>4){m.phase='decay';m.freePeak=peak;REC.note('splash-peak',`free water peaked at ${peak.toFixed(1)} cells^2 near x=${peakX.toFixed(0)}`);REC.shot('splash-peak')}
+      if(freeTot<1){m.phase='calm'}}
+    else if(m.phase==='decay'&&freeTot<1.2){m.phase='calm';REC.note('rejoin',`free water back in the sheet; run-up reached x=${m.runup} (shoreline at ${st.shore.toFixed(0)})`);REC.shot('rejoin')}
+    return r}
+  const dec=(a,n,d)=>{const o=[],k=Math.max(1,Math.ceil(a.length/n));for(let i=0;i<a.length;i+=k)o.push(+a[i].toFixed(d));return o};
+  const profile=()=>hA?{step:Math.max(1,Math.ceil(st.nx/128)),h:dec(hA,128,2),u:dec(uA,128,2),free:dec(fA,128,2),ftop:dec(tA,128,1),piston:+st.piston.x.toFixed(2)}:null;
+  const summary=()=>({crestAboveStill:+m.crest.toFixed(2),crestX:m.crestX,HmaxOnFlat:+m.Hflat.toFixed(2),HmaxOverDepth:+(m.Hflat/st.D).toFixed(3),freeArea:+m.freeArea.toFixed(2),freeX:+m.freeX.toFixed(1),runupX:m.runup,phase:m.phase});
+  const reset=()=>{if(st.sc&&st.sc.scene!==1)ACT=null;hA=null;bA=null;m.Hflat=0;m.runup=0;m.freePeak=0;m.phase='calm';m.nan=false;m.broke=false;m.firstX=0;m.firstT=0;m.firstCrest=0;m.maxFree=0;m.maxFreeX=0;peak=0};
+  const cycleResult=()=>({broke:m.broke,overturnX:+m.firstX.toFixed(1),overturnT:+m.firstT.toFixed(1),crestAtOverturn:+m.firstCrest.toFixed(2),freePeak:+m.maxFree.toFixed(1),freePeakX:+m.maxFreeX.toFixed(1),runupX:m.runup,HmaxOnFlat:+m.Hflat.toFixed(2)});
+  function drawMap(){const sc=st.sc,nx=sc.nx,nz=sc.nz,cv=$('map');if(!ACT)return;
+    if(!img||img.width!==nx||img.height!==nz){off=document.createElement('canvas');off.width=nx;off.height=nz;img=new ImageData(nx,nz)}
+    const d=img.data;for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){const i=x*nz+z,q=((nz-1-z)*nx+x)*4,dep=(sc.still-sc.bed[i])/sc.D;let r,g,b;
+      if(dep<=0){const k=Math.min(1,-dep*1.6);r=150+60*k;g=138+50*k;b=100+30*k}else{const k=Math.min(1,dep);r=40-28*k;g=120-70*k;b=150-60*k}
+      if(ACT.wd[i]===3){r=r*.5+80;g=g*.5+114;b=b*.5+119}
+      const a=Math.min(1,ACT.act[i]/(2.5*RHO0))*0.9+(ACT.ever[i]?0.35:0);if(a>0){const k=Math.min(1,a);r=r*(1-k)+255*k;g=g*(1-k)+180*k;b=b*(1-k)+77*k}
+      d[q]=r;d[q+1]=g;d[q+2]=b;d[q+3]=255}
+    off.getContext('2d').putImageData(img,0,0);const W=cv.width=cv.clientWidth*devicePixelRatio|0,H=cv.height=cv.clientHeight*devicePixelRatio|0,c=cv.getContext('2d');
+    c.imageSmoothingEnabled=false;c.drawImage(off,0,0,W,H);c.fillStyle='rgba(255,255,255,.8)';c.fillRect(0,(nz-1-zS)/nz*H,W,1.5);c.fillStyle='#8f9aa0';c.fillRect(st.piston.x/nx*W-1,0,2,H);
+    const s=ACT.summary(),f=s.freeWaterByStillDepthPct,a=s.areaSharePct;
+    $('actstat').textContent=`columns that ever held free water: ${s.everFreePct}% of the map · swash (wet and dry): ${s.swashPct}%\nwhere the free water was, by still-water depth (share of the map in brackets): on land ${f.land}% (${a.land}) · 0–¼h ${f.to025h}% (${a.to025h}) · ¼–½h ${f.to05h}% (${a.to05h}) · ½–1h ${f.to1h}% (${a.to1h}) · open water ${f.deep}% (${a.deep})`}
+  const activity=()=>ACT?ACT.summary():null;
+  function draw(){const cv=$('sec'),c=cv.getContext('2d'),W=cv.width=cv.clientWidth*devicePixelRatio|0,H=cv.height=cv.clientHeight*devicePixelRatio|0;
+    c.fillStyle='#0a1216';c.fillRect(0,0,W,H);if(!hA)return;const nx=st.nx,ny=st.ny,sx=W/nx,sy=H/ny,Y=y=>H-y*sy;
+    c.fillStyle='#3a352c';c.beginPath();c.moveTo(0,H);for(let x=0;x<nx;x++)c.lineTo((x+0.5)*sx,Y(bA[x]));c.lineTo(W,H);c.fill();
+    c.fillStyle='rgba(61,143,163,.45)';c.beginPath();c.moveTo(0,H);for(let x=0;x<nx;x++)c.lineTo((x+0.5)*sx,Y(Math.max(hA[x],bA[x])));c.lineTo(W,H);c.fill();
+    c.fillStyle='#3a352c';c.beginPath();c.moveTo(0,H);for(let x=0;x<nx;x++)c.lineTo((x+0.5)*sx,Y(bA[x]));c.lineTo(W,H);c.fill();
+    c.strokeStyle='rgba(138,162,168,.5)';c.setLineDash([4,4]);c.beginPath();c.moveTo(0,Y(st.still));c.lineTo(W,Y(st.still));c.stroke();c.setLineDash([]);
+    c.fillStyle='#ffb44d';for(let x=0;x<nx;x++)if(fA[x]>0.05){const y0=Y(tA[x]);c.globalAlpha=Math.min(1,0.25+fA[x]/3);c.fillRect(x*sx,y0,sx+0.5,Math.max(2,fA[x]*sy))}c.globalAlpha=1;
+    if(LF&&LF.length===nx*st.nz*12&&zS>=0){c.fillStyle='#7df0ff';for(let x=Math.ceil(st.piston.x)+2;x<nx;x++){const o=(x*st.nz+zS)*12;for(let j=0;j<2;j++){const b=LF[o+8+2*j],t=LF[o+9+2*j];if(b>0&&t>b)c.fillRect(x*sx,Y(t),sx+0.5,Math.max(1.5,(t-b)*sy))}}}
+    c.strokeStyle='#bfeaf2';c.lineWidth=1.5*devicePixelRatio;c.beginPath();for(let x=Math.ceil(st.piston.x);x<nx;x++){const X=(x+0.5)*sx,Yv=Y(hA[x]);x===Math.ceil(st.piston.x)?c.moveTo(X,Yv):c.lineTo(X,Yv)}c.stroke();
+    c.fillStyle='#8f9aa0';c.fillRect(st.piston.x*sx-2,0,3,H);
+    const R=window.__rep;if(R){c.fillStyle='#fff';for(let i=0;i<R.n;i+=2)c.fillRect(R.px[i]*sx,Y(R.py[i]),2,2)} // replay: the launched particles themselves
+  }
+  return{ingest,profile,summary,reset,draw,m,activity,cycleResult,set quiet(v){quiet=v}}})();
+
+
+// the terrain's seed: a new one at every run while the box is ticked, else the one in the field
+const TERR={n:0,fresh(){const v=1+Math.floor(Math.random()*999999998);$('seed').value=v;return v},next(){if(val('scene')!==2)return 1;if($('newT').checked||!(+$('seed').value>0))return TERR.fresh();return +$('seed').value}};
+// ---------- the wide recorder: the surface as layers per column, across the width, in a window riding with the crest
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return u8=>{let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=t[(c^u8[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}})();
+function zipOne(name,data){const nm=new TextEncoder().encode(name),crc=CRC(data),lh=new DataView(new ArrayBuffer(30)),cd=new DataView(new ArrayBuffer(46)),eo=new DataView(new ArrayBuffer(22));
+  lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);lh.setUint16(26,nm.length,true);
+  cd.setUint32(0,0x02014b50,true);cd.setUint16(4,20,true);cd.setUint16(6,20,true);cd.setUint32(16,crc,true);cd.setUint32(20,data.length,true);cd.setUint32(24,data.length,true);cd.setUint16(28,nm.length,true);
+  eo.setUint32(0,0x06054b50,true);eo.setUint16(8,1,true);eo.setUint16(10,1,true);eo.setUint32(12,46+nm.length,true);eo.setUint32(16,30+nm.length+data.length,true);
+  return new Blob([lh,nm,data,cd,nm,eo])}
+const WREC=(()=>{const QS=32,US=1024,NC=7,NONE=-32768,runs=[],SID=new Date().toISOString().replace(/[-:T]/g,'').slice(0,12)+Math.random().toString(36).slice(2,5);let ZS=2,cur=null,next=0,armed=false,queue=[],msg='',nrun=0,saved=0,long=false,area=104,shipped=0,dropped=0,shipping=false,shipMsg='',retryAt=0;
+  const b64=u8=>{let o='';for(let i=0;i<u8.length;i+=24000)o+=String.fromCharCode.apply(null,u8.subarray(i,i+24000));return btoa(o)};
+  const say=t=>{msg=t;const e=$('wrec');if(e)e.textContent=status()};
+  const held=()=>runs.reduce((a,r)=>a+r.bytes,0);
+  function status(){return (cur?`recording run ${cur.meta.run}: ${cur.recs.length} records, lip seen in ${cur.lipRecs}, motion ${cur.peak?Math.round(100*(cur.act||0)/cur.peak):0}% of its peak (the run ends when it stays under 12%)`:armed?'armed':'not recording')+(queue.length?` · ${queue.length} more in the set`:'')+` · held: ${runs.length} runs, ${(held()/1048576).toFixed(0)} MB`+(long?' · long session':'')+(shipped?` · sent to the store: ${shipped}`:'')+(dropped?` · dropped (store full): ${dropped}`:'')+(shipMsg?' · '+shipMsg:'')+(saved?` · saved ${saved}`:'')+(msg?' · '+msg:'')}
+  function begin(){cur=null;const sc=st.sc;if(!armed||!sc||sc.scene!==2)return;ZS=Math.max(2,Math.ceil(sc.nz/160));const D=sc.D,WX=Math.min(sc.nx-12,14*D),nzs=Math.floor(sc.nz/ZS),bx=Math.ceil(sc.nx/2),bed=new Uint16Array(bx*nzs);
+    for(let x=0;x<bx;x++)for(let z=0;z<nzs;z++)bed[x*nzs+z]=Math.round(sc.bed[Math.min(sc.nx-1,x*2)*sc.nz+z*ZS]*16);
+    cur={meta:{run:++nrun,made:new Date().toISOString(),D,nx:sc.nx,ny:sc.ny,nz:sc.nz,still:sc.still,g:G0,rho0:RHO0,Hh:val('Hh'),input:val('input'),slopeN:val('slopeN'),swing:val('swing'),seed:sc.feat.seed,features:sc.feat.names,
+      toe:+sc.toe.toFixed(2),toeMin:+sc.feat.toeMin.toFixed(2),shore:+sc.shore.toFixed(2),shoreMin:+sc.feat.shoreMin.toFixed(2),dt:val('dt'),K:val('K'),mu:val('mu'),thr:val('thr'),particles:window.__WT.live,scale:SCL,open:!!sc.feat.open,lenD:+(sc.nx/D).toFixed(2),widD:+(sc.nz/D).toFixed(2),sizes:window.__WT.on?{max:window.__WT.pmax,d:window.__WT.d,water:window.__WT.water}:null,
+      WX,ZS,nzs,QS,US,NC,none:NONE,channels:['h','b2','t2','b3','t3','ux','uz'],bedStep:2,bedQS:16,bedNx:bx,bed:b64(new Uint8Array(bed.buffer)),pred:st.pred,rec:[]},recs:[],WX,nzs,bytes:0,ref:-1,lipRecs:0,lipMax:0};next=0;say('')}
+  function add(f,t,pistonX){if(!cur||t<SETTLE)return;if(cur.recs.length>=400){st.cycleEnd=Math.min(st.cycleEnd,t);return}const sc=st.sc,nx=sc.nx,nz=sc.nz,D=sc.D,Tu=Math.sqrt(D/G0);if(t<next||f.length!==nx*nz*12)return;const dtr=cur.lastT?t-cur.lastT:0;cur.lastT=t;next=t+0.1*Tu;
+    // the watcher: how much the whole body of water still moves (rms of the sheet's speed over real water, every 3rd column).
+    // Once it has moved and then stays under an eighth of its peak for two units of time, the run is over: on to the next.
+    {let s=0,c=0;for(let x=Math.ceil(pistonX)+3;x<nx-3;x+=3)for(let z=0;z<nz;z+=3){const o=(x*nz+z)*12;if(f[o+7]>0&&sc.bed[x*nz+z]<sc.still-0.15*D){s+=f[o+2]*f[o+2]+f[o+3]*f[o+3];c++}}
+      const act=c?Math.sqrt(s/c):0,c0=Math.sqrt(G0*D);cur.peak=Math.max(cur.peak||0,act);cur.act=act;
+      if(cur.peak>0.03*c0&&act<Math.max(0.125*cur.peak,0.004*c0)){if(!(cur.quiet>0))cur.quiet=t}else cur.quiet=0;
+      if(cur.quiet>0&&t-cur.quiet>=2*Tu){cur.meta.ended='calm';st.cycleEnd=Math.min(st.cycleEnd,t);return}}
+    // the crest: the highest width-mean of the sheet, which may only go forward, and no faster than three wave speeds
+    let best=-1e9,bx=0;for(let x=Math.ceil(pistonX)+3;x<nx-4;x++){let s=0,c=0;for(let z=0;z<nz;z+=ZS){const o=(x*nz+z)*12;if(f[o+7]>0){s+=f[o]-sc.still;c++}}if(c>nz/ZS*0.5&&s/c>best){best=s/c;bx=x}}
+    const fixed=val('input')===1||val('input')===3||sc.feat.open;if(fixed){const rx=sc.feat.open?Math.round(0.55*nx):Math.round(sc.shore-0.4*cur.WX);if(t<SETTLE+0.7*(rx-P0)/Math.sqrt(G0*D))return;cur.ref=rx}
+    else if(cur.ref<0){if(best<0.08*D)return;cur.ref=bx}else cur.ref=Math.min(Math.max(bx,cur.ref),cur.ref+3*Math.sqrt(G0*D)*Math.max(dtr,0.1*Tu));
+    if(cur.ref<sc.feat.recFrom)return;   // (on the level floor nothing differs across the width: not kept)
+    const WX=cur.WX,nzs=cur.nzs,lo=Math.max(Math.ceil(pistonX)+2,Math.min(nx-WX-2,Math.round(cur.ref-WX*0.35))),a=new Int16Array(WX*nzs*NC),q=v=>Math.max(-32767,Math.min(32767,Math.round(v)));let lip=0;
+    for(let i=0;i<WX;i++){const x=lo+i;for(let k=0;k<nzs;k++){const o=(x*nz+k*ZS)*12,p=(i*nzs+k)*NC;a[p]=f[o+7]>0?q((f[o]-sc.still)*QS):NONE;
+      for(let j=0;j<4;j++){const v=f[o+8+j];a[p+1+j]=v>0?q((v-sc.still)*QS):NONE}if(f[o+9]>f[o+8]&&f[o+8]>0)lip++;a[p+5]=q(f[o+2]*US);a[p+6]=q(f[o+3]*US)}}
+    if(lip>0)cur.lipT=t;next=t+((lip>0||t-(cur.lipT??-1e9)<0.6*Tu||(cur.lipRecs===0&&cur.ref>=sc.feat.toeMin))?0.05:0.15)*Tu;cur.hold=true;if(lip>0)cur.lipRecs++;if(lip>cur.lipMax)cur.lipMax=lip;cur.recs.push(a);cur.meta.rec.push([+t.toFixed(2),lo,+pistonX.toFixed(2),cur.ref,lip]);cur.bytes+=a.byteLength}
+  function end(){if(cur&&cur.recs.length>5){cur.meta.nrec=cur.recs.length;cur.meta.lipRecs=cur.lipRecs;cur.meta.lipMaxCols=cur.lipMax;cur.meta.cycle=OBS.cycleResult();runs.push(cur);ship();
+      REC.note('wide-run',`run ${cur.meta.run}: ${cur.recs.length} records, ${(cur.bytes/1048576).toFixed(1)} MB, lip in ${cur.lipRecs} records (most ${cur.lipMax} columns), terrain ${cur.meta.seed} (${cur.meta.features.join(', ')}), 1:${cur.meta.slopeN}, H/h ${cur.meta.Hh}`)}
+    const was=!!cur;cur=null;if(!armed)return;if(long){nextLong();return}
+    if(queue.length){const[sw,sl,hh]=queue.shift();for(const[k,v]of[['swing',sw],['slopeN',sl],['Hh',hh]]){$(k).value=v;$(k).dispatchEvent(new Event('input'))}}
+    else if(was){armed=false;say('done: press Download recordings')}}
+  // the long session: every run another place and another wave
+  function nextLong(){const R=Math.random,put=(k,v)=>{const e=$(k);e.value=v;e.dispatchEvent(new Event('input'))};
+    put('Hh',(0.3+0.05*Math.floor(R()*9)).toFixed(2));put('slopeN',6+Math.floor(R()*21)/2);put('swing',1+Math.floor(R()*13)/2);
+    $('input').value=R()<0.4?3:0;$('shoreK').value=R()<0.25?1:0;$('newT').checked=true;$('scene').value=2;
+    if($('vary').checked){const l0=Math.min(10,Math.sqrt(area)),l1=Math.max(l0,Math.min(50,area/0.5)),l=l0*Math.pow(l1/l0,R()),w=Math.max(0.5,area/l);$('lenD').value=Math.round(l);$('widD').value=Math.round(w*4)/4}
+    if(val('shoreK')===0)put('slopeN',Math.min(val('slopeN'),Math.max(4,Math.floor(val('lenD')-9))))}   // (a beach must fit the tank: its slope is no longer than the tank less nine depths)
+  function longRun(){queue=[];long=true;armed=true;if(val('lenD')>50)$('lenD').value=50;area=Math.max(8,val('lenD')*val('widD'));$('scene').value=2;say('');window.__reset()}
+  function stop(){long=false;armed=false;queue=[];say('stopped')}
+  // sending: each finished run alone, to the artifact's file store, beside the simulation. Never waited for.
+  const trim=()=>{while(runs.length>6||(runs.length>1&&held()>500e6)){runs.shift();dropped++}};
+  async function ship(){if(shipping)return;shipping=true;
+    try{while(runs.length&&performance.now()>=retryAt){
+      const as=window.claude&&window.claude.use?await window.claude.use('assets'):null,db=window.__db;
+      if(!as||!db){shipMsg='no store in this view: runs are held for Download';break}
+      const r=runs[0],pk=await pack([r]),id=SID+'-'+String(r.meta.run).padStart(4,'0'),PART=13e6,ids=[];
+      try{for(let o=0;o<pk.bytes.length;o+=PART){const u=await as.upload(new Blob([b64(pk.bytes.subarray(o,o+PART))],{type:'text/plain'}),{type:'text/plain'});ids.push(u.id)}
+        const m={...r.meta};delete m.bed;delete m.rec;
+        await db.doc('flwruns/'+id).set(JSON.parse(JSON.stringify({id,made:r.meta.made,state:'ready',encoding:'parts joined in order are the base64 of a gzip of an FLW1 file',parts:ids,gz:pk.gz,raw:pk.raw,meta:m})));
+        if(runs[0]===r)runs.shift();shipped++;shipMsg=`last sent: run ${r.meta.run}, ${(pk.gz/1048576).toFixed(1)} MB`}
+      catch(e){const c=String(e&&(e.code||e.message)||e);for(const a of ids){try{await as.delete(a)}catch(_){}}
+        shipMsg='store: '+c+(c==='quota_or_state'?' (full: waiting for it to be emptied)':'');retryAt=performance.now()+(c==='quota_or_state'?300e3:60e3);break}}}
+    catch(e){shipMsg='send: '+String(e&&(e.code||e.message)||e);retryAt=performance.now()+60e3}
+    finally{shipping=false;trim();say(msg)}}
+  setInterval(()=>{if(runs.length&&!shipping&&performance.now()>=retryAt)ship()},15000);
+  function one(){queue=[];long=false;armed=true;say('');window.__reset()}
+  function set(){queue=[];for(const sl of[7,10,14])for(const hh of[0.35,0.45,0.55,0.65])queue.push([val('swing')||4,sl,hh]);$('newT').checked=true;$('scene').value=2;const[sw,sl,hh]=queue.shift();for(const[k,v]of[['swing',sw],['slopeN',sl],['Hh',hh]]){$(k).value=v;$(k).dispatchEvent(new Event('input'))}armed=true;say('');window.__reset()}
+  // one file: 'FLW1', u32 header length, header JSON, then each run's records (int16, differenced along x per slice and channel)
+  async function pack(list){let at=0;const head={format:'FLW1',page:'wave-flume-wide',made:new Date().toISOString(),runs:list.map(r=>{const m={...r.meta,at};at+=r.bytes;return m})},hb=new TextEncoder().encode(JSON.stringify(head)),parts=[new TextEncoder().encode('FLW1'),new Uint8Array(new Uint32Array([hb.length]).buffer),hb];
+    for(const r of list){const row=r.nzs*NC;for(const a of r.recs){const d=new Int16Array(a.length);d.set(a.subarray(0,row));for(let i=row;i<a.length;i++)d[i]=a[i]-a[i-row];parts.push(new Uint8Array(d.buffer))}}
+    const raw=new Blob(parts),gz=new Uint8Array(await new Response(raw.stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());return{blob:zipOne('wide-runs.bin.gz',gz),raw:raw.size,gz:gz.length,bytes:gz}}
+  async function download(){if(!runs.length){say('nothing recorded yet');return}const list=[];let b=0;while(runs.length&&(list.length<1||b+runs[0].bytes<160e6)&&list.length<6){b+=runs[0].bytes;list.push(runs.shift())}
+    say(`packing ${list.length} runs…`);const dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null;
+    if(!dl){runs.unshift(...list);say('this view cannot hand over a file: open the page in claude.ai in a desktop browser');return}
+    try{const pk=await pack(list),name=`wide-flume-${new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')}.zip`;await dl.save({filename:name,data:pk.blob});saved+=list.length;
+      say(`saved ${name}: ${list.length} runs, ${(pk.gz/1048576).toFixed(1)} MB`+(runs.length?` · ${runs.length} more: press again`:''))}
+    catch(e){runs.unshift(...list);say('not saved: '+(e&&(e.code||e.message)||e))}}
+  return{begin,add,end,one,set,download,status,pack,runs,longRun,nextLong,stop,ship,again:()=>armed,due:()=>cur&&cur.hold?next:-1,get cur(){return cur}}})();
+
+// ---------- camera math (column-major, WebGPU depth 0..1)
+const M={persp:(f,a,n,r)=>{const t=1/Math.tan(f/2);return[t/a,0,0,0,0,t,0,0,0,0,r/(n-r),-1,0,0,n*r/(n-r),0]},
+  mul:(a,b)=>{const o=new Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o},
+  look:(e,t)=>{let z=[e[0]-t[0],e[1]-t[1],e[2]-t[2]];let l=Math.hypot(...z);z=z.map(v=>v/l);let x=[z[2],0,-z[0]];l=Math.hypot(...x)||1;x=x.map(v=>v/l);
+    const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];const d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+    return{m:[x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-d(x,e),-d(y,e),-d(z,e),1],x,y}}};
+
+// ---------- GPU
+async function main(){
+  const cv=$('gl');
+  if(!navigator.gpu){$('err').textContent='WebGPU is not available in this browser.';REC.note('gpu','no navigator.gpu');return}
+  const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+  if(!adapter){$('err').textContent='No WebGPU adapter.';REC.note('gpu','no adapter');return}
+  const lim=adapter.limits,device=await adapter.requestDevice({requiredLimits:{maxStorageBufferBindingSize:Math.min(lim.maxStorageBufferBindingSize,1073741824),maxBufferSize:Math.min(lim.maxBufferSize,1073741824)}});
+  try{const i=adapter.info||{};REC.L.gpu={vendor:i.vendor,architecture:i.architecture,device:i.device,description:i.description}}catch(e){}
+  device.addEventListener('uncapturederror',e=>REC.note('gpu-error',e.error&&e.error.message||e));
+  device.lost.then(i=>REC.note('gpu-lost',i.message||i.reason));
+  const ctx=cv.getContext('webgpu'),fmt=navigator.gpu.getPreferredCanvasFormat();
+  if(!HEAD)ctx.configure({device,format:fmt,alphaMode:'opaque'});
+  const mod=async(name,code)=>{const m=device.createShaderModule({label:name,code});
+    try{const info=await m.getCompilationInfo();for(const x of info.messages)if(x.type==='error')REC.note('gpu-shader-error',name+' @'+x.lineNum+':'+x.linePos+' '+x.message)}catch(e){}return m};
+  const cp=async(name,code)=>device.createComputePipeline({label:name,layout:'auto',compute:{module:await mod(name,code),entryPoint:'main'}});
+  const pClear=await cp('clear',W_CLEAR),pP2G1=await cp('p2g1',W_P2G1),pP2G2=await cp('p2g2',W_P2G2),pGrid=await cp('grid',W_GRID),pG2P=await cp('g2p',W_G2P),pAppl=await cp('appl',W_APPL),pCols=await cp('cols',W_COLS);
+  const depthFmt='depth24plus';
+  const rp=async(name,code)=>{const m=await mod(name,code);return device.createRenderPipeline({label:name,layout:'auto',vertex:{module:m,entryPoint:'vs'},fragment:{module:m,entryPoint:'fs',targets:[{format:fmt}]},primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:depthFmt,depthWriteEnabled:true,depthCompare:'less'}})};
+  const pPart=await rp('particles',W_PART),pMesh=await rp('mesh',W_MESH);
+  const simU=device.createBuffer({size:128,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST}),simA=new Float32Array(32);const WT={on:false,d:[0,0,0,0,0,0],cap:1,cur:0,pmax:1,live:0};window.__WT=WT;let bufK,bufF,bufT;
+  const camU=device.createBuffer({size:112,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST}),camA=new Float32Array(28);
+  let bufP,bufG,bufC,bufR,bufB,bufA,apArr=null,APPL=null,bg={},depthTex=null,reading=false,colBytes=0,colArr=null,bedArr=null;
+  const SCAP=30000,bufS=device.createBuffer({size:SCAP*80,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST}),splashArr=new Float32Array(SCAP*20);
+  const BAKE={tab:null,rec:null,next:0},RESULTS={};window.__cmp=RESULTS;let REP=null,wasReplay=false,simAcc=0;
+  const sigNow=()=>['scene','input','Hh','Ts','rep','slopeN','bar','fric','D','nz','dt','K','mu','thr'].map(k=>$(k).value).join('|');
+  const B=(b)=>({buffer:b});
+  function reset(){
+    for(const b of[bufP,bufG,bufC,bufB,bufA])if(b)b.destroy();if(bufR&&!reading)bufR.destroy();
+    SCL=val('scale')||1;G0=0.1/SCL;SETTLE=25*Math.sqrt(SCL);
+    const sc=st.sc=CORE.makeScene({scene:val('scene'),D:val('D'),nzSel:val('nz'),slopeN:val('slopeN'),bar:val('bar'),swing:val('swing'),lenD:val('lenD'),widD:val('widD'),open:val('shoreK')===1,seed:TERR.next(),pf:(()=>{const w=val('wts'),D=val('D'),T=WD();if(w<2)return 1;let s=0;for(let d=0.5;d<D;d++){let m=1;for(const t of T)if(d>=t)m*=2;s+=1/Math.min(m,w)}return s/D})()});
+    const D=st.D=sc.D,nx=st.nx=sc.nx,ny=st.ny=sc.ny,nz=st.nz=sc.nz;st.slope=sc.slope;st.still=sc.still;st.shore=sc.shore;st.toe=sc.toe;
+    st.t=0;st.frame=0;simAcc=0;tMark=0;setupInput();if(sc.scene===2)st.L=Math.max(st.L,SETTLE+(1.3*nx/D+8)*Math.sqrt(D/G0));st.cycleEnd=st.L;st.piston={x:P0,v:0};
+    const type=val('input'),tabOk=sc.scene===0&&BAKE.tab&&BAKE.tab.sig===sigNow()&&BAKE.tab.nx===nx;
+    st.skin=(val('source')===2&&tabOk&&type!==2)?val('skinN'):0;APPL=st.skin?CORE.makeApplier(BAKE.tab,sc,st.skin,{K:val('K'),g:G0,rho0:RHO0,settle:SETTLE-3}):null;
+    const sd=CORE.seed(sc,{K:val('K'),g:G0,rho0:RHO0,dam:type===2?1.5*val('Hh')*D:0,damX:P0+3*D,skin:st.skin,w:(val('wts')>1&&sc.scene===2)?{d:WD(),pmax:val('wts')}:null}),n=st.n=sd.n,pa=sd.pa;
+    WT.on=sd.free>0;WT.d=WD();WT.pmax=WT.on?val('wts'):1;WT.cap=Math.max(1,sd.free);WT.cur=0;WT.live=sd.live;WT.water=sd.water;
+    for(const b of[bufK,bufF,bufT])if(b)b.destroy();bufK=device.createBuffer({size:nx*ny*nz*4,usage:GPUBufferUsage.STORAGE});bufF=device.createBuffer({size:Math.max(16,WT.cap*8),usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});bufT=device.createBuffer({size:16,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST|GPUBufferUsage.COPY_SRC});
+    if(WT.on){const ids=new Uint32Array(sd.free);for(let k=0;k<sd.free;k++)ids[k]=sd.live+k;device.queue.writeBuffer(bufF,0,ids)}device.queue.writeBuffer(bufT,0,new Uint32Array([0,0,sd.free,0]));
+    $('wstat').textContent=WT.on?`${sd.live.toLocaleString()} particles carry the water of ${sd.water.toLocaleString()} light ones (${(sd.water/sd.live).toFixed(2)}× fewer) · doubling below ${WT.d.slice(0,Math.round(Math.log2(WT.pmax))).join(', ')} cells · ${sd.free.toLocaleString()} free places for the ones that part`:'all particles one size';
+    apArr=new Float32Array(nx*8);bufA=device.createBuffer({size:nx*32,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
+    bufP=device.createBuffer({size:Math.max(80,pa.byteLength),usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST|GPUBufferUsage.COPY_SRC});device.queue.writeBuffer(bufP,0,pa);
+    bufB=device.createBuffer({size:sc.bed.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});device.queue.writeBuffer(bufB,0,sc.bed);
+    bufG=device.createBuffer({size:nx*ny*nz*16,usage:GPUBufferUsage.STORAGE});
+    colBytes=nx*nz*48;
+    bufC=device.createBuffer({size:colBytes,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST});
+    colArr=new Float32Array(nx*nz*12);bedArr=new Float32Array(nx);for(let x=0;x<nx;x++)bedArr[x]=sc.bed[x*nz];
+    if(!reading)bufR=device.createBuffer({size:colBytes,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST});else bufR=null;
+    const mk=(p,e)=>device.createBindGroup({layout:p.getBindGroupLayout(0),entries:e.map((b,i)=>({binding:b[0],resource:B(b[1])}))});
+    bg.clear=mk(pClear,[[0,bufG],[1,bufK]]);
+    bg.p2g1=mk(pP2G1,[[0,simU],[1,bufP],[2,bufG],[3,bufK]]);bg.p2g2=mk(pP2G2,[[0,simU],[1,bufP],[2,bufG]]);
+    bg.grid=mk(pGrid,[[0,simU],[1,bufG],[4,bufB],[5,bufA]]);bg.appl=mk(pAppl,[[0,simU],[1,bufG],[4,bufB],[5,bufA]]);bg.g2p=mk(pG2P,[[0,simU],[1,bufP],[2,bufG],[3,bufK],[4,bufB],[6,bufF],[7,bufT]]);
+    bg.cols=mk(pCols,[[0,simU],[1,bufG],[2,bufC],[4,bufB]]);
+    bg.part=mk(pPart,[[0,simU],[1,bufP],[2,bufC],[3,camU]]);bg.splash=mk(pPart,[[0,simU],[1,bufS],[2,bufC],[3,camU]]);bg.mesh=mk(pMesh,[[0,simU],[2,bufC],[3,camU],[4,bufB]]);
+    if(!cam.init){cam.init=true;cam.tx=nx*0.5;cam.dist=nx*(sc.scene?0.95:0.62);cam.yaw=sc.scene?-0.5:0.25;cam.pitch=sc.scene?0.62:0.2;cam.ty=st.still;cam.tz=nz/2}
+    $('map').hidden=$('actstat').hidden=sc.scene<1;$('ang').textContent=sc.scene===2?`terrain ${sc.feat.seed}: ${sc.feat.names.join(', ')||'plain shore'} · tank ${nx} x ${nz} cells (${(nx/D).toFixed(0)} x ${(nz/D).toFixed(1)} depths)${sc.feat.nzAsk>nz?' · width cut from '+sc.feat.nzAsk+' to fit the particles':''} · sea to shore about ${((nx-P0)/Math.sqrt(G0*D)/36).toFixed(0)} s`:'';$('actstat').textContent='';
+    OBS.reset();
+    // a new setup gets baked while it runs live; an unchanged one keeps its table
+    REP=null;window.__rep=null;BAKE.next=0;BAKE.rec=(sc.scene>=1||tabOk)?null:CORE.newBake(nx,sigNow());
+    $('tag').textContent=`${WT.live.toLocaleString()} particles · grid ${nx}×${ny}×${nz}`+(st.skin?` · skin of ${st.skin} cells over the table`:'');
+    WREC.begin();
+    REC.note('reset',`${WT.live} particles${WT.on?' (sizes by depth: water of '+WT.water+')':''}, scale x${SCL}, grid ${nx}x${ny}x${nz}, ${$('pred').textContent}`);REC.state();
+  }
+  window.__reset=reset;
+  function writeSim(){const a=simA;a[0]=st.nx;a[1]=st.ny;a[2]=st.nz;a[3]=val('dt');a[4]=G0;a[5]=val('K');a[6]=RHO0;a[7]=val('mu')/Math.sqrt(SCL);
+    a[8]=st.piston.x;a[9]=st.piston.v;a[10]=BEDFLAT;a[11]=st.sc.sponge?1:0;a[12]=st.toe;a[13]=FPM;a[14]=st.n;a[15]=val('fric')/Math.sqrt(SCL);
+    a[16]=st.skin?1:0;a[17]=val('soft');a[18]=st.skin||1;a[19]=val('thr');a[20]=st.still;a[21]=0.3/SCL;a[23]=WT.on?WT.d[0]:0;a[24]=WT.d[1];a[25]=WT.d[2];a[26]=WT.cap;a[27]=WT.cur;a[28]=WT.pmax;a[29]=WT.d[3];a[30]=WT.d[4];a[31]=WT.d[5];a[22]=(st.t<SETTLE&&val('input')!==2)?0.9:1;device.queue.writeBuffer(simU,0,a)}
+  function substep(){
+    const dt=val('dt');st.t+=dt;st.piston=pistonAt(st.t);writeSim();
+    if(APPL){APPL.update(st.t,st.piston.x,apArr);device.queue.writeBuffer(bufA,0,apArr)}
+    const e=device.createCommandEncoder(),c=e.beginComputePass(),cells=st.nx*st.ny*st.nz,gp=Math.ceil(st.n/64),gc=Math.ceil(cells/64);
+    c.setPipeline(pClear);c.setBindGroup(0,bg.clear);c.dispatchWorkgroups(gc);
+    c.setPipeline(pP2G1);c.setBindGroup(0,bg.p2g1);c.dispatchWorkgroups(gp);
+    if(APPL){c.setPipeline(pAppl);c.setBindGroup(0,bg.appl);c.dispatchWorkgroups(gc)}
+    c.setPipeline(pP2G2);c.setBindGroup(0,bg.p2g2);c.dispatchWorkgroups(gp);
+    c.setPipeline(pGrid);c.setBindGroup(0,bg.grid);c.dispatchWorkgroups(gc);
+    c.setPipeline(pG2P);c.setBindGroup(0,bg.g2p);c.dispatchWorkgroups(gp);
+    c.end();device.queue.submit([e.finish()]);WT.cur=1-WT.cur;
+  }
+  function endCycle(){
+    WREC.end();
+    if(st.sc.scene===0&&val('input')!==1){const label=st.skin?`skin ${st.skin} (soft ${val('soft')})`:'full solver',r=OBS.cycleResult();r.particles=st.n;RESULTS[label]=r;
+      REC.note('cycle-result',label+': '+JSON.stringify(r));
+      $('cmp').textContent=Object.entries(RESULTS).map(([k,v])=>`${k.padEnd(22)} ${String(v.particles).padStart(7)} particles · ${v.broke?`lip over at x=${v.overturnX}, t=${v.overturnT}, crest ${v.crestAtOverturn}`:'no overturn'} · free peak ${v.freePeak} cells² at x=${v.freePeakX} · run-up x=${v.runupX} · H on flat ${v.HmaxOnFlat}`).join('\n')}
+    if(BAKE.rec){if(BAKE.rec.sig===sigNow()&&BAKE.rec.fr.length>8){BAKE.tab=BAKE.rec;REC.note('bake',`table ready: ${BAKE.tab.fr.length} samples x ${st.nx} positions x 6 signals, ${(BAKE.tab.bytes/1048576).toFixed(2)} MB, covers sim t ${BAKE.tab.t[0].toFixed(0)}..${BAKE.tab.t[BAKE.tab.t.length-1].toFixed(0)}`)}BAKE.rec=null}
+    if((val('input')===1||val('input')===3)&&!WREC.again()){st.cycleEnd+=st.L;if(st.sc.scene===0&&(!BAKE.tab||BAKE.tab.sig!==sigNow())){BAKE.rec=CORE.newBake(st.nx,sigNow());BAKE.next=0}}
+    else reset();
+  }
+  window.__src=()=>({mode:REP?'replay':'live',bake:BAKE.tab?{samples:BAKE.tab.fr.length,bytes:BAKE.tab.bytes,current:BAKE.tab.sig===sigNow()}:null,baking:BAKE.rec?BAKE.rec.fr.length:0,
+    replay:REP?{t:+REP.t.toFixed(1),inAir:REP.n,tableFree:+REP.tableFree.toFixed(2),inAirAsArea:+(REP.n/(st.nz*RHO0)).toFixed(2),launched:REP.launched,landed:REP.landed,loops:REP.loops}:null});
+  let lastT=performance.now(),acc=0,nf=0,tMark=0;
+  function frame(now){
+    requestAnimationFrame(frame);
+    const w=Math.max(2,cv.clientWidth*Math.min(devicePixelRatio,1.5)|0),h=Math.max(2,cv.clientHeight*Math.min(devicePixelRatio,1.5)|0);
+    if(cv.width!==w||cv.height!==h||!depthTex){cv.width=w;cv.height=h;if(depthTex)depthTex.destroy();depthTex=device.createTexture({size:[w,h],format:depthFmt,usage:GPUTextureUsage.RENDER_ATTACHMENT})}
+    const dReal=Math.min(now-lastT,60)/1000;acc+=now-lastT;lastT=now;nf++;if(acc>1000){fps=Math.round(nf*1000/acc);window.__spd={target:+(SIMRATE*val('speed')).toFixed(1),achieved:+((st.t-tMark)*1000/acc).toFixed(1)};tMark=st.t;acc=0;nf=0}
+    // which water this frame: the solver, or the table it baked
+    const wantReplay=val('source')===1&&st.sc.scene===0&&BAKE.tab&&BAKE.tab.sig===sigNow()&&BAKE.tab.nx===st.nx;
+    if(wantReplay&&!REP){REP=CORE.makeReplay(BAKE.tab,{nz:st.nz,g:G0,rho0:RHO0,cap:SCAP});window.__rep=REP;OBS.quiet=true;REC.note('source','replay of the baked table, solver off')}
+    if(!wantReplay&&REP){REP=null;window.__rep=null;OBS.quiet=false;REC.note('source','live solver');reset()}
+    const adv=SIMRATE*val('speed')*dReal;
+    if(REP){
+      if(st.play)REP.step(adv);
+      st.t=REP.t;st.piston={x:REP.piston,v:0};writeSim();
+      REP.fillCols(colArr,bedArr);device.queue.writeBuffer(bufC,0,colArr);
+      REP.fillParts(splashArr);if(REP.n)device.queue.writeBuffer(bufS,0,splashArr,0,REP.n*20);
+    }else if(st.play&&!((HEAD||WREC.due()>=0)&&reading)){const dt=val('dt');simAcc+=adv;let n=Math.floor(simAcc/dt);if(n>12){n=12;simAcc=0}else simAcc-=n*dt;{const due=WREC.due();if(due>=0){const m=Math.max(1,Math.ceil((due-st.t)/dt));if(n>m){n=m;simAcc=0}}}
+      for(let i=0;i<n;i++)substep();st.frame++;
+      if(st.t>=st.cycleEnd)endCycle()}
+    else writeSim();
+    // camera
+    window.__walk&&window.__walk(dReal);
+    const cp=Math.cos(cam.pitch),eye=[cam.tx+cam.dist*cp*Math.sin(cam.yaw),cam.ty+cam.dist*Math.sin(cam.pitch),cam.tz+cam.dist*cp*Math.cos(cam.yaw)];
+    const v=M.look(eye,[cam.tx,cam.ty,cam.tz]),vp=M.mul(M.persp(0.6,w/h,1,cam.dist*6+600),v.m);
+    const mode=REP?Math.max(1,val('mode')):val('mode');
+    camA.set(vp,0);camA.set([...v.x,0],16);camA.set([...v.y,0],20);camA.set([val('psz'),mode,REP?1:0,$('cut').checked?st.nz/2:0],24);device.queue.writeBuffer(camU,0,camA);
+    const e=device.createCommandEncoder();
+    if(!REP){const c=e.beginComputePass();c.setPipeline(pCols);c.setBindGroup(0,bg.cols);c.dispatchWorkgroups(Math.ceil(st.nx*st.nz/64));c.end()}
+    if(!HEAD){const r=e.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),clearValue:{r:.04,g:.07,b:.085,a:1},loadOp:'clear',storeOp:'store'}],depthStencilAttachment:{view:depthTex.createView(),depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'store'}});
+    const quads=(st.nx-1)*(st.nz-1)*6;
+    r.setPipeline(pMesh);r.setBindGroup(0,bg.mesh);r.draw(quads,1,0,0);if(mode>0){r.draw(quads,1,0,1);r.draw((st.nx-1)*6,1,0,3);r.draw(quads,1,0,4);r.draw(quads,1,0,5)}r.draw(6,1,0,2);
+    if(REP){if(mode<2&&REP.n){r.setPipeline(pPart);r.setBindGroup(0,bg.splash);r.draw(6,REP.n)}}
+    else if(mode<2){r.setPipeline(pPart);r.setBindGroup(0,bg.part);r.draw(6,st.n)}
+    r.end();}
+    const doRead=!reading&&bufR&&bufR.size===colBytes&&(st.frame%2===0||!st.play||REP||HEAD||WREC.due()>=0);
+    if(doRead)e.copyBufferToBuffer(bufC,0,bufR,0,colBytes);
+    device.queue.submit([e.finish()]);
+    if(doRead){reading=true;const rb=bufR,nxz=st.nx*st.nz,tR=st.t,pX=st.piston.x,live=!REP,rec=BAKE.rec;rb.mapAsync(GPUMapMode.READ).then(()=>{const f=new Float32Array(rb.getMappedRange().slice(0));rb.unmap();reading=false;
+        if(rb!==bufR){rb.destroy();if(!bufR)bufR=device.createBuffer({size:colBytes,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})}
+        else if(f.length===nxz*12){const red=OBS.ingest(f,pX);OBS.draw();if(live&&st.sc.scene===2)WREC.add(f,tR,pX);if(APPL&&live)APPL.feed(red.M,tR);
+          if(live&&rec&&rec===BAKE.rec&&tR>=BAKE.next){BAKE.next=tR+1.2;rec.add(tR,red,pX)}}},()=>{reading=false})}
+    st.frame+=REP?1:0;
+    if(st.frame%10===0){const s=OBS.summary();$('stat').textContent=`${fps} fps · sim speed ${window.__spd&&window.__spd.achieved>0?Math.round(100*window.__spd.achieved/window.__spd.target):100}% of real time · sim t*=${(st.t/Math.sqrt(st.D/G0)).toFixed(1)} · crest ${s.crestAboveStill} cells above still at x=${s.crestX} · measured H/h on the flat ${s.HmaxOverDepth} · free water ${s.freeArea} cells² at x=${s.freeX} [${s.phase}] · run-up x=${s.runupX}`;
+      $('src').textContent=REP?`replay: ${BAKE.tab.fr.length} samples, ${(BAKE.tab.bytes/1048576).toFixed(2)} MB table · solver passes: 0 · free water in table ${REP.tableFree.toFixed(1)} cells², in the air ${(REP.n/(st.nz*RHO0)).toFixed(1)} (${REP.n} particles)`
+        :st.sc.scene===2?'live solver · '+WREC.status():st.sc.scene===1?'live solver · the bake table is flume-only for now (an islet table would be ~100x larger)':st.skin?`skin: ${st.n.toLocaleString()} real particles in the top ${st.skin} cells, the table drives the floor`:val('source')===2&&BAKE.rec?`baking the table first (${Math.min(100,100*(st.t-(st.cycleEnd-st.L))/st.L|0)}%), then the skin starts`:BAKE.rec?`live solver · baking ${Math.min(100,100*(st.t-(st.cycleEnd-st.L))/st.L|0)}%`:(BAKE.tab&&BAKE.tab.sig===sigNow()?`live solver · table ready (${BAKE.tab.fr.length} samples, ${(BAKE.tab.bytes/1048576).toFixed(2)} MB)`:'live solver')}
+  }
+  // ---------- controls
+  for(const el of document.querySelectorAll('[data-reset]'))el.addEventListener('change',reset);
+  $('scene').addEventListener('change',()=>{$('D').value=val('scene')===1?8:16;$('rep').value=val('scene')===1?45:val('scene')?38:28;$('rep').dispatchEvent(new Event('input'));cam.init=false;reset()});
+  $('source').addEventListener('change',()=>{if(val('source')!==1&&!REP)reset()});$('skinN').addEventListener('change',()=>{if(st.skin)reset()});
+  $('bReset').onclick=reset;$('bRec').onclick=()=>WREC.one();$('bSet').onclick=()=>WREC.set();$('bTer').onclick=()=>{TERR.fresh();reset()};$('seed').addEventListener('change',()=>{$('newT').checked=false;reset()});$('bDl').onclick=()=>WREC.download();$('bLong').onclick=()=>WREC.longRun();$('bStop').onclick=()=>WREC.stop();
+  $('bPlay').onclick=()=>{st.play=!st.play;$('bPlay').textContent=st.play?'Pause':'Play';if(!st.play)REC.shot('pause')};
+  $('vSide').onclick=()=>{cam.yaw=0;cam.pitch=0.06;cam.tx=st.nx*0.5;cam.dist=st.nx*0.62};
+  $('vBeach').onclick=()=>{cam.yaw=st.sc.scene?-0.9:0.5;cam.pitch=st.sc.scene?0.35:0.22;cam.tx=st.shore-st.D;cam.dist=st.nx*(st.sc.scene?0.38:0.3)};
+  $('vTop').onclick=()=>{cam.yaw=0;cam.pitch=1.45;cam.tx=st.nx*0.5;cam.dist=st.nx*(st.sc.scene?1.25:0.7)};
+  let drag=null;cv.oncontextmenu=e=>e.preventDefault();cv.tabIndex=0;
+  const KEYS={};addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test((e.target&&e.target.tagName)||''))return;KEYS[e.code]=true;if(/^(Arrow|Space)/.test(e.code))e.preventDefault()});addEventListener('keyup',e=>{KEYS[e.code]=false});addEventListener('blur',()=>{for(const k in KEYS)KEYS[k]=false});
+  window.__walk=dt=>{if($('trk').checked&&st.t>SETTLE+2){const x=OBS.summary().crestX;if(x>0)cam.tx+=(x-cam.tx)*Math.min(1,dt*2.5)}const f=(KEYS.KeyW||KEYS.ArrowUp?1:0)-(KEYS.KeyS||KEYS.ArrowDown?1:0),r=(KEYS.KeyD||KEYS.ArrowRight?1:0)-(KEYS.KeyA||KEYS.ArrowLeft?1:0),u=(KEYS.KeyE||KEYS.Space?1:0)-(KEYS.KeyQ||KEYS.KeyC?1:0);if(!f&&!r&&!u)return;
+    const sp=Math.max(cam.dist,12)*(KEYS.ShiftLeft||KEYS.ShiftRight?2.4:0.8)*dt,sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw);cam.tx+=(-sy*f+cy*r)*sp;cam.tz+=(-cy*f-sy*r)*sp;cam.ty+=u*sp*0.6;
+    cam.tx=Math.max(-20,Math.min(st.nx+20,cam.tx));cam.tz=Math.max(-20,Math.min(st.nz+20,cam.tz));cam.ty=Math.max(0,Math.min(st.ny*1.5,cam.ty))};
+  cv.onpointerdown=e=>{
+    if(e.button===0&&$('disturb').checked){
+      if(aimAtWater(e)){lab.pressing=e.pointerId;cv.setPointerCapture(e.pointerId)}
+      return
+    }
+    drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=()=>{drag=null;lab.pressing=null};
+  cv.onpointermove=e=>{if(lab.pressing===e.pointerId){aimAtWater(e);return}if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];
+    if(e.shiftKey||e.buttons===2){cam.tx-=dx*cam.dist*0.0015*Math.cos(cam.yaw);cam.tz+=dx*cam.dist*0.0015*Math.sin(cam.yaw);cam.ty+=dy*cam.dist*0.0015}
+    else{cam.yaw-=dx*.006;cam.pitch=Math.max(-.25,Math.min(1.55,cam.pitch+dy*.006))}drag=[e.clientX,e.clientY]};
+  cv.addEventListener('wheel',e=>{e.preventDefault();cam.dist=Math.max(3,Math.min(3000,cam.dist*(1+Math.sign(e.deltaY)*.08)))},{passive:false});
+  reset();window.__ready=true;window.__sizes=async()=>{if(!bufP)return null;const n=st.n,b=device.createBuffer({size:n*80,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ}),e=device.createCommandEncoder();e.copyBufferToBuffer(bufP,0,b,0,n*80);device.queue.submit([e.finish()]);
+    await b.mapAsync(GPUMapMode.READ);const a=new Float32Array(b.getMappedRange()),c={1:0,2:0,4:0,8:0,16:0,32:0,64:0},dep={1:0,2:0,4:0,8:0,16:0,32:0,64:0};let water=0,bad=0;for(let i=0;i<n;i++){const y=a[i*20+1],m=Math.round(a[i*20+3]);if(y<0)continue;if(!(m in c)){bad++;continue}c[m]++;dep[m]+=st.still-y;water+=m}
+    b.unmap();b.destroy();const live=Object.values(c).reduce((a,b)=>a+b,0);return{live,water,bad,count:c,meanDepth:Object.fromEntries(Object.keys(c).map(k=>[k,c[k]?+(dep[k]/c[k]).toFixed(1):null]))}};
+  $('bSizes').onclick=async()=>{const r=await window.__sizes();if(r)$('wstat').textContent=`now: ${r.live.toLocaleString()} particles carry ${r.water.toLocaleString()} · `+Object.keys(r.count).filter(k=>r.count[k]).map(k=>`x${k} ${r.count[k].toLocaleString()} (mean depth ${r.meanDepth[k]})`).join(' · ')};
+  window.__flume={st,cam,OBS,REC,WREC,device};
+  requestAnimationFrame(frame);
+}
+main().catch(e=>{REC.note('pageerror','init: '+(e&&e.message||e))});
+</script>
+
+
+</body></html>

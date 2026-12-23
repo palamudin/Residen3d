@@ -1,0 +1,46 @@
+{
+  "backend": "vulkan",
+  "adapter": "SwiftShader driver 5.0.0",
+  "grid": [
+    10,
+    16,
+    8
+  ],
+  "maxBudgetError": 3.429886419326067e-8,
+  "zero": [
+    "rest",
+    "translation",
+    "rigidRotation",
+    "weakStrain",
+    "buried",
+    "noBody",
+    "zeroGravity",
+    "settling",
+    "disabled"
+  ],
+  "impact": {
+    "generated": 1.3167508840560913,
+    "wet": 0.09471181314438581,
+    "boosted": 1.3167508840560913,
+    "shear": 1.1495027616620064
+  },
+  "riseCells": {
+    "stopped": 0,
+    "fine": 0.08127426571847796,
+    "coarse": 0.3702493257044184
+  },
+  "advectionCells": 0.06772854540908746,
+  "halfLifeFraction": {
+    "bulk": 0.5000005010515451,
+    "dry": 0.5000005010515451
+  },
+  "fragmented": 0.0019037819001823664,
+  "surface": {
+    "converted": 0.017328452318906784,
+    "wet": 0.016711115837097168,
+    "dry": 0.0005478538805618882,
+    "resuspended": 0.0015513349344473681,
+    "vented": 0.03999999910593033
+  },
+  "ok": true
+}

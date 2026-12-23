@@ -2,6 +2,10 @@
 
 Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node serve.cjs` from this folder. The server binds to the loopback interface and opens your browser. Both work offline. The standalone HTML also works in current browsers with WebAssembly SIMD. Use the local server for WebGPU.
 
+## Aerated water
+
+[Water 04 and Foam 0.13](aeration/) run as separate WebGPU experiments. Open **[Start-Water.cmd](aeration/Start-Water.cmd)** for the liquid simulation or **[Start-Bubble-Bench.cmd](aeration/Start-Bubble-Bench.cmd)** for the high-count bubble study. See the [impact test and model notes](aeration/water/) for the controls and measurement units.
+
 ## Fracture lab
 
 Pick an experiment to run it. Each one sets a material, a shape, a seed and boundary conditions. There is no stored fracture animation. Adjusting the controls repeats the experiment from its initial state and seeks back to the selected tick. The six presets share a single solver.

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111415">
+<title>Matter Lab · Foam</title>
+<style>/* css */</style>
+</head>
+<body>
+<header>
+ <div class="brand"><svg viewBox="0 0 32 32" fill="currentColor" width="32" height="32" aria-hidden="true"><path d="m16 1 15 8-15 8L1 9zM1 16l5-2.7L16 19l10-5.7 5 2.7-15 8zM1 23l5-2.7L16 26l10-5.7 5 2.7-15 8z"/></svg>Matter Lab</div>
+ <span class="crumb">Foam</span>
+ <div class="grow"></div>
+ <button id="notes"><i data-icon="book"></i><span>Model notes</span></button>
+ <button id="copy"><i data-icon="copy"></i><span>Copy stats</span></button>
+ <button class="bright" id="photo"><i data-icon="camera"></i><span>Save frame</span></button>
+ <button id="controls" title="Show or hide controls" aria-label="Show or hide controls"><i data-icon="rail"></i></button>
+</header>
+<main>
+ <div id="left">
+  <section id="stage">
+   <canvas id="view" aria-label="Interactive foam study"></canvas>
+   <div class="topBar">
+    <div class="group" id="views" aria-label="View">
+     <button data-mode="0" class="on">Surface</button><button data-mode="2">Submerged</button><button data-mode="1">Film</button><button data-mode="3">Density</button>
+    </div>
+    <div class="group"><button id="home" title="Reset camera" aria-label="Reset camera"><i data-icon="focus"></i></button><button id="full" title="Fullscreen" aria-label="Fullscreen"><i data-icon="expand"></i></button></div>
+   </div>
+   <div id="bottomTools">
+    <div class="group" id="tools">
+     <button data-tool="0" class="on"><i data-icon="orbit"></i>Orbit</button><button data-tool="1"><i data-icon="air"></i>Aerate</button><button data-tool="-1"><i data-icon="burst"></i>Burst</button>
+    </div>
+    <div id="tip">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+   </div>
+   <div class="group" id="zoom"><button id="minus" title="Zoom out" aria-label="Zoom out"><i data-icon="minus"></i></button><span id="mag">1.0×</span><button id="plus" title="Zoom in" aria-label="Zoom in"><i data-icon="plus"></i></button></div>
+   <div id="brush" hidden></div>
+   <div id="progress"><b>Preparing the film</b><span>Compiling WebGPU pipelines…</span></div>
+  </section>
+  <div id="stats">
+    <div><span>Live bubbles</span><strong id="live">—</strong></div>
+    <div><span>Surface hits / tick</span><strong id="hits">—</strong></div>
+    <div><span>Visible caps</span><strong id="caps">—</strong></div>
+    <div><span>GPU time</span><strong id="time">—</strong></div>
+    <div><span>Frame rate</span><strong id="fps">—</strong></div>
+  </div>
+  <div class="transport">
+   <button id="play" class="bold"></button><button id="step" title="Advance one tick" aria-label="Advance one tick"><i data-icon="step"></i></button><button id="reset" title="Restart from seed" aria-label="Restart from seed"><i data-icon="reset"></i></button>
+   <span id="clock">0.00 s</span>
+   <canvas id="graph" title="Frame interval history. The dashed line is 8.33 ms at 120 Hz."></canvas>
+   <span id="goal">120 Hz target</span>
+   <select id="speed" aria-label="Time scale"><option value=".1">0.1×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  </div>
+ </div>
+ <aside>
+  <section>
+   <div class="row"><h2>Fluid preset</h2><button id="restore" title="Restore preset" aria-label="Restore preset"><i data-icon="reset"></i></button></div>
+   <div id="presets"></div>
+  </section>
+  <section>
+   <div class="row"><h2>Gas &amp; film</h2><button id="seed" title="Change the seed"><i data-icon="shuffle"></i><span>Seed 218</span></button></div>
+   <label class="row" for="capacity">Bubble capacity<select id="capacity">
+    <option value="32768">32,768</option><option value="131072">131,072</option><option value="524288">524,288</option>
+    <option value="1048576" selected>1,048,576</option><option value="2097152">2,097,152</option>
+    <option value="4194304">4,194,304</option><option value="8388608">8,388,608</option>
+   </select></label>
+   <div id="fluid"></div>
+  </section>
+  <section>
+   <div class="row"><h2>Optics</h2><span class="gpu">WebGPU</span></div>
+   <div id="light"></div>
+   <label class="row" for="quality">Film detail<select id="quality"><option value="0">Fast</option><option value="1">Fine</option><option value="2" selected>Ultra</option></select></label>
+   <label class="row" for="resolution">Render scale<select id="resolution"><option value=".5">50%</option><option value=".75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label>
+   <div class="under" id="readout"></div>
+  </section>
+ </aside>
+</main>
+<dialog id="info">
+ <div class="row"><h2>Inside the foam</h2><button id="close" aria-label="Close notes"><i data-icon="x"></i></button></div>
+ <p><b>Water scale.</b> This separate macro bench uses a 48 mm per unit display scale. Water presets use smaller caps with a 1.8 mm diameter limit and a reference spacing of 0.85 mm at 100%. Soap film keeps the original large bubbles. Use Water 04 for flow-driven entrainment.</p>
+ <p><b>Gas.</b> Each live pocket holds a 3D position and radius. It rises, drifts and expands in a prescribed current. At the surface it deposits area and impulse, then frees its slot or returns through the inlet. Turn aeration to zero to empty the column.</p>
+ <p><b>Film.</b> A seeded initial front gives you foam immediately. A 512 × 512 grid carries concentration, wetness, agitation and height. The cell pattern and larger caps are a procedural reconstruction. These details are excluded from the live gas count.</p>
+ <p><b>Optics.</b> Tiny pockets accumulate optical depth. Larger ones share an instanced sphere. Each 8 × 8 pixel tile considers up to four surface caps for refraction. Ultra adds RGB dispersion. Density isolates the simulation field.</p>
+ <p>This is a real-time appearance model. It approximates gas flow, draining, coalescence and light transport. It does not resolve individual film molecules or enforce gas conservation in a sealed tank.</p>
+ <p><b>Controls.</b> Space pauses, period steps, R restarts. Right-drag pans. Shift-scroll changes the brush size. Choose Aerate or Burst and drag over the surface. Press H for a clean view.</p>
+ <p><b>Timing.</b> GPU time spans gas through final composition on sampled ticks. Frame rate measures submitted animation frames including browser pacing. The 120 Hz reference is 8.33 ms. Use Copy stats for more detail.</p>
+ <p class="under">Matter Lab · Foam 0.13 · Residen3d<br>Inspired by Smash’s notes on Ceasefire and CNCD &amp; Fairlight’s Numb Res.</p>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script>/* code */</script>
+</body></html>

@@ -26,6 +26,10 @@ Select **Raster** to see how many cubes the GPU rejects using its depth pyramid.
 
 Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. Choose **Surface studio** for the mineral slab, lava and [PBR map exports](benchmarks/matter-lab/#bake-maps-for-another-renderer). Both views use Residen3d's staging ring and GPU timestamps with a SIMD WebAssembly fallback.
 
+### [Water 04 and Foam 0.13](benchmarks/matter-lab/aeration/)
+
+The [water flume](benchmarks/matter-lab/aeration/water/) models air entrainment, bubble rise, breakup and foam drainage. Run `node benchmarks/matter-lab/aeration/water/serve.cjs` or open `Start-Water.cmd` in the aeration folder. After the drop hits, select **Pulse without new air · 35 steps** to see trapped gas continue to feed the foam. A separate [bubble bench](benchmarks/matter-lab/aeration/bench/) runs up to 8,388,608 gas pockets.
+
 ## Ridge flight functionality bench
 
 From this repository root, run `node benchmarks/ridge-flight/run.mjs` (Node.js 24 LTS and Git). Open the printed localhost URL in Chrome or Edge. The page switches between the original Ridge WebGPU renderer, the same renderer with Residen3d C/Wasm flight and frustum inputs, and a reduced Three.js reference. Pick a duration or run the matched comparison. See the [flight bench instructions and original-author credits](benchmarks/ridge-flight/README.md).
