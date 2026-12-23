@@ -2,6 +2,10 @@
 
 Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node serve.cjs` from this folder. The server binds to the loopback interface and opens your browser. Both work offline. The standalone HTML also works in current browsers with WebAssembly SIMD. Use the local server for WebGPU.
 
+## Surface relief
+
+[Relief 01](relief/) renders eight Ground materials directly from solver heights. Use [Start-Relief.cmd](relief/Start-Relief.cmd) or open [the standalone WebGPU lab](relief/index.html). Try the depth probe, compare a single screen triangle with the 74,490-triangle reference and [check the replay results](relief/qa/press.csv).
+
 ## Aerated water
 
 [Water 04 and Foam 0.13](aeration/) run as separate WebGPU experiments. Open **[Start-Water.cmd](aeration/Start-Water.cmd)** for the liquid simulation or **[Start-Bubble-Bench.cmd](aeration/Start-Bubble-Bench.cmd)** for the high-count bubble study. See the [impact test and model notes](aeration/water/) for the controls and measurement units.

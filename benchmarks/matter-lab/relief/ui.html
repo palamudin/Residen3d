@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Matter Lab · Surface relief</title>
+<style>
+:root{color-scheme:dark;--lime:#c2f575;--ink:#111316;--edge:#303338;--sub:#a0a7b0;--panel:#191c20;font:14px/1.45 "Segoe UI",Arial,sans-serif;color:#eff0ec;background:var(--ink)}
+*{box-sizing:border-box}body{margin:0} button,input,select{font:inherit;color:inherit;accent-color:var(--lime)}
+header,.row,.tabs,.logo,footer,.key{display:flex;align-items:center;gap:10px}
+header{height:64px;padding:0 22px;border-bottom:1px solid var(--edge);justify-content:space-between;background:#141619}
+.logo{font-size:20px;font-weight:650;letter-spacing:-.6px}
+.logo svg{width:29px;color:var(--lime);margin-right:2px}.logo small{font-size:14px;letter-spacing:0;font-weight:400;color:#bfc6cf;margin-left:6px;padding-left:16px;border-left:1px solid #373b42}
+button,select{border-radius:7px;background:#25282e;border:1px solid #3a3e43;padding:7px 12px;cursor:pointer;white-space:nowrap}
+button:hover,select:hover{background:#30343b}button:disabled{opacity:.48}select{width:100%;padding:8px}
+button.active{background:#34402a;color:var(--lime);border-color:#526044}button.em{background:var(--lime);color:#1c2414;font-weight:600;border-color:var(--lime)}
+button.em:hover{background:#d6ff9a}a{color:var(--lime)}h1{font-size:17px;letter-spacing:-.25px;margin:0 0 15px}
+main{height:calc(100dvh - 64px);display:grid;grid-template-columns:minmax(0,1fr) 306px}
+aside{overflow:auto;border-left:1px solid var(--edge);background:var(--panel)}
+section{padding:19px 20px;border-bottom:1px solid var(--edge)}
+.row{justify-content:space-between}label{display:block;color:#d9dde0;font-size:13px}
+output,.num{font-family:Consolas,"Liberation Mono",monospace;font-size:12px;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:7px 0 0;height:14px;cursor:pointer}
+input[type=checkbox]{height:16px;width:16px;margin:0;cursor:pointer}
+#materials{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#materials button{display:flex;align-items:center;gap:8px;padding:6px 7px;font-size:13px}
+.dot{width:22px;height:22px;border-radius:4px;box-shadow:inset 0 0 0 1px #ffffff1a;display:block;background-size:cover}
+section p,aside small{display:block;margin:11px 0 0;color:var(--sub);font-size:12px;line-height:1.5}
+#note{min-height:36px}.space{margin-top:14px}
+#workspace{min-width:0;display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{min-height:0;position:relative;overflow:hidden;background:#101319;isolation:isolate}
+canvas#cv{position:absolute;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#cv:active{cursor:grabbing}
+.tools{position:absolute;display:flex;gap:10px;align-items:center;justify-content:space-between;top:18px;left:18px;right:18px;flex-wrap:wrap;pointer-events:none}
+.tools>*{pointer-events:auto}
+.tabs{gap:2px;padding:4px;background:#16191deb;border:1px solid #3a3e44;border-radius:9px}
+.tabs button{background:transparent;border:0;color:#bdc3cb;font-size:13px;font-weight:550}
+.tabs button.active{background:#343c30;color:var(--lime)}
+.tabs button:hover{color:white}
+#inspect{max-width:166px;background:#171a1ee0;font-size:13px}
+#grab{position:absolute;top:76px;bottom:76px;cursor:col-resize;touch-action:none;width:31px;transform:translateX(-50%);background:linear-gradient(#ffffff8f,#ffffff8f) center/1px 100% no-repeat}
+#grab:after{content:'‹  ›';display:grid;place-items:center;width:30px;height:30px;font-weight:650;border-radius:50%;border:1px solid #ffffff88;color:white;background:#232527;position:absolute;top:48%}
+#grab span{position:absolute;top:2px;font:11px/1.4 Consolas,monospace;letter-spacing:1px;text-transform:uppercase;white-space:nowrap;color:#bcc3cc}
+#grab span:first-child{right:25px}#grab span:last-child{left:25px;color:var(--lime)}
+.hud{position:absolute;bottom:19px;left:18px;right:18px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--sub);font-size:12px}
+footer{border-top:1px solid var(--edge);gap:0;padding:16px 0;background:#16191c;justify-content:space-evenly;flex-wrap:wrap}
+footer div{flex:1;padding:0 20px;min-width:125px}footer div+div{border-left:1px solid var(--edge)}
+footer span{color:var(--sub);font-size:12px;display:block}footer b{display:block;font-size:19px;font-weight:550;margin-top:4px;font-variant-numeric:tabular-nums}
+footer div:first-child b{color:var(--lime)}
+.mini{font-size:12px;color:var(--sub)}
+#status:before{content:'';display:inline-block;background:var(--lime);width:7px;height:7px;border-radius:50%;margin-right:7px}
+#status{font-size:12px;color:#bfcaaf}
+#msg{position:absolute;inset:38% 15% auto;background:#16191cf5;border:1px solid #444b51;z-index:4;border-radius:12px;padding:22px;text-align:center;overflow-wrap:anywhere}
+#legend{position:absolute;bottom:82px;left:50%;transform:translateX(-50%);font:12px Consolas,monospace;padding:8px 12px;border-radius:8px;color:#eee;background:#16181dcf;white-space:nowrap;pointer-events:none}
+dialog{background:#1a1d20;border:1px solid #393c40;border-radius:13px;padding:24px;max-width:min(90vw,480px);color:white}dialog::backdrop{background:#06070aa0}
+dialog p{color:#b7bec6;font-size:14px}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--edge);text-align:left;padding:10px 0;font-size:13px}th{color:var(--sub)}td:last-child{color:var(--lime)}
+#passes button{padding:5px 13px;flex:1}
+@media(max-width:935px){main{grid-template-columns:minmax(0,1fr) 263px}section{padding:16px 12px}.tabs button{padding:7px 8px}#materials button{font-size:12px}.hud>span,#status{display:none}.hud{justify-content:center}footer div{min-width:104px;padding:0 10px}footer b{font-size:16px}}
+@media(max-width:740px){.logo small,#reset{display:none}header{padding:0 12px;height:54px}main{display:block;height:auto}#stage{height:62dvh;min-height:390px}aside{border:0}footer{display:grid;grid-template-columns:1fr 1fr;row-gap:14px}footer div{padding:0 16px}footer div:nth-child(3){border:0}.tools{left:10px;top:9px;right:10px;gap:5px}.tabs button{font-size:12px}.hud{bottom:9px}#grab{top:98px;bottom:62px}#grab span{font-size:10px}#materials{grid-template-columns:repeat(2,1fr)}}
+</style></head>
+<body>
+<header>
+<div class="logo"><svg viewBox="0 0 36 36" fill="currentColor"><path d="M18 1 35 10 18 19 1 10Z M1 16l4.1-2.2L18 20.7l12.9-6.9L35 16l-17 9.2z M1 22.5l4-2.2 13 7 13-7 4 2.2L18 32z"/></svg>Matter Lab <small>Surface relief &nbsp; / &nbsp; 01</small></div>
+<div class="row"><span id="status">Starting WebGPU</span><button id="reset">Reset</button><button id="bench" class="em">Compare cost</button></div>
+</header>
+<main>
+<div id="workspace">
+<div id="stage">
+<canvas id="cv" aria-label="Orbit the ground by dragging. Scroll to zoom."></canvas>
+<div class="tools">
+<div class="tabs" id="modes"><button>Flat depth</button><button>Split</button><button class="active">Relief</button><button>Mesh</button></div>
+<select id="inspect" aria-label="View channel"><option value="0">Shaded</option><option value="3">Height change</option><option value="1">Compaction</option><option value="11">Air volume</option><option value="6">Normals</option><option value="7">Roughness</option><option value="12">Cells tested</option></select>
+</div>
+<div id="grab" role="slider" tabindex="0" aria-label="Comparison divider" aria-valuemin="20" aria-valuemax="80" hidden><span>Flat depth</span><span>Relief</span></div>
+<div id="legend" hidden></div>
+<div id="msg">Preparing the material field…</div>
+<div class="hud"><span>Drag to orbit &nbsp; · &nbsp; Scroll to zoom</span>
+ <div class="tabs" id="views"><button>Overhead</button><button class="active">Studio</button><button>Grazing</button></div>
+ <span id="zoom" class="num"></span>
+</div></div>
+<footer>
+<div><span>Deepest rut</span><b id="rut">—</b></div><div><span>Highest ridge</span><b id="ridge">—</b></div>
+<div><span>Pores closed</span><b id="pores">—</b></div><div><span>Air by volume</span><b id="air">—</b></div>
+</footer>
+</div>
+<aside>
+<section><h1>Material</h1><div id="materials"></div><p id="note"></p></section>
+<section><h1>Load history</h1>
+<select id="pattern" aria-label="Contact pattern"><option value="3">Tyre track</option><option value="2">Boot prints</option><option value="1">Tyre and boots</option></select>
+<label class="space row" for="pressure">Peak load <output id="kpa"></output></label>
+<input type="range" min="0" max="450" step="5" value="120" id="pressure">
+<div class="row space"><label>Passes</label><span class="mini">0 restores the bed</span></div>
+<div id="passes" class="row" style="margin-top:8px;gap:6px"><button>0</button><button class="active">1</button><button>2</button><button>3</button><button>4</button></div>
+</section>
+<section>
+<label class="row" for="probe">Depth probe <input id="probe" type="checkbox"></label>
+<div id="adjust" hidden>
+<label class="row space" for="level">Above datum <output id="mm"></output></label>
+<input type="range" min="-95" max="65" step="1" value="-10" id="level">
+<p>The stripe passes through the slab. Lower it to see where the rut exposes it.</p>
+</div>
+<label class="row space" for="azimuth">Light direction<output id="degree"></output></label>
+<input id="azimuth" type="range" min="-180" max="180" value="-116">
+</section>
+<section>
+<div class="row"><b id="draws">Material field</b><output id="packet">—</output></div>
+<small id="explain"></small>
+<p id="frame" class="num"></p>
+</section>
+</aside>
+</main>
+<dialog id="results"><div class="row"><h1 style="margin:0">Render cost</h1><button id="close">Close</button></div><p id="run"></p><div id="comparison"></div>
+<p>Same field, camera, shading and depth buffer. Two warm-ups per method, then seven interleaved samples. Times exclude the solver, cache build and depth probe.</p></dialog>
