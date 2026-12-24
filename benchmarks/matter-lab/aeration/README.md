@@ -9,7 +9,7 @@
 
 ## Coastal demonstration
 
-[Camp Mlaska 06](../mlaska/) adapts the four gas populations to moving shoreline columns. Press **6** for the impact and **L** for the draining bubble network. The depth-averaged beach uses the same power-cell geometry as the flume. The 3D impact experiment below remains available for comparison.
+[Camp Mlaska 07](../mlaska/) adapts the four gas populations to moving shoreline columns. Press **6** for the impact and **L** for the draining bubble network. Press **K** to follow foam as it splits around a rock. The depth-averaged beach uses the flume’s power-cell geometry in [a single film wherever patches join](../mlaska/foam.wgsl). See the [contact tests](../mlaska/qa/film-union.json) and [backwash checks](../mlaska/qa/foam-motion.json). The 3D impact experiment below remains available for comparison.
 
 ## Watch trapped air become foam
 

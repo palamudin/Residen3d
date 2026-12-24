@@ -841,7 +841,7 @@ function makeSilt(w){
  }
  return {out,update}
 }
-const mobile=gravel(w),silt=makeSilt(w)
+const mobile=gravel(w),silt=makeSilt(w),rafts=makeRafts(w)
 // No target is installed until the worker receives its first wave control.
 // Smoothing at fixed physics ticks keeps the inlet independent of frame rate.
 let waveTarget=null
@@ -853,6 +853,7 @@ function advanceTo(n){
      w.opt.power+=(waveTarget-w.opt.power)*waveBlend
    }
    w.step()
+   rafts.step()
    if(!(w.tick&1))roll.step()
    if(!(w.tick%5))mobile.update()
    if(!(w.tick%10))silt.update()
@@ -898,14 +899,327 @@ if(typeof self!=='undefined'){
   running=true
   const n=Math.min(w.tick===0?550:w.tick+10,Math.max(w.tick,Math.floor(data.tick)))
   advanceTo(n)
-  const bytes=8*4*PROFILE*(NZ+1),buf=idle.pop()||new ArrayBuffer(bytes+NX*NZ+mobile.out.byteLength+silt.out.byteLength)
+  const bytes=8*4*PROFILE*(NZ+1),buf=idle.pop()||new ArrayBuffer(bytes+NX*NZ+mobile.out.byteLength+rafts.byteLength+silt.out.byteLength)
  snapshot(new Float32Array(buf,0,bytes/4))
  const wet=new Uint8Array(buf,bytes,NX*NZ)
  for(let j=0;j<NZ;j++)for(let k=0;k<NX;k++)wet[j*NX+k]=Math.round(w.wet[j*w.stride+k+1]*255)
   new Float32Array(buf,bytes+NX*NZ,mobile.out.length).set(mobile.out)
-  new Uint8Array(buf,bytes+NX*NZ+mobile.out.byteLength).set(silt.out)
+  const carriers=rafts.pack(buf,bytes+NX*NZ+mobile.out.byteLength)
+  new Uint8Array(buf,buf.byteLength-silt.out.byteLength).set(silt.out)
   self.postMessage({buffer:buf,...mobile.read(),tick:w.tick,roll:roll.stats(),mass:w.budget(),
-                    inlet:w.opt.first,air:w.foam.litres()},[buf])
+                    inlet:w.opt.first,air:w.foam.litres(),rafts:carriers},[buf])
   running=false
  }
+}
+
+// A node carries material coordinates, never gas mass. Gas stays in the
+// solver's advected stocks. Raft creation, deformation and loss therefore
+// cannot create foam or change a single water or shingle velocity.
+// World x,z in metres. Bins cover [-12,12) x [-7,7) at 25 cm pitch.
+function makeRafts(w,obstacles=true){
+ const {min,max,abs,sqrt,floor,cos,sin}=Math
+ const cap=3072,W=96,H=56,slots=16,stride=w.stride
+ const records=new Float32Array(cap*12)
+ const live=new Uint16Array(cap),free=new Uint16Array(cap)
+ const base=new Float32Array(cap),fading=new Uint8Array(cap),near=new Uint8Array(cap)
+ const first=new Int16Array(W*H/4),next=new Int16Array(cap)
+ first.fill(-1)
+ const counts=new Uint8Array(W*H)
+ const binBytes=W*H*slots*2,byteLength=binBytes+records.byteLength
+ for(let i=0;i<cap;i++)free[i]=cap-1-i
+ let n=0,births=0,retired=0,splits=0,sequence=0,clock=0
+ // Stable per-node material identity. A reassigned slot never reuses its
+ // last phase. Sample a unique 24-bit float permutation at each birth.
+ function mixBits(v){
+   v=Math.imul(v^(v>>>16),0x7feb352d)
+   v=Math.imul(v^(v>>>15),0x846ca68b)
+   return (v^(v>>>16))>>>0
+ }
+ function random(){return mixBits(++sequence)/4294967296}
+ function sat(v){return max(0,min(1,v))}
+ function signal(v){return v/sqrt(1+v*v)}
+ // The five protrusions used by scene.js and rockBore, in world space.
+ const rocks=[[-8,-1.52,.18,.043],[-4,-.77,.145,.036],[-1,-1.184,.20,.049],[1.6,-.66,.124,.033],[5.7,-1.21,.174,.044]]
+ // All samples reuse these scalar registers. Evaluate hu and hv, then
+ // divide by the *same* bilinear depth. The alongshore domain is periodic.
+ let vx=0,vz=0,depth=0,film=0,close=0,core=0,rx=0,rz=0
+ function sample(x,z,needFilm){
+   const col=(z+.008*x*x-GATE)/DX
+   depth=film=vx=vz=close=core=0
+   if(col<0||col>NX-1||x< -12||x>=12)return
+   const lane=min(NZ-1e-6,x/.60+NZ*.5),j=floor(lane),i=min(NX-2,col|0)
+   const a=j*stride+i+1,b=j===NZ-1?i+1:a+stride
+   const f=col-i,g=lane-j
+   const wa=(1-f)*(1-g),wb=f*(1-g),wc=(1-f)*g,wd=f*g
+   const ha=w.h[a]*wa,hb=w.h[a+1]*wb,hc=w.h[b]*wc,hd=w.h[b+1]*wd
+   depth=ha+hb+hc+hd
+   if(depth<.0019)return
+   if(needFilm){
+    const {wet,drained}=w.foam
+    film=ha*(wet[a]+drained[a])+hb*(wet[a+1]+drained[a+1])+hc*(wet[b]+drained[b])+hd*(wet[b+1]+drained[b+1])
+   }
+   const inv=1/max(.005,depth)
+   vx=(w.s[a]*wa+w.s[a+1]*wb+w.s[b]*wc+w.s[b+1]*wd)*inv*(.60/DZ)
+   vz=(w.q[a]*wa+w.q[a+1]*wb+w.q[b]*wc+w.q[b+1]*wd)*inv-.016*x*vx
+   if(!obstacles||z< -3||z>.8||x< -9.5||x>7.2)return
+   const rock=rocks[x< -6?0:x< -2.5?1:x<.3?2:x<3.65?3:4]
+   const dx=x-rock[0],dz=z-rock[1],r=rock[2],d2=dx*dx+dz*dz
+   if(d2>=49*r*r)return
+   const d=sqrt(max(d2,1e-10))
+   const immersion=max(0,(depth-rock[3])/(1.19*r))
+   const exposure=sat((1.64-immersion)*1.45)
+   if(!exposure)return
+   close=exposure*sat((5.3-d/r)/3.35)
+   const rad=r*sqrt(max(0,1-immersion*immersion))
+   if(d<rad){core=rad-d;rx=dx/d;rz=dz/d}
+   const speed=sqrt(vx*vx+vz*vz)
+   if(speed<.001)return
+   // Potential flow split round the exposed cross-section. A small
+   // submerged cap still sheds a wake as the front rolls over it.
+   const nx=dx/d,nz=dz/d,radial=nx*vx+nz*vz
+   const tx=vx/speed,tz=vz/speed
+   const invR=1/r,down=(dx*tx+dz*tz)*invR,side=(dx*tz-dz*tx)*invR
+   const k=exposure*min(1,max(.24*r*r,rad*rad)/max(d2,.000001))*sat(7-d*invR)
+   vx+=k*(vx-2*nx*radial);vz+=k*(vz-2*nz*radial)
+   if(down>.18&&abs(side)<3.5){
+     // Opposite-signed recirculation downstream. The two centres change
+     // with the local flow direction, depth and speed, not a clock.
+     const q=down-1.7-.32*min(2,speed)
+     const l=side-.78,u=side+.78
+     const gain=speed*exposure*sat((down-.18)*1.25)*sat((6.5-down)*.45)*sat((3.5-abs(side))*.65)
+     const a=.72/(.60+l*l+q*q),b=.72/(.60+u*u+q*q)
+     const along=gain*(l*a-u*b-.31/(1+side*side+.17*q*q))
+     const cross=gain*q*(b-a)
+     vx+=tx*along+tz*cross;vz+=tz*along-tx*cross
+   }
+ }
+ // Update the inverse material gradient at 50 Hz. Integrate rotation
+ // and trace-free strain explicitly, normalize determinant and bound
+ // the singular values. Surface convergence controls foam packing.
+ function deform(o,x,z,r,u,v){
+   const h=.32*r,k=.5/h,dt=4*DT
+   sample(x+h,z,false)
+   let a=depth>.0019?vx:u,c=depth>.0019?vz:v
+   sample(x-h,z,false)
+   a=(a-(depth>.0019?vx:u))*k;c=(c-(depth>.0019?vz:v))*k
+   sample(x,z+h,false)
+   let b=depth>.0019?vx:u,d=depth>.0019?vz:v
+   sample(x,z-h,false)
+   b=(b-(depth>.0019?vx:u))*k;d=(d-(depth>.0019?vz:v))*k
+   const m=records
+   m[o+10]+=.3*(signal(-.25*(a+d))-m[o+10])
+   m[o+11]+=.3*(signal(.21*(c-b))-m[o+11])
+   const rot=dt*5*signal(.1*(c-b)),xx=dt*3*signal((a-d)/6),xy=dt*3*signal((b+c)/6)
+   const A=m[o+4]*(1-xx)-m[o+5]*(xy+rot),B=m[o+5]*(1+xx)-m[o+4]*(xy-rot)
+   const C=m[o+6]*(1-xx)-m[o+7]*(xy+rot),D=m[o+7]*(1+xx)-m[o+6]*(xy-rot)
+   const x0=.5*(A+D),y0=.5*(C-B),x1=.5*(A-D),y1=.5*(C+B)
+   const r2=x0*x0+y0*y0,e2=x1*x1+y1*y1
+   const damp=min(.981,.51*sqrt(r2/max(1e-12,e2)))
+   const norm=1/sqrt(max(1e-8,r2-e2*damp*damp))
+   m[o+4]=(x0+damp*x1)*norm;m[o+5]=(damp*y1-y0)*norm
+   m[o+6]=(y0+damp*y1)*norm;m[o+7]=(x0-damp*x1)*norm
+ }
+ // Half-metre centre hash for birth exclusion and gentle overlap removal.
+ function cell(x,z){return min(27,floor((z+7)*2))*48+min(47,floor((x+12)*2))}
+ function insert(id){
+   const o=id*12,k=cell(records[o],records[o+1])
+   next[id]=first[k];first[k]=id
+ }
+ function crowded(x,z,r,scale,id){
+   const k=cell(x,z),x0=k%48,age=id<0?-1:records[12*id+9]
+   for(let row=k>=48?k-48:k;row<=min(k+48,first.length-1);row+=48){
+    for(let j=row-(x0>0?1:0);j<=row+(x0<47?1:0);j++){
+      for(let t=first[j];t!==-1;t=next[t]){
+       if(fading[t]||t===id)continue
+       const p=t*12
+       if(records[p+9]<age||(records[p+9]===age&&t>id))continue
+       const dx=x-records[p],dz=z-records[p+1],limit=(r+records[p+2])*scale
+       if(dx*dx+dz*dz<limit*limit)return true
+      }
+    }
+   }
+   return false
+ }
+ function seed(x,z){
+   if(n===cap||x<=-12||x>=12||z<=-7||z>=7)return false
+   sample(x,z,true)
+   if(depth<.0022||film<.000023||core>0)return false
+   const size=.295+.2*random(),r=size*(1-.35*close)
+   if(crowded(x,z,r,.431-.05*close,-1))return false
+   const id=free[n],o=12*id,angle=random()*2*Math.PI,A=cos(angle),B=sin(angle)
+   live[n++]=id;fading[id]=near[id]=0;base[id]=size
+   const m=records
+   m[o]=x;m[o+1]=z;m[o+2]=r;m[o+3]=.035
+   m[o+4]=m[o+7]=A;m[o+5]=B;m[o+6]=-B
+   m[o+8]=((Math.imul(++births,0x9e3779)+0x34db8d)&0xffffff)/16777216
+   m[o+9]=m[o+10]=m[o+11]=0
+   insert(id)
+   return true
+ }
+ function replenish(){
+   first.fill(-1)
+   for(let k=0;k<n;k++)insert(live[k])
+   // Converging fronts and the lee eddies open small gaps faster than
+   // the 25 cm stratified trials can fill them. Probe the flanks at 50 Hz.
+   // Every trial still needs wet or drained gas and an uncovered location.
+   if(obstacles)for(const [x,z,r] of rocks){
+    for(let i=0;i<12;i++){
+     const a=(i+random())*Math.PI/6,d=(1+random()*2.3)*r
+     seed(x+d*cos(a),z+d*sin(a))
+    }
+   }
+   const oldCount=n
+   for(let k=0;k<oldCount;k++){
+    const id=live[k],o=12*id
+    if(fading[id])continue
+    const x=records[o],z=records[o+1],r=records[o+2]
+    if(crowded(x,z,r,.334,id)){fading[id]=1;continue}
+    if(near[id]===1){
+     // As a support shrinks at an obstacle, seed uncovered air on the
+     // two flanks. The same gas field bounds both children.
+     near[id]=2
+     sample(x,z,false)
+     const s=.86*r/max(.10,sqrt(vx*vx+vz*vz)),a=vz*s,b=-vx*s
+     if(seed(x+a,z+b))splits++
+     if(seed(x-a,z-b))splits++
+    }
+   }
+   // Stratified trials cover each bin once every 80 ms. Each birth tests
+   // the live gas stock and all nearby carriers, including new arrivals.
+   for(let i=clock/4%4;i<W*H;i+=4){
+    const x=(i%W+random())*.25-12,z=((i/W|0)+random())*.25-7
+    seed(x,z)
+   }
+ }
+ function step(){
+   clock++
+   const m=records
+   for(let k=n-1;k>=0;k--){
+    const id=live[k],o=id*12,x=m[o],z=m[o+1],r=m[o+2]
+    sample(x,z,false)
+    sample(x+.5*DT*vx,z+.5*DT*vz,true)
+    let px=x+DT*vx,pz=z+DT*vz
+    if(core>0){px+=rx*min(.011,core);pz+=rz*min(.011,core)}
+    if(depth<=.0019||px<=-12||px>=12||pz<=-7||pz>=7||film<.000004)fading[id]=1
+    const weight=fading[id]?m[o+3]-DT/.21:min(1,m[o+3]+DT/.145)
+    if(depth<=.0019||px<=-12||px>=12||pz<=-7||pz>=7||weight<=0){
+     m[o+3]=0;free[--n]=id;live[k]=live[n];retired++;continue
+    }
+    m[o]=px;m[o+1]=pz;m[o+2]+=.075*(base[id]*(1-.35*close)-r)
+    m[o+3]=weight;m[o+9]+=DT
+    if(close>.67&&!near[id])near[id]=1
+    if(close<.19)near[id]=0
+    if(!((clock+id)&3))deform(o,px,pz,r,vx,vz)
+   }
+   if(!(clock&3))replenish()
+ }
+ // Keep the strongest contributors to the common sixth-power basis
+ // even in a saturated bin. For the analytic dominance test, compare
+ // the shader's untruncated quadratic weights over the whole rectangle.
+ // The minimum of their difference separates into two 1D minima.
+ const bx=new Float64Array(slots+1),bz=bx.slice(),coef=bx.slice(),peak=bx.slice()
+ function lowest(a,b){
+   if(a>0&&b<0&&b> -2*a)return -.25*b*b/a
+   return min(0,a+b)
+ }
+ function retain(bins,idx,id,i,j){
+   const m=records
+   for(let k=0;k<=slots;k++){
+     const o=(k===slots?id:bins[idx+k]-1)*12
+     const x=4*(m[o]+12)-i,z=4*(m[o+1]+7)-j,r=4*m[o+2]
+     const a=m[o+3]/(r*r)
+     coef[k]=a;bx[k]=2*x*a;bz[k]=2*z*a
+     peak[k]=m[o+3]-a*(x*x+z*z)
+   }
+   let loser=slots,best=-1,weakest=Infinity
+   for(let n=slots;n>=0;n--){
+     let above=0
+     for(let k=0;k<=slots;k++){
+       if(n===k)continue
+       const a=coef[n]-coef[k]
+       const margin=peak[k]-peak[n]+lowest(a,bx[k]-bx[n])+lowest(a,bz[k]-bz[n])
+       if(margin>1e-7)above++
+     }
+     // Favour the least competitive support. A count >= 3 proves its
+     // omission cannot affect any positive top-three weight in this bin.
+     const top=peak[n]-lowest(coef[n],-bx[n])-lowest(coef[n],-bz[n])
+     if(above>best||(above===best&&top<weakest)){best=above;weakest=top;loser=n}
+   }
+   if(loser!==slots)bins[idx+loser]=id+1
+ }
+ // Topology of the continuous film. Rebuild from the current support
+ // discs at publication so a separating bridge can split again. Keep all
+ // internal carriers and their strain, age and seed. The one-metre centre
+ // list is independent of both the birth hash and the GPU bin capacity.
+ const gridW=W/4,gridH=H/4
+ const heads=new Int16Array(gridW*gridH),links=new Int16Array(cap)
+ // Negative root size, positive parent ID + 1, or zero for inactive slots.
+ const parents=new Int16Array(cap)
+ let components=0,largestComponent=0,maxRadius=0
+ function component(id){
+   if(!parents[id])return -1
+   while(parents[id]>0){
+    const p=parents[id]-1
+    if(parents[p]>0)parents[id]=parents[p]
+    id=p
+   }
+   return id
+ }
+ function connect(id){
+   const m=records,o=id*12,x=m[o],z=m[o+1],r=m[o+2]
+   const reach=maxRadius+r
+   const cx=max(0,min(gridW-1,floor(x+12))),cz=max(0,min(gridH-1,floor(z+7)))
+   const left=max(0,min(cx,floor(x+12-reach))),right=min(gridW-1,max(cx,floor(x+12+reach)))
+   const bottom=max(0,min(cz,floor(z+7-reach))),top=min(gridH-1,max(cz,floor(z+7+reach)))
+   maxRadius=max(maxRadius,r)
+   parents[id]=-1;components++
+   let root=id
+   for(let j=bottom;j<=top;j++){
+    for(let i=j*gridW+left;i<=j*gridW+right;i++){
+     for(let t=heads[i];t!==-1;t=links[t]){
+      const p=t*12,dx=x-m[p],dz=z-m[p+1],d=r+m[p+2]
+      if(dx*dx+dz*dz>=d*d)continue
+      let other=component(t)
+      if(other===root)continue
+      if(parents[root]>parents[other]){
+       const temp=root;root=other;other=temp
+      }
+      parents[root]+=parents[other];parents[other]=root+1;components--
+     }
+    }
+   }
+   largestComponent=max(largestComponent,-parents[root])
+   const key=cz*gridW+cx
+   links[id]=heads[key];heads[key]=id
+ }
+ function pack(buffer,offset=0){
+  const bins=new Uint16Array(buffer,offset,W*H*slots)
+  bins.fill(0);counts.fill(0)
+  heads.fill(-1);parents.fill(0);components=largestComponent=maxRadius=0
+  const m=records
+  let overflow=0,maxBin=0
+  for(let k=0;k<n;k++){
+    const id=live[k],o=12*id,x=4*(m[o]+12),z=4*(m[o+1]+7),r=4*m[o+2],r2=r*r
+    connect(id)
+    const left=max(0,floor(x-r)),right=min(W-1,floor(x+r)),bottom=max(0,floor(z-r)),top=min(H-1,floor(z+r))
+    for(let j=bottom;j<=top;j++){
+     const y=max(0,j-z,z-j-1)
+     for(let i=left;i<=right;i++){
+      const u=max(0,i-x,x-i-1)
+      if(u*u+y*y>=r2)continue
+      const key=j*W+i,idx=key*slots,num=counts[key]
+      if(num<slots){
+       bins[idx+num]=id+1;counts[key]++
+       if(num+1>maxBin)maxBin=num+1
+      }else{
+       overflow++
+       retain(bins,idx,id,i,j)
+      }
+     }
+    }
+  }
+  new Float32Array(buffer,offset+binBytes,m.length).set(m)
+  return {active:n,overflow,maxBin,births,retired,splits,components,largestComponent}
+ }
+ return {step,pack,byteLength,binBytes,records,seed,component,get active(){return n}}
 }

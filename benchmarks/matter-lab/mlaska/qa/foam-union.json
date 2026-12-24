@@ -1,0 +1,76 @@
+{
+  "currents": [
+    2,
+    1,
+    2,
+    1,
+    0
+  ],
+  "bridges": [
+    5,
+    1,
+    3,
+    1
+  ],
+  "dense": {
+    "active": 18,
+    "overflow": 2,
+    "maxBin": 16,
+    "births": 18,
+    "retired": 0,
+    "splits": 0,
+    "components": 1,
+    "largestComponent": 18
+  },
+  "frames": [
+    {
+      "tick": 300,
+      "active": 8,
+      "components": 3,
+      "largestComponent": 6
+    },
+    {
+      "tick": 330,
+      "active": 23,
+      "components": 2,
+      "largestComponent": 22
+    },
+    {
+      "tick": 380,
+      "active": 96,
+      "components": 5,
+      "largestComponent": 77
+    },
+    {
+      "tick": 550,
+      "active": 444,
+      "components": 1,
+      "largestComponent": 444
+    },
+    {
+      "tick": 834,
+      "active": 902,
+      "components": 1,
+      "largestComponent": 902
+    },
+    {
+      "tick": 1200,
+      "active": 1452,
+      "components": 1,
+      "largestComponent": 1452
+    },
+    {
+      "tick": 1600,
+      "active": 1708,
+      "components": 1,
+      "largestComponent": 1708
+    },
+    {
+      "tick": 1900,
+      "active": 1438,
+      "components": 1,
+      "largestComponent": 1438
+    }
+  ],
+  "independentGraphCheck": true
+}

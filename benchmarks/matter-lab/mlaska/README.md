@@ -1,20 +1,24 @@
-# Camp Mlaska 06 · Hvar
+# Camp Mlaska 07 · Hvar
 
 ![A breaker over the shingle in the Counterflow camera](qa/views/Breaker.jpg)
 
 Run **[Start-Mlaska.cmd](Start-Mlaska.cmd)** on Windows or `node serve.cjs` in this directory. Open the loopback address printed in the terminal in a desktop WebGPU browser. The repository copy streams [index.html](index.html) and fifteen compressed assets from the local [bank](bank/). No internet connection or npm install is needed. For static hosting, serve the HTML and bank together over HTTPS and preserve the binary files as raw bytes.
 
-**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-06.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
+**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-07.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
 
 ## Follow a breaker
 
-Press **6** for the incoming curl and select **Passing squall**. Give the train several seconds to reach the beach. Press **L** to look down on the surface over the moving bed. In Settings, choose Slow motion and compare Natural, Suspended air, Wet froth and Drained lattice under **Foam view**. Space freezes the same instant for each comparison. On the next crash, set **Air capture** to zero and let the water keep moving. Watch the wet film thin into a network of open cells. Set capture back to 1× to restore the source.
+Press **6** for the incoming curl and select **Passing squall**. Use **K** to follow the split and rejoining flow at a single rock. Give the train several seconds to reach the beach. Press **L** to look down on the surface over the moving bed. In Settings, choose Slow motion and compare Natural, Suspended air, Wet froth and Drained lattice under **Foam view**. Space freezes the same instant for each comparison. On the next crash, set **Air capture** to zero and let the water keep moving. Watch the wet film thin into a network of open cells. Set capture back to 1× to restore the source.
 
-| Fresh froth at 3.35 s | Draining foam at 4.28 s |
+| Fresh froth at 3.57 s | Draining foam at 4.20 s |
 |---|---|
 | ![Froth over a compressed front](qa/views/Froth.jpg) | ![Thinning film around holes, with the shingle visible beneath](qa/views/Lattice.jpg) |
 
 Both captures are from the same camera under Broken cumulus. The inlet readout shows current and target wave multipliers. **Shore waves** trims weather exposure at the mouth of the local solver. **Wind** and **Rain** affect the bay independently. The default film half-life is 3.5 seconds. A second crest can submerge the remaining foam. Air / wet / dry reports equivalent litres of suspended gas, wet foam gas and draining surface gas over the numerical strip. Gas volumes are model outputs, independent of the water-volume check.
+
+| K · Rock wake | I · Windward |
+|---|---|
+| ![A draining film over the anchor stone at 5.40 seconds](qa/views/Wake.jpg) | ![Tree crowns across the bay](qa/views/Windward.jpg) |
 
 ## First visit
 
@@ -22,6 +26,8 @@ Try these views with the display scale set to Native. The camera buttons scroll 
 
 | Key | Detail | Inspection |
 |---|---|---|
+| K | Rock wake | Follow the same stone through the rush, slack water and reversal. Look for a split at its upstream edge and threads in its lee. |
+| I | Windward | Look across the bay. Move Wind from zero to 13 m/s and give the trees a few seconds to respond. |
 | L | Foam | Follow a crest through churn, froth and the draining lattice. |
 | R | Quay | Choose Clear Adriatic. Press Space, then move forward and back past the pale rocks. Compare the mineral veins with the silhouettes. |
 | G | Footfalls | Look across the pressed trail. Lower the sun to see the heel bowls and displaced rims. |
@@ -59,9 +65,15 @@ The offshore statistic is four standard deviations of surface elevation at 4.5 m
 
 **Aeration, froth and film.** The beach adapts [Water 04](../aeration/water/) to a depth-averaged strip. Fine and coarse gas, wet foam and drained film cross each face with the same signed flux used by the liquid. Front compression and relative motion supply new gas. Breakup, rise, burial and drainage transfer it between populations. The reference rise speeds are 0.045 and 0.205 m/s. Retreating water vents any unsupported gas. These tracers have no feedback into momentum. Offshore whitecaps are an optical response to spectral compression, confined to the area outside the resolved beach.
 
-The worker packs two surface coverages in the former duplicate sand-wetness channel. Vertex decoding happens before interpolation. The packet remains 1,176,096 bytes. Fresh froth uses the original film detail. Drained patches use the weighted nearest-site boundary distance and angular film response from [Matter Lab cells](../aeration/src/cells.wgsl). Two overlapping phases advect the fine structure in the direction of the local flow. Individual bubble outlines and the larger open network are optical reconstructions. The simulated stocks control how much remains. Fine cells fade into average coverage below pixel scale. See [the delayed foam test](qa/foam.json).
+**One film on contact.** Up to 3,072 moving nodes describe the material inside the film. A node records a local reference position, rotation, stretch and bubble seed. It has no opacity or gas of its own. At every publication the worker groups intersecting node footprints into connected shapes. A chain of contacts joins a whole region. The next publication can split it wherever the connecting material has gone. The **Foam shapes / nodes** counter shows connected support regions and the number of internal nodes. A region can contain many holes or isolated visible strands as its gas drains.
 
-**Rollover Rig View.** The five files under vendor/rollover have .wasm names and packed data headers. ROK1 and SND1 supply the original worn rock and carved mineral bed. FOM1 supplies film survival, height, sky exposure and gradients. FRT1 uses signed residuals, escape values and a two-axis prefix reconstruction. The renderer uses 16 of the 32 original height and visibility slices, interpolated and advected. BORE holds 192 normalized front responses from four depths, four strengths and twelve ages. At five anchored stones near the main wave, live depth, signed flow and an estimated front age select slopes, aeration and an optical depth correction. These change the rendered surface. The wave train continues to come from the solver.
+The surface follows the signed two-dimensional velocity with a midpoint step at 200 Hz. Every 20 ms each node updates its inverse deformation matrix from the local velocity gradient. Compression packs the foam and extension draws it out. A bounded flow correction around five exposed stones bends trajectories and creates paired wakes. The correction affects the fine surface detail. The wave solver retains its momentum and gas budgets.
+
+The shader reconstructs a shared outline from the union of the footprints. Inside, a normalized, compact weighting combines signed film thickness, pore shape and cap slopes. The variation in thickness rounds the join. The shader opens holes, resolves bubble borders and shades the resulting surface once. A duplicate footprint adds no white or gas. The shared field retains internal variation instead of rounding two lobes into a single disc. The [Matter Lab cells](../aeration/src/cells.wgsl) supply bubble distances and sheen. The bubble outlines are optical reconstructions. Only the underlying air populations and the moving material nodes retain state.
+
+A 96 × 56 grid of 25 cm bins indexes up to 16 local contributors per bin for shading. When a bin is full the worker compares the contributions across the rectangle before pruning. Connectivity uses a separate uncapped neighbourhood search. The vertex data carries the gas thicknesses, decoded before interpolation. The nodes and bins add 319,488 bytes to the recycled packet, bringing it to 1,495,584 bytes. Features below pixel scale fade into mean coverage. See [connected shapes](qa/foam-union.json), [optical joins](qa/film-union.json) and [motion tests](qa/foam-motion.json).
+
+**Rollover Rig View.** The five files under vendor/rollover have .wasm names and packed data headers. ROK1 and SND1 supply the original worn rock and carved mineral bed. FOM1 supplies film survival, height, sky exposure and gradients. FRT1 uses signed residuals, escape values and a two-axis prefix reconstruction. The compatible asset bank retains 16 height and visibility slices. Active breakers use one fixed cross-section for local slope and a separate film map for pores. No slice sequence is played. BORE holds 192 normalized front responses from four depths, four strengths and twelve ages. At five anchored stones near the main wave, live depth, signed flow and an estimated front age select slopes, aeration and an optical depth correction. These change the rendered surface. The wave train continues to come from the solver.
 
 **Shingle.** There are 131,154 small static stones, 14,336 mobile stones, and a separate population of larger mineral shapes and reef rocks. Small stones use a four-vertex proxy and an analytic ray intersection for depth and shading. The static packing-height field gives contact shade under the shingle. Mineral tints, veins and wet response vary per stone. The near stones fade with projected size. Grain relief remains at distance.
 
@@ -73,7 +85,7 @@ The mobile population integrates every five solver ticks, independent of drawing
 
 **Stone and masonry.** A packed mineral index and tint seed stay constant across each rock. Three projections blend in the stone’s coordinate frame using orientation and per-axis gradients. The rolling shingle carries both pores and veins as it turns. Moorings, hulls, moving plants and wind-bent branches use undeformed coordinates for their material detail. Promenade panels have eased corners, chipped edges, mortar recesses, runoff and damp waterlines. Geometric receiver slopes correct the filtered sun depth before each ground shadow comparison.
 
-**Vegetation.** The grove has 20,456 relit crown clusters and 84,008 ground tufts. The distribution combines three scales of moisture and clumping with exposure, trail, salt and trunk masks. Four species use 96³ signed volumes and 64 depth-aware octahedral views each. The transition runs from 10–18 m in Live and 14.5–26.1 m in Ray and Still, with footprint filtering. Close trunks and large branches intersect closed tapered capsules using the same radii as the signed-distance model. The 3,842 segments share a 1024² bark relief field with crossed projections, parallax and self-shadow. A closed triangle skin covers the distant trunks, shadow and GI passes. Fine twigs retain geometry. A world-space gust field drives the bark, branch attachments, terminal sprays, grass and the listener's wind mix. Root height fixes lower stems. Nearby crown flex follows height and snow load. Wind animation tapers away with distance to limit subpixel shimmer. Sun depth and distance volumes retain the rest pose. This keeps shadow work bounded and can leave a small mismatch under strong wind.
+**Vegetation.** The grove has 20,456 relit crown clusters and 84,008 ground tufts. The distribution combines three scales of moisture and clumping with exposure, trail, salt and trunk masks. Four species use 96³ signed volumes and 64 depth-aware octahedral views each. The transition runs from 10–18 m in Live and 14.5–26.1 m in Ray and Still, with footprint filtering. Close trunks and large branches intersect closed tapered capsules using the same radii as the signed-distance model. The 3,842 segments share a 1024² bark relief field with crossed projections, parallax and self-shadow. A closed triangle skin covers the distant trunks, shadow and GI passes. Fine twigs retain geometry. A world-space gust field drives the bark, branch attachments, terminal sprays, grass and the listener's wind mix. Root height fixes lower stems. Whole-plant impostors encode the soil pivot in their existing per-instance record. Quadratic bending about this point affects the reconstructed depth and shading normal. Attached branch clusters follow the stem and have a separate tip motion. Large-scale motion persists across the grove. Only the faster flutter is reduced in distant views. The three octahedral views are selected from the resting camera direction, so a gust alone cannot change frames. The grass also carries the broad bend to the end of its visible range. A filtered wind integral keeps the gusts continuous during weather changes. Snow damps motion. Sun depth and distance volumes retain the rest pose. This keeps shadow work bounded and can leave a small mismatch under strong wind.
 
 **Lighting.** The linear RGBA16F scene combines mirrored shore reflections, screen-space refraction, absorption, forward-scattering crests, froth, wet GGX highlights, foliage transmission, atmospheric scattering and a final display grade. The high-quality ray paths use signed distance volumes with 0.16, 0.625 and 2 m cells. The input remains rasterized, with an explicit depth hit for grain relief and shingle. Moving water and individual leaves are absent from the static ray volumes.
 
@@ -93,7 +105,7 @@ Set the display to at least 120 Hz. Use fullscreen, Native, Physical, and check 
 
 The report includes optional sampled GPU timestamps for water, spectrum, opaque scenery, mirrored shore, sky, cloud shadows, probe updates and occlusion. Timer results are null on unsupported adapters. A conditional pass can have zero samples. The two-frame queue cap and solver backlog cap prevent runaway queues. The CPU work and presentation fall outside GPU timestamps.
 
-Across the fifteen camera orientations the resident frustum rejected 24.1–80.7% of the 2,172,843 triangles in the terrain, camp and spectral bay partitions. This count excludes independent stone, crown, foliage, local surf and dive-detail draws. See qa/pages.json. It is a geometry count, independent of GPU time. The software adapter used for validation cannot establish a hardware frame rate.
+Across the seventeen camera orientations the resident frustum rejected 24.1–80.7% of the 2,172,843 triangles in the terrain, camp and spectral bay partitions. This count excludes independent stone, crown, foliage, local surf and dive-detail draws. See qa/pages.json. It is a geometry count, independent of GPU time. The software adapter used for validation cannot establish a hardware frame rate.
 
 ## Source and QA
 
@@ -103,6 +115,12 @@ Run `python build.py` with Python 3.10+ after changing the source. It unpacks an
 |---|---|
 | `node qa/stream.cjs` | Local player, 15 baked assets and byte-for-byte portable build parity |
 | `node qa/foam.cjs` | Delayed surfacing after cutoff, half-life, dry cells, seam transport, replay and liquid parity |
+| `node qa/rafts.cjs` | Reversing flow, obstruction wakes, patch coverage, lifetime, overlap limits and publication cadence |
+| `node qa/foam-stress.cjs` | Compare the strongest retained weights with an unrestricted search in crowded bins |
+| `node qa/foam-union.cjs` | Rejoining and separating currents, bridge removal, connectivity under crowding and an independent graph check |
+| `python qa/film-union.py` | One continuous contact, a clear gap after separation, order invariance and no brightening under duplication |
+| `python qa/foam-motion.py` | Incoming and returning flow around five rocks, fixed and translated lag checks and isolated decay. Add `--frames DIR` to save coverage images |
+| `python qa/grove-motion.py` | Root stability, sway to 140 m, grass at 41 m and fixed view selection at a stationary camera |
 | `node qa/sea-state.cjs` | Twelve worker trials including all presets, wind limits and a live transition |
 | `python qa/storm.py` | Actual inverse FFT and water projection, crest compression, rain response and dry edge |
 | `node test.cjs 60` | 12,000 physics ticks, finite nonnegative depth, mass balance and CFL |
@@ -120,13 +138,19 @@ Run `python build.py` with Python 3.10+ after changing the source. It unpacks an
 | `python qa/borecheck.py` | Rock-front shader on positive, negative, dry, stationary and deeply submerged inputs |
 | `python qa/check-spectrum.py` | Eight GPU layers against scalar and NumPy inverse transforms |
 | `node qa/sound.cjs` | Browser audio decode, signal peaks, playback and suspension. Set FALLBACK=1 to test the alternate path |
-| `node qa/render.cjs . 1344 6:0 9:0 4:6 10:1:0:645` | Colour buffer export. Each view specifies camera, climate, optional mode, tick and frame count. Use 10 for key 0. The inspection views T, R, G, B and L are 11 through 15. Two optional fields append an output suffix and a world Z offset. Ticks advance the actual solver and must be non-decreasing |
+| `node qa/render.cjs . 1344 6:0 9:0 4:6 10:1:0:645` | Colour buffer export. Each view specifies camera, climate, optional mode, tick and frame count. Use 10 for key 0. The inspection views T, R, G, B, L, K and I are 11 through 17. Two optional fields append an output suffix and a world Z offset. Ticks advance the actual solver and must be non-decreasing |
 
 For optional validation use Node 24, webgpu 0.6.2, Playwright with a WebGPU-capable Chromium, NumPy and wgpu-py 0.31.1. The included JSON and QA notes are sample results. The Dawn null backend checks commands only. QA frames were rendered on Chromium's software WebGPU implementation with the controls omitted.
 
 ### Optional asset regeneration
 
 Install NumPy, SciPy and Pillow and make Node 24 available on PATH. Run `python bake-all.py --check` to regenerate all fifteen derived assets in isolation and compare them with the installed build. Run `python bake-all.py --html` to update them and repack the HTML. Add `--keep-work` to retain the volume inputs for the geometry checks. The source kit includes all vendor inputs. The baked caps, mineral maps, foliage, light and distance data are generated locally. The 272-byte view block is in render.wgsl. Build order is in build.py.
+
+## Foam and vegetation references
+
+- [Masnadi et al.](https://doi.org/10.1029/2020JC016511) distinguish the active breaker from its residual whitecap. [Callaghan et al.](https://doi.org/10.1002/2017JC012809) describe foam strips, rising plumes and the outward transport of existing foam. These observations motivate the separate gas and surface stages. There is no surface chemistry calculation here.
+- [Guided Bubbles and Wet Foam for Realistic Whitewater Simulation](https://alexey.stomakhin.com/research/siggraph2022_whitewater.pdf) discusses transporting foam on the liquid surface. The demo uses its own lightweight patch model. The supplied Rollover Rig View experiment informed the persistent material coordinates and order of rupture.
+- The stiNG tree cards in `poc/world/trees.js` and `poc/world/gpu/forest.js` separate tree rocking from local leaf movement. The grass implementation in `poc/world/gpu/grass.js` inspired the continuous wind phase and variable bend response. Mlaska implements this in WGSL, including depth-aware impostors.
 
 ## Provenance and photographic checks
 

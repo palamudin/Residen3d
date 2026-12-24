@@ -234,7 +234,7 @@ function makeMlaskaSound(){
   const shelter=.9*near(cafe,6)+.51*near(awning,4)+.44*near(camp,4)
   const surround=.13+.87*bay
   // Signed gust is sampled at the camera from the same field that bends the crowns.
-  const b=-.574*x+.819*z,u=.819*x+.574*z-state.seconds*(1.25+.67*state.wind)
+  const b=-.574*x+.819*z,u=.819*x+.574*z-(state.seconds*1.25+.67*(state.windRun??state.seconds*state.wind))
   const gust=clamp(state.gust??(.04+.58*Math.sin(.189*u+.41*Math.sin(.122*b))+
     .3*Math.sin(.395*u+.131*b)+.08*Math.sin(.714*u-.205*b)),-1,1)
   const localWind=clamp(wind*(1-.34*tree)*(1+.355*gust))

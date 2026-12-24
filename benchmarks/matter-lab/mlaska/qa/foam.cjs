@@ -85,7 +85,8 @@ for(const k of names){
 }
 const crest=last.air
 const bytes=32*PROFILE*(NZ+1)
-assert.equal(last.buffer.byteLength,bytes+NX*NZ+mobile.out.byteLength+silt.out.byteLength)
+assert.equal(last.buffer.byteLength,bytes+NX*NZ+mobile.out.byteLength+96*56*16*2+3072*12*4+silt.out.byteLength)
+assert.ok(last.rafts.active>0)
 const packet=new Float32Array(last.buffer,0,bytes/4)
 assert.ok(packet.every(Number.isFinite))
 let wetVertices=0,drainedVertices=0
@@ -127,6 +128,7 @@ assert.equal(demo.w.opt.power,1.08)
 quiet.onmessage({data:{tick:360}})
 assert.ok(Math.max(...demo.w.foam.source)>.05)
 assert.equal(total(last.air),0)
+assert.equal(last.rafts.active,0)
 const off=new Float32Array(last.buffer,0,bytes/4)
 for(let b=0;b<off.length;b+=8){assert.equal(off[b+3],0);assert.equal(off[b+5],0)}
 quiet.onmessage({data:{wave:.37}})

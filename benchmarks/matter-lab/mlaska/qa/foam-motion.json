@@ -1,0 +1,122 @@
+{
+  "adapter": "SwiftShader Device (Subzero)",
+  "rock_centres_m": [
+    [
+      -8.0,
+      -1.52
+    ],
+    [
+      -4.0,
+      -0.77
+    ],
+    [
+      -1.0,
+      -1.184
+    ],
+    [
+      1.6,
+      -0.66
+    ],
+    [
+      5.7,
+      -1.21
+    ]
+  ],
+  "displacement_velocity_m_s": [
+    0.239,
+    -0.171
+  ],
+  "rigid_control": [
+    {
+      "seconds": 0.44248,
+      "fixed": -0.007405760205160291,
+      "tracked": 0.999995769167691,
+      "tracked_mae": 9.090820633470199e-06
+    },
+    {
+      "seconds": 0.885,
+      "fixed": 0.005657628608706955,
+      "tracked": 0.9999999683864725,
+      "tracked_mae": 4.320706606792963e-06
+    },
+    {
+      "seconds": 3.62,
+      "fixed": 0.0004767524679227149,
+      "tracked": 0.9999999727994695,
+      "tracked_mae": 4.36683057012744e-06
+    }
+  ],
+  "isolated_drained_film": [
+    {
+      "seconds": 0,
+      "drained": 0.6235294117647059,
+      "alpha": 0.13343320750441193
+    },
+    {
+      "seconds": 3.5,
+      "drained": 0.45098039215686275,
+      "alpha": 0.043933319945560746
+    },
+    {
+      "seconds": 7,
+      "drained": 0.2901960784313726,
+      "alpha": 0.011239107919123963
+    },
+    {
+      "seconds": 14,
+      "drained": 0.09411764705882353,
+      "alpha": 0.0002013017543546867
+    },
+    {
+      "seconds": 35,
+      "drained": 0,
+      "alpha": 0.0
+    }
+  ],
+  "worker_lags_s": [
+    0.01,
+    0.44,
+    0.885,
+    3.62
+  ],
+  "worker": [
+    {
+      "tick": 746,
+      "mean_flow_m_s": 1.2651657416096282,
+      "alpha": 0.7626779118927172,
+      "predicted_10ms": 0.8001645143353611,
+      "reverse_10ms": -0.01696931697197655,
+      "fixed": [
+        0.10425405039187162,
+        0.0020159154183983802,
+        0.00403586749631817,
+        -0.005737933563523092
+      ],
+      "worst_single_rock_abs_corr": 0.02199740467101089
+    },
+    {
+      "tick": 1220,
+      "mean_flow_m_s": -0.38952835229231214,
+      "alpha": 0.0726904780517544,
+      "predicted_10ms": 0.8275829166674984,
+      "reverse_10ms": 0.3162001489603906,
+      "fixed": [
+        0.6058511162394057,
+        0.00023420683405359302,
+        0.010964305996403176,
+        -0.004382048365781106
+      ],
+      "worst_single_rock_abs_corr": 0.0242295745516674
+    }
+  ],
+  "checks": {
+    "detail": true,
+    "forward_and_return": true,
+    "transported": true,
+    "no_fixed_replay": true,
+    "continuous": true,
+    "no_lag_peak": true,
+    "fades": true
+  },
+  "passed": true
+}

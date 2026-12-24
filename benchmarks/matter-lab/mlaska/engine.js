@@ -6,7 +6,7 @@ async function unpack(asset){
  let stream
  if(typeof asset==='string')stream=new Blob([decode(asset)]).stream()
  else{
-   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-06.html works directly.')
+   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-07.html works directly.')
    const r=await fetch(asset.src)
    if(!r.ok)throw Error('Could not load '+asset.src+' ('+r.status+')')
    stream=r.body
@@ -66,8 +66,8 @@ async function boot(){
  for(const suffix of ['','AA'])pipeline('stand'+suffix,'tree','farNeedles',[[i,[4,4]]],[0,2,3,4,7,13,19,29])
  pipeline('skyAA','skyVertex','skyPixel',[],[0,2,12])
  pipeline('sky','skyVertex','skyPixel',[],[0,2,12])
- pipeline('sea','sea','water',[[v,[4]]],[0,1,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30])
- pipeline('breaker','breaker','water',[[v,[4,4]]],[0,1,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30])
+ pipeline('sea','sea','water',[[v,[4]]],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30,32])
+ pipeline('breaker','breaker','water',[[v,[4,4]]],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30,32])
  pipeline('spray','spray','mist',[[i,[4,4]]],[0,5])
  pipeline('post','skyVertex','finish',[],[0,1,2,3,4,7,8,13,17,18,20,23,30])
  pipeline('photo','skyVertex','finish',[],registry.post)
@@ -143,7 +143,8 @@ async function boot(){
  const objects={}
  const packing=d.createTexture({size:[4096,1024],format:'r8unorm',usage:T.TEXTURE_BINDING|T.COPY_DST})
  q.writeTexture({texture:packing},m.packing,{bytesPerRow:4096},[4096,1024])
- const looseSize=state.buffer.byteLength-513*41*32-40*288-32768
+ const foamRafts=newBuffer(96*56*16*2+3072*12*4,B.STORAGE)
+ const looseSize=state.buffer.byteLength-513*41*32-40*288-32768-foamRafts.size
  objects.loose=newBuffer(looseSize)
  let runs=[],visiblePebbles=0,showLoose=false
  function beachPages(eye){
@@ -199,8 +200,8 @@ async function boot(){
     const {x,z}=cell.center,dist=hypot(x-eye[0],z-eye[2])
     if(kind!=='tree'&&pass!=='S'&&!frustum.intersectsSphere(cell))continue
     if(kind==='grass'&&dist>54)continue
-    // Keep coherent far stands in both cameras. Their projected wind amplitude
-    // reaches zero before subpixel motion would introduce a coverage change.
+    // The cached sun map uses the resting canopy. Both colour cameras
+    // share the live wind field at every distance.
     if(kind==='tree'&&pass==='S'&&hypot(x,z+24)>192)continue
     if(kind==='pebble'&&pass==='S')continue
     if(kind==='rocks'&&pass==='R'&&dist>240)continue
@@ -307,7 +308,7 @@ async function boot(){
    gi0=tex(W/2,H/2);gi1=tex(W/2,H/2);glow=tex(Math.ceil(W/4),Math.ceil(H/4));vis=tex(W/2,H/2);photo=tex(mode===2?W:1,mode===2?H:1);images.push(gi0,gi1,glow,vis,photo)
    const multi=format=>d.createTexture({size:[W,H],format,sampleCount:4,usage:T.RENDER_ATTACHMENT})
    if(anti){aaColor=multi('rgba16float');aaDepth=multi('depth24plus');images.push(aaColor,aaDepth)}
-   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind]
+   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts}]
    for(let mode of ['S','D','R','B','A']){
     resources[16]=(mode==='B'?gi1:gi0).createView()
     resources[17]=(mode==='B'?gi0:gi1).createView()
@@ -376,7 +377,7 @@ async function boot(){
    by('spot').textContent=title
    for(let [i,b] of [...by('shots').children].entries())b.classList.toggle('chosen',i===j)
  }
- shots.forEach(([title],i)=>{let b=document.createElement('button');b.textContent=(['T','R','G','B','L'][i-10]??(i+1)%10)+'  '+title;b.onclick=()=>{choose(i);b.blur()};by('shots').appendChild(b)})
+ shots.forEach(([title],i)=>{let b=document.createElement('button');b.textContent=(['T','R','G','B','L','K','I'][i-10]??(i+1)%10)+'  '+title;b.onclick=()=>{choose(i);b.blur()};by('shots').appendChild(b)})
  by('msaa').onchange=e=>{anti=e.target.checked;dirty=true}
  let ao=4,power=1.17,rayGI=1,solo=0,probeAge=-100
  by('ao').onchange=e=>{ao=+e.target.value}
@@ -384,6 +385,16 @@ async function boot(){
  by('rayGI').onchange=e=>{rayGI=+e.target.value;invalidate()}
  by('solo').onchange=e=>solo=+e.target.checked
  let id=1,snow=0,hour,cover,rain,wind,haze,wet=.04,mode=0,grade=1,bloom=.22,accum=0,envAge=-100,envDirty=true
+ // Exact integral of a first-order wind response. Changing a preset
+ // does not teleport the gust field or rewind its oscillators.
+ let windRun=0,canopyWind=0,windAt=-1
+ function carryWind(now,speed){
+   if(windAt<0){canopyWind=speed;windAt=0}
+   const dt=Math.max(0,now-windAt),tau=.67
+   const change=(speed-canopyWind)*(-Math.expm1(-dt/tau))
+   windRun+=speed*dt-tau*change
+   windAt=now;canopyWind+=change
+ }
  let trim=1,foamView=0,entrainment=1,halfLife=3.5,targetWave=-1
  function updateSea(){
     const wave=waveForcing(wind,rain,trim)
@@ -471,6 +482,8 @@ async function boot(){
    if(e.code==='KeyG')choose(12)
    if(e.code==='KeyB')choose(13)
    if(e.code==='KeyL')choose(14)
+   if(e.code==='KeyK')choose(15)
+   if(e.code==='KeyI')choose(16)
    if(e.code==='KeyV')by('audio').click()
    if(e.code==='Space')freeze()
    if(e.code==='KeyH')by('hud').hidden=!by('hud').hidden
@@ -500,7 +513,7 @@ async function boot(){
  function endTest(now){
   const a=trial;trial=null
   let span=(now-a.started)*.001
-  const report={label:'Mlaska 06',submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,airLitres:state.air,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 07',submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+Math.round(report.solverStepsPerSecond)+' steps/s'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false
@@ -552,6 +565,7 @@ async function boot(){
   if(lastTick!==state.tick){
     lastTick=state.tick;seconds=state.tick/200
     q.writeBuffer(objects.wave,0,state.buffer,0,objects.wave.size)
+    q.writeBuffer(foamRafts,0,state.buffer,objects.wave.size+40*288+looseSize,foamRafts.size)
     q.writeTexture({texture:sandWet},new Uint8Array(state.buffer,objects.wave.size,40*288),{bytesPerRow:288},[288,40])
 
     if(lastSilt!==floor(state.tick/10)){
@@ -565,7 +579,8 @@ async function boot(){
     stonePacket=floor(state.tick/5)
   }
   const front=[sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch)]
-  sound.update({seconds,hour,cover,rain,snow,wind,wet,eye:pos,front,surge:state.surge,stones:state.stones,paused:paused||mode===2,volume:volumeLevel})
+  carryWind(seconds,wind)
+  sound.update({seconds,hour,cover,rain,snow,wind,windRun,wet,eye:pos,front,surge:state.surge,stones:state.stones,paused:paused||mode===2,volume:volumeLevel})
   if(mode===2&&accum===128){
    by('fps').textContent='Still'
    return
@@ -574,7 +589,7 @@ async function boot(){
   const met=weatherState(id,hour,cover,rain,wind,haze,wet,seconds,mode,grade,accum,bloom,snow)
   const fresh=mode===2&&accum<128
   const params=mirror=>{
-   const out=new Float32Array([...camera(pos,dir,fov,W/H,seconds,W,H,exposure,mirror),...met,ao,power,rayGI,solo+(anti?0:2),snow,nightFactor(hour,snow),hour,max(0,-pos[1]),foamView,entrainment,halfLife,0])
+   const out=new Float32Array([...camera(pos,dir,fov,W/H,seconds,W,H,exposure,mirror),...met,ao,power,rayGI,solo+(anti?0:2),snow,nightFactor(hour,snow),hour,max(0,-pos[1]),foamView,canopyWind,halfLife,windRun])
    if(mode===2){
     const j=min(128,accum+1),dx=(radical(j,2)*2-1)/W,dy=(radical(j,3)*2-1)/H
     for(let i=0;i<16;i+=4){out[i]+=dx*out[i+3];out[i+1]+=dy*out[i+3]}
@@ -697,6 +712,7 @@ async function boot(){
    by('stocks').textContent=[state.air.fine+state.air.coarse,state.air.wet,state.air.drained].map(litres).join(' / ')
    by('forcing').textContent=state.inlet.toFixed(2)+'× → '+targetWave.toFixed(2)+'×'
    by('solver').textContent=state.tick.toLocaleString('en')+' · '+state.roll.large+' folds'
+   by('rafts').textContent=state.rafts.components.toLocaleString('en')+' / '+state.rafts.active.toLocaleString('en')
    by('stones').textContent=state.active.toLocaleString('en')+' / '+(looseSize/32).toLocaleString('en')
    indicateAudio()
    by('spray').textContent=drops+' · '+visibleTrees.toLocaleString('en')

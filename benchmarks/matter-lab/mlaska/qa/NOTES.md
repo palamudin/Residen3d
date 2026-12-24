@@ -1,4 +1,4 @@
-# Mlaska 06 validation
+# Mlaska 07 validation
 
 The browser tests exercise the packed HTML. Chromium renders use software WebGPU. Dawn's null backend checks commands, binding layouts and transitions with and without timestamp queries. Its virtual clock does not measure frame rate. Use the built-in 20-second test to measure a physical GPU.
 
@@ -12,6 +12,17 @@ Start in **6** with Passing squall. Switch to **L** after the wave reaches the b
 4. Keep Broken cumulus and press **3**. Inspect the foreground in both sun and shade.
 5. Press **T** with Clear Adriatic. Use the hour slider at fixed weather to compare daytime haze and settling with evening clarity.
 6. Press **6** and **0**. Enable sound with **V** to check the wave, bubble film and rolling shingle together.
+
+## Motion regressions
+
+Use **K** for the rock and **I** for the trees. The following measurements come from the production shader functions executed in compute on SwiftShader. Their inputs isolate motion from shading, antialiasing, camera movement and presentation.
+
+- A [controlled reversal](foam-union.json) joined two regions, pulled them apart, rejoined them and then cleared the dry bed. A separate breadth-first graph traversal confirmed the connected regions across eight live snapshots. The worker retains the underlying material nodes throughout a join.
+- The [shader contact test](film-union.json) checked 114,688 sample points per grid. Coincident inputs gave zero change in opacity, brightness, sheen and drained coverage. A 16 cm overlap formed a connected bridge and a 12 cm separation left zero alpha in the gap. Reversing input order preserved the result. The test exercises the shared field before lighting and depth masking.
+- The fixed-light test measured fine-pattern correlation over five rock annuli at 4 mm per pixel. The old periods correspond to 0.44, 0.885 and 3.62 seconds on the 200 Hz worker. The largest absolute per-rock correlation at those lags was 0.02423. Predicting the next 10 ms from signed flow gave 0.800 on approach and 0.828 during retreat, compared with 0.104 and 0.606 for a stationary sample. In a separate rigid-translation control the transported detail scored above 0.99999. These two sampled windows test the old repeat, without ruling out all other artifacts.
+- Across six snapshots, patch supports covered 99.55–99.95% of sampled interior sites with at least 0.30 mm of film. No bin overflowed at those ticks. At tick 834 the fraction of weakly covered samples in the fifth-rock annulus was 0.041%. See [rafts.json](rafts.json).
+- The [high-load test](foam-stress.json) uses a 1.55× inlet, 2× capture and a 6 s half-life. It reached 1,998 live nodes, with up to 20 intersecting one bin. The 16-slot limit trimmed 335 entries. At 19,602 subgrid locations across 242 saturated bins, the three strongest weights agreed with the unrestricted search. Pruned nodes accounted for at most 4.43% of the local interpolation weight at these locations. The cap applies only to shading. The connectivity search includes every node.
+- Under a steady 13 m/s wind, the 24 representative plant instances showed 15.5 cm RMS tree-tip motion at 140 m and 4.3 cm RMS grass-tip motion at 41 m. The tree root error remained below 1 micrometre in the packed test cases. Quantizing the ground pivot in the scene can introduce additional error. Wind alone caused no octahedral frame changes. A frozen clock and a zero-wind run each reproduced identical positions. See [grove-motion.json](grove-motion.json).
 
 ## Reproducible checks
 

@@ -2,7 +2,7 @@ import {create,globals} from 'webgpu'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {Worker as NodeWorker} from 'node:worker_threads'
-const t=fs.readFileSync(new URL('../Camp-Mlaska-06.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
+const t=fs.readFileSync(new URL('../Camp-Mlaska-07.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
 const g=create(['backend=null']),a=await g.requestAdapter(),can=process.argv[2]!=='wall'&&a.features.has('timestamp-query')
 const d=await a.requestDevice({requiredFeatures:can?['timestamp-query']:[]})
 const fake={getPreferredCanvasFormat:()=> 'bgra8unorm',requestAdapter:async()=>({requestDevice:async()=>d,features:d.features,info:a.info})}
@@ -55,6 +55,10 @@ for(let j=0;j<300;j++){
    el('entrainment').oninput({target:{value:0}})
    el('halfLife').oninput({target:{value:4.5}})
    el('foamView').onchange({target:{value:3}})
+ }
+ if(j===4||j===5){
+   events.keydown({code:j===4?'KeyK':'KeyI',target:{tagName:'BODY'}})
+   if(el('spot').textContent!==(j===4?'Rock wake':'Windward'))throw Error('Missing inspection camera')
  }
  if(j===2){
    el('wave').onchange({target:{value:1}})

@@ -139,7 +139,9 @@ const shots=[
  ['Quay',[-19.86,1.13,-16.2],[-20.72,-1.78,-27.6],.93],
  ['Footfalls',[-4.36,1.642,5.79],[-4.83,.68,4.69],.94],
  ['Bark',[-11.32,2.38,10.15],[-11.624,2.73,7.908],.84],
- ['Foam',[1.54,.79,-1.04],[1.33,.05,-1.46],.84]
+ ['Foam',[1.54,.79,-1.04],[1.33,.05,-1.46],.84],
+ ['Rock wake',[-.96,1.31,-.60],[-1.,.04,-1.21],.879],
+ ['Windward',[8.32,4.2,-56.35],[-18.,7.1,7.7],.391]
 ]
 function camera(eye,dir,fov,aspect,t,W,H,exposure=1,mirror=false){
  let F=norm(dir),R=norm(cross(F,up)),U=cross(R,F)
@@ -778,7 +780,10 @@ for(let j=0;j<37;j++){
 {
 const rnd=random(2197),rr=(a,b)=>mix(a,b,rnd())
 const bark=[.285,.204,.134]
-function crown(x,y,z,w,h,kind,light,yaw){
+function crown(x,y,z,w,h,kind,light,yaw,ground){
+  // Negative whole part encodes root depth in crown heights on plants
+  // without separate stems. Positive values retain the branch attachment.
+  if(ground!=null)yaw=Math.min(yaw,.99998)-Math.max(1,Math.round(128*(y-ground)/h))
   leaves.push(x,y,z,w,h,kind,light,yaw)
 }
 function pine(x,z,h,kind){
@@ -866,14 +871,15 @@ for(let i=0;i<13500;i++){
     pine(x,z,h,kind);trunks.push([x,z,h])
  }else if(far>61||d>19){
    let y=terrain(x,z,d),light=rr(.756,1.16)*(.83+.32*sunlit)
-   for(let j=0;j<(far<136?3:1);j++)crown(x+rr(-.27,.27)*h,y+h*rr(.22,.48),z+rr(-.27,.27)*h,h*rr(1.1,1.65),h*rr(.94,1.45),kind,light,rnd())
+   for(let j=0;j<(far<136?3:1);j++)crown(x+rr(-.27,.27)*h,y+h*rr(.22,.48),z+rr(-.27,.27)*h,h*rr(1.1,1.65),h*rr(.94,1.45),kind,light,rnd(),y)
  }
 }
 for(let j=0;j<2600;j++){
  let x=rr(-106,94),z=rr(-87,64),d=shoreDist(x,z)
  if(d<2.2||laneDist(x,z)<2||hypot(x,z+31)<64&&d<10||abs(x)<14&&z<10||pitched(x,z))continue
  let h=rr(.55,2.5)
- crown(x,terrain(x,z,d)+h*.31,z,h*1.6,h,2+floor(rnd()*2),rr(.66,1.16),rnd())
+ const ground=terrain(x,z,d)
+ crown(x,ground+h*.31,z,h*1.6,h,2+floor(rnd()*2),rr(.66,1.16),rnd(),ground)
 }
 // Five-sided stems and folded leaf blades for the small agave rosettes.
 function rosette(x,z,r){

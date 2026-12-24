@@ -3,21 +3,44 @@
 fn groveGust(xz:vec2f)->f32{
  let a=dot(xz,vec2f(.819,.574));
  let b=dot(xz,vec2f(-.574,.819));
- let u=a-C.beam.w*(1.25+.67*C.met.y);
+ let u=a-1.25*C.beam.w-.67*C.surf.w;
  return .52+.29*sin(.189*u+.41*sin(.122*b))+.15*sin(.395*u+.131*b)+.04*sin(.714*u-.205*b);
 }
-// Offset in metres at a 7.5 m tip. The lower stem multiplies this by its
-// local flex. A reflected eye uses the same falloff as the upright camera.
+// A broad, spatially coherent bend and a faster secondary rocking mode.
+// As in stiNG, tip displacement builds with height. Do not fade lateral
+// sway with distance. Only the small independent leaf flicks are filtered.
 fn breezeAt(p:vec3f)->vec3f{
- let eye=vec3f(C.eye.x,abs(C.eye.y),C.eye.z);
- let reach=1.-smoothstep(14.,51.,distance(eye,p));
- if(C.opt.w==0.||reach<=.0||C.met.y<=.001){return vec3f(0.);}
+ let speed=C.surf.y;
+ if(C.opt.w==0.||speed<.001){return vec3f(0.);}
  let gust=groveGust(p.xz);
- let phase=dot(p.xz,vec2f(.291,.23))-C.beam.w*(1.32+.045*C.met.y);
- let swaying=gust*(.78+.37*sin(phase))+.109*sin(1.81*phase+.42);
- let crosswind=.255*sin(.81*phase+.97)*gust;
- let offset=vec3f(.819,-.08,.574)*swaying+vec3f(-.574,0.,.819)*crosswind;
- return offset*min(.52,.013*C.met.y+.00087*sq(C.met.y))*reach*(1.-.5*C.climate.x);
+ let phase=dot(p.xz,vec2f(.143,.176));
+ let low=sin(phase-1.05*C.beam.w-.024*C.surf.w);
+ let high=sin(1.7*phase-2.6*C.beam.w-.037*C.surf.w);
+ let swaying=.077+(.56+.36*low+.18*high)*gust+.12*low;
+ let crosswind=.233*sin(.91*phase-.94*C.beam.w-.045*C.surf.w)*gust;
+ let offset=vec3f(.819,-.062,.574)*swaying+vec3f(-.574,0.,.819)*crosswind;
+ return offset*min(.66,.021*speed+.00099*sq(speed))*(1.-.53*C.climate.x);
+}
+struct CrownMotion{shift:vec3f, shear:vec2f, pivot:f32}
+fn crownMotion(a:vec4f,b:vec4f,d:f32)->CrownMotion{
+ let speed=C.surf.y;
+ if(C.opt.w==0.||speed<.001){return CrownMotion(vec3f(0.),vec2f(0.),0.);}
+ let yaw=fract(b.w);
+ let anchor=floor(b.w);
+ let wind=breezeAt(a.xyz);
+ let phase=dot(a.xz,vec2f(.72,.493))-2.58*C.beam.w-.088*C.surf.w;
+ let wave=.56*sin(phase+yaw*2.3)+.27*sin(phase*1.91)+.17*sin(phase*2.88+yaw*3.4);
+ let tip=(1.-.89*smoothstep(10.,78.,d))*min(.048,.0034*speed)*wave*(1.-C.climate.x*.69);
+ let flutter=vec2f(.641,.828)*tip*min(a.w,3.1);
+ if(anchor<0.){
+  // Whole-plant proxies pivot about the packed ground elevation.
+  let root=-anchor/128.;
+  let shear=wind.xz*min(1.5,b.x/6.4)+flutter;
+  return CrownMotion(vec3f(shear.x,0.,shear.y)*root,shear,root);
+ }
+ let flex=smoothstep(.22,7.5,(anchor-1.)*(7.5/64.));
+ let tilt=wind.xz*.23*flex+flutter;
+ return CrownMotion(wind*flex+vec3f(tilt.x,0.,tilt.y)*.38,tilt,0.);
 }
 // Crown fields share a 96³ signed lattice with the offline distance volumes.
 // Far field contains four independent, 8 x 8 full-octahedron view sets.
@@ -35,7 +58,8 @@ struct Crown{
  @location(5) @interpolate(flat) weights:vec3f,
  @location(6) @interpolate(flat) axis0:vec4f,
  @location(7) @interpolate(flat) axis1:vec4f,
- @location(8) @interpolate(flat) axis2:vec4f
+ @location(8) @interpolate(flat) axis2:vec4f,
+ @location(9) @interpolate(flat) curve:vec3f
 }
 fn crownWorld(p:vec3f,axes:vec4f)->vec3f{
  let v=vec2f(axes.x*p.x-axes.y*p.z,axes.y*p.x+axes.x*p.z);
@@ -61,19 +85,9 @@ fn octView(xy:vec2f,kind:f32)->vec4f{
  let d=distance(vec3f(C.eye.x,abs(C.eye.y),C.eye.z),a.xyz);
  let scale=a.www*vec3f(1.,b.x/a.w,1.);
  let yaw=fract(b.w);
- let anchor=floor(b.w);
- let flex=select(.53,smoothstep(.22,7.5,(anchor-1.)*(7.5/64.)),anchor>.5);
- var focus=a.xyz;
- var tilt=vec2f(0.);
- if(!casting&&d<52.){
-  let wind=breezeAt(a.xyz);
-  focus+=wind*flex;
-  let phase=dot(a.xz,vec2f(.72,.493))-C.beam.w*(2.58+.088*C.met.y);
-  let wave=.56*sin(phase+yaw*2.3)+.27*sin(phase*1.91)+.17*sin(phase*2.88+yaw*3.4);
-  let tip=(1.-smoothstep(9.,32.,d))*min(.047,.0031*C.met.y)*wave*(1.-C.climate.x*.69);
-  tilt=wind.xz*.23+vec2f(.641,.828)*tip*min(a.w,3.1);
-  focus+=vec3f(tilt.x,0.,tilt.y)*.38;
- }
+ let movement=crownMotion(a,b,d);
+ let focus=a.xyz+movement.shift;
+ let tilt=movement.shear;
  let axes=vec4f(cos(yaw*6.2831853),sin(yaw*6.2831853),tilt);
  let sight=crownLocal(select(C.eye.xyz-focus,C.sun.xyz,casting),axes,scale);
  let v=safeN(sight);
@@ -91,15 +105,31 @@ fn octView(xy:vec2f,kind:f32)->vec4f{
   q=sight+crownLocal(ray,axes,scale);
   clip=vec4f(xy,.005,1.);
  }
- var st=v.xz/max(.000001,abs(v.x)+abs(v.y)+abs(v.z));
- if(v.y<0.){st=(1.-abs(st.yx))*select(vec2f(-1.),vec2f(1.),st>=vec2f(0.));}
+ // Select physical images from the rest view. Wind alone cannot
+ // switch the selected octahedral neighbourhood back and forth.
+ let rest=crownLocal(select(C.eye.xyz-a.xyz,C.sun.xyz,casting),vec4f(axes.xy,0.,0.),scale);
+ var st=rest.xz/max(.000001,abs(rest.x)+abs(rest.y)+abs(rest.z));
+ if(rest.y<0.){st=(1.-abs(st.yx))*select(vec2f(-1.),vec2f(1.),st>=vec2f(0.));}
  st=(st+1.)*4.-.5;
  let root=floor(st);
  let f=fract(st);
  let pivot=select(vec2f(0.,1.),vec2f(1.,0.),f.x>f.y);
  let weights=vec3f(1.-max(f.x,f.y),abs(f.x-f.y),min(f.x,f.y));
  return Crown(clip,q,vec4f(focus,a.w),vec4f(b.xyz,yaw),axes,sight,weights,
-   octView(root,b.y),octView(root+pivot,b.y),octView(root+1.,b.y));
+   octView(root,b.y),octView(root+pivot,b.y),octView(root+1.,b.y),vec3f(crownLocal(vec3f(tilt.x,0.,tilt.y),axes,scale).xz,movement.pivot));
+}
+// The four-vertex proxy shears linearly. Remove the excess at mid-height
+// when reconstructing material positions so displacement follows height².
+// Apply the inverse at the depth hit for lighting and reflection.
+fn curveOffset(curve:vec3f,y:f32)->vec2f{
+ let h=curve.z;
+ return curve.xy*select(0.,(y+h)*(.5-y)/(.5+h),h>0.);
+}
+fn materialCrown(c:Crown)->Crown{
+ var out=c;
+ let u=curveOffset(c.curve,c.q.y);
+ out.q+=vec3f(u.x,0.,u.y);
+ return out;
 }
 struct Tip{normal:vec3f,t:f32,coverage:f32}
 fn crownMap(q:vec3f,v:vec3f,frame:vec4f,lod:f32,refine:bool)->Tip{
@@ -139,7 +169,9 @@ fn crownImage(i:Crown,v:vec3f,lod:f32,refine:bool)->Tip{
 }
 fn rootPoint(i:Crown,q:vec3f)->vec3f{
  let tilt=vec3f(i.bend.z,0.,i.bend.w);
- return i.origin.xyz+crownWorld(q*vec3f(i.origin.w,i.style.x,i.origin.w),i.bend)+tilt*q.y;
+ let curve=curveOffset(i.curve,q.y);
+ let hit=q-vec3f(curve.x,0.,curve.y);
+ return i.origin.xyz+crownWorld(hit*vec3f(i.origin.w,i.style.x,i.origin.w),i.bend)+tilt*q.y;
 }
 fn leafField(q:vec3f,k:f32)->vec4f{
  let xyz=clamp(q,vec3f(-.49479166),vec3f(.49479166))+.5;
@@ -197,7 +229,10 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  let k=i32(i.style.y);
  let scale=vec3f(i.origin.w,i.style.x,i.origin.w);
  let n=crownWorld((tip.normal+q*.77)/scale,i.bend);
- let bn=safeN(n+.28*eye/scale.x);
+ let h=i.curve.z;
+ let bendSlope=select(1.,2.*max(0.,h+q.y)/(.5+h),h>0.);
+ let leaned=vec3f(n.x,n.y-bendSlope*dot(n.xz,i.bend.zw)/scale.y,n.z);
+ let bn=safeN(leaned+.28*eye/scale.x);
  let gi=diffuseGI(p,bn);
  let key=lightAt(p+bn*.109);
  let sun=mix(key,sunTrans(i.origin.xyz),.23*far)*selfLight;
@@ -229,7 +264,8 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  let z=mix(i.clip.z,sat(clip.z/max(.0001,clip.w)),1.-smoothstep(33.,45.,d));
  return NeedlePixel(vec4f(hazePath(foliage,dst,-eye),dst),mask,z);
 }
-@fragment fn needles(in:Crown)->NeedlePixel{
+@fragment fn needles(proxy:Crown)->NeedlePixel{
+ let in=materialCrown(proxy);
  let d=distance(in.origin.xyz,C.eye.xyz);
  let v=safeN(in.sight-in.q);
  let foot=max(length(dpdx(in.q)),length(dpdy(in.q)));
@@ -275,7 +311,8 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  }
  return crownShade(in,v,tip,d,lamina,light);
 }
-@fragment fn farNeedles(in:Crown)->StandPixel{
+@fragment fn farNeedles(proxy:Crown)->StandPixel{
+ let in=materialCrown(proxy);
  let d=distance(in.origin.xyz,C.eye.xyz);
  let v=safeN(in.sight-in.q);
  let foot=max(length(dpdx(in.q)),length(dpdy(in.q)));

@@ -1,0 +1,98 @@
+{
+  "rock": [
+    {
+      "sign": -1,
+      "splits": 4,
+      "leftSpin": 0.2998500466346741,
+      "rightSpin": -0.2950679063796997
+    },
+    {
+      "sign": 1,
+      "splits": 4,
+      "leftSpin": -0.2998550534248352,
+      "rightSpin": 0.2950725257396698
+    }
+  ],
+  "frames": [
+    {
+      "tick": 550,
+      "active": 444,
+      "overflow": 0,
+      "maxBin": 9,
+      "births": 451,
+      "retired": 7,
+      "splits": 2,
+      "components": 1,
+      "largestComponent": 444,
+      "oldest": 1.289999008178711,
+      "coverage": 0.9954648526077098
+    },
+    {
+      "tick": 834,
+      "active": 902,
+      "overflow": 0,
+      "maxBin": 9,
+      "births": 993,
+      "retired": 91,
+      "splits": 11,
+      "components": 1,
+      "largestComponent": 902,
+      "oldest": 2.710014581680298,
+      "coverage": 0.9994806094182825,
+      "weakAtFifthRock": 0.0004068348250610252
+    },
+    {
+      "tick": 850,
+      "active": 933,
+      "overflow": 0,
+      "maxBin": 9,
+      "births": 1028,
+      "retired": 95,
+      "splits": 11,
+      "components": 1,
+      "largestComponent": 933,
+      "oldest": 2.7900164127349854,
+      "coverage": 0.9988207547169812
+    },
+    {
+      "tick": 1200,
+      "active": 1452,
+      "overflow": 0,
+      "maxBin": 12,
+      "births": 1699,
+      "retired": 247,
+      "splits": 12,
+      "components": 1,
+      "largestComponent": 1452,
+      "oldest": 4.540056228637695,
+      "coverage": 0.9987908101571947
+    },
+    {
+      "tick": 1600,
+      "active": 1708,
+      "overflow": 0,
+      "maxBin": 16,
+      "births": 2482,
+      "retired": 774,
+      "splits": 26,
+      "components": 1,
+      "largestComponent": 1708,
+      "oldest": 6.540102005004883,
+      "coverage": 0.9990543735224586
+    },
+    {
+      "tick": 1900,
+      "active": 1438,
+      "overflow": 0,
+      "maxBin": 14,
+      "births": 3115,
+      "retired": 1677,
+      "splits": 35,
+      "components": 1,
+      "largestComponent": 1438,
+      "oldest": 8.040136337280273,
+      "coverage": 0.9982979837653836
+    }
+  ],
+  "publicationIndependent": true
+}

@@ -89,41 +89,21 @@ fn probe(p:vec3f,r:vec3f,uv:vec2f,path:f32,dist:f32,mirrorRay:bool)->vec4f{
  }
  return vec4f(fallback,-1.);
 }
-// Smoothly advect lace with the signed return velocity. Two phase-shifted
-// coordinates reset only while their weight is zero, avoiding sheared textures.
+// The old FRT data now describes the slopes and pores of an *active*
+// breaker only. Use one slope cross-section and vary hole coverage by compression.
+// No sequence player or sliding flow map is involved in film transport.
 @group(0) @binding(24) var frothBlock:texture_2d_array<f32>;
-// FOM1 inverse film survival and FRT1 height, visibility and slope.
-// Re-anchor at zero contribution so the current can reverse between fronts.
-fn filmAt(st:vec2f,fp:f32)->vec4f{
- return textureSampleLevel(frothBlock,sm,st*.31,0,log2(max(.04,fp*79.)));
-}
-fn foamCover(q:vec2f,t:f32,flow:f32,gas:f32,source:f32,foot:f32)->vec2f{
- let phase=fract(t*.715);let offset=fract(phase+.5);
- let speed=vec2f(.042,flow)*.61;
- let uv=q+vec2f(.14*sin(q.y*3.87+t*.31),.086*sin(q.x*2.31-t*.63));
- let a=uv-speed*(phase-.5);let b=uv-speed*(offset-.5)+vec2f(1.24,.73);
- let blend=1.-abs(2.*phase-1.);
- let cell=mix(filmAt(b,foot),filmAt(a,foot),blend);
- let coord=q/3.2+vec2f(.016,-.035)*t+.041*cell.xy;
- let time=fract(t*.276+.06*cell.x)*16.;
- let frame=i32(time);
+fn crestWhite(p:vec2f,compression:f32,foot:f32)->vec2f{
  let lod=log2(max(.03,foot*80.));
- let surface=mix(textureSampleLevel(frothBlock,sm,coord,frame+1,lod),
-    textureSampleLevel(frothBlock,sm,coord,1+((frame+1)&15),lod),fract(time));
- let puncture=filmAt(3.48*q+surface.zw*.24+vec2f(.09,-.24)*t,foot*3.48);
- let pore=textureSampleLevel(tiles,sm,q*3.88+cell.yx*.31-t*.036,1,lod+4.64);
- let bubbles=filmAt(12.2*uv+vec2f(-.24,.41)*t+surface.zw*.136,12.2*foot);
- let capacity=.517*cell.r+.303*puncture.x+.102*pore.z+.151*(1.-surface.x)+.158*(bubbles.x-.36);
- let churn=mlNoise(uv*6.2+surface.zw*.68);
- let amt=min(.633,.076+gas*.644+source*.037+.184*(churn-.5));
- let aa=.026+.126*smoothstep(.001,.043,foot);
- let film=smoothstep(-aa,aa,amt-capacity);
- let rim=1.-smoothstep(.018,.17,abs(amt-capacity));
- let walls=clamp(.51*rim+.29*cell.w+.25*puncture.w,.0,1.);
- let grad=(surface.zw-.5)*2.;
- let N=safeN(vec3f(-grad.x,1.,-grad.y));
- let light=(.39+.53*surface.y)*(.83+.32*churn)*(.37+.41*cell.z+.35*bubbles.z)*(.56+.44*sat(dot(C.sun.xyz,N))+.18*walls+.171*surface.x);
- return vec2f(max(film,.68*walls)*smoothstep(.012,.37,gas),light);
+ let grain=textureSampleLevel(frothBlock,sm,p*.31,0,lod);
+ let curl=textureSampleLevel(frothBlock,sm,p*.294+.122*grain.xy,7,lod);
+ let edge=textureSampleLevel(frothBlock,sm,p*1.37+.09*curl.zw,0,lod+2.);
+ let holes=.55*grain.x+.36*edge.r+.09*(1.-curl.x);
+ let span=.059+.12*smoothstep(.002,.052,foot);
+ let froth=smoothstep(-span,span,compression*.87-holes);
+ let normal=safeN(vec3f(1.-2.*curl.z,1.,1.-2.*curl.w));
+ let milk=(.55+.53*curl.y+.21*edge.w)*(.68+.34*sat(dot(normal,C.sun.xyz)));
+ return vec2f(froth*sat(compression*2.),milk);
 }
 @fragment fn water(in:W)->@location(0) vec4f{
  let p=in.p;let t=C.eye.w;let q=p.xz;let screen=in.clip.xy/C.opt.xy;
@@ -203,9 +183,10 @@ fn foamCover(q:vec2f,t:f32,flow:f32,gas:f32,source:f32,foot:f32)->vec2f{
  let wet=in.wash.z;let drained=in.film;
  let gas=subAir+bore.z*.77*sat(subAir*7.);
  let work=(in.wash.w+.57*bore.z)*sat(5.*(wet+subAir));
+ let film=raftFilm(q,foot,wet,drained,eye);
  if(C.surf.x>.5){
   let waterDark=mix(vec3f(.002,.013,.024),refraction,.11);
-  let field=select(select(drained,wet,C.surf.x<2.5),subAir,C.surf.x<1.5);
+  let field=select(select(film.w,film.x-film.w,C.surf.x<2.5),subAir,C.surf.x<1.5);
   let dye=select(select(vec3f(.55,.95,.87),vec3f(1.,.59,.16),C.surf.x<2.5),vec3f(.03,.67,1.),C.surf.x<1.5);
   return vec4f(mix(waterDark,dye,sqrt(sat(field))),dist);
  }
@@ -223,20 +204,18 @@ fn foamCover(q:vec2f,t:f32,flow:f32,gas:f32,source:f32,foot:f32)->vec2f{
  // Only the strip carries persistent, advected surface gas.
  let windy=smoothstep(6.7,16.,C.met.y)*smoothstep(.16,.42,surge)*smoothstep(.25,1.05,h)*(1.-local);
  let splash=showerHit.z*(1.-sat(wet+drained));
- let suds=sat(wet*1.19+work*.35+windy*.86);
  let whiteLight=(1.12*C.fill.rgb+.46*C.beam.rgb*l)*(.71+.29*sat(n.y));
  col+=whiteLight*splash*.86;
- if(drained>.005){
-   let cells=lattice(matCoord,t,flow,matPixel,drained,wet,eye);
-   let tint=mix(vec3f(.91,.982,1.)*whiteLight,col,cells.z*.76);
-   let glint=cells.y*(C.fill.rgb+.57*l*C.beam.rgb);
-   col=mix(col,tint+glint,sat(cells.x*.96));
+ if(film.x>.0001){
+   let light=vec3f(.88,.965,.99)*whiteLight*film.y;
+   let sparkle=film.z*(C.fill.rgb+.57*l*C.beam.rgb);
+   col=mix(col,light+sparkle,film.x);
  }
- if(suds>.002){
-  let f=foamCover(matCoord,t,flow,suds,work,matPixel);
-  let white=vec3f(.88,.965,.99)*whiteLight*(.154+.855*f.y);
-  let coverage=sat(f.x*.89+.115*work+.095*suds);
-  col=mix(col+vec3f(.023,.086,.071)*suds*(1.-C.climate.y),white,coverage);
+ let breaking=sat(windy*.87+work*.88);
+ if(breaking>.008){
+   let f=crestWhite(matCoord+.24*slope,breaking,matPixel);
+   let white=vec3f(.91,.978,1.)*whiteLight*f.y;
+   col=mix(col,white,sat(f.x*.85+.135*breaking));
  }
  return vec4f(mix(floorHit.rgb,hazePath(col,dist,-eye),smoothstep(.0019,.023,h)),dist);
 }

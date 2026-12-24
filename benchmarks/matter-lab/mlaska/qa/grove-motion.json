@@ -1,0 +1,87 @@
+{
+  "adapter": "SwiftShader Device (Subzero)",
+  "instances": 24,
+  "clocks_s": [
+    0.0,
+    0.125,
+    0.25,
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    3.0,
+    4.0,
+    4.0
+  ],
+  "winds_m_s": [
+    0.0,
+    13.0
+  ],
+  "rms_motion_m": [
+    {
+      "distance": 30.99,
+      "tree": 0.16376282575837972,
+      "grass": 0.060274441282119014
+    },
+    {
+      "distance": 31.01,
+      "tree": 0.16375668065213567,
+      "grass": 0.06026439569679952
+    },
+    {
+      "distance": 35.0,
+      "tree": 0.16250579694869666,
+      "grass": 0.05878714287227296
+    },
+    {
+      "distance": 41.0,
+      "tree": 0.1606509880105136,
+      "grass": 0.04307034793025466
+    },
+    {
+      "distance": 49.99,
+      "tree": 0.15824210512533396,
+      "grass": 0.0
+    },
+    {
+      "distance": 50.01,
+      "tree": 0.15823741362014845,
+      "grass": 0.0
+    },
+    {
+      "distance": 52.0,
+      "tree": 0.15779516398588048,
+      "grass": 0.0
+    },
+    {
+      "distance": 80.0,
+      "tree": 0.1552515837332196,
+      "grass": 0.0
+    },
+    {
+      "distance": 140.0,
+      "tree": 0.1552515837332196,
+      "grass": 0.0
+    }
+  ],
+  "tree_root_max_m": 9.830249847454215e-07,
+  "grass_root_max_m": 0.0,
+  "mid_curve_error_m": 5.538153629439448e-05,
+  "tree_step_across_50m": 4.570841482478486e-05,
+  "grass_step_across_31m": 0.00011073817967476183,
+  "frame_switches": 0,
+  "weight_change_max": 0.0,
+  "frozen_ticks_identical": true,
+  "calm_identical": true,
+  "calm_tree_max_m": 0.0,
+  "checks": {
+    "roots": true,
+    "quadratic_bend": true,
+    "distant_sway": true,
+    "smooth_transition": true,
+    "fixed_rest_views": true,
+    "frozen": true,
+    "calm": true
+  },
+  "passed": true
+}

@@ -120,6 +120,22 @@
       "bay": 29094,
       "submitted": 657053,
       "rejectedPercent": 69.8
+    },
+    {
+      "title": "Rock wake",
+      "land": 406690,
+      "camp": 13718,
+      "bay": 11924,
+      "submitted": 432332,
+      "rejectedPercent": 80.1
+    },
+    {
+      "title": "Windward",
+      "land": 987255,
+      "camp": 84282,
+      "bay": 60404,
+      "submitted": 1131941,
+      "rejectedPercent": 47.9
     }
   ]
 }

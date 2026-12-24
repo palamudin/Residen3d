@@ -8,11 +8,13 @@
  let eyeDist=distance(C.eye.xz,a.xz);
  let remain=mix(1.,.27,sat((eyeDist-12.)/33.));
  let visibility=(1.-smoothstep(39.,45.,eyeDist))*(1.-smoothstep(.0,.068,b.y-remain+.068)*smoothstep(12.,16.,eyeDist));
- let damp=1.-smoothstep(8.,31.,eyeDist);
- let phase=dot(a.xz,vec2f(.623,.441))-C.beam.w*(2.21+.18*C.met.y);
+ // Low-frequency bend persists until the tuft leaves the visible set.
+ let damp=1.-.83*smoothstep(8.,41.,eyeDist);
+ let phase=dot(a.xz,vec2f(.623,.441))-2.21*C.beam.w-.18*C.surf.w;
  let flick=.47*sin(phase)+.31*sin(phase*1.72+3.*b.z)+.22*sin(phase*2.91+a.x*.39);
  let gust=groveGust(a.xz);
- let drive=(gust*(1.04+.62*flick)+.17*flick)*min(.89,C.met.y*.064)*damp;
+ let height=clamp(log(1.+max(.0,b.x)*48.)*.358,.44,1.16);
+ let drive=(gust*(1.04+.62*flick*damp)+.17*flick*damp)*min(.89,C.surf.y*.064*height);
  let snow=C.climate.x;
  let wind=vec3f(.819,-.13,.574)*drive*(1.-.63*snow);
  let leaf=species==1;
@@ -36,7 +38,7 @@
    // Two pairs of opposed corollas share one pliant broom stem.
    let pair=floor((j-1.)*.5);
    let topScale=select(.802,1.,pair>.5);
-   let head=a.xyz+l*(upright*topScale+wind*topScale*topScale);
+   let head=a.xyz+l*(upright+wind)*topScale;
    let spread=b.z*6.283185+pair*1.72+(j%2.)*3.14159;
    let axis=vec3f(cos(spread),0.,sin(spread));
    let along=vec3f(-axis.z,0.,axis.x);

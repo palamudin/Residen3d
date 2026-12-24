@@ -8,7 +8,7 @@ const worker={postMessage(data,transfer){
 }}
 const {w,silt,mobile,makeSilt,advanceTo}=vm.runInThisContext(
  '(self=>{'+source+'\nreturn {w,silt,mobile,makeSilt,advanceTo}})')(worker)
-const width=128,offset=513*41*32+288*40,tail=offset+14336*32
+const width=128,offset=513*41*32+288*40,tail=offset+14336*32+96*56*16*2+3072*12*4
 assert.equal(silt.out.length,2*width*width)
 assert.deepEqual(makeSilt(w).out,silt.out)
 const initial=silt.out.slice()

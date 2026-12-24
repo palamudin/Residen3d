@@ -1,0 +1,56 @@
+{
+  "adapter": "SwiftShader Device (Subzero)",
+  "samples_per_grid": 114688,
+  "footprint_m": 0.002,
+  "radius_m": 0.24,
+  "overlap_m": 0.16,
+  "gap_m": 0.12,
+  "wet_and_drained": [
+    [
+      0.87,
+      0.67
+    ],
+    [
+      0.07,
+      0.55
+    ]
+  ],
+  "duplicate_max_abs": {
+    "alpha": 0.0,
+    "brightness": 0.0,
+    "sheen": 0.0,
+    "drained": 0.0
+  },
+  "neck_mean_alpha": 0.9187449945343865,
+  "gap_max_alpha_with_stock": 0.0,
+  "waist_connected": true,
+  "separated": true,
+  "equal_support_line": {
+    "order_max_abs": 0.0,
+    "mean_alpha_difference_from_crossfade": 0.05295854820305105,
+    "mean_visible_jump_4um": {
+      "alpha": 0.0003329853765369208,
+      "brightness": 0.0005182212245179402,
+      "sheen": 0.0004026330522006126,
+      "drained": 0.00018689766069772263
+    },
+    "mean_visible_jump_500um": {
+      "alpha": 0.03411182273276576,
+      "brightness": 0.05221735209336622,
+      "sheen": 0.03584826515496891,
+      "drained": 0.019167021620525245
+    },
+    "p99_visible_jump_4um": 0.0074588203633160505
+  },
+  "checks": {
+    "active": true,
+    "idempotent": true,
+    "connected": true,
+    "separated": true,
+    "empty_stock": true,
+    "order_independent": true,
+    "nonlinear_contact": true,
+    "continuous": true
+  },
+  "passed": true
+}
