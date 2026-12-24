@@ -1,10 +1,10 @@
-# Pikes Peak · Surface Shift 16
+# Pikes Peak · Surface Shift 17
 
-**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.86 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
+**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.90 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
 
-![The Virek rounds a gravel hairpin high above the valley](views/hairpin-16.jpg)
+![The Virek at the Ws, looking down the forested valley](views/valley-17.jpg)
 
-[Fly the drone](#drone-camera) · [Compare bumper views](#bumper-comparisons) · [Check the grass cache](#resident-grass) · [Run matched benchmarks](#measuring-the-cost)
+[Mountain comparisons](#mountain-comparisons) · [Full-size photographs](PHOTOGRAPHS.md) · [Fly the drone](#drone-camera) · [Compare bumper views](#bumper-comparisons) · [Check the grass cache](#resident-grass) · [Run matched benchmarks](#measuring-the-cost)
 
 Open the downloaded file in a WebGPU browser and select **Quick Drive**. To host it yourself, serve this one file over HTTPS. It includes the car, road, renderer and sound. Click or press a key to enable audio.
 
@@ -14,7 +14,7 @@ Select **Quick Drive** to start Free Drive immediately at the base. **Course** o
 
 ## Drone camera
 
-Press **N** on WebGPU to leave the car. Try starting at **12.9 km** on gravel. Climb above the bend, swing out over the valley, and use the wheel to frame the guardrail. **P** sends the demo driver through your shot. **L** pans to follow the car while you choose the path. With tracking off, the car can drive right out of frame.
+Press **N** on WebGPU to leave the car. Press **5** to see the valley, **4** to look across the bend or **6** for the overhead view. These cuts move only the camera. Start near 12.9 km to include the car in the first two shots. Try starting at **12.9 km** on gravel. Climb above the bend, swing out over the valley, and use the wheel to frame the guardrail. **P** sends the demo driver through your shot. **L** pans to follow the car while you choose the path. With tracking off, the car can drive right out of frame.
 
 | Control | In flight |
 | --- | --- |
@@ -26,6 +26,7 @@ Press **N** on WebGPU to leave the car. Try starting at **12.9 km** on gravel. C
 | L and hold X | Toggle tracking and temporarily reverse the view |
 | 1 and 2 | Save the start and end position, orientation and lens for this flight |
 | 3 | Fly the ten-second shot or stop it. Moving or zooming takes over immediately |
+| 4, 5 and 6 | Jump to Hairpin, Valley or Overhead. The drone releases tracking and keeps both saved marks. |
 | P | Toggle the demo driver. Manual driving pauses while the drone is out |
 | H and Esc | Show flight controls and pause the game |
 
@@ -33,9 +34,44 @@ The camera eases in and out, pans by the shorter arc and clears the terrain. Tra
 
 | Over the switchbacks at 13.16 km | Watching the climb at 14.45 km |
 | --- | --- |
-| ![Paved hairpins from 185 metres above the course](views/switchbacks-16.jpg) | ![The car trails dust on exposed gravel](views/plume-16.jpg) |
+| ![Paved hairpins from 185 metres above the course](views/switchbacks-17.jpg) | ![The car trails dust on exposed gravel](views/plume-17.jpg) |
 
 The drone moves the shadow window and canopy probe with the view. The coarse road follows the terrain to the fog horizon. Nearby tiles around the car retain wheel-scale relief when the camera is close enough. At altitude the depth range follows ground clearance, keeping the road separate from the terrain underneath. The drone can see distant pine stands out to 4.6 km.
+
+## Mountain comparisons
+
+### Summer photographs and WebGPU
+
+Select a photograph to open the original JPG. The [six-photo reference board](PHOTOGRAPHS.md) includes source records, licences and full-resolution downloads. All three game views use high sun and the paved road. They show comparable terrain and daylight from different lenses and sight lines. The scenic rocks are placed procedurally.
+
+| Pikes Peak Highway, Colorado | Surface Shift 17 |
+| --- | --- |
+| [![Switchbacks below a sunlit slope with conifers and distant reservoirs](https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Pikes_Peak_Highway_Massive_Panorama_%285911878386%29.jpg/960px-Pikes_Peak_Highway_Massive_Panorama_%285911878386%29.jpg)](https://upload.wikimedia.org/wikipedia/commons/9/96/Pikes_Peak_Highway_Massive_Panorama_%285911878386%29.jpg) | ![Looking down the Ws from a spur above the guardrail](views/valley-17.jpg) |
+| [The Ws, Alan Stark](https://commons.wikimedia.org/wiki/File:Pikes_Peak_Highway_Massive_Panorama_%285911878386%29.jpg) · 12,728 × 4,275 · [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | **5 · Valley**. Follow the olive streaks across the pink slopes into the dark wooded gullies. The game has sparser tree cover and omits the distant reservoirs. |
+| [![A hairpin on a pink, sparsely vegetated slope under a bank of cloud](https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Pikes_Peak_Highway_%284%29_%285911876690%29.jpg/960px-Pikes_Peak_Highway_%284%29_%285911876690%29.jpg)](https://upload.wikimedia.org/wikipedia/commons/d/d1/Pikes_Peak_Highway_%284%29_%285911876690%29.jpg) | ![Looking along a paved hairpin across the eastern ridges](views/overlook-17.jpg) |
+| [Open hairpin, Alan Stark](https://commons.wikimedia.org/wiki/File:Pikes_Peak_Highway_%284%29_%285911876690%29.jpg) · 6,193 × 3,520 · [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | **4 · Hairpin**. Compare the low broken rock behind the turn and the blue ridges. The foreground in the game carries more grass. |
+| [![Pink granite boulders in low green turf below a partly shaded summit](https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/Pikes_Peak_Summit_viewed_from_Pikes_Peak_Highway%2C_July_2016.jpg/960px-Pikes_Peak_Summit_viewed_from_Pikes_Peak_Highway%2C_July_2016.jpg)](https://upload.wikimedia.org/wikipedia/commons/0/00/Pikes_Peak_Summit_viewed_from_Pikes_Peak_Highway%2C_July_2016.jpg) | ![Broken granite on the upper approach](views/summit-17.jpg) |
+| [Summit, Thomson200](https://commons.wikimedia.org/wiki/File:Pikes_Peak_Summit_viewed_from_Pikes_Peak_Highway,_July_2016.jpg) · 3,456 × 2,304 · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) | **17.93 km · High sun**. Compare the rough granite above the road. The game shows a drier, more exposed slope than the patchy turf in the foreground of the photograph. |
+
+### Same drone, same light
+
+These pairs use the same lens, road station, surface and sun in both versions. Frames came directly from the game shaders on software Vulkan at 1,280 × 720, with 4,096² shadows, sky level 1, Wild grass and the Apex effects enabled. The photographs are reference material only. The HTML makes no request for them.
+
+| Surface Shift 16 | Surface Shift 17 |
+| --- | --- |
+| ![Earlier aerial view](views/switchbacks-16.jpg) | ![High sun on the shoulders and turf between switchbacks](views/switchbacks-17.jpg) |
+| 13.16 km · Tarmac · High sun · 60° | **6 · Overhead**. Compare how the turf follows the folds across successive bends. |
+| ![Earlier turn above the valley](views/hairpin-16.jpg) | ![New broken granite crest on the outer bend](views/hairpin-17.jpg) |
+| 12.90 km · Gravel · Morning · 48° | The near crest now breaks the silhouette. Rock faces and talus continue across the slope behind it. |
+| ![Earlier gravel climb](views/plume-16.jpg) | ![Rock and alpine turf above the dust plume](views/plume-17.jpg) |
+| 14.45 km · Gravel · Morning · 35° | Watch the transition from the shoulder to small fragments and scattered blocks on the skyline. |
+
+### How the mountain is built
+
+* **Ground cover.** The terrain sampler measures slope, aspect and whether a point sits above or below its neighbours at 32 and 112 m. The shader uses those measurements with altitude, rock footprints and a downhill sampling direction to distribute granite, scree, fines and alpine turf. Small pockets of old snow favour sheltered north-facing hollows. These are visual estimates of summer conditions.
+* **Rock relief.** A seeded 512² tile stores chip normals, mineral variation and cavity shade. The shader combines rotated samples at different scales and averages the detail over a pixel's footprint. Larger rocks get geometry. The terrain test counted 65,996 extra slabs and fragments in existing terrain batches, including 48,642 beyond 120 m from the route. They keep plants out of their footprints. These scenic outcrops have no collision bodies. Movable roadside rocks retain their original physics.
+* **Lighting.** A worker samples 464 × 816 cells for each of three sun directions, testing for higher terrain up to 3.8 km away. The renderer uses the result alongside the moving near shadow atlas and cloud shadows. The two-layer terrain field and mipmapped talus texture together use about 4.22 MiB before allocation padding. Neither requires an upload while driving.
+* **Cost.** Reusing the terrain batches avoids a draw per cluster. The extra rock geometry adds 1,912,146 vertices and 1,795,170 triangles across the course, about 93.5 MiB of vertex and index data. The renderer culls by terrain packet. To measure the change on a GPU, compare identical routes, cameras and graphics settings. Version 17 starts a fresh benchmark history and keeps the existing graphics settings.
 
 ## Bumper comparisons
 
@@ -79,7 +115,7 @@ Open **Settings → Graphics → Apex** to turn on the full set. Presets keep yo
 
 ### Where the grass comes from
 
-The terrain worker packs height, road distance, banked road height and shoulder crest into 23,664 pages (9,662,464 bytes). A second index records the influence of 252,527 trees and 17,437 rock footprints across eight-metre bins (12,613,524 bytes). An object reaches every bin it overlaps, including across page boundaries. Another 510,816 bytes describe 13,204 shrubs and 2,759 saplings.
+The terrain worker packs height, road distance, banked road height and shoulder crest into 23,664 pages (9,662,464 bytes). A second index records the influence of 252,527 trees and 75,622 rock footprints across eight-metre bins (14,337,408 bytes). An object reaches every bin it overlaps, including across page boundaries. Another 510,816 bytes describe 13,204 shrubs and 2,759 saplings.
 
 The GPU rejects off-camera tiles, then evaluates the terrain in 25 cm cells. Moisture, disturbance, slope, height, road clearance and overlapping roots control growth. Each blade has its own position inside the cell, follows the underlying triangle or road lip and has its own height, curvature and heading. Wind and the car’s wake bend the tips. Blossoms form colonies with stems, leaves, pollen centres and six petals. This is a procedural growth model with an estimated moisture field. Exposed ground uses the Matter Lab mineral, grit and pine litter shaders. Grass colour comes from the plants themselves.
 
@@ -393,6 +429,8 @@ Run `node sky-test.cjs` to check the camera rays and four dome layouts. A tightl
 Run `node audio-test.cjs` with Playwright and its Chromium installed, or use `CHROME_BIN` to specify a Chrome executable. The offline render checks stereo balance, surface contrast, cockpit damping, glass, peak levels, pause and mute. The menu test runs both surface orders through the actual game clock with a stubbed renderer. It expects 2,400 intervals at simulated 120 Hz, 600 per leg. Hardware performance must be measured in the game.
 
 Run `python build.py` with Python 3.9+ in this directory. The precomputed assets include the full HT15 game mesh and bindings. Run `node structure-test.cjs` to check the panel bindings, impact zones, collision envelope, cutaways and repair. Run `node source/aggregate.cjs` before rebuilding to regenerate the road textures. The older materials script also writes the pavement file. If used to regenerate the load table, follow it with the aggregate script.
+
+Run `node highland-test.cjs` to verify the baked slope, light and talus fields. Run `node mountain-test.cjs` to check ground contact, road clearance, geometry totals and the vertex buffer budget.
 
 Run `node drone-test.cjs` for independent flight, tracking, lens interpolation, terrain clearance and 30/120 Hz motion. Run `node drone-culling-test.cjs` for distant ribbons and geometry selection.
 

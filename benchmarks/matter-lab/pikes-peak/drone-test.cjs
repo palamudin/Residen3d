@@ -3,9 +3,9 @@
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const modules=['route','dem','table','world','frame','structure','physics','renderer'];
-const {Car,rig,initDrone,stepDrone,markDrone,playDrone,ground,clearRuts}=new Function(
+const {Car,rig,initDrone,stepDrone,markDrone,playDrone,overlook,ground,clearRuts}=new Function(
  modules.map(n=>fs.readFileSync(__dirname+'/source/'+n+'.js','utf8')).join('\n;\n')+
- ';return {Car,rig,initDrone,stepDrone,markDrone,playDrone,ground,clearRuts}')();
+ ';return {Car,rig,initDrone,stepDrone,markDrone,playDrone,overlook,ground,clearRuts}')();
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const minus=(a,b)=>a.map((v,i)=>v-b[i]);
 const close=(a,b,eps=1e-8)=>assert(Math.abs(a-b)<eps,a+' differs from '+b);
@@ -106,3 +106,16 @@ for(const hz of [30,120]){
  assert(playDrone(d));stepDrone(d,1/hz,{forward:1});assert(!d.shot)
 }
 console.log('Ten-second camera moves, short arc, FOV interpolation and takeover passed.');
+
+// A viewpoint cut neither teleports the subject nor overwrites a dolly path.
+const tourist=launch(688);markDrone(tourist,0);markDrone(tourist,1);
+const saved=JSON.stringify(tourist.marks);
+for(let i=0;i<3;i++){
+ tourist.lock=true;playDrone(tourist);
+ overlook(tourist,i);const shot=view(tourist);
+ checkBasis(shot);
+ assert(!tourist.lock&&!tourist.shot&&tourist.eye[1]>floor(tourist));
+ stepDrone(tourist,.1,{});
+ equalVector(view(tourist).aim,shot.aim);equalVector(view(tourist).eye,shot.eye);
+ assert.equal(JSON.stringify(tourist.marks),saved);assert.equal(car.s,688)
+}

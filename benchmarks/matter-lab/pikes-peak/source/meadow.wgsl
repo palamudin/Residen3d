@@ -476,9 +476,13 @@ fn woody(root:Inst,k:u32,v:u32,s:f32)->GrassV{
  var n=normalize(v.normal);
  if(dot(n,d)>0.){n=normalize(vec3f(-n.x,.81*n.y,-n.z));}
  let vis=sunVisibility(v.pos,vec3f(0,1,0),1);
- let ao=.21+.79*smoothstep(.04,.88,h);
+ // Once a blade is subpixel, integrate its foot and lit tip. The
+ // close-up root shadow alone would turn distant alpine turf black.
+ let tiny=smoothstep(16.,76.,length(ray))*smoothstep(3360.,3690.,v.pos.y);
+ n=normalize(mix(n,vec3f(0.,1.,0.),tiny*.57));
+ let ao=mix(.21+.79*smoothstep(.04,.88,h),.84,tiny);
  let rib=1.-abs(v.traits.z);
- let pigment=v.colour*(.66+.4*h+.13*rib+.045*cos(rib*27.));
+ let pigment=mix(v.colour*(.66+.4*h+.13*rib+.045*cos(rib*27.)),vec3f(.211,.185,.078),.44*tiny);
  var c=gradeLight(pigment,n,ao,vis);
  if(C.sunOffset.w>.5){
   c+=leafTransmission(d,n,1.23-.55*h,v.traits.y,ao*vis)*(.235+.54*sqrt(pigment));

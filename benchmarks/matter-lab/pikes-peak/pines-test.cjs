@@ -112,7 +112,7 @@ async function check(){
   assert(pineReach(seed+1)<=1);
  }
  const groups=[group([9,25,44,66,180])];
- const inputs=Array.from({length:37},(_,i)=>({id:i}));
+ const inputs=Array.from({length:58},(_,i)=>({id:i}));
  const p=await makePines(d,{},inputs,groups);
  assert.deepEqual(p.resources.map(r=>r.binding),[26,27]);
  assert.equal(mips,8);
@@ -143,7 +143,7 @@ async function check(){
  assert.equal(p.parts,pineBatchSize*shape[5].length);
  inputs[6]={shadow:8192};inputs[12]={sky:4096};inputs[28]={moving:512};
  p.link();
- for(const id of [1,6,12,28])assert.equal(bound.entries.find(e=>e.binding===id).resource,inputs[id]);
+ for(const id of [1,6,12,28,56])assert.equal(bound.entries.find(e=>e.binding===id).resource,inputs[id]);
  test(22,5,[9,25]);assert.equal(regathers,1);
  test(42,0,[9,25]);test(42,5,[9,25,44]);
  test(72,0,[9,25,44,66]);

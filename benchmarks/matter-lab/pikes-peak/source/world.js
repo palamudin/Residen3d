@@ -1047,6 +1047,206 @@ function worldData(plantField=false){
   const x=(x0+x1)*.5,y=(y0+y1)*.5,z=(z0+z1)*.5;
   blocks.push({buf,x,y,z,r:Math.hypot(x-x0,y-y0,z-z0)+3})
  }
+ // Build after the shared shoulder and shrub stream. Rock joints can
+ // change without moving any trunk, plant, loose stone or collision anchor.
+ alpineRocks(meshes,plantField?stones:null,step,footing,vert);
  if(soil&&soilEnd!==soil.length)throw Error('Inconsistent field page size');
  return {meshes,plants,blocks,field:soil?[{buf:soil}]:[],roots:soil?[{buf:treeRootPages(plants,stones)}]:[]}
+}
+
+// A ridge exposes a family of joints, not independent upright rocks.
+// Raised blocks nest around the spine. Lower and flatter fragments spill
+// down the local gradient. All live in the host terrain packet, including
+// beyond the roadside object range. No separate draw or per-frame scatter.
+function alpineRocks(meshes,stones,step,footing,vert){
+ // Stronger joint sets along the outer spurs of the W switchbacks and
+ // Devil's Playground. These positions are art direction on the DEM.
+ // Each entry gives X, Z, bearing, half-width, rise and number of blocks.
+ const spurs=[
+  [-2481,6246,1.15,4.8,12.8,11],[-2466,6279,1.05,3.5,7.9,8],
+  [-2808,6116,.55,3.8,7.0,11],[-2824,6104,1.03,2.7,4.6,8],
+  [-2804,6113,.48,1.8,2.3,11],[-2800,6123,.81,1.6,2.6,7],
+  [-2590,6308,.98,4.6,12.5,10],[-2571,6330,.71,3.3,6.3,7],
+  [-3077,6441,-.57,4.2,7.5,9],[-2965,6527,1.57,3.6,8.1,8]
+ ];
+ // Road buckets deliberately end just past the banks. Build a wider
+ // static proximity field to retain small fragments near the route.
+ const along=new Map();
+ for(let j=0;j<ROUTE.length;j+=7){
+  const [x,y,z]=ROUTE[j];if(y<3390)continue;
+  const X=32+64*Math.floor(x/64),Z=32+64*Math.floor(z/64);
+  for(let a=X-384;a<=X+384;a+=64)for(let b=Z-384;b<=Z+384;b+=64){
+   const key=key64(a,b),d=(x-a)**2+(z-b)**2;
+   if(d<(along.get(key)??384**2))along.set(key,d);
+  }
+ }
+ for(const tile of meshes){
+  if(tile.cat!==0)continue;
+  const x0=tile.x-128,z0=tile.z-128;
+  const a=[],idx=[],first=tile.buf.length/10;
+  let seed;
+  function rand(){return (seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296}
+  function slab(x,z,r,angle,h,warm,tone){
+   if(x< -5624||x>1784||z< -1528||z>11512||nearest(x,z)[0]<8.3+1.48*r)return;
+   const X=Math.floor(x/64)*64,Z=Math.floor(z/64)*64,q=step(X,Z);
+   // Never use the regular triangle interpolation across a stitched
+   // edge with an extra central vertex and a variable triangle fan.
+   if(q>2&&((x-X<q&&step(X-64,Z)<q)||(z-Z<q&&step(X,Z-64)<q)||
+      (x-X>64-q&&step(X+64,Z)<q)||(z-Z>64-q&&step(X,Z+64)<q)))return;
+   const [y,gx,gz]=footing(x,z);
+   if(y<3440)return;
+   // Keep the uphill lip of the Ws hairpin as broken low shelves.
+   h*=.57+.43*smooth(6,18,Math.hypot(x+2778,z-6155));
+   if(h>4&&Math.hypot(x+2808,z-6116)<18)h=4+.46*(h-4);
+   const c=Math.cos(angle),s=Math.sin(angle),w=r*(.46+.49*rand());
+   const slope=Math.hypot(gx,gz),lean=Math.min(1,.72/Math.max(.01,slope))*(.94-.6*smooth(.4,2,h/r));
+   const tiltX=lean*gx+.27*rand()-.135,tiltZ=lean*gz+.27*rand()-.135;
+   const block=r>1.32||h>1.6,start=a.length/10;
+   const drop=r*(.38+slope*(1-lean));
+   const red=tone*(1.04+.07*warm),green=tone*(.969-.094*warm),blue=tone*(.93-.18*warm);
+   function v(pos,norm,light){
+    vert(a,pos,norm,red*light,green*light,blue*light,8)
+   }
+   // The joints clip opposite corners of a plate. A sloping break across
+   // the crown and a shear at its waist create a different uphill profile
+   // from the downhill one. Smaller chips only get four irregular edges.
+   const corner=()=>.13+.79*rand();
+   const outline=block?[[-1,-1],[1-corner(),-1],[1,-1+corner()],[1,1],[-1+corner(),1],[-1,1-corner()]]:
+    [[-.93,-.66],[.68,-1],[1,.46],[-.51,.94]];
+   // Split exposed edges on a private stream so chipping the skyline
+   // never relocates the adjacent formations or their talus.
+   let salt=seed^0x6924c7db;
+   const chip=()=>((salt=Math.imul(salt,1664525)+1013904223>>>0)/4294967296);
+   if(block&&(r>2.45||h>2.7)){
+    const a=outline[1][0],b=outline[4][0];
+    outline.splice(3,1,[1,.53+.36*chip()],[.44+.41*chip(),1],[(.61+b)*.5,.58+.3*chip()]);
+    outline.splice(0,1,[-1,-.53-.36*chip()],[-.44-.41*chip(),-1],[(a-.61)*.5,-.58-.3*chip()])
+   }
+   const n=outline.length,ring=[],stride=block?7:3;
+   const cap=block?.41+.31*rand():.38+.34*rand(),waist=.39+.28*rand();
+   const leanU=block?(rand()-.5)*.4:0,leanV=block?(rand()-.5)*.36:0;
+   const pitch=(rand()-.5)*.47,roll=(rand()-.5)*.31;
+   const tx=h*(c*pitch/r-s*roll/w),tz=h*(s*pitch/r+c*roll/w);
+   const normal=Vnorm([-tiltX-tx,1,-tiltZ-tz]);
+   v([x,y+h,z],normal,1.02);
+   for(const [u,v] of outline){
+    function point(scale,shear,t){
+     const U=r*(u*scale+leanU*shear),V=w*(v*scale+leanV*shear);
+     const dx=c*U-s*V,dz=s*U+c*V;
+     let Y=y+dx*tiltX+dz*tiltZ;
+     // Bury each corner beneath the next triangle, including convex banks.
+     if(t<0)Y=Math.min(Y-drop,footing(x+dx,z+dz)[0]-.18);
+     else Y+=t*(h+tx*dx+tz*dz);
+     return [x+dx,Y,z+dz]
+    }
+    const noise=ring.length<6?rand:chip;
+    const edge=.73+.26*noise(),cut=cap*(.79+.25*noise());
+    ring.push([point(cut,1,block?.72+.27*chip():1),
+     point(edge,.43,waist*(.69+.38*noise())),point(edge*1.06,0,-1)])
+   }
+   for(let i=0;i<n;i++){
+    const p=ring[i],q=ring[(i+1)%n];
+    const l=first+start+1+stride*i,m=first+start+1+stride*((i+1)%n);
+    if(block){
+     // Duplicate across sharp joints. Only the cap shares vertex normals.
+     const face=Vnorm(cross3(Vsub(q[1],p[1]),Vsub(p[2],p[1])));
+     const bevel=Vnorm(cross3(Vsub(q[0],p[0]),Vsub(p[1],p[0])));
+     const tint=.76+.23*(i<6?rand():chip());
+     const crest=Vnorm(Vsub(p[0],[x,p[0][1],z]));
+     v(p[0],Vnorm(Vadd(normal,Vmul(crest,.25+.41*chip()))),.97);
+     for(const side of [p,q]){
+      v(side[0],bevel,tint*1.09);v(side[1],face,tint);v(side[2],face,.36)
+     }
+     idx.push(first+start,m,l,l+1,l+4,l+5,l+1,l+5,l+2,l+2,l+5,l+6,l+2,l+6,l+3)
+    }else{
+     const dx=p[1][0]-x,dz=p[1][2]-z,face=Vnorm([dx,.17*w,dz]);
+     v(p[0],Vnorm(Vadd(normal,Vmul(face,.43))),.94+.12*rand());
+     v(p[1],face,.76+.25*rand());v(p[2],face,.41);
+     idx.push(first+start,m,l,l,m,m+1,l,m+1,l+1,l+1,m+1,m+2,l+1,m+2,l+2)
+    }
+   }
+   if(stones&&w>=.22)stones.push(Math.fround(x),Math.fround(z),Math.fround(.78*w));
+   tile.r=Math.max(tile.r,Math.hypot(x-tile.x,y-tile.y,z-tile.z)+h+drop+r*3);
+  }
+  function seam(x,z,bearing,r,h,count,close){
+   const dx=Math.cos(bearing),dz=Math.sin(bearing);
+   const gx=dem(x-18,z)-dem(x+18,z),gz=dem(x,z-18)-dem(x,z+18);
+   const downhill=Math.atan2(gz,gx),warm=.18+.77*valnoise(x*.013,z*.013);
+   const tone=.43+.117*rand()+.056*warm;
+   for(let i=0;i<count;i++){
+    const t=i-.5*(count-1),k=1-.76*Math.abs(t/count);
+    const along=(t+.34*rand())*1.04*r,across=(rand()-.5)*1.53*r;
+    const u=x+dx*along-dz*across,v=z+dz*along+dx*across;
+    const R=r*k*(.73+.59*rand()),rise=h*k*(.36+.85*rand()**1.55);
+    const dir=bearing+.48*rand()-.24;
+    slab(u,v,R,dir,rise,warm,tone*(.88+.24*rand()));
+    // Split a block along parallel cracks. The next two plates step down
+    // the talus, partly obscuring its base and leaving a dark slot.
+    if(rise>4.2){
+     const heading=downhill+.9*rand()-.45;
+     for(let j=0;j<2;j++){
+      const d=R*(.74+j*.67+.18*rand()),a=heading+rand()-.5;
+      slab(u+d*Math.cos(a),v+d*Math.sin(a),R*(.78-.23*j),dir+.24*rand(),
+       rise*(.71-.33*j)*(.77+.32*rand()),warm,tone*(.75+.21*rand()))
+     }
+    }
+    if(rand()<.31+.44*close){
+     const d=R*(.58+rand()),a=downhill+rand()*1.84-.92;
+     slab(u+d*Math.cos(a),v+d*Math.sin(a),R*.65,dir+.5*rand(),.41*rise,warm,tone)
+    }
+   }
+   // A broken apron tapers downhill, with related faces and colour.
+   const chips=Math.floor(count*((h>3.2?1.15:.35)+2.75*close));
+   for(let i=0;i<chips;i++){
+    const f=rand(),run=r*(.58+f*5.6),spread=(rand()-.5)*(count+2*f)*r;
+    const fragment=r*(.16+.34*rand())*(1-.59*f);
+    slab(x+dx*spread+run*Math.cos(downhill),z+dz*spread+run*Math.sin(downhill),
+      fragment,bearing+1.7*rand(),fragment*(.36+.56*rand()),warm,tone*(.85+.31*rand()))
+   }
+  }
+  for(const spur of spurs){
+   const [x,z]=spur;
+   if(x>=x0&&x<x0+256&&z>=z0&&z<z0+256){
+    seed=hash01(x,z)*4294967296;seam(...spur,1)
+   }
+  }
+  for(let Z=z0;Z<z0+256;Z+=64)for(let X=x0;X<x0+256;X+=64){
+   const center=dem(X+32,Z+32);if(center<3400)continue;
+   const close=1-smooth(55,370,Math.sqrt(along.get(key64(X,Z))??384**2));
+   seed=hash01(X+39,Z-17)*4294967296;
+   for(let i=0;i<7+Math.floor(14*close);i++){
+    const x=X+64*rand(),z=Z+64*rand(),y=dem(x,z),alpine=smooth(3450,3740,y);
+    const east=dem(x+64,z),west=dem(x-64,z),south=dem(x,z+64),north=dem(x,z-64);
+    const grade=Math.hypot(east-west,south-north)/128;
+    const crest=smooth(.016,.14,(4*y-east-west-south-north)/256);
+    const cliff=smooth(.36,.82,grade);
+    const exposure=.028+.26*crest+.145*cliff+.085*smooth(4010,4260,y);
+    const fold=smooth(.29,.76,.7*valnoise(x*.005,z*.005)+.3*valnoise(x*.019,z*.019));
+    if(rand()>alpine*exposure*(.19+1.21*fold))continue;
+    const axis=valnoise(x*.0026,z*.0026)*3.14+rand()*.53;
+    const r=1.22+rand()**1.6*(2.2+3.2*cliff+1.7*crest);
+    const h=r*(.39+.87*cliff+.71*crest+.52*rand());
+    seam(x,z,axis,r,h,3+Math.floor(4*rand()),close)
+   }
+   // The shallower tundra and summit consist mostly of low plates. Leave
+   // intact lawns between fans instead of blanketing the pass uniformly.
+   if(close>0&&center>3550){
+    for(let i=0;i<20*close;i++){
+     const x=X+64*rand(),z=Z+64*rand();
+     const wash=.62*valnoise(x*.015,z*.015)+.38*valnoise(.048*x,.048*z);
+     if(rand()>(.068+.37*smooth(.38,.66,wash)+.29*smooth(4080,4260,center)))continue;
+     const r=.39+1.28*rand()**2,angle=valnoise(x*.009,z*.009)*tau,shade=.46+.16*rand();
+     const n=2+Math.floor(rand()*5);
+     for(let j=0;j<n;j++){
+      const f=j/n,s=r*(1-.73*f),d=angle+1.8*rand()-.9,t=r*f*6.8;
+      slab(x+t*Math.cos(d),z+t*Math.sin(d),s,d,s*(.27+.38*rand()),.67,shade)
+     }
+    }
+   }
+  }
+  if(!a.length)continue;
+  const buf=new Float32Array(tile.buf.length+a.length),ind=new Uint32Array(tile.ind.length+idx.length);
+  buf.set(tile.buf);buf.set(a,tile.buf.length);ind.set(tile.ind);ind.set(idx,tile.ind.length);
+  tile.buf=buf;tile.ind=ind
+ }
 }

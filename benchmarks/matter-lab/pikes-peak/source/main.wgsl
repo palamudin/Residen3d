@@ -76,7 +76,7 @@ fn skyCol(ray:vec3f)->vec3f{
  let halo=.64*pow(mu,1540.)+3.6*pow(mu,26500.);
  let disc=16.*smoothstep(.999982,.999995,mu);
  let height=smoothstep(2850.,4300.,C.eye.y);
- let sky=clear*mix(vec3f(1.),vec3f(.47,.69,.84),height*smoothstep(.015,.36,d.y));
+ let sky=clear*mix(vec3f(1.),vec3f(.32,.50,.75),height*smoothstep(.002,.286,d.y));
  // Translate the weather in its own horizontal plane, never rotate
  // the sky with the car. The distant layer moves less near the horizon.
  let wind=vec2f(.819,.574)*(C.met.y*C.eye.w);
@@ -102,7 +102,8 @@ fn skyline(ray:vec3f,sky:vec3f)->vec3f{
  let warm=1.-smoothstep(.24,.5,C.sun.y);
  let haze=pow(sat(dot(ray,C.sun.xyz)),5.);
  let base=mix(vec3f(.28,.395,.545),vec3f(.405,.358,.373),warm);
- let air=mix(base,C.beam.rgb*.66,haze*.69);
+ let elevation=smoothstep(3250.,3990.,C.eye.y);
+ let air=mix(base*mix(vec3f(1.),vec3f(.61,.71,.84),elevation),C.beam.rgb*.66,haze*.64);
  let horizon=mix(air,sky,.49);
  var land=sky;
  // Profiles are in kilometres. A small displacement along the viewing
@@ -122,16 +123,23 @@ fn skyline(ray:vec3f,sky:vec3f)->vec3f{
   // arc here too, so the gullies don't crawl on a camera turn.
   var spur=0.;
   if(i>=2){
-   let body=az*(31.+k*8.+ray.y*32.)+across*(19.*ray.y)+C.eye.xz*(.00028*k);
+   let body=az*(23.+k*4.+ray.y*59.)+across*(35.*ray.y)+C.eye.xz*(.00028*k);
    let folds=noise(body);
    spur=(folds-.5)+.36*(noise(body*4.2+folds)-.5);
   }
   let foot=smoothstep(.002,.021+.022*k,below-.026*spur);
   let mist=mix(horizon,air,sat(.28*k+.34*foot));
   let ridge=sat((profile.z-.5)*(1.-foot)+.52+.79*spur);
-  let tone=vec3f(.036,.091,.157)+C.beam.rgb*(.045+.054*plain)*ridge;
-  let relief=1.+.12*(profile.w-.5)*(1.-foot)+.24*spur;
-  let amount=(.065+.151*k)*relief*(1.-.38*foot)*(1.-.48*plain);
+  // Retain the blue of the valley on the forested side. Each visible
+  // fold follows a fixed profile, lit from the same side as the foreground.
+  let rib=az*(54.+11.*k+ray.y*156.)+across*(62.*ray.y+spur)+C.eye.xz*.00018;
+  let draw=abs(.48-noise(rib+vec2f(2.3,1.5)*spur));
+  let bank=dot(across,C.sun.xz)*(noise(rib+across*.65)-noise(rib-across*.65));
+  let shade=sat(.28+.85*draw+.63*bank+.29*spur+.22*ridge);
+  let tone=vec3f(.018,.044,.069)+C.beam.rgb*(.041+.029*plain)*shade;
+  let eroded=abs(.49-noise(rib*2.9+vec2f(spur,.27*bank)));
+  let relief=1.+.06*(profile.w-.5)*(1.-foot)+.13*spur+.067*(eroded-.27);
+  let amount=sat((.075+(.151+.084*elevation)*k)*relief*(1.-.09*foot)*(1.-.21*plain));
   let rock=mix(mist,tone,amount);
   land=mix(land,rock,smoothstep(-edge,edge,below));
  }
@@ -149,13 +157,25 @@ fn carSun(p:vec3f)->vec3f{
  let local=(C.sl*vec4f(p-C.body.xyz,0.)).xyz;
  return local*vec3f(16.,16.,625.)+vec3f(0.,0.,.5);
 }
+// At 16 m per texel the illumination lookup spans the entire stage.
+// The actual receiver stays in place when the camera or near atlas moves.
+@group(0) @binding(56) var mountain:texture_2d_array<f32>;
+@group(0) @binding(57) var talusMap:texture_2d_array<f32>;
+fn highland(xz:vec2f,layer:i32)->vec4f{
+ let uv=(xz+vec2f(5632.,1536.))/16.;
+ return textureSampleLevel(mountain,sm,clamp(uv,vec2f(.5),vec2f(463.5,815.5))/vec2f(464.,816.),layer,0.);
+}
+fn ridgeLight(p:vec3f)->f32{
+ let h=highland(p.xz,0);
+ return select(select(h.x,h.y,C.sun.x<0.),h.z,C.sun.y>.7);
+}
 fn sunVisibility(p:vec3f,n:vec3f,count:i32)->f32{
  let nd=sat(dot(n,C.sun.xyz));
  let bias=C.tune.w*(.72-.46*nd);
  let c=C.sl*vec4f(p+n*bias*144.,1.);
  let d=abs(c.xy-C.sunOffset.xy);
  let dist=max(d.x,d.y);
- let direct=cloudVisibility(p);
+ let direct=cloudVisibility(p)*ridgeLight(p);
  if(dist>=.996||c.z<=0.||c.z>=1.){return direct;}
  let uv=c.xy*vec2f(.5,-.5)+.5+C.tune.yz;
  let z=c.z-bias*.0112;
@@ -218,8 +238,11 @@ fn fog(c:vec3f,d:f32,dir:vec3f)->vec3f{
  // Keep ridges above the driver crisp. Valleys below the road have
  // a longer path through dense air and lose red contrast first.
  let colour=mix(vec3f(.28,.395,.545),vec3f(.405,.358,.373),warm);
- let mist=mix(colour,C.beam.rgb*.58,.54*along);
- let extinction=d*C.met.z*(.000228+.00022*valley+.00008*warm);
+ let upland=smoothstep(3280.,3920.,C.eye.y);
+ let far=smoothstep(560.,3800.,d)*upland*(1.-.65*warm);
+ let basin=mix(colour,vec3f(.06,.105,.168),far);
+ let mist=mix(basin,C.beam.rgb*.58,along*(.54-.31*far));
+ let extinction=d*C.met.z*(.000214+.00014*valley+.00008*warm);
  let base=mix(c,mist,1.-exp(-extinction*vec3f(.84,1.,1.24)));
  return mix(base,mist,smoothstep(3120.,4930.,d));
 }
@@ -726,6 +749,80 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
    *min(1.,2.*width/footprint)*(1.-smoothstep(.07,.29,foot));
  return vec2f(coverage,coverage*(.55+.6*fract(b*23.14)));
 }
+// Talus relief is integrated over the projected footprint in metres.
+// Rotate the decoded gradient back to world axes as well as the coordinates.
+fn debris(p:vec2f,span:f32,repeatMetres:f32,angle:f32)->vec4f{
+ let st=rot(p,angle)/repeatMetres;
+ let level=clamp(log2(max(1.,span*352./repeatMetres)),0.,9.);
+ let fragment=textureSampleLevel(talusMap,sm,st,0,level);
+ return vec4f(rot(fragment.xy*2.-1.,-angle),fragment.b-.5,fragment.a);
+}
+struct MountainBed{colour:vec3f,normal:vec3f,ao:f32}
+fn alpineBed(p:vec3f,up:vec3f,geom:vec3f,span:f32,roadDist:f32,m:vec4f)->MountainBed{
+ let terrain=highland(p.xz,1);
+ let fall=(terrain.xy-.5)*3.;
+ let grade=length(fall);
+ let aspect=fall*inverseSqrt(.005+dot(fall,fall));
+ let convex=dot(terrain.zw-vec2f(.5),vec2f(.31,.166));
+ let hollow=1.-smoothstep(-.112,.017,convex);
+ let spur=smoothstep(.014,.155,convex);
+ // Warp the contours at two unrelated wavelengths. The slope is a vector
+ // field, so sample along it instead of rotating absolute coordinates.
+ let watershed=vec2f(noise(p.xz*.0049),noise(rot(p.xz,1.15)*.0071))-.5;
+ let water=p.xz+watershed*57.;
+ let fold=rot(water,.67);
+ let belt=noise(fold*.015+vec2f(.013,-.004)*p.y);
+ let gutter=rot(water*.05+vec2f(.48*belt,.24*belt),.93);
+ let along=rot(aspect,.93)*.92;
+ let rill=.46*noise(gutter)+.27*(noise(gutter-along)+noise(gutter+along));
+ let face=.63*grade+.37*length(up.xz)/max(.32,up.y);
+ let steep=smoothstep(.46,.93,face+.19*(rill-.5));
+ let dry=sat(.48+.29*aspect.y+.36*watershed.x+.27*(belt-.5)-.24*hollow);
+ // On steep walls ease horizontal foreshortening using height as a
+ // second axis. Project granite joints independently of the flow field.
+ let plate=vec2f(.81*p.x+.58*p.z+.41*p.y,.81*p.z-.58*p.x-.63*p.y);
+ let apron=p.xz+watershed*8.+vec2f(.28,-.33)*belt;
+ let crags=debris(plate+watershed*23.,span,182.,.385);
+ let rubble=debris(apron,span,41.7,-1.16);
+ let gravel=debris(p.xz+vec2f(.11,-.1)*rill,span,7.65,2.31);
+ let freckles=mix(noise(rot(p.xz,.83)*1.69),.5,smoothstep(.19,.89,span));
+ let grains=mix(noise(plate*.38),.5,smoothstep(1.5,4.5,span));
+ let veins=debris(rot(p.xz,1.023)*vec2f(1.,2.2)+watershed*51.,span*1.65,423.,.08);
+ let broken=crags.z*.44+rubble.z*.53+gravel.z*.62+(grains-.5)*.34+(freckles-.5)*.38+.29*veins.z;
+ let wash=(belt-.5)*.6+(rill-.5)*.92+.23*watershed.y;
+ let wind=wash+broken;
+ let high=smoothstep(3975.,4230.,p.y+wind*112.);
+ let cliffs=smoothstep(.29,.83,.98*steep+.57*spur+.27*high+.41*wind+.34*crags.z);
+ let blocks=smoothstep(.23,.78,.37+.43*cliffs+.45*high+.21*spur+.67*wind);
+ let verge=smoothstep(6.,16.,roadDist+2.*wind);
+ let roots=pressureAt(p.xz);
+ let pasture=noise(p.xz*.047);
+ let tussock=noise(p.xz*.235+pasture);
+ let sward=smoothstep(.32,.59,.62*pasture+.38*tussock+.57*broken);
+ let grass=sward*(1.-smoothstep(3690.,4115.,p.y+215.*(.52-pasture)))*(1.-steep);
+ let plants=smoothstep(.31,.74,.65+.28*hollow-.64*steep-.61*high-.26*dry-.28*spur+wind);
+ let turf=max(plants*verge*(1.-.71*blocks),grass*(.48+.46*verge))*smoothstep(5.65,7.9,roadDist)*(1.-roots.y);
+ let cut=1.-smoothstep(6.2,13.,roadDist);
+ let fines=mix(vec3f(.48,.354,.315),vec3f(.693,.566,.49),sat(.43+.29*belt+.28*rill+broken));
+ let iron=mix(vec3f(.372,.279,.254),vec3f(.592,.479,.419),sat(.31+.39*rill+.39*crags.z+.36*rubble.z));
+ let lichen=mix(vec3f(.318,.332,.196),vec3f(.573,.504,.337),sat(.08+.76*dry+.16*rill+broken));
+ let mineral=mix(fines,iron,sat(.13+.46*cliffs+.67*blocks-.23*cut));
+ var tone=mix(mineral,lichen,turf);
+ let ice=smoothstep(3960.,4160.,p.y)*smoothstep(.42,.93,-aspect.y)*hollow*(1.-steep);
+ let snow=smoothstep(.69,.91,ice+.29*wind+.19*broken)*(1.-cut);
+ tone=mix(tone,vec3f(.92,.945,.963),snow);
+ let near=1.-smoothstep(.034,.33,span);
+ let chips=.52*gravel.z+.46*rubble.z+.41*crags.z+.21*veins.z+.11*(m.a-.5)*near+.12*(freckles-.5);
+ tone*=1.+chips*(.87+.61*blocks)+.052*(grains-.5);
+ let seams=.39+.75*blocks+.47*cliffs;
+ let slope=crags.xy*(.32+cliffs*.97)+rubble.xy*(.53+.72*blocks)+gravel.xy*(.58+.27*blocks)+veins.xy*(.12+.43*cliffs);
+ let tooth=(slope*(1.-.42*turf)+(m.gb-.5)*near*.98)*(1.-.73*snow);
+ let n=normalize(mix(up,geom,.25+.42*cut)+vec3f(tooth.x,0.,tooth.y));
+ let occ=seams*((1.-crags.a)*.53+(1.-rubble.a)*.72+(1.-gravel.a)*.88);
+ let seal=1.-.42*roots.y-.09*roots.x;
+ let ao=highland(p.xz,0).a*seal*max(.27,1.-occ)*(1.-.09*turf);
+ return MountainBed(tone,n,ao);
+}
 @fragment fn shade(v:V)->@location(0)vec4f{
  let p=v.p;let delta=p-C.eye.xyz;let dist=length(delta);let ray=delta/dist;
  let kind=i32(round(v.a.w));var n=normalize(v.n);let L=C.sun.xyz;
@@ -751,99 +848,120 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
   // Attenuate detail smaller than the projected footprint, including
   // grazing-angle pixels that can cover many metres of hillside.
   let span=max(length(dx),length(dy));
-  let coarse=mix(noise(plane*.087),.5,smoothstep(4.,14.,span));
-  let fine=mix(noise(plane*.94),.5,smoothstep(.36,1.54,span));
-  // Two oblique projections give outcrops a broken, irregular grain even
-  // on steep banks. Do not use elevation alone for the granite layers.
-  let land=vec2f(dot(p,vec3f(.83,.38,.56)),dot(p,vec3f(-.54,.63,.82)));
-  let basin=noise(land*.0072);
-  let warm=noise(land*.021+basin*.93);
-  let tree=smoothstep(3370.,3660.,p.y+104.*(warm-.5));
-  let slope=1.-smoothstep(.59,.955,n.y);
-  let band=noise(land*vec2f(.049,.096)+coarse*.47+warm*1.6);
-  let ridge=noise(plane*.016+vec2f(warm*.65,v.a.y)+band*.12);
-  let stripe=noise(land*vec2f(.24,.39)+1.3*ridge+.48*coarse);
-  let stratum=mix(stripe,.5,smoothstep(2.,6.7,span));
-  let crag=smoothstep(.34,.765,.46*ridge+.33*band+.21*coarse);
-  let scree=smoothstep(.32,.76,.44*coarse+.24*stratum+.32*warm);
-  let stoneWeight=sat(.83*tree+slope*.85);
-  // Fold the terrain normals at metre scales and keep the silhouette of
-  // the DEM. Joint shadows break up into talus instead of outlining cells.
-  let fade=smoothstep(.96,3.6,span);
-  let cuts=mix(noise(plane*.38+vec2f(band+.33*coarse,.64*stratum)),.5,fade);
-  let chip=mix(cuts,fine,detailFade*.58);
-  let facet=smoothstep(.22,.73,.48*chip+.31*stratum+.21*coarse);
-  let j=vec3f(.48*(facet-.5)+.26*(coarse-.5),0.,.49*(chip-.5)+.34*(band-.5));
-  let field=stoneWeight*(.21+.79*scree)*smoothstep(5.75,9.,v.a.x);
-  let screeLight=talusRelief(p.xz,.87,span,field)+talusRelief(p.xz+vec2f(19.,41.),4.51,span,.26+field*.62);
-  let split=vec2f(noise(p.xz*.223+vec2f(.36*ridge,.17*coarse)),noise(p.xz*.311+band));
-  let slopeCrack=(split-.5)*stoneWeight*(1.-smoothstep(1.4,4.2,span));
-  let fracture=screeLight.xy+.36*slopeCrack;
-  n=normalize(mix(n,geom,.24+.26*slope)+vec3f(fracture.x,0.,fracture.y)+j*(.19+stoneWeight*(.31+.37*crag))
-    +vec3f(m.g-.5,0.,m.b-.5)*(.87+.51*stoneWeight));
-  var stone=mix(vec3f(.327,.233,.187),vec3f(.626,.466,.368),.21*v.a.z+.27*m.w+.52*scree);
-  stone=mix(stone,vec3f(.335,.315,.297),.47*warm);
-  stone=mix(stone,vec3f(.572,.432,.364),crag*.61)*(.78+.26*stratum+.18*coarse);
-  // Residual snow collects in sheltered, north-facing hollows.
-  let hollow=smoothstep(.36,.74,.58*basin+.26*band+.16*stratum);
-  let snow=smoothstep(4060.,4350.,p.y+57.*fine)*hollow*smoothstep(.12,.48,-n.z)*smoothstep(.69,.88,n.y);
-  let cliff=smoothstep(.39,.85,crag*.48+facet*.31+scree*.26)*tree;
-  let joint=(1.-fade)*(1.-smoothstep(.015,.104,abs(cuts-.45)))*smoothstep(.22,.75,stratum);
-  stone*=(1.-joint*.24)*(.81+.27*facet+.12*band);
+  let forestEdge=noise(p.xz*.013)+.42*(noise(p.xz*.048)-.5);
+  let altitude=p.y+114.*(forestEdge-.5);
+  let alpine=smoothstep(3380.,3630.,altitude)*smoothstep(5.52,7.13,v.a.x);
+  let up=n;
+  if(alpine<1.){
+   let coarse=mix(noise(plane*.087),.5,smoothstep(4.,14.,span));
+   let fine=mix(noise(plane*.94),.5,smoothstep(.36,1.54,span));
+   // Two oblique projections give outcrops a broken, irregular grain even
+   // on steep banks. Do not use elevation alone for the granite layers.
+   let land=vec2f(dot(p,vec3f(.83,.38,.56)),dot(p,vec3f(-.54,.63,.82)));
+   let basin=noise(land*.0072);
+   let warm=noise(land*.021+basin*.93);
+   let tree=smoothstep(3370.,3660.,p.y+104.*(warm-.5));
+   let slope=1.-smoothstep(.59,.955,n.y);
+   let band=noise(land*vec2f(.049,.096)+coarse*.47+warm*1.6);
+   let ridge=noise(plane*.016+vec2f(warm*.65,v.a.y)+band*.12);
+   let stripe=noise(land*vec2f(.24,.39)+1.3*ridge+.48*coarse);
+   let stratum=mix(stripe,.5,smoothstep(2.,6.7,span));
+   let crag=smoothstep(.34,.765,.46*ridge+.33*band+.21*coarse);
+   let scree=smoothstep(.32,.76,.44*coarse+.24*stratum+.32*warm);
+   let stoneWeight=sat(.83*tree+slope*.85);
+   // Fold the terrain normals at metre scales and keep the silhouette of
+   // the DEM. Joint shadows break up into talus instead of outlining cells.
+   let fade=smoothstep(.96,3.6,span);
+   let cuts=mix(noise(plane*.38+vec2f(band+.33*coarse,.64*stratum)),.5,fade);
+   let chip=mix(cuts,fine,detailFade*.58);
+   let facet=smoothstep(.22,.73,.48*chip+.31*stratum+.21*coarse);
+   let j=vec3f(.48*(facet-.5)+.26*(coarse-.5),0.,.49*(chip-.5)+.34*(band-.5));
+   let field=stoneWeight*(.21+.79*scree)*smoothstep(5.75,9.,v.a.x);
+   let screeLight=talusRelief(p.xz,.87,span,field)+talusRelief(p.xz+vec2f(19.,41.),4.51,span,.26+field*.62);
+   let split=vec2f(noise(p.xz*.223+vec2f(.36*ridge,.17*coarse)),noise(p.xz*.311+band));
+   let slopeCrack=(split-.5)*stoneWeight*(1.-smoothstep(1.4,4.2,span));
+   let fracture=screeLight.xy+.36*slopeCrack;
+   n=normalize(mix(n,geom,.24+.26*slope)+vec3f(fracture.x,0.,fracture.y)+j*(.19+stoneWeight*(.31+.37*crag))
+     +vec3f(m.g-.5,0.,m.b-.5)*(.87+.51*stoneWeight));
+   var stone=mix(vec3f(.327,.233,.187),vec3f(.626,.466,.368),.21*v.a.z+.27*m.w+.52*scree);
+   stone=mix(stone,vec3f(.335,.315,.297),.47*warm);
+   stone=mix(stone,vec3f(.572,.432,.364),crag*.61)*(.78+.26*stratum+.18*coarse);
+   // Residual snow collects in sheltered, north-facing hollows.
+   let hollow=smoothstep(.36,.74,.58*basin+.26*band+.16*stratum);
+   let snow=smoothstep(4060.,4350.,p.y+57.*fine)*hollow*smoothstep(.12,.48,-n.z)*smoothstep(.69,.88,n.y);
+   let cliff=smoothstep(.39,.85,crag*.48+facet*.31+scree*.26)*tree;
+   let joint=(1.-fade)*(1.-smoothstep(.015,.104,abs(cuts-.45)))*smoothstep(.22,.75,stratum);
+   stone*=(1.-joint*.24)*(.81+.27*facet+.12*band);
 
-  // This is the ground below the plants at every distance. Light and
-  // water change the mineral exposure and humus, never paint in grass.
-  let grade=dot(geom.xz,geom.xz)/max(.001,geom.y*geom.y);
-  let site=growthAt(p.xz,p.y,v.a.x,grade);
-  let runout=smoothstep(5.45,7.7,v.a.x+.64*(fine-.5));
-  let roots=site.roots*runout;
-  let cover=site.density*runout;
-  let duff=sat(.84*roots+.39*cover+.11*site.moisture*runout);
-  let bed=smoothstep(.25,.69,.36*coarse+.44*v.a.y+.2*facet);
-  let outcrop=sat(.71*slope+.32*cliff+.48*tree+.46*smoothstep(3630.,4090.,p.y)
-                 +.28*bed-.18-.44*duff)*runout;
-  let exposed=1.-duff*.77;
-  let mineral=weatheredSoil(p.xz,ray,geom,span,.006+.014*exposed);
-  let fragments=talusRelief(p.xz+vec2f(5.16,8.83),11.17,span,exposed);
-  let colour=sat(.28*warm+.22*bed+.32*fine+.18*site.dry);
-  let ochre=mix(vec3f(.293,.202,.144),vec3f(.511,.382,.255),colour);
-  let quartz=smoothstep(.55,.86,mineral.a+.28*(mineral.r-.51));
-  let sand=mix(ochre,vec3f(.61,.54,.44),quartz*(.54+.21*bed));
-  let humus=mix(vec3f(.188,.115,.069),vec3f(.331,.221,.14),.63*fine+.37*band);
-  let floorTone=mix(sand,humus,duff*(1.-.63*quartz))*(1.-.17*site.moisture);
-  let chipRelief=(.44+.72*exposed)*(mineral.gb-.5)+fragments.xy;
-  n=normalize(n+vec3f(chipRelief.x,0.,chipRelief.y)*(1.-.86*outcrop));
-  base=mix(floorTone*(.59+.48*mineral.a+.25*mineral.r+.51*fragments.z),stone,outcrop);
-  base*=.69+.22*m.a+.17*fine+.051*crag+.44*screeLight.z+.16*slopeCrack.y;
-  if(roots>.001&&span<.049){
-   let needles=pineLitter(p.xz*6.3,span*6.3)
-                +pineLitter(vec2f(.8*p.x+.6*p.z,.8*p.z-.6*p.x)*9.1+4.37,span*9.1);
-   let litter=roots*sat(needles.x);
-   let rust=mix(vec3f(.31,.194,.09),vec3f(.61,.415,.211),sat(needles.y));
-   base=mix(base,rust,litter);
+   // This is the ground below the plants at every distance. Light and
+   // water change the mineral exposure and humus, never paint in grass.
+   let grade=dot(geom.xz,geom.xz)/max(.001,geom.y*geom.y);
+   let site=growthAt(p.xz,p.y,v.a.x,grade);
+   let runout=smoothstep(5.45,7.7,v.a.x+.64*(fine-.5));
+   let roots=site.roots*runout;
+   let cover=site.density*runout;
+   let duff=sat(.84*roots+.39*cover+.11*site.moisture*runout);
+   let bed=smoothstep(.25,.69,.36*coarse+.44*v.a.y+.2*facet);
+   let outcrop=sat(.71*slope+.32*cliff+.48*tree+.46*smoothstep(3630.,4090.,p.y)
+                  +.28*bed-.18-.44*duff)*runout;
+   let exposed=1.-duff*.77;
+   let mineral=weatheredSoil(p.xz,ray,geom,span,.006+.014*exposed);
+   let fragments=talusRelief(p.xz+vec2f(5.16,8.83),11.17,span,exposed);
+   let colour=sat(.28*warm+.22*bed+.32*fine+.18*site.dry);
+   let ochre=mix(vec3f(.293,.202,.144),vec3f(.511,.382,.255),colour);
+   let quartz=smoothstep(.55,.86,mineral.a+.28*(mineral.r-.51));
+   let sand=mix(ochre,vec3f(.61,.54,.44),quartz*(.54+.21*bed));
+   let humus=mix(vec3f(.188,.115,.069),vec3f(.331,.221,.14),.63*fine+.37*band);
+   let floorTone=mix(sand,humus,duff*(1.-.63*quartz))*(1.-.17*site.moisture);
+   let chipRelief=(.44+.72*exposed)*(mineral.gb-.5)+fragments.xy;
+   n=normalize(n+vec3f(chipRelief.x,0.,chipRelief.y)*(1.-.86*outcrop));
+   base=mix(floorTone*(.59+.48*mineral.a+.25*mineral.r+.51*fragments.z),stone,outcrop);
+   base*=.69+.22*m.a+.17*fine+.051*crag+.44*screeLight.z+.16*slopeCrack.y;
+   if(roots>.001&&span<.049){
+    let needles=pineLitter(p.xz*6.3,span*6.3)
+                 +pineLitter(vec2f(.8*p.x+.6*p.z,.8*p.z-.6*p.x)*9.1+4.37,span*9.1);
+    let litter=roots*sat(needles.x);
+    let rust=mix(vec3f(.31,.194,.09),vec3f(.61,.415,.211),sat(needles.y));
+    base=mix(base,rust,litter);
+   }
+   base=mix(base,vec3f(.947,.951,.94),snow);
+   ao=(.79+.16*v.a.y+.1*mineral.r)*(1.-.29*cover-.35*roots);
+   if(minerals){
+    // Exposed granite breaks up along joint sets. The channels between
+    // outcrops accumulate finer, warmer material and shelter short grass.
+    let deposit=noise(land*.13+vec2f(warm,coarse)*.57);
+    let jointSet=noise(land*vec2f(.084,.236)+vec2f(basin,.34*band)+.18*deposit);
+    let breaks=.53*deposit+.31*jointSet+.16*chip;
+    let granite=stoneWeight*smoothstep(.26,.76,breaks)*smoothstep(5.1,8.6,v.a.x);
+    let fan=(1.-granite)*tree*(1.-slope)*smoothstep(.28,.63,band+.2*(deposit-.5));
+    let blade=smoothstep(.18,.86,.44*band+.56*bed);
+    base*=mix(vec3f(1.),vec3f(.77,.87,.97),granite*.76);
+    base=mix(base,vec3f(.474,.375,.221)*(.62+.41*coarse+.37*fine),fan*blade*.58*(1.-snow));
+    let scale=1.-smoothstep(.52,2.2,span);
+    let soilRock=scale*granite*(1.-snow);
+    let cleft=jointSet-.48+.17*(chip-.5);
+    let crack=1.-smoothstep(.013,.07+.061*span,abs(cleft));
+    let bank=vec3f(.38,.0,-.84)*sign(cleft)*crack;
+    let plates=talusRelief(land*.86+vec2f(2.1,18.2),1.72,span,granite);
+    n=normalize(n+bank*soilRock+vec3f(plates.x,0.,plates.y));
+    ao*=1.-.29*crack*soilRock;
+    base*=1.+plates.z*.52+(.68*breaks-.36)*soilRock;
+   }
+   // The forest extends into the drainages beyond the last crown LOD.
+   let topo=highland(p.xz,1);
+   let shelter=1.-smoothstep(.28,.59,topo.w);
+   let rim=altitude-82.*shelter-25.*(1.-slope);
+   let woodland=smoothstep(196.,420.,dist)*(1.-smoothstep(3450.,3638.,rim-49.*shelter));
+   let pine=woodland*smoothstep(9.,23.,v.a.x)*(1.-smoothstep(.39,.86,slope))*smoothstep(.022,.32,forestEdge+.11*shelter);
+   let wood=mix(vec3f(.089,.122,.123),vec3f(.222,.232,.169),coarse);
+   base=mix(base,wood*(.72+.58*stratum),pine);
+   ao*=1.-.28*pine;
   }
-  base=mix(base,vec3f(.947,.951,.94),snow);
-  ao=(.79+.16*v.a.y+.1*mineral.r)*(1.-.29*cover-.35*roots);
-  if(minerals){
-   // Exposed granite breaks up along joint sets. The channels between
-   // outcrops accumulate finer, warmer material and shelter short grass.
-   let deposit=noise(land*.13+vec2f(warm,coarse)*.57);
-   let jointSet=noise(land*vec2f(.084,.236)+vec2f(basin,.34*band)+.18*deposit);
-   let breaks=.53*deposit+.31*jointSet+.16*chip;
-   let granite=stoneWeight*smoothstep(.26,.76,breaks)*smoothstep(5.1,8.6,v.a.x);
-   let fan=(1.-granite)*tree*(1.-slope)*smoothstep(.28,.63,band+.2*(deposit-.5));
-   let blade=smoothstep(.18,.86,.44*band+.56*bed);
-   base*=mix(vec3f(1.),vec3f(.77,.87,.97),granite*.76);
-   base=mix(base,vec3f(.474,.375,.221)*(.62+.41*coarse+.37*fine),fan*blade*.58*(1.-snow));
-   let scale=1.-smoothstep(.52,2.2,span);
-   let soilRock=scale*granite*(1.-snow);
-   let cleft=jointSet-.48+.17*(chip-.5);
-   let crack=1.-smoothstep(.013,.07+.061*span,abs(cleft));
-   let bank=vec3f(.38,.0,-.84)*sign(cleft)*crack;
-   let plates=talusRelief(land*.86+vec2f(2.1,18.2),1.72,span,granite);
-   n=normalize(n+bank*soilRock+vec3f(plates.x,0.,plates.y));
-   ao*=1.-.29*crack*soilRock;
-   base*=1.+plates.z*.52+(.68*breaks-.36)*soilRock;
+  if(alpine>0.){
+   let bed=alpineBed(p,up,geom,span,v.a.x,m);
+   base=mix(base,bed.colour,alpine);
+   n=normalize(mix(n,bed.normal,alpine));
+   ao=mix(ao,bed.ao,alpine);
   }
  }else if(kind==1){
   let uv=v.a.xy+vec2f(0.,roadOrigin());
@@ -1220,13 +1338,29 @@ fn pineLitter(uv:vec2f,foot:f32)->vec2f{
   ao=(1.-.83*exp(-contact*contact*1.74))*(1.-.976*tyre)*(.74+.39*stone.r)*mix(1.,bed.z,near);
   if(minerals){ao*=1.-facetOcclusion*(.37-.19*hardpan);}
  }else if(kind==8){
-  let facet=noise(plane*2.4);
-  let vein=noise(vec2f(dot(plane,vec2f(.74,-.62))*.64,p.y*5.2+facet*.67));
-  let fleck=noise(plane*16.+vein);
-  let seam=smoothstep(.36,.71,facet)*(1.-smoothstep(.014,.084,abs(vein-.42)));
-  base*=.408+.46*m.w+.28*facet+.19*vein+.19*fleck-.24*seam;
-  n=normalize(n+vec3f(m.g+.34*vein-.67,0.,m.b+.38*fleck-.69)*.87);
-  ao=.56+.44*sat(n.y+.29);
+  let span=max(length(dx),length(dy));
+  // Project along the dominant face. Projecting all sides onto XZ
+  // stretches mineral streaks into vertical stripes on a steep joint.
+  let an=abs(n);
+  let xFace=an.x>max(an.y,an.z);
+  let zFace=!xFace&&an.z>an.y;
+  let u=select(vec3f(1.,0.,0.),vec3f(0.,0.,1.),xFace);
+  let vAxis=select(vec3f(0.,0.,1.),vec3f(0.,1.,0.),xFace||zFace);
+  let uvRock=vec2f(dot(p,u),dot(p,vAxis));
+  let rough=debris(uvRock,span,5.36,.47);
+  let slab=debris(uvRock,span,33.4,-.19);
+  let crush=debris(uvRock,span,1.67,1.36);
+  let flank=smoothstep(3390.,3770.,p.y);
+  let varnish=mix(noise(uvRock*.82+.36*slab.z),.5,smoothstep(.68,2.,span));
+  let facet=mix(noise(uvRock*2.4),.5,smoothstep(.14,.55,span));
+  let vein=mix(noise(vec2f(dot(uvRock,vec2f(.74,-.62))*.64,p.y*3.5+facet*.67)),.5,smoothstep(.13,.59,span));
+  let seam=smoothstep(.36,.71,facet)*(1.-smoothstep(.014,.084,abs(vein-.42)))*(1.-smoothstep(.05,.26,span));
+  let iron=vec3f(1.,.925,.908)*(.85+.24*varnish+.27*slab.z);
+  base*=mix(vec3f(1.),iron,flank);
+  base*=1.04+.31*(facet-.5)+.18*(vein-.5)-.24*seam+.32*rough.z+.44*crush.z;
+  let relief=.34*rough.xy+.31*slab.xy+.38*crush.xy;
+  n=normalize(n+relief.x*u+relief.y*vAxis);
+  ao=(.48+.52*sat(n.y+.28))*(.36+.64*rough.a)*(.34+.66*slab.a)*(.58+.42*crush.a);
  }else if(kind==3||kind==4||kind==5){
   if(kind==4){
     let reflection=reflect(ray,n);

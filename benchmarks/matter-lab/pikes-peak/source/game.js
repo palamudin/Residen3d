@@ -355,7 +355,7 @@
  };
  $('exportRun').onclick=()=>{
    const url=URL.createObjectURL(new Blob([pace.csv()],{type:'text/csv'})),a=document.createElement('a');
-   a.href=url;a.download='Pikes-Peak-16-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+   a.href=url;a.download='Pikes-Peak-17-'+Date.now()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
  };
  // Menu changes are event-driven. Driving frames never build tables or charts.
  const menuTabs=['tabDrive','tabSetup','tabGraphics','tele','tabTelemetry'];
@@ -704,6 +704,12 @@
     e.preventDefault();if(!e.repeat)flight(!cam.drone);return
    }
    if(cam.drone&&!e.ctrlKey){
+    if(/^Digit[456]$/.test(e.code)){
+     e.preventDefault();if(e.repeat)return;
+     controlsOff();lookX=lookY=guideUntil=0;
+     overlook(cam.drone,+e.code.slice(-1)-4);
+     redraw=true;flightUI();return
+    }
     if(/^Digit[123]$/.test(e.code)){
      e.preventDefault();if(e.repeat)return;
      const d=cam.drone;

@@ -199,7 +199,7 @@ function drivePacing(){
  const scores={};
  function compare(a,publish=false){
   const s=a.settings;
-  let key='peak-ab-16',saved=false;
+  let key='peak-ab-17',saved=false;
   try{
    key+=':'+location.pathname;
    const prior=JSON.parse(sessionStorage.getItem(key));

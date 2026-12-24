@@ -311,7 +311,7 @@ async function makePines(d,module,bindings,groups){
  }
  function link(){
   if(!transforms)return;
-  const entries=[0,1,2,6,7,12,28].map(binding=>({binding,resource:bindings[binding]}));
+  const entries=[0,1,2,6,7,12,28,56].map(binding=>({binding,resource:bindings[binding]}));
   entries.push(...resources,{binding:36,resource:{buffer:transforms}});
   group=d.createBindGroup({layout:pip.getBindGroupLayout(0),entries})
  }

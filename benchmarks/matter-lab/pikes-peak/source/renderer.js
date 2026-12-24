@@ -33,6 +33,18 @@ function initDrone(car,cam,gravel,time){
  return {eye,aim,fov:60,yaw:Math.atan2(aim[0],-aim[2]),pitch:Math.asin(aim[1]),
   velocity:[0,0,0],turn:[0,0],lock:false,back:false}
 }
+// Fixed world viewpoints change the gimbal alone. The player keeps both
+// camera marks, the vehicle state and the selected surface and sunlight.
+function overlook(dr,index){
+ const [x,y,z,aim,fov]=[
+  [-2714,ground(-2714,6173)+5,6173,at(road(12897),0,4),42],
+  [-2778,ground(-2778,6204)+24,6204,at(road(12894),0,24),47],
+  [...at(road(13160),-38,0).map((a,i)=>i===1?road(13160).p[1]+185:a),at(road(13070),0,20),60]
+ ][index];
+ dr.eye=[x,y,z];dr.aim=Vnorm(Vsub(aim,dr.eye));
+ dr.yaw=Math.atan2(dr.aim[0],-dr.aim[2]);dr.pitch=Math.asin(dr.aim[1]);
+ dr.fov=fov;dr.velocity.fill(0);dr.turn.fill(0);dr.lock=false;dr.back=false;dr.shot=null
+}
 // Two marks live only for this flight. Lock changes the gimbal, never
 // the dolly path. Use the shorter arc across north and ease both ends.
 function markDrone(dr,index){
@@ -462,9 +474,152 @@ class Spray{
   }
  }
 }
+// World-space horizon cache. 16 m centres cover the 116 x 204 terrain
+// pages exactly. No dependence on eye position, quality or time of day.
+const peakSuns=[[.46,.52,-.74],[-.93,.24,-.32],[.55,.85,.27]];
+function mountainField(){
+ const w=464,h=816,n=w*h,heights=new Float32Array(n),data=new Uint8Array(n*8);
+ const far=[1000,0];
+ for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++)
+  heights[k++]=ground(i*16-5624,j*16-1528,far);
+ // Layer 0 RGB: skyline visibility for each of the actual light directions.
+ // Track the greatest obstruction angle with a widening filter at distance.
+ // Bias the receiver up to leave near terrain and trees to the sun atlas.
+ for(let c=0;c<3;c++){
+  const [sx,sy,sz]=peakSuns[c],flat=Math.hypot(sx,sz),tan=sy/flat;
+  const steps=[48,64,86,112,144,185,236,300,380,480,600,750,940,1180,1490,1880,2370,3000,3800];
+  const du=[],dv=[],offset=[],cap=[],scale=[],fx=[],fz=[];
+  for(const r of steps){
+   const u=sx*r/(16*flat),v=sz*r/(16*flat),x=Math.floor(u),z=Math.floor(v);
+   du.push(x);dv.push(z);offset.push(x+z*w);cap.push(4.5+r*tan);scale.push(1/(3.5+.043*r));
+   fx.push(u-x);fz.push(v-z)
+  }
+  for(let z=0,k=0;z<h;z++)for(let x=0;x<w;x++,k++){
+   let shade=-1;
+   for(let l=0;l<steps.length;l++){
+    if(x+du[l]<0||x+du[l]>=w-1||z+dv[l]<0||z+dv[l]>=h-1)break;
+    const p=k+offset[l],a=heights[p],b=heights[p+w];
+    const y=lerp(a+(heights[p+1]-a)*fx[l],b+(heights[p+w+1]-b)*fx[l],fz[l]);
+    shade=Math.max(shade,(y-heights[k]-cap[l])*scale[l]);
+    if(shade>=1)break
+   }
+   data[k*4+c]=Math.round(255*(1-smooth(-1,1,shade)))
+  }
+ }
+ // Two scales of signed topographic position distinguish hollows,
+ // convex shoulders and larger divides. Match the same grid at borders.
+ for(let z=0,k=0;z<h;z++)for(let x=0;x<w;x++,k++){
+  const m=4*(n+k),y=heights[k];
+  let sky=0;
+  for(let l=0;l<2;l++){
+   const s=l===0?2:7,r=16*s;
+   const e=heights[k+Math.min(w-1-x,s)],b=heights[k-Math.min(x,s)];
+   const u=heights[k-w*Math.min(z,s)],v=heights[k+w*Math.min(h-1-z,s)];
+   const tpi=(4*y-e-b-u-v)/(4*r);
+   data[m+2+l]=Math.round(255*lim(.5+2.1*tpi));
+   if(l===0){
+    data[m]=Math.round(255*lim(.5+(b-e)/(6*r)));
+    data[m+1]=Math.round(255*lim(.5+(u-v)/(6*r)))
+   }
+   sky+=Math.max(0,-tpi)*(l===0?.87:1.23)
+  }
+  data[k*4+3]=Math.round(255*(1-.52*lim(sky)))
+ }
+ return {w,h,data}
+}
+
+// Periodic power diagram on a 512 px torus. The first two weighted distances
+// give each stone its irregular perimeter. Offset joint planes clip the top.
+function alpineTalus(){
+ const n=512*512,out=new Uint8Array(4*n),owner=new Uint16Array(n);
+ const d0=new Float32Array(n).fill(1e8),d1=new Float32Array(n).fill(1e8);
+ const height=new Float32Array(n),sites=[];
+ let seed=0x72bc41e9;
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+ const clip=x=>Math.max(0,Math.min(1,x));
+ function place(x,y,r){
+  x-=512*Math.floor(x/512);y-=512*Math.floor(y/512);
+  const id=sites.length,angle=rand()*6.283185;
+  const size=3.8+.49*r,planes=[];
+  for(let k=0;k<5;k++){
+   const a=angle+k*1.25664+rand()*.76,t=.17+rand()*.39;
+   planes.push(Math.cos(a)*t,Math.sin(a)*t,size*(.1+.29*rand()))
+  }
+  sites.push({x,y,size,planes,tiltX:rand()*.28-.14,tiltY:rand()*.28-.14,
+    lift:.16+.24*rand(),bevel:.55+.84*rand(),burial:clip(1.51*rand()-.085),
+    tone:.5+.52*(rand()-.5)+.15*(rand()-.5)});
+  const ix=Math.floor(x),iy=Math.floor(y);
+  for(let j=iy-28;j<=iy+28;j++){
+   const row=(j&511)<<9,d=(j-y)*(j-y)-r*r;
+   for(let i=ix-28;i<=ix+28;i++){
+    const p=row+(i&511),v=d+(i-x)*(i-x);
+    if(v<d0[p]){d1[p]=d0[p];d0[p]=v;owner[p]=id}
+    else if(v<d1[p])d1[p]=v
+   }
+  }
+ }
+ // Stratify the coarsest sites, then scatter smaller chips in broken trails.
+ for(let j=0;j<26;j++)for(let i=0;i<26;i++)
+  place((i+rand())*512/26,(j+rand())*512/26,2+10*rand()**2);
+ for(let i=0;i<465;i++)place(512*rand(),512*rand(),1+6*rand());
+ for(let i=0;i<46;i++){
+  const x=512*rand(),y=512*rand(),a=6.283185*rand();
+  for(let j=0;j<11;j++){
+   const d=(rand()-.5)*88;
+   place(x+d*Math.cos(a)+22*rand(),y+d*Math.sin(a)+22*rand(),1+4*rand())
+  }
+ }
+ for(let j=0,p=0;j<512;j++)for(let i=0;i<512;i++,p++){
+  const b=sites[owner[p]],x=i-b.x-512*Math.round((i-b.x)/512),y=j-b.y-512*Math.round((j-b.y)/512);
+  const f=b.planes;
+  let cap=x*b.tiltX+y*b.tiltY+.15*b.size;
+  for(let k=0;k<15;k+=3)cap=Math.min(cap,x*f[k]+y*f[k+1]+f[k+2]);
+  const edge=(d1[p]-d0[p])/(16+2.6*b.size);
+  const relief=Math.max(0,Math.min(b.size*b.lift+cap,edge*b.bevel));
+  const grain=rand()-.5,face=clip(cap/b.size+.42);
+  height[p]=relief*b.burial+.106*grain;
+  out[4*p+2]=Math.round(255*clip(.517+(b.tone-.5)*(.33+.78*b.burial)+.11*grain+.094*(face-.44)));
+ }
+ // Differentiate across the wrap and estimate ambient visibility from
+ // positive horizon angles at one and four pixel baselines.
+ for(let j=0,p=0;j<512;j++)for(let i=0;i<512;i++,p++){
+  const row=j<<9,h=height[p];
+  const l=height[row+((i-1)&511)],r=height[row+((i+1)&511)],t=height[(p-512)&262143],b=height[(p+512)&262143];
+  const x=(l-r)*.567,y=(t-b)*.567,s=127.5/Math.sqrt(1+x*x+y*y);
+  out[4*p]=Math.round(127.5+s*x);out[4*p+1]=Math.round(127.5+s*y);
+  const far=height[row+((i-4)&511)]+height[row+((i+4)&511)]+height[(p-2048)&262143]+height[(p+2048)&262143];
+  const shade=Math.max(0,.395*(l+r+t+b-4*h)+.158*(far-4*h));
+  out[4*p+3]=Math.round(255/(1+shade))
+ }
+ return out
+}
+
+// Start the two immutable lookups during shader and car preparation.
+// Reuse the exact terrain sampler and send both buffers once by ownership.
+async function prepareMountain(){
+ if(typeof Worker==='function'&&typeof worldWorkerSource==='string'){
+  let url,worker;
+  try{
+   const source=[worldWorkerSource,'\nconst peakSuns=',JSON.stringify(peakSuns),';\n',
+    mountainField.toString(),'\n',alpineTalus.toString(),
+    '\nonmessage=()=>{const t=mountainField();t.rock=alpineTalus();postMessage(t,[t.data.buffer,t.rock.buffer])}'];
+   url=URL.createObjectURL(new Blob(source,{type:'text/javascript'}));
+   worker=new Worker(url);
+   return await new Promise((resolve,reject)=>{
+    worker.onmessage=e=>resolve(e.data);
+    worker.onerror=e=>{e.preventDefault();reject(e.message)};
+    worker.postMessage(1)
+   })
+  }catch(e){console.warn('Building mountain lookups on this thread',e)}
+  finally{worker?.terminate();if(url)URL.revokeObjectURL(url)}
+ }
+ return {...mountainField(),rock:alpineTalus()}
+}
+
 async function makeRenderer(d,shader,assets,format,report,small=false){
  const q=d.queue,T=GPUTextureUsage,U=GPUBufferUsage;
  const clock=typeof makePassTimer==='function'?makePassTimer(d):null;
+ const mountainReady=prepareMountain();
  const fr=await createResidentTreeFrustum(assets.sim);
  const code=d.createShaderModule({code:shader.replace('// LOOKUP',roadLookupWGSL)});
  const check=await code.getCompilationInfo();
@@ -536,6 +691,11 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
  bindings[23]=canopy.createView();
  const irradiance=tex(32,4,'rgba16float');bindings[55]=irradiance.createView();
  bindings[22]=fractureMap.createView();bindings[28]=carMap.createView();
+ const {w:mw,h:mh,data:ridgePixels,rock}=await mountainReady;
+ const ridges=d.createTexture({size:[mw,mh,2],format:'rgba8unorm',usage:T.TEXTURE_BINDING|T.COPY_DST});
+ q.writeTexture({texture:ridges},ridgePixels,{bytesPerRow:mw*4,rowsPerImage:mh},[mw,mh,2]);
+ bindings[56]=ridges.createView({dimension:'2d-array'});
+ bindings[57]=pack(rock,512,512,1);
  const poses=road.damageTransforms;
  bindings[42]={buffer:create(poses.byteLength,U.STORAGE,poses)};
  const lastPose=new Map();
@@ -608,22 +768,22 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   make('fullscreen','skyFS',null,'back',[0,1,12]),
   make('shadowGeo',null,geo,'shadow',[0,42]),
   make('treeSilhouette','cutCrown',plant,'shadow',[0,2,29]),
-  make('geo','shade',geo,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,42,50,55]),
-  make('distantTree','shadeCrown',plant,'shade',[0,1,2,6,7,12,28,29,30]),
+  make('geo','shade',geo,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,42,50,55,56,57]),
+  make('distantTree','shadeCrown',plant,'shade',[0,1,2,6,7,12,28,29,30,56]),
   make('trail','dust',plant,'trail',[0]),
   make('fullscreen','finish',null,'post',[0,2,8,9,20,40]),
-  make('fineRoad','shade',null,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,50,55]),
+  make('fineRoad','shade',null,'shade',[0,1,2,4,5,6,7,12,13,14,15,22,23,28,50,55,56,57]),
   make('shadowCar',null,geo,'shadow',[0,1,2,5,13]),
-  make('chipsVS','chipsFS',null,'shade',[0,1,2,6,7,12,13,14,15,28]),relief,
-  kernel('seedWake',[0,16,17]),kernel('lightWake',[0,1,6,7,12,17,18,28]),
+  make('chipsVS','chipsFS',null,'shade',[0,1,2,6,7,12,13,14,15,28,56]),relief,
+  kernel('seedWake',[0,16,17]),kernel('lightWake',[0,1,6,7,12,17,18,28,56]),
   make('fullscreen','wakeFS',null,'wake',[0,1,2,9,11,19]),
-  make('cabinVS','cabinFS',geo,'shade',[0,1,2,5,6,7,12,13,15,21,22,23,28]),
+  make('cabinVS','cabinFS',geo,'shade',[0,1,2,5,6,7,12,13,15,21,22,23,28,56]),
   make('cabinVS','crackFS',geo,'trail',[0,1,2,5,13,22]),
   make('clearSun',null,null,'shadow',[]),kernel('clearWake',[17,18]),
-  make('probeVS','probeFS',plant,'shade',[0,1,2,6,7,12,28,29]),
-  make('botanyVS','grassFS',plant,'shade',[0,1,6,7,12,28]),
+  make('probeVS','probeFS',plant,'shade',[0,1,2,6,7,12,28,29,56]),
+  make('botanyVS','grassFS',plant,'shade',[0,1,6,7,12,28,56]),
   make('fullscreen','finish',null,'post',[0,2,8,9,20,40]),
-  make('grassVS','grassFS',{arrayStride:16,stepMode:'instance',attributes:[{shaderLocation:0,format:'uint32x4',offset:0}]},'shade',[0,1,6,7,12,28]),
+  make('grassVS','grassFS',{arrayStride:16,stepMode:'instance',attributes:[{shaderLocation:0,format:'uint32x4',offset:0}]},'shade',[0,1,6,7,12,28,56]),
   kernel('collectSprigs',[0,45,47,48,49,50]),kernel('sow',[0,44,46,47,48,50]),
   kernel('turnNursery',[52,54]),kernel('sowResident',[0,44,46,47,48,50,52,53,54]),
   make('fullscreen','integrateSky',null,'bake',[0,1,12,23])
@@ -835,7 +995,7 @@ async function makeRenderer(d,shader,assets,format,report,small=false){
   const altitude=cam.drone?Math.max(0,eye[1]-ground(eye[0],eye[2])):0;
   const near=lim((altitude-22)*.085,.085,34);
   const vp=lens(eye,aim,right,top,h/(angle*w),1/angle,false,near);
-  let L=Vnorm([[.46,.52,-.74],[-.93,.24,-.32],[.55,.85,.27]][cam.light]),warm=cam.light===1;
+  let L=Vnorm(peakSuns[cam.light]),warm=cam.light===1;
   const sr=Vnorm(cross3([0,1,0],L)),su=cross3(L,sr);
   // Driving shadows stay anchored to the vehicle. Looking
   // backwards, going in-car or orbiting does not invalidate the window.
