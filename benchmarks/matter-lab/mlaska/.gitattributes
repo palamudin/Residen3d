@@ -6,3 +6,5 @@
 *.jpg binary
 *.b64 -text
 Camp-Mlaska-12.html -text -diff
+Camp-Mlaska-12.1.html -text -diff
+Camp-Mlaska-12.1-Phone.html -text -diff

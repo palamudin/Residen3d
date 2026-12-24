@@ -5,7 +5,7 @@ w,h=256,192
 a=wgpu.gpu.request_adapter_sync()
 d=a.request_device_sync()
 print(a.info['device'])
-code=Path('soil.wgsl').read_text()+'\n@group(0) @binding(1) var tiles:texture_2d_array<f32>;\n'+Path('relief.wgsl').read_text()+'''
+code=Path('grade.wgsl').read_text()+Path('soil.wgsl').read_text()+'\n@group(0) @binding(1) var tiles:texture_2d_array<f32>;\n'+Path('relief.wgsl').read_text()+'''
 @vertex fn vs(@builtin(vertex_index)i:u32)->@builtin(position) vec4f{
  return vec4f(f32(i&1u)*4.-1.,f32(i>>1u)*4.-1.,0.,1.);
 }

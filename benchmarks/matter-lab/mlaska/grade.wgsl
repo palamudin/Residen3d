@@ -1,4 +1,5 @@
 
+const PHONE=false;
 fn neutralSdr(linear:vec3f)->vec3f {
   let rgb=max(vec3f(0.),linear);
   let l=dot(rgb,vec3f(.2126,.7152,.0722));

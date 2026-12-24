@@ -29,12 +29,13 @@ self.onmessage=e=>{
 js='/*\n'+read('ProcThreeTree-LICENSE.txt')+'\n*/\n'
 for k,v in [('worldJS',worker),('assets',assets),('workerJS',read('solver.js')),('wgsl',read('grade.wgsl')+''.join(read(x+'.wgsl') for x in ['soil','render','flora','wood','blade','shingle','bore','relief','chop','optics','cells','foam','water','atmosphere','distance','irradiance','visibility','post']))]:
  js+='const '+k+'='+json.dumps(v,ensure_ascii=True,separators=(',',':'))+';\n'
+js+=read('profile.js')+'\n'+read('phone-assets.js')+'\n'
 js+='const mlaskaClips='+json.dumps({p.stem:base64.b64encode(p.read_bytes()).decode() for p in sorted((root/'audio').glob('*.mp3'))})+';\n'+read('audio.js')+'\n'
 from sun import pack
 js+='/*\n'+read('vendor/relief/LICENSE-Resident.txt')+'\n*/\n'+pack()+read('spectrum.js')+'\n'+world+'\n'+read('frustum.js')+'\n'+read('matter-ground.js')+'\n'+read('engine.js')
 assert '</script' not in js
 page=read('shell.html').replace('/*APP*/',js)
-(root/'Camp-Mlaska-12.html').write_bytes(page.encode('utf-8'))
+(root/'Camp-Mlaska-12.1.html').write_bytes(page.encode('utf-8'))
 # The repository player streams the same gzipped bytes as the portable edition.
 start=page.index('const assets=')
 end=page.index(';',start)

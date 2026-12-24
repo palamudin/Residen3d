@@ -128,18 +128,19 @@ function terrain(x,z,d=shoreDist(x,z)){
 // radial offsets in blade.wgsl. Nearby roots progressively close the
 // remaining gaps, without painting black dots at overlapping tufts.
 function rootDensity(plants){
- const w=4096,h=2048,field=new Uint8Array(w*h)
+ const px=typeof ML_PHONE!=='undefined'&&ML_PHONE?32:64
+ const w=64*px,h=32*px,field=new Uint8Array(w*h)
  for(let i=0;i<plants.length;i+=8){
   const species=floor(plants[i+7])
   if(species>2)continue
-  const x=64*(plants[i]+32)-.5,z=64*(plants[i+2]+8)-.5
+  const x=px*(plants[i]+32)-.5,z=px*(plants[i+2]+8)-.5
   if(x<12||x>=w-12||z<12||z>=h-12)continue
   const size=plants[i+3],n=[5,3,1][species]
-  const radius=2.17+size*4.6+(species===1?.51:0)
+  const radius=(2.17+size*4.6+(species===1?.51:0))*px/64
   const alpha=(species===1?.39:.29)*(.61+.39*sat(plants[i+4]*5))
   for(let k=0;k<n;k++){
    const angle=plants[i+6]*6.283185+k*2.39996
-   const r=species===2?0:64*size*(.038+.053*k)
+   const r=species===2?0:px*size*(.038+.053*k)
    const a=x+r*cos(angle),b=z+r*sin(angle)
    for(let v=Math.ceil(b-radius);v<=b+radius;v++)for(let u=Math.ceil(a-radius);u<=a+radius;u++){
     const q=max(0,1-((u-a)**2+(v-b)**2)/(radius*radius))
@@ -184,8 +185,43 @@ function camera(eye,dir,fov,aspect,t,W,H,exposure=1,mirror=false){
  return new Float32Array([...vp,...eye,t,...R,aspect/f,...U,1/f,...F,+mirror,W,H,exposure,fov])
 }
 function scene(){
-let pts=[],indices=[],water=[],wi=[],leaves=[],grasses=[],rocks=Array.from({length:24},()=>[])
-const vert=(p,n,col,kind=0,uv=[0,0])=>{let i=pts.length/12;pts.push(...p,...n,...col,kind,...uv);return i}
+const phone=typeof ML_PHONE!=='undefined'&&ML_PHONE
+let pts=phone?new Float32Array(12*180000):[],vertexEnd=0
+// Avoid a second copy of each mobile stream during transfer. The estimates
+// are initial capacities. Extra instances can grow independently.
+function stream(size,Type=Float32Array){
+ if(!phone)return []
+ let data=new Type(size)
+ return {
+   length:0,
+   push(...a){
+     if(this.length+a.length>data.length){
+       const larger=new Type(data.length+Math.max(16384,a.length))
+       larger.set(data);data=larger
+     }
+     data.set(a,this.length);this.length+=a.length
+   },
+   view(){return data.subarray(0,this.length)}
+ }
+}
+const finish=(a,Type=Float32Array)=>phone?a.view():new Type(a)
+const indices=stream(612000,Uint32Array),water=stream(92000),wi=stream(132000,Uint32Array)
+const leaves=stream(144000),grasses=stream(248000),rocks=Array.from({length:24},()=>[])
+// Write the largest stream straight into a compact buffer on small devices.
+// The desktop build keeps double precision for its terrain bake.
+const vert=(p,n,col,kind=0,uv=[0,0])=>{
+ const i=vertexEnd/12
+ if(phone){
+   if(vertexEnd+12>pts.length){
+     const more=new Float32Array(pts.length+12*32768)
+     more.set(pts);pts=more
+   }
+   pts.set(p,vertexEnd);pts.set(n,vertexEnd+3);pts.set(col,vertexEnd+6)
+   pts[vertexEnd+9]=kind;pts[vertexEnd+10]=uv[0];pts[vertexEnd+11]=uv[1]
+ }else pts.push(...p,...n,...col,kind,...uv)
+ vertexEnd+=12
+ return i
+}
 const tri=(a,b,c,d)=>indices.push(a,b,c,c,b,d)
 function quad(a,b,c,d,col,kind=1){
  let n=norm(cross(sub(b,a),sub(c,a)));let i=vert(a,n,col,kind)
@@ -203,11 +239,15 @@ let wood=[],rootY=0
 function limb(a,b,r,s,c,k=1,N=5,main=false){
  // Keep the skin for shadow/GI baking. Replace the main woody stems in
  // the eye and mirror passes with the same endpoints and tapered radii.
+ if(phone){
+   if(k===4&&!main&&max(r,s)<.028)return
+   N=min(N,k===4?(main?5:3):k===3.1?3:6)
+ }
  const stem=k===4&&(main||max(r,s)>=.033)
  if(stem)wood.push(...a,r,...b,s,rootY,+main,0,0)
  let n=norm(sub(b,a)),e=norm(cross(n,abs(n[1])<.85?up:[1,0,0])),f=cross(n,e)
  // Cap the backup skin, including fine twigs, and overlap rings at bends.
- const start=pts.length/12
+ const start=vertexEnd/12
  if(k===4){a=plus(a,n,-r*.21);b=plus(b,n,s*.21)}
  for(let j=0;j<=N;j++){
   let ang=tau*j/N,v=plus(e.map(x=>x*cos(ang)),f,sin(ang))
@@ -218,7 +258,7 @@ function limb(a,b,r,s,c,k=1,N=5,main=false){
  }
 }
 function grid(ax,az,sea=false,local=false){
- let start=sea?water.length/4:pts.length/12
+ let start=sea?water.length/4:vertexEnd/12
  for(let j=0;j<az.length;j++)for(let i=0;i<ax.length;i++){
    let x=ax[i],u=az[j],z=local?u-bend(x)*(1-smooth(12,19,abs(x))):u
    let k=start+j*ax.length+i
@@ -238,7 +278,7 @@ const axis=(...spans)=>{let out=[spans.shift()];for(let [end,step] of spans){let
 // Bridge the inner row to the same coarse edge on both sides of every cell.
 function solidGrid(ax,az){
  const w=ax.length,h=az.length,extra=new Uint8Array(w*h)
- let start=pts.length/12
+ let start=vertexEnd/12
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
    const x=ax[i],z=az[j],d=shoreDist(x,z)
    vert([x,terrain(x,z,d),z],[0,1,0],[d,smooth(8,20,abs(x)),printDepth(x,z)],0)
@@ -256,7 +296,9 @@ function solidGrid(ax,az){
      n=Math.min(44,Math.ceil(span/.0115));break
     }
    }
-   extra[i+j*w]=n
+   // Retain the impression and quay boundaries but budget their fine detail
+   // in metres. The same edge stitcher handles both neighbourhoods.
+   extra[i+j*w]=phone?(n>10?min(9,Math.ceil(span/.043)):nearQuay?min(2,n):1):n
  }
  const kMax=45,table=new Int32Array(kMax*kMax)
  for(let j=0;j<h-1;j++)for(let i=0;i<w-1;i++){
@@ -295,17 +337,23 @@ function solidGrid(ax,az){
    stitch(left,3,a+w,a,1+(n-1)*kMax,-kMax)
  }
 }
-solidGrid(axis(-1260,[-190,12],[-62,1.6],[-16,.6],[16,.22],[65,.65],[156,1.6],[1230,13]),axis(-370,[-149,5],[-67,1],[-10,.65],[8,.113],[26,.46],[126,1.6],[870,9]))
-const soilEnd=pts.length
-grid(axis(-1750,[-175,14],[-72,1.6],[-20,.75],[-12,.3],[12,.3],[20,.3],[74,.8],[195,2],[1850,15]),axis(-2400,[-159,20],[-66,2.1],[-12,.84],[-4.8,.39],[6.68,.33],[34,.6],[120,3]),true,true)
+// Keep the bay lip and the solver seam in world space. Only coarsen
+// sampling away from the wet contact band and the camp path.
+if(phone)solidGrid(axis(-1260,[-190,56],[-62,6],[-16,1.5],[-12,.47],[12,.36],[16,.47],[65,1.7],[156,6],[1230,56]),
+                   axis(-370,[-149,23],[-67,4],[-10,1.8],[-4,.58],[3,.16],[11,.33],[26,1.5],[126,5],[870,36]))
+else solidGrid(axis(-1260,[-190,12],[-62,1.6],[-16,.6],[16,.22],[65,.65],[156,1.6],[1230,13]),axis(-370,[-149,5],[-67,1],[-10,.65],[8,.113],[26,.46],[126,1.6],[870,9]))
+const soilEnd=vertexEnd
+if(phone)grid(axis(-1750,[-175,65],[-72,6],[-20,2.5],[-12,1.],[12,.75],[20,1.],[74,2.5],[195,6],[1850,65]),
+              axis(-2400,[-159,72],[-66,6],[-12,2],[-4.8,.9],[6.68,.82],[34,2.3],[120,7]),true,true)
+else grid(axis(-1750,[-175,14],[-72,1.6],[-20,.75],[-12,.3],[12,.3],[20,.3],[74,.8],[195,2],[1850,15]),axis(-2400,[-159,20],[-66,2.1],[-12,.84],[-4.8,.39],[6.68,.33],[34,.6],[120,3]),true,true)
 const shoreIndices=indices.length
 // A chain of foreshortened karst spurs across the channel. Lower slopes
 // project towards the sea. Independent gullies cross-cut the limestone.
 for(let i=0;i<442;i++)rnd() // preserve the campsite's seeded layout
 for(let layer=0;layer<3;layer++){
- const rows=20, columns=650
+ const rows=phone?8:20, columns=phone?216:650
  for(let i=0;i<=columns;i++){
-  const x=(i-columns/2)*10.2
+  const x=(i-columns/2)*(phone?6630/columns:10.2)
   const ridge=layer*3.85+4.7
   const crag=(x,s)=>1-abs(2*noise(x/s,ridge+s)-1)
   const top=36+layer*73+noise(x*.0027,ridge)*77+crag(x,127)*29+crag(x,53)*11+crag(x,12)*6
@@ -321,9 +369,29 @@ for(let layer=0;layer<3;layer++){
  }
 }
 const ivory=[.87,.85,.77],chalk=[.95,.945,.902],dark=[.12,.16,.165],timber=[.39,.277,.166],blue=[.12,.29,.388],red=[.64,.235,.103],iron=[.65,.69,.665]
+// Once the coast is fitted, keep its random sequence stable across profiles.
+// Tiny shingle uses the existing ray/ellipsoid shader on phones. A mesh
+// stone costs 108 vertex invocations, an analytic stone costs four.
+const finePages=phone?new Map():null
 function pebble(x,y,z,r,k,material=0){
  const l=rr(.68,1.28),v=rr(.42,.82)
- rocks[k*8+floor(rnd()*8)].push(x,y,z,r,l,v,rr(0,tau),material+rr(.15,.94))
+ const model=floor(rnd()*8),turn=rr(0,tau),grain=rr(.15,.94)
+ if(phone){
+   if(k===2&&r<.044){
+     const u=floor(x/2)*2+1,w=floor(z/2)*2+1,key=u+128*w
+     if(!finePages.has(key))finePages.set(key,{x:u,z:w,items:[]})
+     finePages.get(key).items.push(x,y,z,r,l,v,turn,grain)
+     return
+   }
+   if(k<2){
+     // Retain the larger silhouette stones. A lower triangle tier covers
+     // the outer shore where small overlapping rocks are subpixel.
+     const inner=Math.abs(x)<36&&z> -44
+     if(r<(inner?.30:.51)&&hash(floor(100*x),floor(100*z))>(inner?.64:.20))return
+     if(!inner||r<.5)k=1
+   }
+ }
+ rocks[k*8+model].push(x,y,z,r,l,v,turn,material+grain)
 }
 for(let i=0;i<34400;i++){
  let x=rr(-16,16),u=rr(-1.7,6.5),z=u-bend(x)
@@ -353,7 +421,7 @@ const frame=(x,y,z,a)=>{
  const Q=(a,b,c,d,col,k=gel)=>quad(P(...a),P(...b),P(...c),P(...d),col,k)
  const L=(a,b,r,col,k=metal,n=5,r2=r)=>limb(P(...a),P(...b),r,r2,col,k,n)
  function cap(points,color,k){
-   let first=pts.length/12
+   let first=vertexEnd/12
    let t=points.map(a=>P(...a)),n=norm(cross(sub(t[1],t[0]),sub(t[2],t[0])))
    for(let v of t)vert(v,n,color,k)
    for(let j=1;j<t.length-1;j++)indices.push(first,first+j,first+j+1)
@@ -382,6 +450,11 @@ function promenade(route,y,width,pier=false){
      const random=i=>hash(seed,i+13*j)
      const honey=random(7),t=.92+.093*random(3)
      const color=tint([.76-.032*honey,.726-.043*honey,.658-.056*honey],t)
+     if(phone){
+       const l=cx-w*.5,r=cx+w*.5,t=cz-b*.5,f=cz+b*.5
+       Q([l,h,t],[l,h,f],[r,h,t],[r,h,f],color,2)
+       return
+     }
      const ring=[],mid=vert(P(cx,h,cz),up,color,2)
      function rim(x,z,nx,nz,chip){
        const cut=.005+.004*random(ring.length+43)+chip
@@ -455,7 +528,7 @@ function house(x,z,w,l,h,yaw,main=false){
    Q([-U-e,h+R,0],[U+e,h+R,0],[-U-e,h,s*(V+e)],[U+e,h,s*(V+e)],red,clay)
    B(0,h-.037,s*(V+e),w+2*e,.123,.107,timber,oak)
    L([-U-e,h+.052,s*(V+e+.06)],[U+e,h+.052,s*(V+e+.06)],.071,bronze,metal,6)
-   const count=Math.ceil(w/(main?.18:.33))
+   const count=phone?0:Math.ceil(w/(main?.18:.33))
    for(let i=0;i<count;i++){
     let u=(w+2*e)*((i+.5)/count-.5)
     L([u,h+R,-s*.009],[u,h-.005,s*(V+e+.038)],main?.059:.078,tint([.73,.305,.161],.8+.32*hash(i,17)),clay,4)
@@ -465,7 +538,7 @@ function house(x,z,w,l,h,yaw,main=false){
      const b=j/rows,dy=h+R*(1-b)+.012
      Q([-U-e,dy,s*(V+e)*b],[U+e,dy,s*(V+e)*b],[-U-e,dy-.012,s*((V+e)*b+.054)],[U+e,dy-.012,s*((V+e)*b+.054)],[.45,.17,.1],clay)
    }
-   let countW=main?5:3
+   let countW=main?5:phone?2:3
    for(let i=0;i<countW;i++){
     let u=(i-(countW-1)*.5)*(w-.61)/countW,t=s*(V+.018)
     B(u,1.73,t,1.204,1.65,.126,chalk,lime)
@@ -476,10 +549,10 @@ function house(x,z,w,l,h,yaw,main=false){
     for(let j of [-1,1]){
       let q=u+j*.793
       B(q,1.705,t+.09*s,.441,1.47,.087,seaGreen,oak)
-      if(main)for(let r=-4;r<=4;r++)B(q,1.705+r*.14,t+.14*s,.354,.038,.056,tint(seaGreen,.68),oak)
+      if(main&&!phone)for(let r=-4;r<=4;r++)B(q,1.705+r*.14,t+.14*s,.354,.038,.056,tint(seaGreen,.68),oak)
     }
    }
-   let bays=main?8:4,span=l*.81/bays
+   let bays=main?8:phone?2:4,span=l*.81/bays
    for(let i=0;i<bays;i++){
     let v=(i+.5-bays*.5)*span
     B(s*(U+.041),1.728,v,.104,2.668,span-.038,tint(pane,.74+.37*hash(i,2)),glass)
@@ -693,10 +766,10 @@ for(const [x,z] of [[21,1.5],[-23,6],[-19,6],[-34,-24],[15,7.2],[-38,-47]]){
 // Displacement hulls. Longitudinal waterlines converge at a raked bow.
 // Deck hardware and spars are sized in metres, independent of boat length.
 function moored(start,x,z){
- for(let k=start;k<pts.length;k+=12){pts[k+10]=x;pts[k+11]=z}
+ for(let k=start;k<vertexEnd;k+=12){pts[k+10]=x;pts[k+11]=z}
 }
 function boat(x,z,l,yaw,c,sail=false){
- const start=pts.length
+ const start=vertexEnd
  const {P,B,Q,L,cap,panel}=frame(x,0,z,yaw),beam=l*(sail?.168:.181)
  const trim=sail?navy:c
  const sheer=t=>l*((sail?.105:.114)+.044*t**4+.016*(1-t)**5)
@@ -704,7 +777,7 @@ function boat(x,z,l,yaw,c,sail=false){
   let half=beam*(.81+.197*sin(t*PI)-.167*t)*(1-t**3.8)*s
   return [(t-.5)*l-(1-h)*.064*l*t*t,sheer(t)*h-.241*(1-h),half*(.693+.307*h)]
  }
- const N=18
+ const N=phone?9:18
  for(let s of [-1,1]){
   for(let i=0;i<N;i++){
     let a=i/N,b=(i+1)/N
@@ -791,15 +864,16 @@ boat(29,-65,8,-1.35,red);boat(34,-64,6.9,-1.46,blue);boat(37,-63,5.6,-1.46,ivory
 boat(-5,-81,9,.51,ivory,true);boat(13,-125,11,-.42,blue,true);boat(-45,-99,6,.34,red)
 // Injection-moulded swim markers with a raised white equatorial band.
 for(let j=0;j<37;j++){
- const x=j*2.55-43,z=-64-10*sin(j*PI/36),start=pts.length
+ const x=j*2.55-43,z=-64-10*sin(j*PI/36),start=vertexEnd
  for(let n=0;n<5;n++)rnd() // preserve previous stand seeds
  const c=j%4===0?[.96,.34,.073]:[.97,.71,.163]
- for(let row=0;row<=10;row++){
-  const a=(row/10-.5)*PI
-  for(let i=0;i<=14;i++){
-   const v=[cos(a)*cos(i*tau/14),sin(a),cos(a)*sin(i*tau/14)]
+ const rings=phone?5:10,sectors=phone?8:14
+ for(let row=0;row<=rings;row++){
+  const a=(row/rings-.5)*PI
+  for(let i=0;i<=sectors;i++){
+   const v=[cos(a)*cos(i*tau/sectors),sin(a),cos(a)*sin(i*tau/sectors)]
    const k=vert(plus([x,.037,z],v,.116),v,c,2.1)
-   if(row&&i)tri(k-16,k-15,k-1,k)
+   if(row&&i)tri(k-sectors-2,k-sectors-1,k-1,k)
   }
  }
  limb([x,.064,z],[x,.084,z],.117,.109,chalk,2.1,14)
@@ -817,7 +891,7 @@ function crown(x,y,z,w,h,kind,light,yaw,ground){
   leaves.push(x,y,z,w,h,kind,light,yaw)
 }
 function pine(x,z,h,kind){
- const woodStart=pts.length
+ const woodStart=vertexEnd
  const y=terrain(x,z)-.124,v=rr(.85,1.14)
  const oak=kind>1
  rootY=y
@@ -880,7 +954,7 @@ function pine(x,z,h,kind){
   }
  }
  // d.y stores the anchor elevation for the shared wind deformation.
- for(let k=woodStart;k<pts.length;k+=12)pts[k+10]=y
+ for(let k=woodStart;k<vertexEnd;k+=12)pts[k+10]=y
 }
 const trunks=[[-12,7.5,9],[-3,8.7,8.9],[3.2,7.7,9],[10.6,6,7.2],[-17,3,7.6],[18,4.8,8.2],[-22,-1,7],[-26,-7,8.7],[-26,-17,8.1],[-28,-24,7.7],[-35,-27,8],[-43,-42,8.3],[-34,-49,6.65],[-39,-51,6.55],[27,-4,6.4],[32,-12,6.1],[41,-25,7.7],[44,-32,6.5]]
 for(let [x,z,h] of trunks)pine(x,z,h,rnd()<.29?3:rnd()<.6?1:0)
@@ -897,7 +971,7 @@ for(let i=0;i<13500;i++){
  let h=rr(3.4,8.4)*(1-.62*smooth(0,-125,z)*smooth(33,70,x))
  const grove=noise(.037*x,.037*z+27)
  let kind=grove<.317?2:grove>.71?3:rnd()<.62?1:rnd()<.68?0:3
- if(far<70&&rnd()<.25&&trunks.every(([a,b])=>hypot(x-a,z-b)>4.1)){
+ if(far<70&&rnd()<.25&&(!phone||far<39)&&trunks.every(([a,b])=>hypot(x-a,z-b)>4.1)){
     pine(x,z,h,kind);trunks.push([x,z,h])
  }else if(far>61||d>19){
    let y=terrain(x,z,d),light=rr(.756,1.16)*(.83+.32*sunlit)
@@ -938,7 +1012,7 @@ const seed=(x,z)=>hash(floor(x*1e3),floor(z*1e3))
 function tuft(x,z,r,h,species,c){
  grasses.push(x,terrain(x,z)-.023,z,r,h,seed(x,z),rnd(),species+c*.997)
 }
-for(let i=0;i<12900;i++){
+for(let i=0;i<(phone?3800:12900);i++){
  let x=rr(-59,61),z=rr(-49,40),d=shoreDist(x,z),path=laneDist(x,z)
  if(path<1.61||d<3.2||d<5.5&&abs(x)>13||abs(x)<14&&z<4.9||pitched(x,z))continue
  const fringe=path<3.02, field=noise(.164*x,.164*z)
@@ -985,8 +1059,8 @@ for(const [cx,cz] of [[-3,8.7],[-12,7.5],[3.2,7.7],[10.6,6],[-8,12.4],[-1,13.1]]
 // A separate seed keeps the original crowns, rocky banks and spray in place.
 const sow=random(83712)
 const roots=trunks.filter(([x,z])=>Math.abs(x)<40&&z>-28)
-for(let i=0;i<21400;i++){
- const close=i<7950
+for(let i=0;i<(phone?5900:21400);i++){
+ const close=i<(phone?3550:7950)
  const x=close?-15+31*sow():-48+92*sow(), z=close?3.5+14*sow():-46+88*sow()
  const coast=shoreDist(x,z),path=laneDist(x,z)
  if(coast<3.48||path<1.67||pitched(x,z))continue
@@ -1014,21 +1088,22 @@ for(let i=0;i<21400;i++){
 // Bake the actual root and fallen-needle distributions into the two free
 // terrain attributes. Compact cubic kernels avoid cell-shaped contact marks.
 // Keep the global plant set here so culling never changes the soil colour.
-const pitch=8,size=1024,coverMap=new Float32Array(size*size),duffMap=new Float32Array(size*size)
-for(let i=0;i<grasses.length;i+=8){
- const x=grasses[i]*pitch+512,z=grasses[i+2]*pitch+512
- if(x<4||x>1019||z<4||z>1019)continue
- const dead=grasses[i+7]>=3
- const map=dead?duffMap:coverMap,weight=dead?.19:.08+grasses[i+4]*.5
- const reach=dead?2.95:1.53+.88*grasses[i+4]
+const pitch=phone?4:8,size=128*pitch,coverMap=new Float32Array(size*size),duffMap=new Float32Array(size*size)
+const cover=phone?grasses.view():grasses
+for(let i=0;i<cover.length;i+=8){
+ const x=cover[i]*pitch+size/2,z=cover[i+2]*pitch+size/2
+ if(x<4||x>size-5||z<4||z>size-5)continue
+ const dead=cover[i+7]>=3
+ const map=dead?duffMap:coverMap,weight=dead?.19:.08+cover[i+4]*.5
+ const reach=dead?2.95:1.53+.88*cover[i+4]
  for(let v=Math.ceil(z-reach);v<=z+reach;v++)for(let u=Math.ceil(x-reach);u<=x+reach;u++){
    const k=max(0,1-((u-x)**2+(v-z)**2)/(reach*reach))
    map[v*size+u]+=weight*k*k*(3-2*k)
  }
 }
 for(let i=0;i<soilEnd;i+=12){
- const x=pts[i]*pitch+512,z=pts[i+2]*pitch+512
- if(x<1||x>1022||z<1||z>1022)continue
+ const x=pts[i]*pitch+size/2,z=pts[i+2]*pitch+size/2
+ if(x<1||x>size-2||z<1||z>size-2)continue
  const a=floor(x),b=floor(z),j=a+b*size
  const tap=t=>1-exp(-mix(mix(t[j],t[j+1],x-a),mix(t[j+size],t[j+size+1],x-a),z-b))
  pts[i+10]=tap(coverMap);pts[i+11]=tap(duffMap)
@@ -1066,10 +1141,10 @@ for(let [cx,cz,rx,rz] of reefPools){
 const reefStart=indices.length
 // Fleshy reef crusts and short, irregular branching hydroids on the rock caps.
 for(let [x,y,z,r] of bank){
- if(reefRand()<.33)continue
+ if(reefRand()<(phone?.68:.33))continue
  let shade=reefRand()<.4?[.68,.242,.104]:reefRand()<.49?[.737,.412,.174]:[.41,.153,.136]
  let size=pick(.06,.19)*min(1.3,r)
- for(let j=0;j<7;j++){
+ for(let j=0;j<(phone?3:7);j++){
   let u=pick(-.13,.13)*r,v=pick(-.11,.11)*r,p=[x+u,y-size*1.8,z+v]
   let tip=plus(p,[pick(-.056,.056),size*pick(1.67,2.43),pick(-.054,.054)])
   limb(p,tip,size*.135,size*.092,shade,3.1,5)
@@ -1097,7 +1172,7 @@ for(let [x,y,z,r] of bank){
     }
    }
   }
-  for(let j=-1;j<=1;j++)split(root,j*.83,h*r(.282,.354),h*.025,5)
+  for(let j=-1;j<=1;j++)split(root,j*.83,h*r(.282,.354),h*.025,phone?3:5)
  }
  colony(22.86,-84.36,.71,-.71,[.874,.338,.122])
  colony(22.58,-84.52,.33,-.48,[.67,.19,.069])
@@ -1105,10 +1180,10 @@ for(let [x,y,z,r] of bank){
  colony(24.64,-83.11,.76,-.27,[.858,.395,.156])
 }
 // Posidonia-like strap leaves. Each ribbon has a fixed root and three independently bent spans.
-for(let j=0;j<2350;j++){
+for(let j=0;j<(phone?480:2350);j++){
  let x=pick(14,33),z=pick(-92,-73),h=terrain(x,z),mass=noise(.58*x,.64*z)+.31*noise(x*1.28,z*1.31)
  if(mass<.596||hypot(x-21.2,z+85.4)<.85)continue
- for(let k=0;k<8;k++){
+ for(let k=0;k<(phone?4:8);k++){
   let angle=pick(0,tau),l=pick(.13,.53)*(.53+.62*mass),w=pick(.007,.019),c=cos(angle),s=sin(angle),tx=x+pick(-.14,.14),tz=z+pick(-.15,.15)
   let tone=pick(.73,1.27),dry=reefRand()<.126
   for(let a=0;a<=3;a++){
@@ -1122,7 +1197,7 @@ for(let j=0;j<2350;j++){
  }
 }
 // Small shoal. Vertex channels store the longitudinal station and an individual clock.
-for(let f=0;f<36;f++){
+for(let f=0;f<(phone?22:36);f++){
  let x=pick(20,25),y=pick(-1.84,-.87),z=pick(-83.95,-80.37),r=pick(.139,.227),phase=pick(0,tau)
  function pt(a,b,c,n,col){return vert([x+r*a,y+r*b,z+r*c],n,col,3.3,[r*a,phase])}
  for(let j=0;j<=9;j++){
@@ -1141,15 +1216,15 @@ for(let f=0;f<36;f++){
 }
 // Jittered courses follow the berm with alternating lance-shaped patches of bare sand.
 // Ordered by spatial page for direct resident GPU draws without per-frame sorting.
-const shingle=[],pages=[]
+const shingle=stream(480000),pages=[],nx=phone?36:61,nz=phone?39:69
 for(let bz=-3;bz<5;bz+=2)for(let bx=-16;bx<16;bx+=2){
  let start=shingle.length/8
- for(let j=0;j<69;j++)for(let i=0;i<61;i++){
-  let x=bx+(i+.14+.72*reefRand())*2/61,u=bz+(j+.13+.74*reefRand())*2/69
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+  let x=bx+(i+.14+.72*reefRand())*2/nx,u=bz+(j+.13+.74*reefRand())*2/nz
   let z=u-bend(x),l=noise(x*.49,u*.88),u0=u+.48*sin(x*.33)+.92*(l-.5)
   let density=.083+.87*exp(-sq4(u0-1.14)/3.53)+.26*exp(-sq4(u0+1.22)/.28)+.63*(noise(x*2.1,u*3.1)-.5)
   if(reefRand()>density||abs(x)>14.7+.7*l)continue
-  let r=.0068+.0138*pow(reefRand(),1.53),y=terrain(x,z)
+  let r=(phone?1.36:1)*(.0068+.0138*pow(reefRand(),1.53)),y=terrain(x,z)
   shingle.push(x,y+r*pick(.025,.29),z,r,pick(.56,1.),pick(.36,.82),pick(0,tau),reefRand())
  }
  pages.push(bx+1,bz+1-bend(bx+1),start,shingle.length/8-start)
@@ -1175,7 +1250,7 @@ for(let z0=-45;z0< -3;z0+=2){
  const x0=-20-max(0,-z0-22)*.33+max(0,z0+13)*.48
  for(let c=-2;c<=1;c++){
   const x1=x0+2*c,start=shingle.length/8
-  for(let j=0;j<574;j++){
+  for(let j=0;j<(phone?245:574);j++){
     const x=x1+2*chips(),z=z0+2*chips(),d=shoreDist(x,z)
     if(d< -1.62||d>2.81||laneDist(x,z)<1.02)continue
     const bank=noise(x*1.63,z*1.63),grit=noise(x*4.1,z*4.1)
@@ -1186,6 +1261,11 @@ for(let z0=-45;z0< -3;z0+=2){
   pages.push(x1+1,z0+1,start,shingle.length/8-start)
  }
 }
+if(phone)for(const {x,z,items} of finePages.values()){
+ const start=shingle.length/8
+ shingle.push(...items)
+ pages.push(x,z,start,items.length/8)
+}
 function sq4(x){return x*x}
 for(const [x,lift,z,r] of [[-8,.043,-1.52,.18],[-4,.036,-.77,.145],[-1,.049,-1.184,.20],[1.6,.033,-.66,.124],[5.7,.044,-1.21,.174]])
  rocks[3].push(x,terrain(x,z)+lift,z,r,1.18,1.19,.207,.62)
@@ -1193,5 +1273,5 @@ for(const [x,lift,z,r] of [[-8,.043,-1.52,.18],[-4,.036,-.77,.145],[-1,.049,-1.1
 let surf=[]
 // The same 16 × 8 patch is instanced over the current subdivision knots.
 for(let j=0;j<8;j++)for(let i=0;i<16;i++){let a=j*17+i;surf.push(a,a+1,a+17,a+17,a+1,a+18)}
-return {shoreIndices,reefStart,rawRocks,wood:new Float32Array(wood),shingle:new Float32Array(shingle),pages:new Float32Array(pages),mesh:new Float32Array(pts),indices:new Uint32Array(indices),sea:new Float32Array(water),wi:new Uint32Array(wi),surf:new Uint32Array(surf),trees:new Float32Array(leaves),grass:new Float32Array(grasses),rocks:rocks.map(x=>new Float32Array(x))}
+return {shoreIndices,reefStart,rawRocks,wood:new Float32Array(wood),shingle:finish(shingle),pages:new Float32Array(pages),mesh:phone?pts.subarray(0,vertexEnd):new Float32Array(pts),indices:finish(indices,Uint32Array),sea:finish(water),wi:finish(wi,Uint32Array),surf:new Uint32Array(surf),trees:finish(leaves),grass:finish(grasses),rocks:rocks.map(x=>new Float32Array(x))}
 }

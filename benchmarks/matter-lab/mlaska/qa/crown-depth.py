@@ -53,7 +53,7 @@ def shader(root):
     render = (root/'render.wgsl').read_text()
     flora = (root/'flora.wgsl').read_text()
     other = (root/'distance.wgsl').read_text()
-    base = [*render.splitlines()[:2], '@group(0) @binding(2) var sm:sampler;',
+    base = ['const PHONE=false;', *render.splitlines()[:2], '@group(0) @binding(2) var sm:sampler;',
             render[render.index('fn sunR('):render.index('fn lightAt(')]]
     for fn in ('fn sat(', 'fn sq(', 'fn safeN(', 'fn corner('):
         base.append(next(s for s in (render+other).splitlines() if s.startswith(fn)))

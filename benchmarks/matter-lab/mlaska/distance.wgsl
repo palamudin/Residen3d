@@ -36,6 +36,7 @@ fn shoot(p:vec3f,r:vec3f,limit:f32)->f32{
  return -1.;
 }
 fn reflectedField(p:vec3f,d:vec3f,fallback:vec3f)->vec3f{
+ if(PHONE){return fallback;}
  let t=shoot(p+vec3f(0,.12,0),d,70.);
  if(t<0.){return fallback;}
  let q=p+t*d;let n=gradient(q);

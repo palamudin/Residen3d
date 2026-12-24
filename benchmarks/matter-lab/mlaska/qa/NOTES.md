@@ -1,6 +1,16 @@
-# Mlaska 12 validation
+# Mlaska 12.1 validation
 
 The browser tests exercise the packed HTML. Chromium renders use software WebGPU. Dawn's null backend checks commands, binding layouts and transitions with and without timestamp queries. Its virtual clock does not measure frame rate. Use the built-in 20-second test to measure a physical GPU.
+
+## Phone startup
+
+A 390 × 844 CSS viewport at 3× pixel density used to allocate targets for 1170 × 2532 pixels, including 4× colour and depth. The automatic scaler required more than 40 frame intervals before it could react. A phone rendering one frame could never reach that decision.
+
+The new profile sets a budget before allocating the first targets. At the same viewport the default is 326 × 706, with a ceiling of 360,000 pixels before rounding. Safe mode starts at 196 × 426 and caps at 132,000. The first frame in the default phone test allocated 38,593,252 bytes of textures and 26,983,736 bytes of buffers. These logical sizes exclude the swap chain, driver padding, pipeline compilation, upload copies and browser memory.
+
+Run `node serve.cjs --phone`, then `node qa/phone.mjs` with the same Node WebGPU dependency used by `qa/validate.mjs`. Add `--safe` to test recovery after an interrupted start. To exercise detection in the universal file, run `node serve.cjs --pack` followed by `node qa/phone.mjs --full`.
+
+The test holds the first GPU completion through eight animation callbacks, checks that no second frame or physics advance slips through, verifies the texture and buffer budget, rotates the viewport, selects a squall at the rock, hides and restores the tab, then pauses and resumes. It checks the live worker and the actual WebGPU commands with a virtual clock. On hardware, use the 20-second test after startup and repeat while facing the curl. Record the device model, browser, profile and whether the browser reported a lost device or closed the tab.
 
 ## Inspection route
 

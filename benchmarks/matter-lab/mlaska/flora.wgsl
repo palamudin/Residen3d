@@ -219,7 +219,7 @@ fn marchCrown(i:Crown,v:vec3f,foot:f32)->Tip{
 @fragment fn treeDepth(in:Crown)->@builtin(frag_depth) f32{
  let v=safeN(in.sight);
  let foot=max(length(dpdx(in.q)),length(dpdy(in.q)));
- let tip=crownImage(in,v,clamp(log2(89.51*foot),0.,4.6),false);
+ let tip=crownImage(in,v,clamp(log2(select(89.51,44.755,PHONE)*foot),0.,4.6),false);
  if(tip.coverage<.41){discard;}
  return sat(shad(rootPoint(in,in.q+tip.t*v)).z);
 }
@@ -303,7 +303,7 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  let d=in.base.w;
  let v=safeN(proxy.sight-proxy.q);
  let foot=max(length(dpdx(in.q)),length(dpdy(in.q)));
- let lod=clamp(log2(max(.00001,89.51*foot)),0.,4.6);
+ let lod=clamp(log2(max(.00001,select(89.51,44.755,PHONE)*foot)),0.,4.6);
  let quality=select(1.,1.45,C.opts.x>.5);
  let local=(1.-smoothstep(10.*quality,18.*quality,d))*(1.-smoothstep(.013,.033,foot));
  var light=1.;
@@ -350,7 +350,7 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  let d=in.base.w;
  let v=safeN(proxy.sight-proxy.q);
  let foot=max(length(dpdx(in.q)),length(dpdy(in.q)));
- let lod=clamp(log2(max(.00001,89.51*foot)),0.,4.6);
+ let lod=clamp(log2(max(.00001,select(89.51,44.755,PHONE)*foot)),0.,4.6);
  let result=crownShade(in,v,crownImage(in,v,lod,false),d,vec3f(1.),1.);
  return StandPixel(result.color,result.mask);
 }
