@@ -1076,12 +1076,15 @@ function makeRafts(w,obstacles=true){
  const {min,max,abs,sqrt,floor,cos,sin}=Math
  const cap=3072,W=96,H=56,slots=16,stride=w.stride
  const records=new Float32Array(cap*12)
+ // Two more vec4s per live slot. Material-space bend, differential
+ // rotation, extension history, agitation and connected-film fraction.
+ const sheet=new Float32Array(cap*8)
  const live=new Uint16Array(cap),free=new Uint16Array(cap)
  const base=new Float32Array(cap),fading=new Uint8Array(cap),near=new Uint8Array(cap)
  const first=new Int16Array(W*H/4),next=new Int16Array(cap)
  first.fill(-1)
  const counts=new Uint8Array(W*H)
- const binBytes=W*H*slots*2,byteLength=binBytes+records.byteLength
+ const binBytes=W*H*slots*2,spillBytes=256*slots*2,byteLength=binBytes+records.byteLength+sheet.byteLength+spillBytes
  for(let i=0;i<cap;i++)free[i]=cap-1-i
  let n=0,births=0,retired=0,splits=0,sequence=0,clock=0
  // Stable per-node material identity. A reassigned slot never reuses its
@@ -1098,7 +1101,7 @@ function makeRafts(w,obstacles=true){
  const rocks=[[-8,-1.52,.18,.043],[-4,-.77,.145,.036],[-1,-1.184,.20,.049],[1.6,-.66,.124,.033],[5.7,-1.21,.174,.044]]
  // All samples reuse these scalar registers. Evaluate hu and hv, then
  // divide by the *same* bilinear depth. The alongshore domain is periodic.
- let vx=0,vz=0,depth=0,film=0,close=0,core=0,rx=0,rz=0
+ let wetShare=0,forcing=0,vx=0,vz=0,depth=0,film=0,close=0,core=0,rx=0,rz=0
  function sample(x,z,needFilm){
    const col=(z+.008*x*x-GATE)/DX
    depth=film=vx=vz=close=core=0
@@ -1111,8 +1114,11 @@ function makeRafts(w,obstacles=true){
    depth=ha+hb+hc+hd
    if(depth<.0019)return
    if(needFilm){
-    const {wet,drained}=w.foam
-    film=ha*(wet[a]+drained[a])+hb*(wet[a+1]+drained[a+1])+hc*(wet[b]+drained[b])+hd*(wet[b+1]+drained[b+1])
+    const {wet,drained,source}=w.foam
+    const fresh=ha*wet[a]+hb*wet[a+1]+hc*wet[b]+hd*wet[b+1]
+    film=fresh+ha*drained[a]+hb*drained[a+1]+hc*drained[b]+hd*drained[b+1]
+    wetShare=fresh/max(1e-10,film)
+    forcing=source?sat((ha*source[a]+hb*source[a+1]+hc*source[b]+hd*source[b+1])/depth):0
    }
    const inv=1/max(.005,depth)
    vx=(w.s[a]*wa+w.s[a+1]*wb+w.s[b]*wc+w.s[b+1]*wd)*inv*(.60/DZ)
@@ -1144,36 +1150,86 @@ function makeRafts(w,obstacles=true){
      const l=side-.78,u=side+.78
      const gain=speed*exposure*sat((down-.18)*1.25)*sat((6.5-down)*.45)*sat((3.5-abs(side))*.65)
      const a=.72/(.60+l*l+q*q),b=.72/(.60+u*u+q*q)
-     const along=gain*(l*a-u*b-.31/(1+side*side+.17*q*q))
-     const cross=gain*q*(b-a)
+     // Foam 0.13's finite core, opposite circulation in each wake.
+     // The converging part keeps its sign on both sides. The core
+     // scale and envelope follow Water 04's local forcing principle.
+     const inward=.009/.118
+     const along=gain*(l*a-u*b-.31/(1+side*side+.17*q*q)-inward*q*(a+b))
+     const cross=gain*(q*(b-a)-inward*(l*a+u*b))
      vx+=tx*along+tz*cross;vz+=tz*along-tx*cross
    }
  }
- // Update the inverse material gradient at 50 Hz. Integrate rotation
- // and trace-free strain explicitly, normalize determinant and bound
- // the singular values. Surface convergence controls foam packing.
- function deform(o,x,z,r,u,v){
-   const h=.32*r,k=.5/h,dt=4*DT
+ // Sample a short cross in the local liquid. Dry samples extend the
+ // centre velocity so a stationary shoreline cannot act like a brake.
+ // The second difference bends the interior of a patch, even between
+ // two adjacent carriers moving at the same speed.
+ function deform(id,o,x,z,r,u,v,wet,hit,wake){
+   const h=.155*r,k=.5/h,dt=4*DT
    sample(x+h,z,false)
-   let a=depth>.0019?vx:u,c=depth>.0019?vz:v
+   const xp=depth>.0019?vx:u,zp=depth>.0019?vz:v
    sample(x-h,z,false)
-   a=(a-(depth>.0019?vx:u))*k;c=(c-(depth>.0019?vz:v))*k
+   const xm=depth>.0019?vx:u,zm=depth>.0019?vz:v
    sample(x,z+h,false)
-   let b=depth>.0019?vx:u,d=depth>.0019?vz:v
+   const xq=depth>.0019?vx:u,zq=depth>.0019?vz:v
    sample(x,z-h,false)
-   b=(b-(depth>.0019?vx:u))*k;d=(d-(depth>.0019?vz:v))*k
-   const m=records
-   m[o+10]+=.3*(signal(-.25*(a+d))-m[o+10])
-   m[o+11]+=.3*(signal(.21*(c-b))-m[o+11])
-   const rot=dt*5*signal(.1*(c-b)),xx=dt*3*signal((a-d)/6),xy=dt*3*signal((b+c)/6)
-   const A=m[o+4]*(1-xx)-m[o+5]*(xy+rot),B=m[o+5]*(1+xx)-m[o+4]*(xy-rot)
-   const C=m[o+6]*(1-xx)-m[o+7]*(xy+rot),D=m[o+7]*(1+xx)-m[o+6]*(xy-rot)
+   const xn=depth>.0019?vx:u,zn=depth>.0019?vz:v
+   const a=(xp-xm)*k,c=(zp-zm)*k,b=(xq-xn)*k,d=(zq-zn)*k
+   const m=records,t=8*id,S=sheet
+   const div=a+d,spin=.5*(c-b),shear=.5*sqrt((a-d)*(a-d)+(b+c)*(b+c))
+   m[o+10]+=.28*(signal(-.25*div)-m[o+10])
+   m[o+11]+=.28*(signal(.42*spin)-m[o+11])
+   // Backward material map D_t M = -M grad(u). Cayley midpoint update
+   // preserves pure rotation. Limit the step at shocks, then bound the
+   // principal lengths only if the supported range has been exceeded.
+   const e=min(.5*dt,.39/max(.001,abs(a)+abs(b),abs(c)+abs(d)))
+   const inv=2/((1+e*a)*(1+e*d)-e*e*b*c)
+   const xx=inv*(1+e*d)-1,xz=-inv*e*b,zx=-inv*e*c,zz=inv*(1+e*a)-1
+   const A=m[o+4]*xx+m[o+5]*zx,B=m[o+4]*xz+m[o+5]*zz
+   const C=m[o+6]*xx+m[o+7]*zx,D=m[o+6]*xz+m[o+7]*zz
    const x0=.5*(A+D),y0=.5*(C-B),x1=.5*(A-D),y1=.5*(C+B)
-   const r2=x0*x0+y0*y0,e2=x1*x1+y1*y1
-   const damp=min(.981,.51*sqrt(r2/max(1e-12,e2)))
-   const norm=1/sqrt(max(1e-8,r2-e2*damp*damp))
-   m[o+4]=(x0+damp*x1)*norm;m[o+5]=(damp*y1-y0)*norm
-   m[o+6]=(y0+damp*y1)*norm;m[o+7]=(x0-damp*x1)*norm
+   const rot=sqrt(x0*x0+y0*y0),dev=sqrt(x1*x1+y1*y1)
+   const det=(rot+dev)*(rot-dev)
+   const area=sqrt(max(.28,min(3.60,det)))
+   const ratio=min(2.75,3.75/area,area/.28,(rot+dev)/sqrt(max(1e-10,det)))
+   const R=.5*area*(ratio+1/ratio)/rot,T=.5*area*(ratio-1/ratio)/max(1e-9,dev)
+   m[o+4]=x0*R+x1*T;m[o+5]=y1*T-y0*R;m[o+6]=y0*R+y1*T;m[o+7]=x0*R-x1*T
+
+   // Transport a bounded quadratic correction in rotating material
+   // coordinates. Uniform translation and linear velocity give zero.
+   const ux=.5*(xp+xm)-u,uz=.5*(zp+zm)-v,vx2=.5*(xq+xn)-u,vz2=.5*(zq+zn)-v
+   const cs=x0*x0/(rot*rot),sn=1-cs
+   const X=A*ux+B*uz,Y=C*ux+D*uz,Z=A*vx2+B*vz2,W=C*vx2+D*vz2
+   const turn=min(1,dt*(.54*shear+.21*abs(div)+1.7*hit))
+   for(let i=0;i<4;i++){
+     const f=i<2?cs:sn
+     const push=(i&1)?Y*f+W*(1-f):X*f+Z*(1-f)
+     S[t+i]=max(-.033,min(.033,S[t+i]*(1-turn)-dt*push))
+   }
+   // A rotating disc should stay a disc. Integrate only the difference
+   // between local spin and the spin over the wider patch as extra twist.
+   let twist=0
+   if(abs(spin)>.05||wake>.01||shear>.29){
+     const H=.62*r
+     sample(x+H,z,false);let z1=depth>.0019?vz:v
+     sample(x-H,z,false);z1-=depth>.0019?vz:v
+     sample(x,z+H,false);let x1=depth>.0019?vx:u
+     sample(x,z-H,false);x1-=depth>.0019?vx:u
+     twist=spin-.25*(z1-x1)/H
+   }
+   S[t+4]=max(-1.28,min(1.28,S[t+4]*(1-.64*turn)+dt*9*signal(twist/9)))
+   // Wetness comes from the transported gas partition. Only extensional
+   // strain damages bridges. Incoming churn renews the film. The two
+   // histories affect optical topology, never the gas or liquid budget.
+   const extension=max(0,.5*div+shear)
+   const feed=dt*(7*hit+2.4*wet*wet)
+   const stir=dt*(6*hit+1.8*max(0,m[o+10])+.4*wake*abs(spin))
+   const churn=S[t+6]=(S[t+6]+stir)/(1+2.1*dt+stir)
+   const stretch=dt*min(9,extension)*(.57+.65*(1-wet))
+   const load=S[t+5]=(S[t+5]+stretch)/(1+stretch+feed)
+   const f=S[t+7],thin=1-wet
+   const front=4.65*f*(1-f)*(f-.75+.42*wet)
+   const loss=thin*thin*(1.15+.89*load+.51*min(6,extension))*(1-.80*churn)
+   S[t+7]=sat((f+dt*front+feed)/(1+dt*loss+feed))
  }
  // Half-metre centre hash for birth exclusion and gentle overlap removal.
  function cell(x,z){return min(27,floor((z+7)*2))*48+min(47,floor((x+12)*2))}
@@ -1209,6 +1265,8 @@ function makeRafts(w,obstacles=true){
    m[o+4]=m[o+7]=A;m[o+5]=B;m[o+6]=-B
    m[o+8]=((Math.imul(++births,0x9e3779)+0x34db8d)&0xffffff)/16777216
    m[o+9]=m[o+10]=m[o+11]=0
+   const t=8*id
+   sheet.fill(0,t,t+8);sheet[t+6]=forcing;sheet[t+7]=.68+.32*wetShare
    insert(id)
    return true
  }
@@ -1265,7 +1323,11 @@ function makeRafts(w,obstacles=true){
     m[o+3]=weight;m[o+9]+=DT
     if(close>.67&&!near[id])near[id]=1
     if(close<.19)near[id]=0
-    if(!((clock+id)&3))deform(o,px,pz,r,vx,vz)
+    if(!((clock+id)&3)){
+     // Re-evaluate at the new centre, not the preceding RK midpoint.
+     sample(px,pz,true)
+     if(depth>.0019)deform(id,o,px,pz,r,vx,vz,wetShare,forcing,close)
+    }
    }
    if(!(clock&3))replenish()
  }
@@ -1353,7 +1415,11 @@ function makeRafts(w,obstacles=true){
   bins.fill(0);counts.fill(0)
   heads.fill(-1);parents.fill(0);components=largestComponent=maxRadius=0
   const m=records
-  let overflow=0,maxBin=0
+  // Up to 256 crowded bins get a second block of sixteen IDs each.
+  // Slot 15 then holds a pointer and its previous ID moves to the block.
+  const extra=new Uint16Array(buffer,offset+byteLength-spillBytes,spillBytes/2)
+  extra.fill(0)
+  let overflow=0,maxBin=0,blocks=0,pruned=0
   for(let k=0;k<n;k++){
     const id=live[k],o=12*id,x=4*(m[o]+12),z=4*(m[o+1]+7),r=4*m[o+2],r2=r*r
     connect(id)
@@ -1369,13 +1435,29 @@ function makeRafts(w,obstacles=true){
        if(num+1>maxBin)maxBin=num+1
       }else{
        overflow++
-       retain(bins,idx,id,i,j)
+       const p=idx+slots-1
+       if(num===slots&&blocks<256){
+         extra[blocks*slots]=bins[p]
+         bins[p]=32768+blocks++
+       }
+       if(bins[p]<32768){
+         retain(bins,idx,id,i,j);pruned++
+       }else{
+         const start=(bins[p]-32768)*slots
+         if(num<slots*2-1){
+           extra[start+num-slots+1]=id+1;counts[key]++
+           if(num+1>maxBin)maxBin=num+1
+         }else{
+           retain(extra,start,id,i,j);pruned++
+         }
+       }
       }
      }
     }
   }
   new Float32Array(buffer,offset+binBytes,m.length).set(m)
-  return {active:n,overflow,maxBin,births,retired,splits,components,largestComponent}
+  new Float32Array(buffer,offset+binBytes+m.byteLength,sheet.length).set(sheet)
+  return {active:n,overflow,blocks,pruned,maxBin,births,retired,splits,components,largestComponent}
  }
- return {step,pack,byteLength,binBytes,records,seed,component,get active(){return n}}
+ return {step,pack,byteLength,binBytes,records,sheet,seed,component,get active(){return n}}
 }

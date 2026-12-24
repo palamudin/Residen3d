@@ -1,4 +1,4 @@
-# Mlaska 11 validation
+# Mlaska 12 validation
 
 The browser tests exercise the packed HTML. Chromium renders use software WebGPU. Dawn's null backend checks commands, binding layouts and transitions with and without timestamp queries. Its virtual clock does not measure frame rate. Use the built-in 20-second test to measure a physical GPU.
 
@@ -12,6 +12,17 @@ Start in **6** with Passing squall. Switch to **L** after the wave reaches the b
 4. Keep Broken cumulus and press **3**. Inspect the foreground in both sun and shade.
 5. Press **T** with Clear Adriatic. Use the hour slider at fixed weather to compare daytime haze and settling with evening clarity.
 6. Press **6** and **0**. Enable sound with **V** to check the wave, bubble film and rolling shingle together.
+
+## Curl subdivision and surface mapping
+
+Run `node qa/curl.cjs`. Under Broken cumulus press **U** for a straight-on view at 3.36, 3.41 and 3.46 s. The [profile check](curl.json) probes wet segments whose vertical component exceeds 90% of their length, with decoded wet and drained signal totalling at least 31/255. Ratios compare surface distance with distance in texture coordinates. The reference is a horizontal projection applied to these same profiles. A value of one gives a metre per metre.
+
+| Seconds | Cross-shore × lateral intervals | Old median | New median | New 90th percentile | Median step |
+|---|---|---|---|---|---|
+| 3.41 | 872 × 480 | 4.50 | 1.034 | 1.143 | 5.87 mm |
+| 8.29 | 920 × 480 | 4.42 | 1.031 | 1.114 | 5.71 mm |
+
+The flat test used 512 × 160 intervals. The script checks shared knot order, both endpoints and degenerate padding at 16 × 8 patch boundaries. It evaluates cross-shore interpolation on the solver lanes before lateral interpolation, short-wave displacement, normal mapping, camera projection and pixel filtering. A completely vertical segment has zero horizontal span. The reference ratio uses a 10⁻¹⁰ m floor to keep that singular case finite. The results do not estimate a GPU frame time.
 
 ## Foam at first contact
 
@@ -28,7 +39,7 @@ The [front test](front.cjs) measures the distance from the leading water vertex 
 
 At both cutoffs, the wet signal also stayed within 4 cm in all 2,436 qualifying samples from 0.5 to 1.55 s after contact. Across both runs, 967,003 dry column checks found no retained gas and all 8,301 active tips had connected water and positive discharge. A zero gap means the signal reached the same sampled vertex. The test uses the worker’s displaced surface before shader chop, bubble shading, foam breakup and occlusion. It cannot establish final pixel coverage or frame rate.
 
-Run `python restore_assets.py` in each checkout. From the 11 demo directory, run `node qa/collision.cjs`, then `node qa/front.cjs . .91` and `node qa/front.cjs . 1.39975`. To repeat the 10 controls, pass its demo path and `--baseline`, for example `node qa/front.cjs ../mlaska10 .91 --baseline`.
+Run `python restore_assets.py` in each checkout. From the current demo directory, run `node qa/collision.cjs`, then `node qa/front.cjs . .91` and `node qa/front.cjs . 1.39975`. To repeat the 10 controls, pass its demo path and `--baseline`, for example `node qa/front.cjs ../mlaska10 .91 --baseline`.
 
 ### Spray
 
@@ -108,15 +119,58 @@ All five pairs still had moving edges in both wind tests. At 1× the same tests 
 
 Run `node serve.cjs --pack`, then `node qa/grove-light.cjs`. An optional first argument selects another directory with a packed demo. A second argument saves the raw RGBA16F crop sequence. The lighting measurements are from software WebGPU and can vary with the driver.
 
+## Foam deformation and breakup
+
+### Does the lattice stretch with the water?
+
+The [strain test](strain.cjs) prescribes translation, rotation, extension, expansion and two kinds of shear for 0.6 s, then holds the water still for 0.6 s. It tracks the same material patch throughout. For a stored inverse map M, the change in shape is F = M(t)⁻¹ M(0). This cancels the patch’s initial orientation. The extension rate of 1.1 s⁻¹ gives a length ratio of exp(1.1 × 0.6). In the expansion test, both axes grow at 0.85 s⁻¹.
+
+| Prescribed motion | Ideal ratio | [11](strain-11.json) | [12](strain.json) |
+|---|---:|---:|---:|
+| Length after extension | 1.93479 | 1.27490 | 1.93484 |
+| Length after the subsequent hold | 1.93479 | 1.14429 | 1.93484 |
+| Area after uniform expansion | 2.77320 | 1.00000 | 2.77326 |
+
+The live test uses the 0.91× inlet. Every 50 ticks from tick 750 through 1,600, it places four water tracers 2.5 cm from each eligible patch centre. It integrates those positions for 48 ticks (240 ms) using the liquid discharge and depth. Changes in tracer spacing give an independent estimate of F. The table reports the median and 90th percentile of the relative error ‖Ffilm − Fwater‖ / ‖Fwater‖ using the Frobenius norm.
+
+| Flow | Build | Patch intervals | Median error | 90th percentile |
+|---|---:|---:|---:|---:|
+| Advancing | 11 | 1,751 | 5.670% | 9.620% |
+| Advancing | 12 | 1,729 | 0.053% | 1.685% |
+| Retreating | 11 | 2,353 | 3.919% | 6.521% |
+| Retreating | 12 | 2,362 | 0.040% | 3.028% |
+
+The two groups require a mean speed greater than 0.12 m/s in the indicated direction. Only patches that retain their identity, stay at or above 0.95 weight and keep all four tracers in water deeper than 5 mm qualify. The populations therefore differ slightly between builds. The reference excludes added stirring below the grid scale. These errors describe the worker’s material coordinates before pixel shading.
+
+### Rotation and stirring
+
+The [vortex test](vortex.json) reverses the direction of a prescribed spin of 2 rad/s. A uniformly rotating disc turned approximately ±1.1999 rad in 0.6 s, with less than 0.000009 of additional twist. When the imposed speed of rotation fell with radius around a 15 cm core, the stored twist was ±0.30172 and persisted for the 0.6 s hold. This checks the sign of the response and distinguishes differential rotation from rigid motion. The prescribed core radius does not establish the smallest vortex the beach grid can resolve.
+
+### Does deformation survive shading?
+
+The [film test](strain-film.py) samples the production shader at 128,000 points across five material seeds. It holds the wet and drained optical inputs at 0.06 and 0.58. The test compares the starting alpha pattern with the pattern after the same one-axis extension, both along the expected water trajectories and at fixed locations. The last row compares the stretched pattern with the subsequent still frame.
+
+| Alpha correlation without added churn | [11](strain-film-11.json) | [12](strain-film.json) |
+|---|---:|---:|
+| Following the extending water | 0.315 | 0.599 |
+| At fixed positions | 0.426 | 0.423 |
+| Across the 0.6 s hold | 0.551 | 0.995 |
+
+To measure breakup, the test joins four-neighbour samples above 0.25 alpha and counts the fraction of the entire sampled area in components spanning at least 5 cm along either material axis. After extension, build 11 gave 20.90% with or without continuing churn. Build 12 gave 7.87% without churn and 46.89% with it. These are controlled material-space measurements using a 4 mm filter footprint and 1.6 mm sample pitch. They exclude water projection, lighting and scene occlusion.
+
+Run `node qa/strain.cjs --verify`, `node qa/vortex.cjs --verify` and `python qa/strain-film.py`. The Python tests require Node, NumPy and wgpu-py. To reproduce the build 11 controls, give its demo directory as the first argument to the strain and film tests and omit `--verify`.
+
 ## Motion regressions
 
 Use **K** for the rock and **I** for the trees. Worker tests check transport and connectivity. The shader tests run the production functions in compute on SwiftShader to isolate motion from scene lighting, antialiasing, camera movement and presentation.
 
-- A [controlled reversal](foam-union.json) joined two regions, pulled them apart, rejoined them and then cleared the dry bed. A separate breadth-first graph traversal confirmed the connected regions across eight live snapshots. The worker retains the underlying material nodes throughout a join.
-- The [shader contact test](film-union.json) checked 114,688 sample points per grid. Coincident inputs gave zero change in opacity, brightness, sheen and drained coverage. A 16 cm overlap formed a connected bridge and a 12 cm separation left zero alpha in the gap. Reversing input order preserved the result. The test exercises the shared field before lighting and depth masking.
-- The [fixed-light test](foam-motion.json) measured fine-pattern correlation over five rock annuli at 4 mm per pixel. The old periods correspond to 0.44, 0.885 and 3.62 seconds on the 200 Hz worker. The largest absolute per-rock correlation at those lags was 0.06137. Predicting the next 10 ms from signed flow gave 0.793 on approach and 0.841 during retreat, compared with 0.105 and 0.650 for a stationary sample. In a separate rigid-translation control the transported detail scored above 0.99999. These two sampled windows test the old repeat, without ruling out all other artifacts.
-- Across six snapshots, patch supports covered 99.51–100% of sampled interior sites with at least 0.30 mm of film. No bin overflowed at those ticks. At tick 834 the fraction of weakly covered samples in the fifth-rock annulus was 0.325%. See [rafts.json](rafts.json).
-- The [high-load test](foam-stress.json) uses a 1.55× inlet, 2× capture and a 6 s half-life. It reached 1,982 live nodes, with up to 18 intersecting one bin. The 16-slot limit trimmed 101 entries. At 6,885 subgrid locations across 85 saturated bins, the three strongest weights agreed with the unrestricted search. Pruned nodes accounted for at most 0.071% of the local interpolation weight at these locations. The cap applies only to shading. The connectivity search includes every node.
+- A [controlled reversal](foam-union.json) joined two regions, pulled them apart, rejoined them and cleared the dry bed. In a dense test, all 18 nodes belonged to one connected region. At most 17 shared any one bin. Two extra blocks retained every contributor. A separate breadth-first search confirmed the worker’s connected regions across eight live snapshots.
+- The [shader contact test](film-union.json) checked 114,688 sample points per grid. Duplicate inputs and reversed input order each produced zero change in the sampled output. A 16 cm overlap formed a connected bridge with mean neck alpha 0.698. A 12 cm separation left zero alpha in the gap.
+- The [fixed-light test](foam-motion.json) measured fine-pattern correlation around five rocks at a 4 mm footprint. At the old repeat intervals of 0.44, 0.885 and 3.62 s, the largest absolute per-rock correlation was 0.03355. Predicting the next 10 ms from signed flow gave 0.855 on approach and 0.893 during retreat, compared with 0.146 and 0.736 for fixed samples. A rigid-translation control scored above 0.99999 along the displacement. These two windows check the known repeat intervals only.
+- Across six [worker snapshots](rafts.json), patch supports covered 99.51–99.94% of interior sites with at least 0.30 mm of film. No bin exceeded 16 contributors. At tick 834 no sample in the fifth-rock annulus fell below 0.21 support.
+- The [high-load test](foam-stress.json) uses a 1.55× inlet, 2× air capture and a 6 s half-life. It reached 1,971 live nodes and 22 contributors in one bin. Across 150 overfull bin observations, 227 extra entries used up to seven overflow blocks at once. No entries were pruned. At 12,150 sample locations the three strongest weights matched the unrestricted search, with zero missing interpolation weight.
+- The [recycled worker buffer](foam.json) grew from 1,495,584 to 1,602,080 bytes. Eight additional floats for each of 3,072 nodes account for 98,304 bytes. Another 8,192 bytes hold 256 overflow blocks. A full bin can trade its sixteenth entry for a pointer to 16 entries, allowing 31 contributors. The complete foam block occupies 425,984 bytes. The 3,840 bytes of impact records travel separately.
+
 - Under a steady 13 m/s wind, the 24 representative plant instances showed 15.5 cm RMS tree-tip motion at 140 m and 4.3 cm RMS grass-tip motion at 41 m. The tree root error remained below 1 micrometre in the packed test cases. Quantizing the ground pivot in the scene can introduce additional error. Wind alone caused no octahedral frame changes. A frozen clock and a zero-wind run each reproduced identical positions. See [grove-motion.json](grove-motion.json).
 
 ## Reproducible checks

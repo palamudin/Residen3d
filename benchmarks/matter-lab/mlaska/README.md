@@ -1,10 +1,16 @@
-# Camp Mlaska 11 · Hvar
+# Camp Mlaska 12 · Hvar
 
 ![A breaker over the shingle in the Counterflow camera](qa/views/Breaker.jpg)
 
 Run **[Start-Mlaska.cmd](Start-Mlaska.cmd)** on Windows or `node serve.cjs` in this directory. Open the loopback address printed in the terminal in a desktop WebGPU browser. The repository copy streams [index.html](index.html) and fifteen compressed assets from the local [bank](bank/). No internet connection or npm install is needed. For static hosting, serve the HTML and bank together over HTTPS and preserve the binary files as raw bytes.
 
-**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-11.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
+**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-12.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
+
+## Watch the curl and the returning film
+
+Press **U** to look into the curl. Press **M** and choose **Slow motion** under Water speed. With Broken cumulus, the first face rises at about 3.4 s of simulated time. Press **Space** to freeze it. The closely spaced bubbles should stay small on the upright side. Use **L** to follow the foam in the wash, then **K** to see long strands draw apart in the wake as the current reverses. Air capture controls entrainment. Use Wet froth and Drained lattice in Foam view to isolate each phase.
+
+[Read the model and its physical limits](qa/SHORE-FILM.md) · [Check adaptive subdivision](qa/curl.json) · [Compare the water and film motion](qa/strain.json)
 
 ## Watch the first impact
 
@@ -44,6 +50,7 @@ Try these views with the display scale set to Native. The camera buttons scroll 
 | Key | Detail | Inspection |
 |---|---|---|
 | K | Rock wake | Follow the same stone through the rush, slack water and reversal. Look for a split at its upstream edge and threads in its lee. |
+| U | Curl | Inspect the falling sheet and scale of its bubbles. |
 | P | Impact | Watch the tip of the incoming wash. Spray should break away at the moving edge. |
 | J | Tufts | Inspect curved blades, root contacts and light through nearby leaves. |
 | I | Windward | Look across the bay. Move Wind from zero to 13 m/s and give the trees a few seconds to respond. |
@@ -86,15 +93,17 @@ The offshore statistic is four standard deviations of surface elevation at 4.5 m
 
 **First contact.** Opposing streams can entrain air across a face even when both water levels are equal. Every 5 ms the strip locates the advancing 1.9 mm depth contour and checks the incoming flow and depth behind it. A share of the available gas goes straight into wet froth. The worker projects the gas from the donor columns onto the displaced surface at the shore, the compressed front and up to two plunging lips per lane. The wet surface stays visible in a shallow film as the submerged contribution fades. Fresh and older foam share one coverage mask.
 
-The solver retains 4 cm cross-shore cells and 40 lanes. The renderer reconstructs 160 intervals across the 24 m beach, with 15 cm between samples along the shore. This increases surface detail without adding simulated liquid cells. Four contact records per lane add 3,840 bytes per publication alongside the recycled packet. The spray follows these contacts and the beach curvature. At the five anchor rocks, exposed sectors redirect it up and sideways. Each jet stretches into five sections, thins and breaks apart under gravity and drag. Spray is visual and carries no liquid mass away from the solver. Air capture controls gas production independently of spray.
+The solver retains 4 cm cross-shore cells and 40 lanes. The renderer subdivides the front and body at each publication. Strong curvature, vertical faces, changes in velocity and impact raise the sampling rate. Along the 24 m shore the pitch ranges from 15 cm to 5 cm. Each interval in the rolled profile can split into two or four. Adjacent patches use shared knots and a slope-limited cubic reconstruction. The underlying 288 × 40 finite-volume grid is unchanged. Four contact records per lane add 3,840 bytes per publication alongside the recycled packet. The spray follows these contacts and the beach curvature. At the five anchor rocks, exposed sectors redirect it up and sideways. Each jet stretches into five sections, thins and breaks apart under gravity and drag. Spray is visual and carries no liquid mass away from the solver. Air capture controls gas production independently of spray.
 
 **One film on contact.** Up to 3,072 moving nodes describe the material inside the film. A node records a local reference position, rotation, stretch and bubble seed. It has no opacity or gas of its own. At every publication the worker groups intersecting node footprints into connected shapes. A chain of contacts joins a whole region. The next publication can split it wherever the connecting material has gone. The **Foam shapes / nodes** counter shows connected support regions and the number of internal nodes. A region can contain many holes or isolated visible strands as its gas drains.
 
-The surface follows the signed two-dimensional velocity with a midpoint step at 200 Hz. Every 20 ms each node updates its inverse deformation matrix from the local velocity gradient. Compression packs the foam and extension draws it out. A bounded flow correction around five exposed stones bends trajectories and creates paired wakes. The correction affects the fine surface detail. The wave solver retains its momentum and gas budgets.
+**A moving lattice.** The surface follows the signed two-dimensional velocity with a midpoint step at 200 Hz. Every 20 ms each node updates its inverse deformation matrix from the local velocity gradient. Compression packs the foam and extension draws it out. A bounded flow correction around five exposed stones bends trajectories and creates paired wakes. The correction affects the fine surface detail. The wave solver retains its momentum and gas budgets.
+
+**Metric detail.** Distances follow the rolled profile in metres, including the overhang. A bounded local correction keeps the arc added by a distant crest from pulling the texture under the observer. The large-scale film can spread, compress, twist and lose bridges. Bubbles use the rotation of the material transformation with its scale removed. The neutral caps are an optical approximation. An individual foam cell has no rainbow or clock-driven lifetime.
 
 The shader reconstructs a shared outline from the union of the footprints. Inside, a normalized, compact weighting combines signed film thickness, pore shape and cap slopes. The variation in thickness rounds the join. The shader opens holes, resolves bubble borders and shades the resulting surface once. A duplicate footprint adds no white or gas. The shared field retains internal variation instead of rounding two lobes into a single disc. The [Matter Lab cells](../aeration/src/cells.wgsl) supply bubble distances and sheen. The bubble outlines are optical reconstructions. Only the underlying air populations and the moving material nodes retain state.
 
-A 96 × 56 grid of 25 cm bins indexes up to 16 local contributors per bin for shading. When a bin is full the worker compares the contributions across the rectangle before pruning. Connectivity uses a separate uncapped neighbourhood search. The vertex data carries the gas thicknesses, decoded before interpolation. The nodes and bins add 319,488 bytes to the recycled packet, bringing it to 1,495,584 bytes. Features below pixel scale fade into mean coverage. See [connected shapes](qa/foam-union.json), [optical joins](qa/film-union.json) and [motion tests](qa/foam-motion.json).
+A 96 × 56 grid of 25 cm bins indexes up to 16 local contributors per bin for shading. A 17th ID redirects the last slot into one of 256 spill blocks with capacity for 16 IDs. The resulting 31 contributors share the same mask. The worker ranks contributions across the rectangle if either limit is exceeded. Connectivity uses a separate uncapped neighbourhood search. The vertex data carries the gas thicknesses, decoded before interpolation. The nodes and bins add 425,984 bytes to the recycled packet, bringing it to 1,602,080 bytes. Features below pixel scale fade into mean coverage. See [connected shapes](qa/foam-union.json), [optical joins](qa/film-union.json) and [motion tests](qa/foam-motion.json).
 
 **Rollover Rig View.** The five files under vendor/rollover have .wasm names and packed data headers. ROK1 and SND1 supply the original worn rock and carved mineral bed. FOM1 supplies film survival, height, sky exposure and gradients. FRT1 uses signed residuals, escape values and a two-axis prefix reconstruction. The compatible asset bank retains 16 height and visibility slices. Active breakers use one fixed cross-section for local slope and a separate film map for pores. No slice sequence is played. BORE holds 192 normalized front responses from four depths, four strengths and twelve ages. At five anchored stones near the main wave, live depth, signed flow and an estimated front age select slopes, aeration and an optical depth correction. These change the rendered surface. The wave train continues to come from the solver.
 

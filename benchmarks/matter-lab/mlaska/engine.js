@@ -6,7 +6,7 @@ async function unpack(asset){
  let stream
  if(typeof asset==='string')stream=new Blob([decode(asset)]).stream()
  else{
-   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-11.html works directly.')
+   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-12.html works directly.')
    const r=await fetch(asset.src)
    if(!r.ok)throw Error('Could not load '+asset.src+' ('+r.status+')')
    stream=r.body
@@ -111,6 +111,81 @@ function shoreJets(){
  }
  return {data,emit,get count(){return count}}
 }
+// A tensor-product split keeps both sides of every edge on identical
+// knots. Publish one tiny schedule for the entire strip. The source
+// solver's 513 samples and 40 lanes remain the conserved state.
+function shoreGrid(){
+ const knots=new Uint32Array(3072),cuts=new Uint8Array(512),bands=new Uint8Array(40)
+ const follow=new Float32Array(513)
+ const {abs,max,sqrt,min}=Math
+ let columns=0,rows=0
+ function fit(s,sites){
+  cuts.fill(1);bands.fill(4)
+  for(let j=0;j<=40;j++){
+   const base=j*513*8
+   let arc=s[base+2],oldZ=1,oldY=0,lat=4
+   // x is redundant on the regular solver lattice. Replace it only in
+   // the upload, after all physics, with intrinsic distance in metres.
+   s[base]=arc
+   for(let i=1;i<=512;i++){
+    const k=base+8*i,z=s[k+2],dz=z-s[k-6],dy=s[k+1]-s[k-7]
+    const len=sqrt(dz*dz+dy*dy)
+    arc+=len;s[k]=arc
+    if(max(s[k+4],s[k-4])<.0019||len<.000001)continue
+    const tz=dz/len,ty=dy/len
+    const turn=abs(ty*oldZ-tz*oldY)
+    oldZ=tz;oldY=ty
+    // A rapid turn, suspending lip, opposing flow, compressed body
+    // or advancing toe can independently trigger extra resolution.
+    const air=max(s[k+3],s[k-5]),work=max(s[k+7],s[k-1])
+    const climb=abs(ty),strain=abs(s[k+6]-s[k-2])
+    const pressure=max(turn*2.7,climb*.94,min(1,work)*.75,min(1,strain*.8),air*.42)
+    let n=1
+    if(pressure>.14){
+      const pitch=pressure>.65?.007:.016
+      if(len>pitch*2||turn>.41)n=4
+      else if(len>pitch||turn>.105)n=2
+      if(pressure>.72)lat=12
+      else if(pressure>.28&&lat<8)lat=8
+    }
+    if(n>cuts[i-1])cuts[i-1]=n
+    if(turn>.27&&i>1)cuts[i-2]=max(2,cuts[i-2])
+   }
+   // Excess arc on a passing crest must not slide all the foam
+   // shoreward of it. Fit the offset locally from both ends. Its slope
+   // is bounded in horizontal space, so a vertical face retains its
+   // full length, and a flat patch recovers its own flow coordinates.
+   let bias=0
+   follow[0]=0
+   for(let i=1;i<=512;i++){
+     const k=base+8*i,limit=.115*abs(s[k+2]-s[k-6])
+     bias+=max(-limit,min(limit,s[k]-s[k+2]-bias))
+     follow[i]=bias
+   }
+   bias=s[base+4096]-s[base+4098]
+   for(let i=512;i>=0;i--){
+     const k=base+8*i,limit=i===512?0:.115*abs(s[k+10]-s[k+2])
+     bias+=max(-limit,min(limit,s[k]-s[k+2]-bias))
+     s[k]-=.5*(bias+follow[i])
+   }
+   if(j<40){
+    for(let m=24*j;m<24*j+24;m+=6)if(sites[m+3]>.24)lat=max(lat,8)
+    bands[j]=max(lat,bands[j])
+   }
+   if(j>0)bands[j-1]=max(bands[j-1],lat)
+  }
+  columns=rows=0
+  for(let i=0;i<512;i++)for(let k=0;k<cuts[i];k++)knots[2+columns++]=i*4+k*4/cuts[i]
+  for(let j=0;j<40;j++)for(let k=0;k<bands[j];k++)knots[2052+rows++]=j*24+k*24/bands[j]
+  const u=Math.ceil(columns/16),v=Math.ceil(rows/8)
+  knots.fill(512*4,2+columns,3+u*16)
+  knots.fill(40*24,2052+rows,2053+v*8)
+  knots[0]=u;knots[1]=v
+  return u*v
+ }
+ return {knots,cuts,bands,fit,get rows(){return rows},get columns(){return columns}}
+}
+
 async function boot(){
  const canvas=by('bay'),gpu=navigator.gpu
  if(!gpu)throw Error('This scene requires WebGPU. Open the downloaded HTML in a current Chrome or Edge with hardware acceleration enabled.')
@@ -162,7 +237,7 @@ async function boot(){
  pipeline('skyAA','skyVertex','skyPixel',[],[0,2,12])
  pipeline('sky','skyVertex','skyPixel',[],[0,2,12])
  pipeline('sea','sea','water',[[v,[4]]],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30,32])
- pipeline('breaker','breaker','water',[],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,25,26,30,32,35,36])
+ pipeline('breaker','breaker','water',[],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,25,26,30,32,35,36,37])
  pipeline('spray','spray','mist',[[i,[4,4]]],[0,3,4,5,7,13])
  pipeline('shaftLight','skyVertex','bakeShafts',[],[0,1,2,3,4,7,13,23])
  pipeline('post','skyVertex','finish',[],[0,3,4,7,8,13,17,18,20,30,33])
@@ -214,7 +289,7 @@ async function boot(){
  const objects={}
  const packing=d.createTexture({size:[4096,1024],format:'r8unorm',usage:T.TEXTURE_BINDING|T.COPY_DST})
  q.writeTexture({texture:packing},m.packing,{bytesPerRow:4096},[4096,1024])
- const foamRafts=newBuffer(96*56*16*2+3072*12*4,B.STORAGE)
+ const foamRafts=newBuffer(96*56*16*2+3072*20*4+8192,B.STORAGE)
  const looseSize=state.buffer.byteLength-513*41*32-40*288-32768-foamRafts.size
  objects.loose=newBuffer(looseSize)
  let runs=[],visiblePebbles=0,showLoose=false
@@ -239,6 +314,9 @@ async function boot(){
  // Three joined quads per blade, five blades per tuft.
  objects.nearBlades=upload(new Uint32Array(Array.from({length:15},(_,j)=>
   [0,1,2,2,1,3].map(t=>20+8*floor(j/3)+2*(j%3)+t)).flat()),B.INDEX)
+ const grid=shoreGrid()
+ let panels=0
+ objects.knots=newBuffer(grid.knots.byteLength,B.STORAGE)
  objects.wave=newBuffer(513*41*32,B.STORAGE)
  objects.strikes=newBuffer(40*4*6*4,B.STORAGE)
  objects.mist=newBuffer(mistArray.byteLength);objects.strands=quads(5)
@@ -404,7 +482,7 @@ async function boot(){
    gi0=tex(W/2,H/2);gi1=tex(W/2,H/2);glow=tex(Math.ceil(W/4),Math.ceil(H/4));vis=tex(W/2,H/2);photo=tex(mode===2?W:1,mode===2?H:1);images.push(gi0,gi1,glow,vis,photo)
    const multi=format=>d.createTexture({size:[W,H],format,sampleCount:4,usage:T.RENDER_ATTACHMENT})
    if(anti){aaColor=multi('rgba16float');aaDepth=multi('depth24plus');images.push(aaColor,aaDepth)}
-   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts},shaftLight.createView(),rootBed.createView(),{buffer:objects.wave},{buffer:objects.strikes}]
+   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts},shaftLight.createView(),rootBed.createView(),{buffer:objects.wave},{buffer:objects.strikes},{buffer:objects.knots}]
    for(let mode of ['S','D','R','B','A']){
     resources[16]=(mode==='B'?gi1:gi0).createView()
     resources[17]=(mode==='B'?gi0:gi1).createView()
@@ -480,7 +558,7 @@ async function boot(){
    by('spot').textContent=title
    for(let [i,b] of [...by('shots').children].entries())b.classList.toggle('chosen',i===j)
  }
- shots.forEach(([title],i)=>{let b=document.createElement('button');b.textContent=(['T','R','G','B','L','K','I','J','P'][i-10]??(i+1)%10)+'  '+title;b.onclick=()=>{choose(i);b.blur()};by('shots').appendChild(b)})
+ shots.forEach(([title],i)=>{let b=document.createElement('button');b.textContent=(['T','R','G','B','L','K','I','J','P','U'][i-10]??(i+1)%10)+'  '+title;b.onclick=()=>{choose(i);b.blur()};by('shots').appendChild(b)})
  by('msaa').onchange=e=>{anti=e.target.checked;dirty=true}
  let ao=4,power=1.17,rayGI=1,solo=0,probeAge=-100
  by('ao').onchange=e=>{ao=+e.target.value}
@@ -589,6 +667,7 @@ async function boot(){
    if(e.code==='KeyI')choose(16)
    if(e.code==='KeyJ')choose(17)
    if(e.code==='KeyP')choose(18)
+   if(e.code==='KeyU')choose(19)
    if(e.code==='KeyV')by('audio').click()
    if(e.code==='Space')freeze()
    if(e.code==='KeyH')by('hud').hidden=!by('hud').hidden
@@ -618,7 +697,7 @@ async function boot(){
  function endTest(now){
   const a=trial;trial=null
   let span=(now-a.started)*.001
-  const report={label:'Mlaska 11',submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,splashJets:drops,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 12',surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,splashJets:drops,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+Math.round(report.solverStepsPerSecond)+' steps/s'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false
@@ -669,6 +748,8 @@ async function boot(){
   if(changed||lastTick!==state.tick)accum=0
   if(lastTick!==state.tick){
     lastTick=state.tick;seconds=state.tick/200
+    panels=grid.fit(new Float32Array(state.buffer,0,objects.wave.size/4),state.sites)
+    q.writeBuffer(objects.knots,0,grid.knots)
     q.writeBuffer(objects.wave,0,state.buffer,0,objects.wave.size)
     q.writeBuffer(objects.strikes,0,state.sites)
     q.writeBuffer(foamRafts,0,state.buffer,objects.wave.size+40*288+looseSize,foamRafts.size)
@@ -776,7 +857,7 @@ async function boot(){
   changed=false
   enc.copyTextureToTexture({texture:bed},{texture:paint},[W,H,1])
   let pass=enc.beginRenderPass({label:'STING · moving shore',...stamp(1,2),colorAttachments:[{view:paint.createView(),loadOp:'load',storeOp:'store'}],depthStencilAttachment:{view:depth.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'discard'}})
-  for(let [name,buffer,idx,instances] of [['sea',objects.sea,objects.wi,1],['breaker',null,objects.surf,1],['spray',objects.mist,objects.strands,drops]]){
+  for(let [name,buffer,idx,instances] of [['sea',objects.sea,objects.wi,1],['breaker',null,objects.surf,panels],['spray',objects.mist,objects.strands,drops]]){
    if(!instances)continue
    pass.setPipeline(pipes[name]);pass.setBindGroup(0,groups.D[name]);if(buffer)pass.setVertexBuffer(0,buffer);pass.setIndexBuffer(idx,'uint32')
    if(name==='sea'){for(const r of sets.D.ranges.bay)pass.drawIndexed(r.n,1,r.start)}

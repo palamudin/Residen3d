@@ -21,26 +21,26 @@
     "sheen": 0.0,
     "drained": 0.0
   },
-  "neck_mean_alpha": 0.9187449945343865,
+  "neck_mean_alpha": 0.6975239111919596,
   "gap_max_alpha_with_stock": 0.0,
   "waist_connected": true,
   "separated": true,
   "equal_support_line": {
     "order_max_abs": 0.0,
-    "mean_alpha_difference_from_crossfade": 0.05295854820305105,
+    "mean_alpha_difference_from_crossfade": 0.053851204584357,
     "mean_visible_jump_4um": {
-      "alpha": 0.0003329853765369208,
-      "brightness": 0.0005182212245179402,
-      "sheen": 0.0004026330522006126,
-      "drained": 0.00018689766069772263
+      "alpha": 0.0002540512316661883,
+      "brightness": 0.0003271088253833836,
+      "sheen": 0.00017578976208306113,
+      "drained": 0.00010938272296918813
     },
     "mean_visible_jump_500um": {
-      "alpha": 0.03411182273276576,
-      "brightness": 0.05221735209336622,
-      "sheen": 0.03584826515496891,
-      "drained": 0.019167021620525245
+      "alpha": 0.025653588639282163,
+      "brightness": 0.03059249361156585,
+      "sheen": 0.014051813300022314,
+      "drained": 0.010784800428168567
     },
-    "p99_visible_jump_4um": 0.0074588203633160505
+    "p99_visible_jump_4um": 0.0041703287507004905
   },
   "checks": {
     "active": true,

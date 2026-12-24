@@ -85,7 +85,7 @@ for(const k of names){
 }
 const crest=last.air
 const bytes=32*PROFILE*(NZ+1)
-assert.equal(last.buffer.byteLength,bytes+NX*NZ+mobile.out.byteLength+96*56*16*2+3072*12*4+silt.out.byteLength)
+assert.equal(last.buffer.byteLength,bytes+NX*NZ+mobile.out.byteLength+96*56*16*2+3072*20*4+8192+silt.out.byteLength)
 assert.ok(last.rafts.active>0)
 const packet=new Float32Array(last.buffer,0,bytes/4)
 assert.ok(packet.every(Number.isFinite))

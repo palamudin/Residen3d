@@ -7,7 +7,7 @@ const code=fs.readFileSync(__dirname+'/../solver.js','utf8')
 const {makeRafts,rafts,w,advanceTo,GATE,DX,NX}=new Function('self',code+
  '\nreturn {makeRafts,rafts,w,advanceTo,GATE,DX,NX}')(worker)
 const buf=new ArrayBuffer(rafts.byteLength)
-assert.equal(buf.byteLength,96*56*16*2+3072*12*4)
+assert.equal(buf.byteLength,96*56*16*2+3072*20*4+8192)
 function fixture(count){
  const field=(x=0)=>new Float64Array(w.h.length).fill(x)
  const water={stride:w.stride,h:field(.08),q:field(),s:field(),foam:{wet:field(.018),drained:field()}}
@@ -49,7 +49,8 @@ function verify(r,stats){
 function check(r,components,largestComponent){
  const before=r.records.slice(),stats=r.pack(buf)
  assert.deepEqual(r.records,before)
- assert.deepEqual(new Float32Array(buf,r.binBytes),before)
+ assert.deepEqual(new Float32Array(buf,r.binBytes,before.length),before)
+ assert.deepEqual(new Float32Array(buf,r.binBytes+before.byteLength,r.sheet.length),r.sheet)
  assert.equal(stats.components,components)
  assert.equal(stats.largestComponent,largestComponent)
  verify(r,stats)
@@ -94,7 +95,8 @@ for(const p of crowded.points)p.set([0,0,.25,1])
 crowded.points[16].set([.24,0,.2,.01])
 crowded.points[17].set([.64,0,.22,1])
 const dense=check(crowded.r,1,18)
-assert.ok(dense.overflow>0)
+assert.ok(dense.overflow>0&&dense.blocks>0&&dense.pruned===0)
+assert.equal(dense.maxBin,17) // the last carrier reaches the bridge but shares no tile with the centre
 crowded.points[16][1]=1
 check(crowded.r,3,16)
 

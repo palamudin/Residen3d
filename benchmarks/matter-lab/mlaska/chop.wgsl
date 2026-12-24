@@ -2,7 +2,7 @@
 // slices are elevation, gradient and |k| eta. The last three carry low-passed
 // geometric height, the two horizontal orbits and their negative divergence.
 @group(0) @binding(23) var windSea:texture_2d_array<f32>;
-struct W{@builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) wash:vec4f,@location(2) motion:vec2f,@location(3) film:f32,@location(4) hit:vec3f}
+struct W{@builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) wash:vec4f,@location(2) motion:vec2f,@location(3) film:f32,@location(4) hit:vec3f,@location(5) arc:f32}
 struct SeaFields{a:vec4f,b:vec4f,c:vec4f,d:vec4f,e:vec4f,rough:f32}
 
 fn seaRotate(p:vec2f,r:vec2f)->vec2f{

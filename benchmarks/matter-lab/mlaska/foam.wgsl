@@ -1,4 +1,4 @@
-// Surface optics for Mlaska. mlNearest and mlSpectral come directly from
+// Surface optics for Mlaska. mlNearest and mlNoise come directly from
 // Matter Lab's aeration/src/cells.wgsl. The two populations in the mesh
 // limit the amount of each film. No cells are stored per screen pixel.
 fn rainHit(p:vec2f,clock:f32)->vec3f{
@@ -37,47 +37,74 @@ fn filmSample(id:u32,pos:vec2f,px:f32,wet:f32,stock:f32,fresh:f32)->FilmSample{
  let a=bitcast<vec4f>(raftData[id]);
  let m=bitcast<vec4f>(raftData[id+1u]);
  let history=bitcast<vec4f>(raftData[id+2u]);
+ // The first 10,752 vec4s hold tile IDs, then 3*3,072 carrier
+ // records and finally 2*3,072 vectors of local deformation history.
+ let addr=19968u+2u*((id-10752u)/3u);
+ let bend=bitcast<vec4f>(raftData[addr]);
+ let response=bitcast<vec4f>(raftData[addr+1u]);
  let d=pos-a.xy;
  let local=vec2f(dot(d,m.xy),dot(d,m.zw));
- let stretch=sqrt(max(1.,max(dot(m.xy,m.xy),dot(m.zw,m.zw))));
+ let stretch=max(1.,.5*(length(vec2f(m.x+m.w,m.z-m.y))+length(vec2f(m.x-m.w,m.z+m.y))));
  let s=history.x;
- let age=history.y;
  let squeeze=history.z;
- // Additional curl is strongest inside a recirculating eddy. Rotation,
- // extension and the large-scale turn are integrated by the worker.
- let swirl=history.w*.38*(1.-dot(d,d)/sq(a.z));
- let st=(local+vec2f(-local.y,local.x)*swirl)*(.79+.48*s)+vec2f(47.3,19.7)*s;
+ let churn=response.z;
+ let damage=response.y;
+ let cohesion=response.w;
+ // Zero twist in a rigid rotation. Inside a differential vortex let
+ // the outer material trail the centre using Foam 0.13's finite core.
+ let r2=dot(local,local)/sq(.40*a.z);
+ let angle=response.x*r2/(1.+r2);
+ let dir=vec2f(cos(angle),sin(angle));
+ let radial=local*dir.x+vec2f(-local.y,local.x)*dir.y;
+ let sqCoord=local*local/sq(.155*a.z);
+ let basis=sqCoord/(1.+.44*sqCoord);
+ let curved=radial+.88*(bend.xy*basis.x+bend.zw*basis.y);
+ // Strip stretch from microstructure by taking only the polar rotation
+ // of the inverse map. Patches stretch. Newly exposed caps keep a metric
+ // footprint and move around the same carrier as the larger filaments.
+ let polar=normalize(vec2f(m.x+m.w,m.z-m.y));
+ let fine=vec2f(dot(polar,vec2f(d.x,-d.y)),dot(polar,d.yx))+vec2f(15.1,28.2)*s;
+ let st=curved*(.77+.48*s)+vec2f(47.3,19.7)*s;
+
+ // The two gas thicknesses limit visible area. Newly stirred, cohesive
+ // patches support broad films. Where they drain, expose irregular
+ // contour lines cut from the same material and torn at weak necks.
+ let wetness=max(fresh,.77*churn);
+ let fading=(1.-wetness)*(1.-.76*cohesion);
+ let tear=fading*(.46+.54*damage);
  let flank=vec2f(mlNoise(st*6.3),mlNoise(st*5.6+18.))-.5;
  let fray=vec2f(mlNoise(st*24.7+flank),mlNoise(st*29.9-17.))-.5;
- let u=st+.078*flank+.015*fray;
+ let u=st+.077*flank+.012*fray;
  let pool=mlNoise(u*4.9+3.67);
  let clump=mlNoise(u*16.6-22.);
- let mottling=mlNoise(st*97.+fray);
- let young=1.-smoothstep(.08,.79,age);
- // Larger voids first. A subordinate population perforates the walls
- // unevenly. Vary the sizes and rupture rank in the material frame.
- let holes=mlNearest(u*7.56);
- let pores=mlNearest(vec2f(.8*u.x-.6*u.y,.6*u.x+.8*u.y)*32.63+fray*.19);
- let rank=holes.edge/(.62+.72*holes.seed);
- let sub=pores.edge/(.65+.82*pores.seed);
- let tuft=.48*(pool-.5)+.29*(clump-.5)+.155*(mottling-.5)+.071*squeeze;
- let air=stock+tuft+.055*young*wet;
- let large=rank/(.205+rank);
- let small=sub/(.127+sub);
- // Low joint ranks survive in ramified rims. Separate weak junctions
- // break first when the backwash dilates a patch.
- let threshold=.102+.51*large+.34*small+.085*holes.seed+.046*pores.seed;
- let junction=min((.052-sub)*2.1,(air-.42*large-.357)*.53);
- let reserve=max(air-threshold,junction);
- let density=.58+.27*pool+.19*(mottling-.5)+.094*fresh+.137*clump+.10*flank.y;
+ let mottling=mlNoise(fine*124.);
+ let lace=.73*mlNoise(u*8.24-11.)+.27*clump;
+ let tissue=mlNoise(u*28.6+fray*.23);
+ let weak=mlNoise(st*13.4+9.7);
+ let strand=abs(lace-.51+.095*(pool-.5)+.068*tear);
+ let threads=abs(tissue-.50+.18*(weak-.5));
+ let islands=.47*(pool-.50)+.28*(clump-.5)+.13*(mottling-.5)+.068*squeeze;
+ let rank=.51*strand/(strand+.066)+.26*threads/(threads+.068);
+ let neck=tear*smoothstep(.17,.75,weak+.27*(tissue-.5));
+ let cover=stock+islands+.054*churn+.055*cohesion-.065*damage*(1.-wetness);
+ let sheet=cover-.155-rank-.12*neck;
+ let thread=cover-.227-.64*strand-1.76*threads-.29*neck;
+ let cable=cover-.195-2.64*strand-.18*threads-.38*neck;
+ let reserve=max(sheet,max(thread,cable));
+ let density=.57+.25*pool+.28*(mottling-.5)+.11*wetness+.127*clump+.12*flank.y;
+ // Use Matter Lab's round wet caps and adjoining drained borders only
+ // at bubble scale. Larger voids come from the wounded sheet above.
  var cap=vec4f(.12,.5,0.,0.);
- if(px*155.<.81){
-   let bubble=mlNearest((st+.0047*fray)*155.);
-   let radius=.203+.283*bubble.seed;
-   let edge=mix(min(bubble.edge,radius-length(bubble.v)),bubble.edge,smoothstep(.22,.88,air));
-   let rim=1.-smoothstep(.016,.082+.41*px*stretch*155.,abs(edge));
-   let normal=bubble.v*(1.21+.41*fresh)+bubble.axis*.38*rim;
-   cap=vec4f(edge,bubble.seed,dot(m.xz,normal),dot(m.yw,normal));
+ if(px*222.<.81){
+   let bubble=mlNearest(fine*222.);
+   let radius=.145+.294*sq(bubble.seed);
+   let l=length(bubble.v);
+   let rounded=.42+.58*smoothstep(.28,.92,wetness);
+   let edge=mix(bubble.edge,radius-l,rounded);
+   let axis=mix(bubble.axis,bubble.v/max(.001,l),rounded);
+   let rim=exp(-11.*abs(edge));
+   let normal=bubble.v*(1.21+.51*fresh)+axis*.52*rim;
+   cap=vec4f(edge,bubble.seed,dot(polar,normal),dot(polar,vec2f(normal.y,-normal.x)));
  }
  return FilmSample(vec4f(reserve,density,mottling,stretch),cap);
 }
@@ -85,7 +112,7 @@ fn filmSample(id:u32,pos:vec2f,px:f32,wet:f32,stock:f32,fresh:f32)->FilmSample{
 // at this position belong to the same connected component. Reconstruct
 // one signed wall field *before* opening holes or shading bubble caps.
 // No opacity stacking, per-node edges, winning ID or two-chart handover.
-fn raftFilm(pos:vec2f,px:f32,wet:f32,drained:f32,eye:vec3f)->vec4f{
+fn raftSurface(pos:vec2f,uv:vec2f,px:f32,wet:f32,drained:f32,eye:vec3f)->vec4f{
  if(wet+drained<.004){return vec4f(0.);}
  let mean=sat(wet*.92+drained*.183);
  let far=vec4f(mean,.94,0.,.183*drained);
@@ -100,12 +127,21 @@ fn raftFilm(pos:vec2f,px:f32,wet:f32,drained:f32,eye:vec3f)->vec4f{
  var moment=0.;
  var material=vec4f(0.);
  var cell=vec4f(0.);
- for(var j=0u;j<2u;j++){
-   let groupIDs=raftData[start+j];
+ var group=start;
+ var count=2u;
+ for(var j=0u;j<count;j++){
+   let groupIDs=raftData[group];
+   group++;
    if(groupIDs.x==0u){break;}
    for(var i=0u;i<8u;i++){
      let code=(groupIDs[i>>1u]>>((i&1u)*16u))&65535u;
      if(code==0u){break;}
+     if(code>=32768u){
+       // A 17th contributor moves the last ID to a sparse extension.
+       group=26112u+2u*(code-32768u);
+       count=4u;
+       break;
+     }
      let addr=10752u+(code-1u)*3u;
      let a=bitcast<vec4f>(raftData[addr]);
      let v=pos-a.xy;
@@ -115,7 +151,7 @@ fn raftFilm(pos:vec2f,px:f32,wet:f32,drained:f32,eye:vec3f)->vec4f{
      // neither extra gas nor a wider outline. Internal edges disappear.
      support=max(support,w);
      let basis=sq(w*w*w);
-     let node=filmSample(addr,pos,px,wet,stock,fresh);
+     let node=filmSample(addr,uv,px,wet,stock,fresh);
      material+=basis*node.field;
      moment+=basis*node.field.x*node.field.x;
      cell+=basis*node.cap;
@@ -131,9 +167,9 @@ fn raftFilm(pos:vec2f,px:f32,wet:f32,drained:f32,eye:vec3f)->vec4f{
  // film once, and the same local gas inventory limits the whole shape.
  let variance=max(0.,moment/sum-field.x*field.x);
  let reserve=field.x+.85*variance*inverseSqrt(.0144+variance);
- let aa=.039+min(.27,px*field.w*19.);
+ let aa=.031+min(.23,px*field.w*14.);
  let mask=smoothstep(-aa,aa,reserve)*smoothstep(.018,.31,wet+drained)*smoothstep(0.,.19,support);
- let size=px*field.w*155.;
+ let size=px*222.;
  var shell=0.;
  var milk=field.y;
  var alpha=mask*(.87+.11*fresh);
@@ -143,13 +179,17 @@ fn raftFilm(pos:vec2f,px:f32,wet:f32,drained:f32,eye:vec3f)->vec4f{
    let resolve=1.-smoothstep(.14,.81,size);
    let n=safeN(vec3f(bubble.z,1.,bubble.w));
    let mu=sat(dot(eye,n));
-   let light=mlSpectral(152.+281.*bubble.y,mu);
    let point=pow(sat(dot(reflect(-eye,n),C.sun.xyz)),86.);
-   shell=resolve*(.29*rim+.24*pow(1.-mu,4.)+1.26*point)*(.87+.13*light.g);
+   shell=resolve*(.17*rim+.18*pow(1.-mu,4.)+1.26*point);
    let clearCore=cap*(1.-rim)*bubble.y*(1.-.52*fresh);
    alpha*=mix(1.,(.32+.68*cap+.22*rim)-.53*clearCore,resolve);
-   milk+=resolve*(.38*rim-.29*bubble.y+.105*dot(n,C.sun.xyz)+.14*(field.z-.5));
+   milk+=resolve*(.26*rim-.27*bubble.y+.105*dot(n,C.sun.xyz)+.14*(field.z-.5));
  }
  let film=vec4f(sat(alpha),milk,shell,sat(alpha)*drained/(.0001+drained+2.4*wet));
  return mix(film,far,distant);
+}
+
+// Tangential test harness for a flat interface.
+fn raftFilm(pos:vec2f,px:f32,wet:f32,drained:f32,eye:vec3f)->vec4f{
+ return raftSurface(pos,pos,px,wet,drained,eye);
 }

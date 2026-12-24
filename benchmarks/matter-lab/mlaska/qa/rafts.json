@@ -3,14 +3,14 @@
     {
       "sign": -1,
       "splits": 4,
-      "leftSpin": 0.2998500466346741,
-      "rightSpin": -0.2950679063796997
+      "leftSpin": 0.27440688014030457,
+      "rightSpin": -0.2615751028060913
     },
     {
       "sign": 1,
-      "splits": 4,
-      "leftSpin": -0.2998550534248352,
-      "rightSpin": 0.2950725257396698
+      "splits": 2,
+      "leftSpin": -0.27441108226776123,
+      "rightSpin": 0.2615787982940674
     }
   ],
   "frames": [
@@ -18,6 +18,8 @@
       "tick": 550,
       "active": 456,
       "overflow": 0,
+      "blocks": 0,
+      "pruned": 0,
       "maxBin": 10,
       "births": 464,
       "retired": 8,
@@ -29,69 +31,79 @@
     },
     {
       "tick": 834,
-      "active": 905,
+      "active": 898,
       "overflow": 0,
+      "blocks": 0,
+      "pruned": 0,
       "maxBin": 9,
-      "births": 998,
-      "retired": 93,
-      "splits": 8,
+      "births": 995,
+      "retired": 97,
+      "splits": 6,
       "components": 1,
-      "largestComponent": 905,
+      "largestComponent": 898,
       "oldest": 2.7300150394439697,
-      "coverage": 1,
-      "weakAtFifthRock": 0.0032546786004882017
+      "coverage": 0.9987880886426593,
+      "weakAtFifthRock": 0
     },
     {
       "tick": 850,
-      "active": 938,
+      "active": 922,
       "overflow": 0,
-      "maxBin": 9,
-      "births": 1034,
-      "retired": 96,
-      "splits": 8,
+      "blocks": 0,
+      "pruned": 0,
+      "maxBin": 10,
+      "births": 1023,
+      "retired": 101,
+      "splits": 6,
       "components": 1,
-      "largestComponent": 938,
+      "largestComponent": 922,
       "oldest": 2.8100168704986572,
-      "coverage": 1
+      "coverage": 0.9991578238167425
     },
     {
       "tick": 1200,
-      "active": 1474,
+      "active": 1469,
       "overflow": 0,
-      "maxBin": 12,
-      "births": 1694,
-      "retired": 220,
+      "blocks": 0,
+      "pruned": 0,
+      "maxBin": 11,
+      "births": 1706,
+      "retired": 237,
       "splits": 8,
       "components": 1,
-      "largestComponent": 1474,
+      "largestComponent": 1469,
       "oldest": 4.560056686401367,
-      "coverage": 0.9996372869060574
+      "coverage": 0.9993954781767622
     },
     {
       "tick": 1600,
-      "active": 1703,
+      "active": 1707,
       "overflow": 0,
-      "maxBin": 15,
-      "births": 2432,
-      "retired": 729,
-      "splits": 20,
+      "blocks": 0,
+      "pruned": 0,
+      "maxBin": 16,
+      "births": 2465,
+      "retired": 758,
+      "splits": 15,
       "components": 1,
-      "largestComponent": 1703,
+      "largestComponent": 1707,
       "oldest": 6.560102462768555,
-      "coverage": 0.9982336316533208
+      "coverage": 0.998469147432878
     },
     {
       "tick": 1900,
-      "active": 1472,
+      "active": 1432,
       "overflow": 0,
-      "maxBin": 13,
-      "births": 3098,
-      "retired": 1626,
-      "splits": 31,
+      "blocks": 0,
+      "pruned": 0,
+      "maxBin": 12,
+      "births": 3073,
+      "retired": 1641,
+      "splits": 19,
       "components": 1,
-      "largestComponent": 1472,
+      "largestComponent": 1432,
       "oldest": 8.060136795043945,
-      "coverage": 0.9980820866896817
+      "coverage": 0.9992328346758726
     }
   ],
   "publicationIndependent": true

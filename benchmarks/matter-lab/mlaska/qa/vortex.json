@@ -1,0 +1,48 @@
+{
+  "centreSpin_rad_s": 2,
+  "duration_s": 0.6,
+  "hold_s": 0.6,
+  "solid": [
+    {
+      "sign": 1,
+      "coreRadius_m": null,
+      "centreTurn_rad": 1.199864958874887,
+      "curl": 0.643166184425354,
+      "differentialTwist": 0.00000807094602350844,
+      "heldTwist": 0.00000807094602350844
+    },
+    {
+      "sign": -1,
+      "coreRadius_m": null,
+      "centreTurn_rad": -1.1998650568074158,
+      "curl": -0.643166184425354,
+      "differentialTwist": -0.00000807094602350844,
+      "heldTwist": -0.00000807094602350844
+    }
+  ],
+  "vortex": [
+    {
+      "sign": 1,
+      "coreRadius_m": 0.15,
+      "centreTurn_rad": 0.5027722917091475,
+      "curl": 0.3517685830593109,
+      "differentialTwist": 0.3017174303531647,
+      "heldTwist": 0.3017174303531647
+    },
+    {
+      "sign": -1,
+      "coreRadius_m": 0.15,
+      "centreTurn_rad": -0.5027722657518133,
+      "curl": -0.3517685830593109,
+      "differentialTwist": -0.3017174303531647,
+      "heldTwist": -0.3017174303531647
+    }
+  ],
+  "checks": {
+    "rotates": true,
+    "rigidUntwisted": true,
+    "signedDifferential": true,
+    "symmetric": true,
+    "retained": true
+  }
+}

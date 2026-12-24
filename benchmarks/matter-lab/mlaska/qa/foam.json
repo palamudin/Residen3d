@@ -40,7 +40,7 @@
   },
   "wetVertices": 6784,
   "drainedVertices": 5686,
-  "bytes": 1495584,
+  "bytes": 1602080,
   "waveAfterOneTimeConstant": 0.6311944032317247,
   "liquidBitIdentical": true,
   "replayBitIdentical": true

@@ -1,0 +1,458 @@
+{
+  "duration_s": 0.6,
+  "hold_s": 0.6,
+  "synthetic": {
+    "translation": {
+      "target": {
+        "matrix": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "area": 1,
+        "stretch": 1
+      },
+      "underFlow": {
+        "matrix": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "area": 1,
+        "stretch": 1,
+        "inverseRelativeError": 0,
+        "centreError_m": 0.000003
+      },
+      "afterHold": {
+        "matrix": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "area": 1,
+        "stretch": 1,
+        "inverseRelativeError": 0,
+        "centreError_m": 0.000003
+      }
+    },
+    "rotation": {
+      "target": {
+        "matrix": [
+          0.825336,
+          -0.564642,
+          0.564642,
+          0.825336
+        ],
+        "area": 1,
+        "stretch": 1
+      },
+      "underFlow": {
+        "matrix": [
+          0.831895,
+          -0.554926,
+          0.554942,
+          0.831894
+        ],
+        "area": 1,
+        "stretch": 1.000008,
+        "inverseRelativeError": 0.011717,
+        "centreError_m": 0
+      },
+      "afterHold": {
+        "matrix": [
+          0.831894,
+          -0.554929,
+          0.554938,
+          0.831895
+        ],
+        "area": 1,
+        "stretch": 1.000004,
+        "inverseRelativeError": 0.011717,
+        "centreError_m": 0
+      }
+    },
+    "simpleShear": {
+      "target": {
+        "matrix": [
+          1,
+          0.81,
+          0,
+          1
+        ],
+        "area": 1,
+        "stretch": 1.4839
+      },
+      "underFlow": {
+        "matrix": [
+          0.953532,
+          0.684022,
+          -0.10164,
+          0.97582
+        ],
+        "area": 1,
+        "stretch": 1.332997,
+        "inverseRelativeError": 0.104391,
+        "centreError_m": 0
+      },
+      "afterHold": {
+        "matrix": [
+          0.931744,
+          0.54112,
+          -0.222683,
+          0.943931
+        ],
+        "area": 1,
+        "stretch": 1.17195,
+        "inverseRelativeError": 0.220966,
+        "centreError_m": 0
+      }
+    },
+    "pureShear": {
+      "target": {
+        "matrix": [
+          1.616074,
+          0,
+          0,
+          0.618783
+        ],
+        "area": 1,
+        "stretch": 1.616074
+      },
+      "underFlow": {
+        "matrix": [
+          1.411547,
+          0,
+          0,
+          0.708442
+        ],
+        "area": 1,
+        "stretch": 1.411547,
+        "inverseRelativeError": 0.129048,
+        "centreError_m": 0
+      },
+      "afterHold": {
+        "matrix": [
+          1.207731,
+          0,
+          0,
+          0.827999
+        ],
+        "area": 1,
+        "stretch": 1.207731,
+        "inverseRelativeError": 0.265139,
+        "centreError_m": 0
+      }
+    },
+    "expansion": {
+      "target": {
+        "matrix": [
+          1.665291,
+          0,
+          0,
+          1.665291
+        ],
+        "area": 2.773195,
+        "stretch": 1.665291
+      },
+      "underFlow": {
+        "matrix": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "area": 1,
+        "stretch": 1,
+        "inverseRelativeError": 0.665291,
+        "centreError_m": 0
+      },
+      "afterHold": {
+        "matrix": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "area": 1,
+        "stretch": 1,
+        "inverseRelativeError": 0.665291,
+        "centreError_m": 0
+      }
+    },
+    "extension": {
+      "target": {
+        "matrix": [
+          1,
+          0,
+          0,
+          1.934792
+        ],
+        "area": 1.934792,
+        "stretch": 1.934792
+      },
+      "underFlow": {
+        "matrix": [
+          0.784377,
+          0,
+          0,
+          1.274897
+        ],
+        "area": 1,
+        "stretch": 1.274897,
+        "inverseRelativeError": 0.340762,
+        "centreError_m": 0
+      },
+      "afterHold": {
+        "matrix": [
+          0.873907,
+          0,
+          0,
+          1.144287
+        ],
+        "area": 1,
+        "stretch": 1.144287,
+        "inverseRelativeError": 0.342113,
+        "centreError_m": 0
+      }
+    }
+  },
+  "swash": {
+    "wave": 0.91,
+    "ticks": [
+      750,
+      1600,
+      50
+    ],
+    "timeSpan_s": 0.24,
+    "tracerDistance_m": 0.025,
+    "percentiles": [
+      10,
+      50,
+      90
+    ],
+    "all": {
+      "count": 4450,
+      "shoreSpeed": [
+        -1.198051,
+        -0.210171,
+        1.30955
+      ],
+      "waterArea": [
+        1.012282,
+        1.064126,
+        1.129451
+      ],
+      "filmArea": [
+        1,
+        1,
+        1
+      ],
+      "waterStretch": [
+        1.027595,
+        1.066666,
+        1.116907
+      ],
+      "filmStretch": [
+        1.005617,
+        1.01449,
+        1.032102
+      ],
+      "waterShearCos": [
+        0.004258,
+        0.022936,
+        0.060433
+      ],
+      "filmShearCos": [
+        0.00281,
+        0.015613,
+        0.042319
+      ],
+      "relativeError": [
+        0.02469,
+        0.045779,
+        0.077223
+      ],
+      "rigidError": [
+        0.024972,
+        0.049486,
+        0.085983
+      ],
+      "absLogAreaError": [
+        0.020635,
+        0.064127,
+        0.12801
+      ]
+    },
+    "advance": {
+      "count": 1751,
+      "shoreSpeed": [
+        0.245978,
+        0.819504,
+        1.808032
+      ],
+      "waterArea": [
+        1.02076,
+        1.080279,
+        1.144918
+      ],
+      "filmArea": [
+        1,
+        1,
+        1
+      ],
+      "waterStretch": [
+        1.040125,
+        1.08096,
+        1.137516
+      ],
+      "filmStretch": [
+        1.006704,
+        1.017293,
+        1.046376
+      ],
+      "waterShearCos": [
+        0.004658,
+        0.025166,
+        0.065233
+      ],
+      "filmShearCos": [
+        0.002879,
+        0.017376,
+        0.047028
+      ],
+      "relativeError": [
+        0.034955,
+        0.056702,
+        0.096198
+      ],
+      "rigidError": [
+        0.037624,
+        0.059922,
+        0.115023
+      ],
+      "absLogAreaError": [
+        0.034519,
+        0.081878,
+        0.153731
+      ]
+    },
+    "retreat": {
+      "count": 2353,
+      "shoreSpeed": [
+        -1.330339,
+        -0.812845,
+        -0.278818
+      ],
+      "waterArea": [
+        1.007942,
+        1.054753,
+        1.11645
+      ],
+      "filmArea": [
+        1,
+        1,
+        1
+      ],
+      "waterStretch": [
+        1.022608,
+        1.05797,
+        1.102231
+      ],
+      "filmStretch": [
+        1.005097,
+        1.013423,
+        1.026771
+      ],
+      "waterShearCos": [
+        0.004293,
+        0.022738,
+        0.059329
+      ],
+      "filmShearCos": [
+        0.002886,
+        0.015366,
+        0.040426
+      ],
+      "relativeError": [
+        0.020956,
+        0.039193,
+        0.065214
+      ],
+      "rigidError": [
+        0.020118,
+        0.041949,
+        0.073889
+      ],
+      "absLogAreaError": [
+        0.015033,
+        0.053903,
+        0.110154
+      ]
+    },
+    "highStretch": {
+      "count": 58,
+      "shoreSpeed": [
+        -0.60738,
+        1.924673,
+        2.283434
+      ],
+      "waterArea": [
+        1.186952,
+        1.228662,
+        1.363906
+      ],
+      "filmArea": [
+        1,
+        1,
+        1
+      ],
+      "waterStretch": [
+        1.20152,
+        1.238774,
+        1.344927
+      ],
+      "filmStretch": [
+        1.028586,
+        1.091011,
+        1.160491
+      ],
+      "waterShearCos": [
+        0.010177,
+        0.029275,
+        0.081667
+      ],
+      "filmShearCos": [
+        0.006463,
+        0.035772,
+        0.069547
+      ],
+      "relativeError": [
+        0.099054,
+        0.117244,
+        0.149573
+      ],
+      "rigidError": [
+        0.129907,
+        0.157921,
+        0.206923
+      ],
+      "absLogAreaError": [
+        0.171389,
+        0.205926,
+        0.310353
+      ]
+    }
+  },
+  "checks": {
+    "translates": true,
+    "rotates": true,
+    "expands": false,
+    "extends": false,
+    "shears": false,
+    "retains": false,
+    "swash": true
+  }
+}

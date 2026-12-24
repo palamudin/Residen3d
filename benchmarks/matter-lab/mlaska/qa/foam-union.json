@@ -15,7 +15,9 @@
   "dense": {
     "active": 18,
     "overflow": 2,
-    "maxBin": 16,
+    "blocks": 2,
+    "pruned": 0,
+    "maxBin": 17,
     "births": 18,
     "retired": 0,
     "splits": 0,
@@ -49,27 +51,27 @@
     },
     {
       "tick": 834,
-      "active": 905,
+      "active": 898,
       "components": 1,
-      "largestComponent": 905
+      "largestComponent": 898
     },
     {
       "tick": 1200,
-      "active": 1474,
+      "active": 1469,
       "components": 1,
-      "largestComponent": 1474
+      "largestComponent": 1469
     },
     {
       "tick": 1600,
-      "active": 1703,
+      "active": 1707,
       "components": 1,
-      "largestComponent": 1703
+      "largestComponent": 1707
     },
     {
       "tick": 1900,
-      "active": 1472,
+      "active": 1432,
       "components": 1,
-      "largestComponent": 1472
+      "largestComponent": 1432
     }
   ],
   "independentGraphCheck": true

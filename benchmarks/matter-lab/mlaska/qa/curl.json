@@ -1,0 +1,221 @@
+{
+  "wave": 0.91,
+  "percentiles": [
+    10,
+    50,
+    90
+  ],
+  "frames": [
+    {
+      "tick": 0,
+      "columns": 512,
+      "rows": 160,
+      "panels": 640,
+      "intervals": 81920,
+      "refined": 0
+    },
+    {
+      "tick": 550,
+      "columns": 637,
+      "rows": 432,
+      "panels": 2160,
+      "intervals": 275184,
+      "refined": 109
+    },
+    {
+      "tick": 672,
+      "columns": 856,
+      "rows": 480,
+      "panels": 3240,
+      "intervals": 410880,
+      "refined": 128,
+      "upright": {
+        "segments": 363,
+        "horizontalProjection": [
+          2.61059,
+          4.86927,
+          23.52781
+        ],
+        "arcAtKnots": [
+          1.00491,
+          1.02419,
+          1.04608
+        ],
+        "reconstructed": [
+          0.96435,
+          1.028,
+          1.12086
+        ],
+        "step_m": [
+          0.00133,
+          0.00524,
+          0.0068
+        ]
+      }
+    },
+    {
+      "tick": 682,
+      "columns": 872,
+      "rows": 480,
+      "panels": 3300,
+      "intervals": 418560,
+      "refined": 134,
+      "upright": {
+        "segments": 280,
+        "horizontalProjection": [
+          2.55355,
+          4.50299,
+          25.4888
+        ],
+        "arcAtKnots": [
+          1.00483,
+          1.02672,
+          1.04751
+        ],
+        "reconstructed": [
+          0.96501,
+          1.03378,
+          1.14297
+        ],
+        "step_m": [
+          0.00176,
+          0.00587,
+          0.00692
+        ]
+      }
+    },
+    {
+      "tick": 692,
+      "columns": 864,
+      "rows": 480,
+      "panels": 3240,
+      "intervals": 414720,
+      "refined": 126,
+      "upright": {
+        "segments": 209,
+        "horizontalProjection": [
+          2.49138,
+          4.67026,
+          1219399.2734
+        ],
+        "arcAtKnots": [
+          1.00006,
+          1.02524,
+          1.04839
+        ],
+        "reconstructed": [
+          0.9638,
+          1.03423,
+          1.1668
+        ],
+        "step_m": [
+          0.00009,
+          0.00583,
+          0.0068
+        ]
+      }
+    },
+    {
+      "tick": 750,
+      "columns": 689,
+      "rows": 480,
+      "panels": 2640,
+      "intervals": 330720,
+      "refined": 113,
+      "upright": {
+        "segments": 19,
+        "horizontalProjection": [
+          7403194.90433,
+          13246163.72585,
+          17788410.18677
+        ],
+        "arcAtKnots": [
+          0.99998,
+          1,
+          1.00001
+        ],
+        "reconstructed": [
+          0.87516,
+          0.98685,
+          1.11103
+        ],
+        "step_m": [
+          0.00021,
+          0.00037,
+          0.00075
+        ]
+      }
+    },
+    {
+      "tick": 790,
+      "columns": 599,
+      "rows": 480,
+      "panels": 2280,
+      "intervals": 287520,
+      "refined": 83
+    },
+    {
+      "tick": 840,
+      "columns": 585,
+      "rows": 480,
+      "panels": 2220,
+      "intervals": 280800,
+      "refined": 63
+    },
+    {
+      "tick": 1080,
+      "columns": 576,
+      "rows": 420,
+      "panels": 1908,
+      "intervals": 241920,
+      "refined": 26
+    },
+    {
+      "tick": 1220,
+      "columns": 546,
+      "rows": 260,
+      "panels": 1155,
+      "intervals": 141960,
+      "refined": 34
+    },
+    {
+      "tick": 1310,
+      "columns": 567,
+      "rows": 332,
+      "panels": 1512,
+      "intervals": 188244,
+      "refined": 53
+    },
+    {
+      "tick": 1658,
+      "columns": 920,
+      "rows": 480,
+      "panels": 3480,
+      "intervals": 441600,
+      "refined": 180,
+      "upright": {
+        "segments": 399,
+        "horizontalProjection": [
+          2.54242,
+          4.42223,
+          21.0968
+        ],
+        "arcAtKnots": [
+          1.00548,
+          1.02669,
+          1.04738
+        ],
+        "reconstructed": [
+          0.97577,
+          1.03069,
+          1.11435
+        ],
+        "step_m": [
+          0.00143,
+          0.00571,
+          0.00695
+        ]
+      }
+    }
+  ]
+}
