@@ -10,11 +10,17 @@ fn point(p:vec2i,lim:vec2i)->vec3f{
  let q=clamp(p,vec2i(0),lim);
  return pixelDir(q)*textureLoad(painted,q,0).a;
 }
-fn edgeNormal(p:vec2i,x:vec3f,lim:vec2i,r:vec3f)->vec3f{
+fn edgeNormal(p:vec2i,x:vec3f,lim:vec2i,r:vec3f)->vec4f{
  let l=x-point(p-vec2i(1,0),lim);let u=x-point(p-vec2i(0,1),lim);
  let a=point(p+vec2i(1,0),lim)-x;let b=point(p+vec2i(0,1),lim)-x;
- let n=safeN(cross(select(a,l,dot(l,l)<dot(a,a)),select(b,u,dot(u,u)<dot(b,b))));
- return select(n,-n,dot(n,r)>0.);
+ let dx=select(a,l,dot(l,l)<dot(a,a));
+ let dy=select(b,u,dot(u,u)<dot(b,b));
+ let n=safeN(cross(dx,dy));
+ // A resolved MSAA edge can land between a grass tip and the ground.
+ // Test the best neighbours on both axes against one pixel in metres.
+ let span=max(.001,2.*length(x)*C.up.w/C.opt.y);
+ let uncertain=smoothstep(sq(.002+3.*span),sq(.008+11.*span),max(dot(dx,dx),dot(dy,dy)));
+ return vec4f(select(n,-n,dot(n,r)>0.),1.-.54*uncertain);
 }
 // Integral of cos(theta-angle)*sin(theta). Theta is measured from the eye.
 fn arc(theta:f32,angle:f32)->f32{
@@ -32,11 +38,12 @@ fn rangeBits(lo:f32,hi:f32)->u32{
  let center=textureLoad(painted,i,0);
  if(which==0||center.a>192.){return vec4f(0.);}
  let dir=pixelDir(i);let p=dir*center.a;
- let n=edgeNormal(i,p,lim,dir);
+ let receiver=edgeNormal(i,p,lim,dir);
+ let n=receiver.xyz;
  let projected=C.opt.y/(2.*C.up.w*max(.001,center.a));
  let radius=clamp(.41+center.a*.047,.12,3.7);
  let angle=fract(52.982*fract(dot(in.clip.xy,vec2f(.06711056,.00583715))))*.69;
- if(which==5){return diskAO(i,p,n,lim,radius,projected,angle);}
+ if(which==5){return diskAO(i,p,n,lim,radius,projected,angle)*receiver.w;}
  let count=select(2,3,C.opts.x>.5);
  let steps=select(4,6,C.opts.x>.5);
  var total=0.;var weights=0.;var transfer=vec3f(0.);
@@ -55,7 +62,8 @@ fn rangeBits(lo:f32,hi:f32)->u32{
    var horizon=bound;var sectors=0u;var obscurance=0.;
    var bands=vec3f(0.);var radiance=vec3f(0.);
    for(var j=0;j<steps;j++){
-    let t=(f32(j)+.81)/f32(steps);
+    // Keep one tap within a few pixels of the root at close range.
+    let t=(f32(j)+.51+.30*f32(j)/f32(steps-1))/f32(steps);
     let pixels=1.+t*t*min(82.,projected*radius);
     let pix=i+vec2i(round(axis*k*pixels));
     if(any(pix<vec2i(0))||any(pix>lim)){continue;}
@@ -92,22 +100,31 @@ fn rangeBits(lo:f32,hi:f32)->u32{
    transfer+=radiance*weight;
   }
  }
- return vec4f(transfer,total)/max(weights,.001);
+ return vec4f(transfer,total)*(receiver.w/max(weights,.001));
 }
 fn resolveAO(uv:vec2f,d:f32)->vec4f{
- let coord=uv*C.opt.xy*.5-.25;
+ // Half-res visibility samples sit on even pixels. A quadratic kernel
+ // gives even and odd pixels comparable support. Weight by depth before
+ // mixing both obscurance and bounced light. No frame history is needed.
+ // Snap at the pixel centre before halving. Round-off at exact half-grid
+ // boundaries otherwise drops an outer tap on some non-power-of-two rows.
+ let coord=floor(uv*C.opt.xy)*.5;
  let at=vec2i(floor(coord));let blend=fract(coord);
  let maxPos=vec2i(textureDimensions(visibility))-1;
- var sum=vec4f(0.);var weight=.0001;
- for(var j=0;j<4;j++){
-  let k=vec2i(j&1,j>>1);
+ let invSigma=1./(.016+min(.14,d*.011)+2.8*d*C.up.w/C.opt.y);
+ var sum=vec4f(0.);var weight=0.;
+ for(var j=0;j<9;j++){
+  let k=vec2i(j%3-1,j/3-1);
   let i=clamp(at+k,vec2i(0),maxPos);
   let z=textureLoad(painted,i*2,0).a;
-  let b=1.-abs(vec2f(k)-blend);
-  let w=b.x*b.y/(1.+sq((d-z)/(.022+.021*d)));
-  sum+=textureLoad(visibility,i,0)*w;weight+=w;
+  let delta=vec2f(k)-blend;
+  let kernel=max(vec2f(0.),1.61-delta*delta);
+  let w=kernel.x*kernel.y/(1.+sq((d-z)*invSigma));
+  sum+=textureLoad(visibility,i,0)*w;
+  weight+=w;
  }
- return sum/weight;
+ // Lone taps on leaf silhouettes should not imprint a dark square.
+ return sum/max(3.35,weight);
 }
 // Independent circular-occluder experiment. Approximate nearby depth samples
 // by facing disks. The hit test below is the ray vs disk cone in angular form.

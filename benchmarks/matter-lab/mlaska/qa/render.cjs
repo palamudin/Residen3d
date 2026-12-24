@@ -14,6 +14,22 @@ const launch=process.env.LAUNCH?require(process.env.LAUNCH):()=>require('playwri
    if(!file.includes(' choose(1)\n'))throw Error('Camera hook missing')
    file=file.replace(' choose(1)\n',()=> ' shots[0]='+JSON.stringify(shot)+';choose(1)\n')
  }
+ if(process.env.AO_DUMP){
+   file=file.replace('  const mat=params(false)',`
+   window.readAOInput=async()=>{
+     const stride=Math.ceil(W/32)*256, size=stride*H
+     const copy=d.createCommandEncoder(),target=d.createBuffer({size,usage:B.COPY_DST|B.MAP_READ})
+     copy.copyTextureToBuffer({texture:paint},{buffer:target,bytesPerRow:stride},[W,H])
+     q.submit([copy.finish()])
+     await target.mapAsync(GPUMapMode.READ)
+     const data=new Uint8Array(target.getMappedRange())
+     let s=''
+     for(let i=0;i<data.length;i+=16384)s+=String.fromCharCode(...data.subarray(i,i+16384))
+     target.unmap();target.destroy()
+     return {mat:Array.from(mat),pixels:btoa(s)}
+   }
+   const mat=params(false)`)
+ }
  if(process.env.SHAFT_DUMP){
    file=file.replace('  const mat=params(false)',`
    window.readSheet=async()=>{
@@ -71,6 +87,10 @@ const launch=process.env.LAUNCH?require(process.env.LAUNCH):()=>require('playwri
  console.log(path,res,Date.now()-t)
  if(res[0])throw Error('Renderer reported a failure')
  fs.writeFileSync(path,Buffer.from(await p.evaluate(e=>window.download(e),ext),'base64'))
+ if(process.env.AO_DUMP){
+   const raw=await p.evaluate(()=>window.readAOInput())
+   fs.writeFileSync(path+'.hdr',Buffer.concat([Buffer.from(Float32Array.from(raw.mat).buffer),Buffer.from(raw.pixels,'base64')]))
+ }
  if(process.env.SHAFT_DUMP)fs.writeFileSync(path+'.f16',Buffer.from(await p.evaluate(()=>window.readSheet()),'base64'))
  }
  }finally{await b.close()}

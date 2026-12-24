@@ -2,7 +2,7 @@ import {create,globals} from 'webgpu'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {Worker as NodeWorker} from 'node:worker_threads'
-const t=fs.readFileSync(new URL('../Camp-Mlaska-09.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
+const t=fs.readFileSync(new URL('../Camp-Mlaska-10.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
 const g=create(['backend=null']),a=await g.requestAdapter(),can=process.argv[2]!=='wall'&&a.features.has('timestamp-query')
 const d=await a.requestDevice({requiredFeatures:can?['timestamp-query']:[]})
 const fake={getPreferredCanvasFormat:()=> 'bgra8unorm',requestAdapter:async()=>({requestDevice:async()=>d,features:d.features,info:a.info})}
@@ -66,6 +66,10 @@ for(let j=0;j<300;j++){
    el('foamView').onchange({target:{value:0}})
  }
  if(j===3)el('test').onclick()
+ if(j===7){
+   events.keydown({code:'KeyJ',target:{tagName:'BODY'}})
+   if(el('spot').textContent!=='Tufts')throw Error('Missing close grass camera')
+ }
  if(j===19)events.resize()
  if(j===25)now+=21000
  if(j===29)el('pause').onclick()

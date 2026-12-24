@@ -198,6 +198,14 @@ fn displayGrade(c:vec3f)->vec3f{
  rgb+=(1.-smoothstep(.0,.44,l))*vec3f(-.011,.003,.022);
  return (rgb-.37)*1.075+.358;
 }
+// Approximate the indirect part of resolved HDR. Bright transmitted
+// sunlight needs less occlusion. Compress exceptional hits smoothly.
+fn ambientLoss(rgb:vec3f,ao:f32,strength:f32)->f32{
+ let energy=dot(max(rgb,vec3f(0.)),vec3f(.35,1.35,.25));
+ let diffuseShare=1./(1.+1.42*energy);
+ let loss=1.04*diffuseShare*strength*ao;
+ return loss*inverseSqrt(1.+sq(loss/.54));
+}
 @fragment fn finish(in:SkyV)->@location(0) vec4f {
  let lim=vec2i(textureDimensions(painted))-vec2i(1);
  let i=vec2i(in.clip.xy);let uv=in.clip.xy/C.opt.xy;
@@ -216,8 +224,7 @@ fn displayGrade(c:vec3f)->vec3f{
  if(C.quality.x>.5&&d<192.){
   let ao=resolveAO(uv,d);
   let strength=C.quality.y*(1.-smoothstep(105.,192.,d));
-  let indirectFraction=1./(1.+dot(max(rgb,vec3f(0.)),vec3f(.35,1.35,.25)));
-  rgb*=1.-min(.77,strength*indirectFraction*ao.w);
+  rgb*=1.-ambientLoss(rgb,ao.w,strength);
   if(C.opts.x<1.5){rgb+=ao.rgb*min(vec3f(.65),rgb)*.36;}
   if((C.quality.w%2.)>.5){return vec4f(vec3f(1.-ao.w),1.);}
  }else if((C.quality.w%2.)>.5){return vec4f(1.);}

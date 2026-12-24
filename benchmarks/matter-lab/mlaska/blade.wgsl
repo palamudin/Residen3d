@@ -1,8 +1,22 @@
-// Existing five-quad tuft budget. Species share page culling and use fixed
-// world-space roots with a continuous projected-density fade.
-@vertex fn blade(@location(0)a:vec4f,@location(1)b:vec4f,@builtin(vertex_index)i:u32)->V{
- let uv=corner(i);
- let j=f32(i/4u);
+// Evaluate material attributes at a covered MSAA sample. The last
+// non-centroid coordinate is only for stable screen-space derivatives.
+struct BladeV{
+ @builtin(position) clip:vec4f,
+ @location(0) @interpolate(perspective,centroid) p:vec3f,
+ @location(1) @interpolate(perspective,centroid) n:vec3f,
+ @location(2) @interpolate(perspective,centroid) color:vec3f,
+ @location(3) @interpolate(flat) d:vec3f,
+ @location(4) @interpolate(perspective,centroid) rest:vec4f,
+ @location(5) widthCoord:f32
+}
+@vertex fn blade(@location(0)a:vec4f,@location(1)b:vec4f,@builtin(vertex_index)i:u32)->BladeV{
+ // The close index buffer uses four rows per strand, starting at 20.
+ // Morph onto the original straight segments before switching buffers.
+ let close=i>=20u;
+ let id=i-min(20u,i);
+ let uv=select(corner(i),vec2f(f32(id&1u),f32((id%8u)/2u)/3.),close);
+ let j=f32(select(i/4u,id/8u,close));
+ let detail=select(0.,1.-smoothstep(1.65,4.85,distance(C.eye.xyz,a.xyz)),close);
  let species=i32(floor(b.w));
  let tint=fract(b.w);
  let eyeDist=distance(C.eye.xz,a.xz);
@@ -23,8 +37,13 @@
  let rad=vec3f(cos(theta),0.,sin(theta));
  let edge=vec3f(-rad.z,0.,rad.x);
  let upright=vec3f(0.,1.,0.);
- let l=b.x*(.78+.22*cos(k*3.18+13.*b.y))*visibility;
- let f=select(uv.y,select((uv.y+j%2.)*.5,uv.y,j>3.5),leaf);
+ // Every petal on a flowering stem must use the stem's length.
+ let l=b.x*(.78+.22*cos(select(k,0.,species==2)*3.18+13.*b.y))*visibility;
+ let paired=leaf&&j<3.5;
+ let lo=select(0.,(j%2.)*.5,paired);
+ let hi=lo+select(1.,.5,paired);
+ let f=mix(lo,hi,uv.y);
+ let curve=mix(mix(lo*lo,hi*hi,uv.y),f*f,detail);
  let base=a.xyz+rad*a.w*(.038+.053*k);
  let bend=rad*(.17+.30*b.z+.13*snow)+wind;
  // Race Day projected width. Turn through the edge-on pose continuously,
@@ -35,11 +54,18 @@
  let turn=dot(edge,eyeSide);
  let side=safeN(edge*turn+eyeSide*.54);
  let width=.005+.0076*arch+.0036*b.y+.00064*max(0.,eyeDist-6.);
- let span=select(width*(1.-.83*f),.032*select(.69,1.,f>.1)*(1.-pow(f,4.)*.96),leaf)
+ let leafWidth=mix(select(.69,.94,lo>.1),select(.94,.04,hi>.9),uv.y);
+ let broad=mix(leafWidth,.22*(1.-f)+.79*4.*f*(1.-f)+.018*f,detail);
+ let taper=1.-.83*f+detail*f*(.42-.56*f);
+ let span=select(width*taper,.032*broad,leaf)
              *mix(.68+.32*abs(turn),1.,smoothstep(3.,14.,eyeDist));
- var p=base+l*(upright*f*(1.-.23*snow)+bend*f*f)+side*span*visibility*(uv.x-.5);
+ // Twist the exposed tip and let the end of a long blade droop.
+ let twist=detail*(wax-.5)*1.19*f;
+ let across=safeN(side+twist*vec3f(-side.z,0.,side.x));
+ var p=base+l*(upright*f*(1.-.23*snow-detail*.19*arch*f*f)+bend*curve)
+         +across*span*visibility*(uv.x-.5);
  let tilt=.22+f*(.33+.97*dot(bend,rad));
- var n=safeN(upright*tilt-rad*(1.-.23*f)+edge*(uv.x-.5)*(.46+.68*wax));
+ var n=safeN(upright*tilt-rad*(1.-.23*f)+edge*((uv.x-.5)*(.46+.68*wax)+twist));
  let dry=sat(tint+.21*(wax-.5)+(.043+.14*tint)*f);
  var albedo=mix(vec3f(.214,.361,.137),vec3f(.675,.557,.327),dry*dry);
  if(leaf){albedo=mix(vec3f(.165,.311,.135),vec3f(.64,.636,.336),tint*.79);}
@@ -73,5 +99,5 @@
    albedo=mix(vec3f(.22,.125,.067),vec3f(.636,.449,.251),tint)*(.77+.19*q);
  }
  albedo=mix(albedo,vec3f(.885,.927,.982),sat(snow*(.24+.63*n.y)*(.68+.32*b.y)));
- return V(project(p),p,n,albedo,vec3f(5.125,f32(species),b.z),vec4f(uv.x,f,dry,wax));
+ return BladeV(project(p),p,n,albedo,vec3f(detail,f32(species),b.z),vec4f(uv.x,f,dry,wax),uv.x);
 }

@@ -6,7 +6,7 @@ async function unpack(asset){
  let stream
  if(typeof asset==='string')stream=new Blob([decode(asset)]).stream()
  else{
-   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-09.html works directly.')
+   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-10.html works directly.')
    const r=await fetch(asset.src)
    if(!r.ok)throw Error('Could not load '+asset.src+' ('+r.status+')')
    stream=r.body
@@ -54,14 +54,15 @@ async function boot(){
  }
  for(const suffix of ['','AA'])pipeline('grit'+suffix,'gritVertex','gritPixel',[['instance',[4,4]]],[0,1,2,3,4,7,9,13])
  const v='vertex',i='instance'
- for(let [k,l] of Object.entries({ground:[[v,[3,3,3,3]]],stone:[[v,[3,3]],[i,[4,4]]],tree:[[i,[4,4]]],blade:[[i,[4,4]]]})){
+ for(let [k,l] of Object.entries({ground:[[v,[3,3,3,3]]],stone:[[v,[3,3]],[i,[4,4]]],tree:[[i,[4,4]]]})){
    const crown=k==='tree'
    let ids=crown?[0,1,2,3,4,7,13,19,28,29]:[0,1,2,3,4,7,9,12,13,14,15,19,21]
-   if(!crown)ids.push(23,25,27,30)
+   if(!crown)ids.push(23,25,27,30,34)
    for(const suffix of ['','AA'])pipeline(k+suffix,k,crown?'needles':k==='ground'?'land':'prop',l,ids)
    if(k==='ground')for(const suffix of ['','AA'])pipeline('camp'+suffix,'mooring','prop',l,ids)
-   if(k!=='blade')pipeline(k+'S',k,crown?'treeDepth':'shadeDepth',l,crown?[0,2,29]:[0])
+   pipeline(k+'S',k,crown?'treeDepth':'shadeDepth',l,crown?[0,2,29]:[0])
  }
+ for(const suffix of ['','AA'])pipeline('blade'+suffix,'blade','bladePixel',[[i,[4,4]]],[0,3,4,7,13,19])
  for(const suffix of ['','AA'])pipeline('wood'+suffix,'woodVertex','woodPixel',[[i,[4,4,4]]],[0,1,2,3,4,7,13,19,31])
  for(const suffix of ['','AA'])pipeline('stand'+suffix,'tree','farNeedles',[[i,[4,4]]],[0,2,3,4,7,13,19,29])
  pipeline('skyAA','skyVertex','skyPixel',[],[0,2,12])
@@ -166,6 +167,9 @@ async function boot(){
  objects.peb=upload(stone)
  const quads=n=>upload(new Uint32Array(Array.from({length:n},(_,j)=>[0,1,2,2,1,3].map(t=>t+j*4)).flat()),B.INDEX)
  objects.quad=quads(1);objects.blades=quads(5)
+ // Three joined quads per blade, five blades per tuft.
+ objects.nearBlades=upload(new Uint32Array(Array.from({length:15},(_,j)=>
+  [0,1,2,2,1,3].map(t=>20+8*floor(j/3)+2*(j%3)+t)).flat()),B.INDEX)
  objects.wave=newBuffer(513*41*32);objects.mist=newBuffer(mistArray.byteLength)
  const setPages=(array,s=8)=>{
   const cells=new Map()
@@ -184,7 +188,7 @@ async function boot(){
    let n=0;const {array:a,cells,dest}=page
    // Only visible tree pages need a distance ordering. The back row
    // uses interpolated view depth and can take advantage of early Z.
-   let queue=cells,near=-1
+   let queue=cells,near=-1,closeCount=0
    if(kind==='tree'&&pass!=='S'){
     queue=page.visible||(page.visible=[])
     queue.length=0
@@ -212,12 +216,21 @@ async function boot(){
      if(kind==='grass'){
       const h=a[j+5],d2=hypot(a[j]-eye[0],a[j+2]-eye[2])
       if(d2>45||h>mix(1,.27,sat((d2-12)/33)))continue
+      // Keep pliable grass and broad leaves at the front of the same
+      // upload. Flowers and loose needles keep their own topology.
+      if(a[j+7]<2&&d2*d2+(a[j+1]-eye[1])**2<25){
+       const offset=8*closeCount++
+       if(offset!==n)for(let k=0;k<8;k++)dest[n+k]=dest[offset+k]
+       for(let k=0;k<8;k++)dest[offset+k]=a[j+k]
+       n+=8
+       continue
+      }
      }
      if(kind==='pebble'&&pass!=='S'&&(dist-8>max(20,a[j+3]*1100)||pass==='R'&&dist>32))continue
      for(let k=0;k<8;k++)dest[n++]=a[j+k]
     }
    }
-   page.nearCount=near<0?n/8:near
+   page.nearCount=kind==='grass'?closeCount:near<0?n/8:near
    return n/8
  }
  // Independent instance buffers for the reflected and direct cameras.
@@ -295,6 +308,11 @@ async function boot(){
  let lightSlice=0,cycles=0
  let gi0,gi1,glow,vis,photo
  const shadow=tex(3072,3072,true)
+ // Stable centimetre-scale contact for the main beach, independent of
+ // frustum culling and projected blade width. The outer grove uses the
+ // coarser root and litter attributes of the terrain everywhere.
+ const rootBed=d.createTexture({size:[4096,2048],format:'r8unorm',usage:T.TEXTURE_BINDING|T.COPY_DST})
+ q.writeTexture({texture:rootBed},rootDensity(m.grass),{bytesPerRow:4096},[4096,2048])
  const shaftLight=tex(512,512)
  let shaftX=NaN,shaftZ=NaN,shaftTime=-1
  const sandWet=d.createTexture({size:[288,40],format:"r8unorm",usage:T.TEXTURE_BINDING|T.COPY_DST})
@@ -315,7 +333,7 @@ async function boot(){
    gi0=tex(W/2,H/2);gi1=tex(W/2,H/2);glow=tex(Math.ceil(W/4),Math.ceil(H/4));vis=tex(W/2,H/2);photo=tex(mode===2?W:1,mode===2?H:1);images.push(gi0,gi1,glow,vis,photo)
    const multi=format=>d.createTexture({size:[W,H],format,sampleCount:4,usage:T.RENDER_ATTACHMENT})
    if(anti){aaColor=multi('rgba16float');aaDepth=multi('depth24plus');images.push(aaColor,aaDepth)}
-   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts},shaftLight.createView()]
+   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts},shaftLight.createView(),rootBed.createView()]
    for(let mode of ['S','D','R','B','A']){
     resources[16]=(mode==='B'?gi1:gi0).createView()
     resources[17]=(mode==='B'?gi0:gi1).createView()
@@ -374,7 +392,14 @@ async function boot(){
     draw('stand',set.trees);pass.setIndexBuffer(objects.quad,'uint32')
     pass.drawIndexed(6,set.count-set.nearCount,0,0,set.nearCount)
    }
-   if(mode==='D'&&visibleGrass){draw('blade',grass.buffer);indexed(objects.blades,visibleGrass)}
+   if(mode==='D'&&visibleGrass){
+    draw('blade',grass.buffer)
+    if(grass.nearCount)indexed(objects.nearBlades,grass.nearCount)
+    if(visibleGrass>grass.nearCount){
+     pass.setIndexBuffer(objects.blades,'uint32')
+     pass.drawIndexed(30,visibleGrass-grass.nearCount,0,0,grass.nearCount)
+    }
+   }
    pass.end()
  }
  let pos,yaw,pitch,fov,selected,drag,paused=false,dirty=true,exposure=1,rate=1,keys=new Set(),inflight=0,skip=0
@@ -384,7 +409,7 @@ async function boot(){
    by('spot').textContent=title
    for(let [i,b] of [...by('shots').children].entries())b.classList.toggle('chosen',i===j)
  }
- shots.forEach(([title],i)=>{let b=document.createElement('button');b.textContent=(['T','R','G','B','L','K','I'][i-10]??(i+1)%10)+'  '+title;b.onclick=()=>{choose(i);b.blur()};by('shots').appendChild(b)})
+ shots.forEach(([title],i)=>{let b=document.createElement('button');b.textContent=(['T','R','G','B','L','K','I','J'][i-10]??(i+1)%10)+'  '+title;b.onclick=()=>{choose(i);b.blur()};by('shots').appendChild(b)})
  by('msaa').onchange=e=>{anti=e.target.checked;dirty=true}
  let ao=4,power=1.17,rayGI=1,solo=0,probeAge=-100
  by('ao').onchange=e=>{ao=+e.target.value}
@@ -491,6 +516,7 @@ async function boot(){
    if(e.code==='KeyL')choose(14)
    if(e.code==='KeyK')choose(15)
    if(e.code==='KeyI')choose(16)
+   if(e.code==='KeyJ')choose(17)
    if(e.code==='KeyV')by('audio').click()
    if(e.code==='Space')freeze()
    if(e.code==='KeyH')by('hud').hidden=!by('hud').hidden
@@ -520,7 +546,7 @@ async function boot(){
  function endTest(now){
   const a=trial;trial=null
   let span=(now-a.started)*.001
-  const report={label:'Mlaska 09',submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 10',submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+Math.round(report.solverStepsPerSecond)+' steps/s'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false

@@ -1,4 +1,4 @@
-# Mlaska 09 validation
+# Mlaska 10 validation
 
 The browser tests exercise the packed HTML. Chromium renders use software WebGPU. Dawn's null backend checks commands, binding layouts and transitions with and without timestamp queries. Its virtual clock does not measure frame rate. Use the built-in 20-second test to measure a physical GPU.
 
@@ -30,9 +30,36 @@ The [motion test](shaft-motion.json) splits 4,096 frozen paths into a 5–45 cm 
 
 The [packed renderer test](shaft-grid.json) freezes Clear Adriatic at 2.75 s and moves the Rock garden camera by −0.35 m along world Z. This crosses a map boundary. After registering the eight rows of displacement, all four channels matched bit for bit across 258,048 shared texels. The same data compared without alignment had a mean absolute difference of 0.225. This checks the light field itself. The diver still sees parallax, distance attenuation and different occlusion at the new position.
 
+## Close foliage and occlusion
+
+The [09](ao-09.json) and [10](ao-10.json) shaders processed the same two 09 HDR colour and depth captures. Both were frozen at 2.75 s in Broken cumulus, 1024 × 576, Live, 4× MSAA, visibility bitmask and GI, strength 1.17. The test uses the lower 35% of Camp shade and the full Tufts frame. The second frame includes some sky and water. The replay isolates AO from new geometry, material lighting, the contact map, bounce and grading.
+
+A dark spike is a pixel where the fraction of light removed by AO exceeds the average of four neighbours two pixels away by more than 15 percentage points. That distance spans one AO texel. Some real edges also qualify. The even/even group sits on the original half-resolution grid. The odd/odd group sits between four samples.
+
+| Camera | Build | Spike share | Even/even | Odd/odd | Mean light removed | Mean absolute deviation divided by mean loss |
+|---|---|---:|---:|---:|---:|---:|
+| 3 · Camp shade | 09 | 9.76% | 16.26% | 3.72% | 19.53% | 0.422 |
+| 3 · Camp shade | 10 | 1.36% | 1.43% | 1.44% | 14.79% | 0.253 |
+| J · Tufts | 09 | 9.16% | 14.51% | 4.57% | 19.76% | 0.377 |
+| J · Tufts | 10 | 1.61% | 1.54% | 1.77% | 12.32% | 0.267 |
+
+To reproduce, put the packed 09 player and its corresponding sources in a sibling folder named `mlaska09`. Use the current capture script with Playwright Chromium, then replay both builds with NumPy and wgpu-py. The optional panel export requires Pillow. Each HDR capture contains 68 float32 view parameters followed by padded RGBA16F pixels. Browser and adapter differences can affect results.
+
+```sh
+RENDER_SHOT='["Tufts",[-7.13,2.12,11.66],[-6.62,1.60,10.12],0.88]' EXT=png AO_DUMP=1 PREFIX=base10 node qa/render.cjs ../mlaska09 1024 3:1:0:550 1:1:0:550:1:near
+python qa/ao-replay.py --source ../mlaska09 base10-*.hdr
+python qa/ao-replay.py --source . base10-*.hdr
+```
+
+The same replay ran with `--mode` from 0 to 5. Every output was finite. Off returned zero attenuation in both frames. The spike test measures spatial variation in a frozen frame. It cannot establish frame rate or flicker in motion.
+
+- [Blade coverage](blade-coverage.json) holds the five-quad topology fixed at 1664 × 936 with 4× MSAA. In the lower half of an isolated grass render, 163,052 of 303,255 covered pixels sampled outside the material coordinates by over 0.01 with centre interpolation. Centroid interpolation reduced this to 76, with no changes in coverage. Run `python qa/blade-coverage.py`.
+- [Blade joins](blade-joins.json) tests the vertex shader at 96,000 vertices. Paired leaves met exactly, roots stayed fixed and the maximum edge mismatch from 4.85 to 5 m was 1.29 micrometres or less. Run `python qa/blade-joins.py`.
+- [Root contacts](root-contact.json) checks the 4096 × 2048 R8 density field, generated once at startup for a 64 × 32 m rectangle. Each of 38,306 plant centres in its interior had support. It consumes 8 MiB. The Tufts camera includes up to 5,896 detailed instances before frustum culling, adding at most 117,920 triangles on a meadow redraw in that view. Run `node qa/root-contact.cjs`.
+
 ## Meadow
 
-The shoreline contains 66,725 grass tufts, 19,027 broad-leaf plants, 3,777 flower records and 2,333 groups of fallen needles. The area between x = −13 and 3 m, z = 4 and 14 m contains 13,476 records, up from 11,915. The grass still uses one draw with five quads per visible record. The ground contact term uses a fixed population that survives view culling. The same receiver-plane correction filters the projected shadow across the grass and the nearby soil.
+The shoreline contains 66,725 grass tufts, 19,027 broad-leaf plants, 3,777 flower records and 2,333 groups of fallen needles. The area between x = −13 and 3 m, z = 4 and 14 m contains 13,476 records, up from 11,915. The meadow shares one instance upload. A second draw selects only grass and broad leaves within five metres. These use fifteen quads per record. All others retain five. The ground contact term uses a fixed population that survives view culling. The same receiver-plane correction filters the projected shadow across the grass and the nearby soil.
 
 ## Fixed-camera canopy
 

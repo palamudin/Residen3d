@@ -124,6 +124,32 @@ function terrain(x,z,d=shoreDist(x,z)){
  }
  return y+bedRelief(x,z,d)
 }
+// Contact in the first few centimetres above the soil. Reproduce the
+// radial offsets in blade.wgsl. Nearby roots progressively close the
+// remaining gaps, without painting black dots at overlapping tufts.
+function rootDensity(plants){
+ const w=4096,h=2048,field=new Uint8Array(w*h)
+ for(let i=0;i<plants.length;i+=8){
+  const species=floor(plants[i+7])
+  if(species>2)continue
+  const x=64*(plants[i]+32)-.5,z=64*(plants[i+2]+8)-.5
+  if(x<12||x>=w-12||z<12||z>=h-12)continue
+  const size=plants[i+3],n=[5,3,1][species]
+  const radius=2.17+size*4.6+(species===1?.51:0)
+  const alpha=(species===1?.39:.29)*(.61+.39*sat(plants[i+4]*5))
+  for(let k=0;k<n;k++){
+   const angle=plants[i+6]*6.283185+k*2.39996
+   const r=species===2?0:64*size*(.038+.053*k)
+   const a=x+r*cos(angle),b=z+r*sin(angle)
+   for(let v=Math.ceil(b-radius);v<=b+radius;v++)for(let u=Math.ceil(a-radius);u<=a+radius;u++){
+    const q=max(0,1-((u-a)**2+(v-b)**2)/(radius*radius))
+    const at=v*w+u
+    field[at]+=Math.round((255-field[at])*q*q*alpha)
+   }
+  }
+ }
+ return field
+}
 const shots=[
  ['Velika Mlaska',[65,58,-118],[-7,0,-35],.87],
  ['Shingle',[6.9,1.13,.88],[-6,.22,-5.3],.93],
@@ -141,7 +167,8 @@ const shots=[
  ['Bark',[-11.32,2.38,10.15],[-11.624,2.73,7.908],.84],
  ['Foam',[1.54,.79,-1.04],[1.33,.05,-1.46],.84],
  ['Rock wake',[-.96,1.31,-.60],[-1.,.04,-1.21],.879],
- ['Windward',[8.32,4.2,-56.35],[-18.,7.1,7.7],.391]
+ ['Windward',[8.32,4.2,-56.35],[-18.,7.1,7.7],.391],
+ ['Tufts',[-7.13,2.12,11.66],[-6.62,1.60,10.12],.88]
 ]
 function camera(eye,dir,fov,aspect,t,W,H,exposure=1,mirror=false){
  let F=norm(dir),R=norm(cross(F,up)),U=cross(R,F)
@@ -904,7 +931,7 @@ function rosette(x,z,r){
 }
 for(let [x,z,r] of [[-12.4,4.95,.84],[-11.7,5,.39],[-22,-5.6,.66],[-28.2,-11.1,.74],[-22.9,-19,.9],[9.2,5.41,.58],[13.7,5.79,.83],[14.24,5.64,.4],[21.48,-1,.75],[26.9,-7.6,.47]])rosette(x,z,r)
 // The dry pitch floor is mostly bare. Ferns, grasses and yellow broom flare
-// at the irregular woodland edge. All clumps share the existing paged draw.
+// at the irregular woodland edge. All clumps share the same paged instance buffer.
 const seed=(x,z)=>hash(floor(x*1e3),floor(z*1e3))
 function tuft(x,z,r,h,species,c){
  grasses.push(x,terrain(x,z)-.023,z,r,h,seed(x,z),rnd(),species+c*.997)

@@ -1,0 +1,61 @@
+{
+  "adapter": "SwiftShader Device (Subzero)",
+  "results": {
+    "base10-3-1-550.png.hdr": {
+      "width": 1024,
+      "height": 576,
+      "first_row": 374,
+      "mode": 4,
+      "occlusion": {
+        "mean": 0.180826,
+        "p99": 0.67041,
+        "local_abs_mean": 0.051174,
+        "local_relative": 0.283001,
+        "local_abs_p99": 0.271405,
+        "dark_spike_pct": 4.567241,
+        "over_half_pct": 6.43661,
+        "spike_even_even_pct": 4.975243,
+        "spike_odd_odd_pct": 4.693999
+      },
+      "loss": {
+        "mean": 0.147863,
+        "p99": 0.421387,
+        "local_abs_mean": 0.03743,
+        "local_relative": 0.253137,
+        "local_abs_p99": 0.187045,
+        "dark_spike_pct": 1.356209,
+        "over_half_pct": 0.0,
+        "spike_even_even_pct": 1.428006,
+        "spike_odd_odd_pct": 1.44385
+      }
+    },
+    "base10-near-1-550.png.hdr": {
+      "width": 1024,
+      "height": 576,
+      "first_row": 0,
+      "mode": 4,
+      "occlusion": {
+        "mean": 0.161111,
+        "p99": 0.79541,
+        "local_abs_mean": 0.048676,
+        "local_relative": 0.302126,
+        "local_abs_p99": 0.3108,
+        "dark_spike_pct": 4.992287,
+        "over_half_pct": 10.820177,
+        "spike_even_even_pct": 5.041821,
+        "spike_odd_odd_pct": 5.215275
+      },
+      "loss": {
+        "mean": 0.123165,
+        "p99": 0.457275,
+        "local_abs_mean": 0.032848,
+        "local_relative": 0.266701,
+        "local_abs_p99": 0.197504,
+        "dark_spike_pct": 1.612677,
+        "over_half_pct": 0.0,
+        "spike_even_even_pct": 1.535719,
+        "spike_odd_odd_pct": 1.774304
+      }
+    }
+  }
+}

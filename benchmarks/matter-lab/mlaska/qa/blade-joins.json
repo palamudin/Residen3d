@@ -1,0 +1,40 @@
+{
+  "adapter": "SwiftShader Device (Subzero)",
+  "distances_m": [
+    1.0,
+    3.0,
+    4.85,
+    4.999,
+    5.0
+  ],
+  "wind_m_s": [
+    0.0,
+    13.0
+  ],
+  "time_s": [
+    0.0,
+    0.25,
+    1.0,
+    2.0,
+    3.0
+  ],
+  "vertices": 96000,
+  "max_leaf_join_gap_m": 0.0,
+  "max_join_attribute_error": 0.0,
+  "max_edge_error_4_85_to_5_m": 1.2820772975872821e-06,
+  "max_curve_at_1_m": 0.11792067881051652,
+  "max_root_motion_m": 0.0,
+  "min_rms_tip_motion_m": {
+    "grass": 0.06041089817881584,
+    "leaf": 0.06041089445352554
+  },
+  "checks": {
+    "finite": true,
+    "joins": true,
+    "morph": true,
+    "rooted": true,
+    "wind": true,
+    "calm": true
+  },
+  "passed": true
+}

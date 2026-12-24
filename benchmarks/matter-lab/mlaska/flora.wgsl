@@ -279,7 +279,17 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  let diffuse=C.fill.rgb*(.603+.715*skyward)*(.46+.54*gi.w)+gi.rgb;
  let skyTint=select(vec3f(1.),vec3f(.897,1.024,1.155),k==2);
  let lit=diffuse*skyTint+C.beam.rgb*sun*(wrapped*(.87+.49*edge)+trans);
- let foliage=base*(lit+campLamp(p)*.49)+glint*sun*C.beam.rgb;
+ var foliage=base*(lit+campLamp(p)*.49)+glint*sun*C.beam.rgb;
+ // Treat dense clumps as thicker tissue. Reuse the three sunlight
+ // samples from the SDF pass. Distant impostors retain their baked lobe.
+ let local=1.-smoothstep(7.,20.,d);
+ if(local>0.){
+  let thickness=.86+.42*sat(tip.coverage)+.94*(1.-selfLight)-.24*edge;
+  let dry=select(.08,.35,k==2);
+  let optic=leafTransport(bn,eye,pigment,thickness,dry,.32+.52*glossy,.64);
+  let change=optic*(1.-snow)-base*trans-glint;
+  foliage+=local*sun*C.beam.rgb*change;
+ }
  let clip=project(p);
  // Keep the depth used by AO, refraction and reflections consistent
  // with the depth test. The near pass retains reconstructed hit depth.

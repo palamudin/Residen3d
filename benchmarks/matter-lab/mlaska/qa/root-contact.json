@@ -1,0 +1,19 @@
+{
+  "width": 4096,
+  "height": 2048,
+  "bytes": 8388608,
+  "rootsInInterior": 38306,
+  "nonzeroAtPlantCentre": 38306,
+  "results": [
+    {
+      "name": "Camp shade",
+      "nearTuftsBeforeCulling": 5014,
+      "extraTrianglesBeforeCulling": 100280
+    },
+    {
+      "name": "Tufts",
+      "nearTuftsBeforeCulling": 5896,
+      "extraTrianglesBeforeCulling": 117920
+    }
+  ]
+}

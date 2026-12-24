@@ -1,0 +1,27 @@
+{
+  "adapter": "SwiftShader Device (Subzero)",
+  "view": "Camp shade",
+  "width": 1664,
+  "height": 936,
+  "start_row": 468,
+  "samples": 4,
+  "time_s": 2.75,
+  "wind_m_s": 6.8,
+  "records": 19014,
+  "shipped": "centroid",
+  "results": {
+    "center": {
+      "uv_outside_0_01": 163052,
+      "uv_outside_0_5": 67769,
+      "color_outside_0_05": 126,
+      "covered": 303255
+    },
+    "centroid": {
+      "uv_outside_0_01": 76,
+      "uv_outside_0_5": 0,
+      "color_outside_0_05": 0,
+      "covered": 303255
+    }
+  },
+  "changed_coverage_pixels": 0
+}
