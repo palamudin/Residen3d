@@ -2,7 +2,7 @@ import {create,globals} from 'webgpu'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {Worker as NodeWorker} from 'node:worker_threads'
-const t=fs.readFileSync(new URL('../Camp-Mlaska-12.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
+const t=fs.readFileSync(new URL('../Camp-Mlaska-13.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
 const g=create(['backend=null']),a=await g.requestAdapter(),can=process.argv[2]!=='wall'&&a.features.has('timestamp-query')
 const d=await a.requestDevice({requiredFeatures:can?['timestamp-query']:[]})
 const fake={getPreferredCanvasFormat:()=> 'bgra8unorm',requestAdapter:async()=>({requestDevice:async()=>d,features:d.features,info:a.info})}
@@ -28,6 +28,39 @@ parentPort.on('message',v=>self.onmessage({data:v}))
 let ctx=vm.createContext({...globals,performance,Blob,Response,DecompressionStream,atob,Worker,URL:{createObjectURL:o=>String(blobs.push(o)-1),revokeObjectURL(){}},navigator:{gpu:fake},document:{getElementById:el,createElement:()=>({classList:{toggle(){}}})},innerWidth:960,innerHeight:540,devicePixelRatio:1,requestAnimationFrame:f=>queue.push(f),addEventListener:(id,f)=>events[id]=f,console})
 d.pushErrorScope('validation')
 ctx.bakes=0
+// Inspect the scheduled commands independently of the in-app benchmark.
+let above=0,dives=0,draws=0,pausedTime=null
+const labels=[],clocks=[]
+const begin=globals.GPUCommandEncoder.prototype.beginRenderPass
+globals.GPUCommandEncoder.prototype.beginRenderPass=function(desc){
+ labels.push(desc.label)
+ return begin.call(this,desc)
+}
+const write=globals.GPUQueue.prototype.writeBuffer
+globals.GPUQueue.prototype.writeBuffer=function(buffer,offset,data,...rest){
+ if(buffer.size===272&&data.length===68&&data[35]!==0)clocks.push(Array.from(data))
+ return write.call(this,buffer,offset,data,...rest)
+}
+function checkViews(){
+ if(!labels.includes('Finish'))return
+ const direct=clocks[0],mirrors=clocks.filter(m=>m[31]===1)
+ const aboveWater=direct[17]>=0
+ const required=aboveWater?1:0
+ const count=key=>labels.filter(x=>x===key).length
+ if(count('Camp')!==1||count('Bay reflection')!==required||
+    count('Mirror footprint 2')!==required||mirrors.length!==required||
+    labels.indexOf('Camp')>labels.indexOf('STING · moving shore')||
+    (required&&labels.indexOf('Mirror footprint 2')>labels.indexOf('Camp')))
+     throw Error('Unpaired commands '+labels.join(', '))
+ const t=direct[19]
+ if(t!==direct[51]||mirrors.some(v=>v[19]!==t||v[51]!==t||v[17]!==-direct[17]))throw Error('Skew in camera, FFT or wind time')
+ if(direct[44]===2){
+    if(pausedTime!==null&&t!==pausedTime)throw Error('Solver advanced during Still')
+    pausedTime=t
+ }
+ draws++
+ if(aboveWater)above++;else dives++
+}
 // Count full, coherent sky publications without changing any draw parameters.
 await vm.runInContext(js.replace('if(slice===12){','if(slice===12){globalThis.bakes++;'),ctx)
 if(!queue.length)throw Error(nodes.message.textContent)
@@ -66,6 +99,10 @@ for(let j=0;j<300;j++){
    el('foamView').onchange({target:{value:0}})
  }
  if(j===3)el('test').onclick()
+ if(j===12){
+   events.keydown({code:'KeyY',target:{tagName:'BODY'}})
+   if(el('spot').textContent!=='Moorings')throw Error('Missing reflection camera')
+ }
  if(j===7){
    events.keydown({code:'KeyJ',target:{tagName:'BODY'}})
    if(el('spot').textContent!=='Tufts')throw Error('Missing close grass camera')
@@ -91,9 +128,16 @@ for(let j=0;j<300;j++){
  if(j===169)el("pause").onclick()
  if(j===171||j===173)el("msaa").onchange({target:{checked:j===173}})
  if(j>181&&ctx.bakes>=2)break
+ labels.length=clocks.length=0
  cb(now+=12)
+ checkViews()
  await new Promise(r=>setTimeout(r,12))
 }
+if(!above||!dives||!draws)throw Error('Missing view test')
+const report=JSON.parse(await blobs[Number(el('json').href)].text())
+if(!report.pacing.draws||report.pacing.unpairedOrStale||report.pacing.maxUniformSkewMs||
+   report.pacing.aboveWater!==report.pacing.mirrorDraws)throw Error('Pacing audit failed')
+console.log('verified submissions', {draws,above,dives},'max clock skew',report.pacing.maxUniformSkewMs)
 if(!ctx.bakes)throw Error("Missing sky cache publish")
 console.log("verified sky publications",ctx.bakes)
 let err=await d.popErrorScope();console.log('validation:',err?.message||'ok',nodes.solver.textContent,nodes.status.textContent,nodes.splash.hidden)

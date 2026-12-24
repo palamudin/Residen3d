@@ -233,7 +233,7 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  let left=levels[u32(round(4.*cover))];
  let shift=u32(i.style.w*31.)%4u;
  var mask=((left<<shift)|(left>>(4u-shift)))&15u;
- if(C.fwd.w>.5||C.quality.w>1.5){mask=select(0u,15u,cover>.48);}
+ if(C.quality.w>1.5){mask=select(0u,15u,cover>.48);}
  if(mask==0u){discard;}
  let q=i.q+v*tip.t;
  let p=rootPoint(i,q);
@@ -295,7 +295,7 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  // with the depth test. The near pass retains reconstructed hit depth.
  let flat=smoothstep(33.,45.,d);
  let z=mix(sat(clip.z/max(.0001,clip.w)),i.clip.z,flat);
- let depth=mix(dst,length(i.plane),flat);
+ let depth=rangeOrMask(mix(dst,length(i.plane),flat));
  return NeedlePixel(vec4f(hazePath(foliage,dst,-eye),depth),mask,z);
 }
 @fragment fn needles(proxy:Crown)->NeedlePixel{

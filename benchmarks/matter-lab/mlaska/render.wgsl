@@ -20,6 +20,9 @@ fn shad(p:vec3f)->vec3f{
  let q=p-vec3f(0,3,-24);
  return vec3f(vec2f(dot(q,sunR()),-dot(q,sunUp()))/176.+.5,.5-dot(q,C.sun.xyz)/270.);
 }
+// A mirror pixel stores object radiance and coverage. The eye buffer
+// keeps metric range for ray queries. Clear mirror pixels transmit sky.
+fn rangeOrMask(distanceM:f32)->f32{return select(distanceM,1.,C.fwd.w>.5);}
 fn project(p:vec3f)->vec4f{
  if(C.opt.w==0.){let s=shad(p);return vec4f(s.x*2.-1.,1.-s.y*2.,s.z,1.);}
  return C.vp*vec4f(p,1.);
@@ -499,7 +502,7 @@ fn surface(in:V,substrate:bool)->Solid{
   let fog=1.-exp(-dst*(.00028+.00029*C.met.z+.0014*C.met.x));
   let weather=mix(vec3f(1.),vec3f(.23,.28,.35),max(C.met.x,.63*C.climate.x))*mix(vec3f(1.),vec3f(.058,.092,.17),C.climate.y);
   let tone=mix(local,haze*weather,fog);
-  return Solid(vec4f(tone,dst),depth);}
+  return Solid(vec4f(tone,rangeOrMask(dst)),depth);}
  else if(d>4.5){
    // The midrib and parallel veins follow the blade when its tip bends.
    if(dst<6.&&in.d.y<1.5){
@@ -600,5 +603,5 @@ fn surface(in:V,substrate:bool)->Solid{
   lit*=mix(vec3f(1.),exp(-dep*vec3f(.221,.091,.068))*(.91+caustL),underwater);
   lit+=albedo*vec3f(.009,.073,.083)*underwater*(.85+.49*sat(n.y))*(1.-.91*C.climate.y);
  }
- return Solid(vec4f(hazePath(lit,dst,-view),dst),depth);
+ return Solid(vec4f(hazePath(lit,dst,-view),rangeOrMask(dst)),depth);
 }

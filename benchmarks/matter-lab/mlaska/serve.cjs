@@ -12,7 +12,7 @@ for(const [key,ref] of Object.entries(refs)){
  if(!fs.statSync(file).isFile())throw Error('Missing '+ref.src)
  files.set('/'+ref.src,file)
 }
-const name='Camp-Mlaska-12.html'
+const name='Camp-Mlaska-13.html'
 function portable(){
  const data={}
  for(const [key,ref] of Object.entries(refs)){

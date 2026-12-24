@@ -180,5 +180,5 @@ fn woodEntry(eye:vec3f,v:vec3f,n:vec3f,h:f32,k:vec2f,r:vec2f,near:f32)->f32{
  let lit=base*light+key*ggx(N,-rd,mix(.81,.32,wet),vec3f(.029));
  let z=t+relief*reliefDepth;
  let clip=project(C.eye.xyz+rd*z);
- return Solid(vec4f(hazePath(lit,z,rd),z),sat(clip.z/clip.w));
+ return Solid(vec4f(hazePath(lit,z,rd),rangeOrMask(z)),sat(clip.z/clip.w));
 }

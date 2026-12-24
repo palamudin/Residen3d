@@ -1,10 +1,16 @@
-# Camp Mlaska 12 · Hvar
+# Camp Mlaska 13 · Hvar
 
 ![A breaker over the shingle in the Counterflow camera](qa/views/Breaker.jpg)
 
 Run **[Start-Mlaska.cmd](Start-Mlaska.cmd)** on Windows or `node serve.cjs` in this directory. Open the loopback address printed in the terminal in a desktop WebGPU browser. The repository copy streams [index.html](index.html) and fifteen compressed assets from the local [bank](bank/). No internet connection or npm install is needed. For static hosting, serve the HTML and bank together over HTTPS and preserve the binary files as raw bytes.
 
-**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-12.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
+**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-13.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
+
+## Check motion at the moorings
+
+Press **Y**, select **Moonlit bay** and watch the lit cabin on the right. Keep the camera still, then pan the hull through each edge. Repeat in **Live** and **Ray**. The reflected lights should break up with the water while the hull pitches. Pause with **Space** and pan again to separate viewpoint changes from motion.
+
+Press **M** to compare **Motion / mirror Hz** with FPS. These count changes of animation time and above-water mirror draws per second. A pause stops motion. A dive removes the mirror. **Simulation speed** measures elapsed simulated time per wall second, so a smooth slow run can be distinguished from physical speed. **Measure 20 s** saves a [pacing audit](qa/FRAME-PACING.md) in the timing JSON.
 
 ## Watch the curl and the returning film
 
@@ -49,6 +55,7 @@ Try these views with the display scale set to Native. The camera buttons scroll 
 
 | Key | Detail | Inspection |
 |---|---|---|
+| Y | Moorings | Compare the cabin lights and moving hulls against their reflections. |
 | K | Rock wake | Follow the same stone through the rush, slack water and reversal. Look for a split at its upstream edge and threads in its lee. |
 | U | Curl | Inspect the falling sheet and scale of its bubbles. |
 | P | Impact | Watch the tip of the incoming wash. Spray should break away at the moving edge. |
@@ -125,17 +132,17 @@ The mobile population integrates every five solver ticks, independent of drawing
 
 **Vegetation.** The grove has 20,456 relit crown clusters and 91,862 ground instances including grass, broad leaves, flowers and fallen needles. The distribution combines three scales of moisture and clumping with exposure, trail, salt and trunk masks. Four species use 96³ signed volumes and 64 depth-aware octahedral views each. The transition runs from 10–18 m in Live and 14.5–26.1 m in Ray and Still, with footprint filtering. Close trunks and large branches intersect closed tapered capsules using the same radii as the signed-distance model. The 3,842 segments share a 1024² bark relief field with crossed projections, parallax and self-shadow. A closed triangle skin covers the distant trunks, shadow and GI passes. Fine twigs retain geometry. A world-space gust field drives the bark, branch attachments, terminal sprays, grass and the listener's wind mix. Root height fixes lower stems. Whole-plant impostors encode the soil pivot in their existing per-instance record. Quadratic bending about this point affects the reconstructed depth and shading normal. Attached branch clusters follow the stem and have a separate tip motion. Large-scale motion persists across the grove. Only the faster flutter is reduced in distant views. The three octahedral views are selected from the resting camera direction, so a gust alone cannot change frames. From 22 to 33 m the renderer progressively holds the impostor plane still and moves the foliage within it. This keeps overlapping crowns in a consistent depth order. By 45 m the depth supplied to occlusion and reflections follows that plane too. The renderer samples the sun map and diffuse probes at each leaf’s rest position while lighting the moving leaf normal. The grass also carries the broad bend to the end of its visible range. A filtered wind integral keeps the gusts continuous during weather changes. Snow damps motion. Sun depth and distance volumes retain the rest pose. This keeps shadow work bounded and can leave a small mismatch under strong wind.
 
-**Water reflections.** The reflected view covers an extra 6.25% of the nominal width and height on each side, rounded outward to whole texels. The central image keeps its original sample density. The wave distortion rolls off inside this extra margin. Scene depth still selects sky where appropriate. At 2560 × 1440 the mirror grows from 1280 × 720 to 1440 × 810, adding 26.6% more mirror pixels when the cache refreshes. Only a submerged camera runs the additional shaft pass. Its RGBA16F map occupies 2 MiB.
+**Water reflections.** The reflected view covers an extra 6.25% of the nominal width and height on each side, rounded outward to whole texels. The central image keeps its original sample density. The wave distortion rolls off inside this extra margin. The mirror stores premultiplied object radiance and coverage. Filtered coverage leaves the remaining area for sky in the reflected direction. At 2560 × 1440 the mirror grows from 1280 × 720 to 1440 × 810, adding 26.6% more mirror pixels. Two smaller levels are filtered from that current image. The MSAA switch applies to both views. Only a submerged camera runs the additional shaft pass. Its RGBA16F map occupies 2 MiB.
 
 **Lighting.** The linear RGBA16F scene combines mirrored shore reflections, screen-space refraction, absorption, forward-scattering crests, froth, wet GGX highlights, foliage transmission, atmospheric scattering and a final display grade. The high-quality ray paths use signed distance volumes with 0.16, 0.625 and 2 m cells. The input remains rasterized, with an explicit depth hit for grain relief and shingle. Moving water and individual leaves are absent from the static ray volumes.
 
 | Mode | Light transport |
 |---|---|
-| Live | Five FFT bands, mirrored shore cache, depth searches, 36,864 diffuse probes and selectable occlusion |
+| Live | Five FFT bands, current planar reflection, depth searches, 36,864 diffuse probes and selectable occlusion |
 | Ray | Longer searches, glossy screen rays, SDF fallback, more samples for clouds and diffuse probes |
 | Still | Frozen scene, jittered primary rays, up to four indirect SDF hits per half-resolution sample and 128 progressive samples. Moving the camera restarts accumulation |
 
-Live and Ray gather the previous diffuse probe solution at each new ray hit for indirect colour transfer. A new solution is assembled over twelve slices and published atomically. Weather changes start a fresh solution. The sky cache also publishes only completed domes. At a stationary viewpoint, near land and foliage refresh after approximately 22–38 ms of simulation time, reflection after 260 ms. Camera motion refreshes both immediately. The transparent water pass updates every submitted frame. Adaptive render scale ranges from 55 to 100% per axis. The AO options are alternative estimators. Inspect occlusion shows their output in grayscale.
+Both cameras use the same fractional time as the FFT, moorings, wind, foam and spray. Every above-water submission records both views before the water pass. The renderer reuses visibility lists at a stationary camera. The twelve-slice sky and light caches publish only after all slices finish. Sky and cloud shadow transition together over 100 ms of simulation time. Diffuse probes transition over 120 ms. Weather edits initialize new caches immediately. Adaptive render scale ranges from 55 to 100% per axis. The AO options are alternative estimators. Inspect occlusion shows their output in grayscale.
 
 **Sound.** All 14 CC0 excerpts and source URLs are listed in [audio/CREDITS.md](audio/CREDITS.md). These include Hvar dawn insects, Korčula cicadas, Pakoštane birds, night crickets, bat calls, splashes, beach waves, rolling gravel and distant voices. Weather noise is synthesized by the embedded MIT AllWeatherJS AudioWorklet, with a Web Audio fallback. The mix uses hour, position, view heading, shelter, water depth, wind, rain, snow, surge and measured gravel displacement. The underwater filter closes on descent. The animal calls and people are a spatial ambience. Fish splash recordings are independent of the individual animated fish.
 
@@ -143,7 +150,7 @@ Live and Ray gather the previous diffuse probe solution at each new ray hit for 
 
 Set the display to at least 120 Hz. Use fullscreen, Native, Physical, and check that Settings shows 2560 × 1440. After warm-up, select **Measure 20 s** and **Save JSON**. Repeat for views 1, 3, J, 6, 9, 0 and a moving camera. The JSON includes `nearTufts` for the subdivided draw. Compare with Adaptive in a separate run. An 8.33 ms GPU p95 alone cannot certify pacing. Check frame p95, skipped submissions, actual pixels and solver ticks per second as well. Physical speed requires 200 ticks per second.
 
-The report includes optional sampled GPU timestamps for water, spectrum, opaque scenery, mirrored shore, sky, cloud shadows, probe updates and occlusion. Timer results are null on unsupported adapters. A conditional pass can have zero samples. The two-frame queue cap and solver backlog cap prevent runaway queues. The CPU work and presentation fall outside GPU timestamps.
+The report includes optional sampled GPU timestamps for water, spectrum, opaque scenery, mirrored shore, sky, cloud shadows, probe updates and occlusion. Timer results are null on unsupported adapters. A conditional pass can have zero samples. The mirror timer includes its two reduction passes. Total GPU time includes cache blending. The two-frame queue cap and bounded solver queue limit latency. The CPU work and presentation fall outside GPU timestamps.
 
 Across the seventeen camera orientations the resident frustum rejected 24.1–80.7% of the 2,172,843 triangles in the terrain, camp and spectral bay partitions. This count excludes independent stone, crown, foliage, local surf and dive-detail draws. See qa/pages.json. It is a geometry count, independent of GPU time. The software adapter used for validation cannot establish a hardware frame rate.
 
@@ -153,6 +160,8 @@ Run `python build.py` with Python 3.10+ after changing the source. It unpacks an
 
 | Command | What it checks |
 |---|---|
+| `node qa/frame.cjs` | Synthetic presentation schedules, pause, starvation, recovery and injected timing faults |
+| `node qa/interpolate.cjs --solver` | Packed foam stocks, transient contacts, interpolation and the fold remap at ticks 915–920 |
 | `node qa/stream.cjs` | Local player, 15 baked assets and byte-for-byte portable build parity |
 | `python qa/mirror-edge.py` | Compare both sides of Moonlit bay with the same scene in a wider viewport. Uses the packed player, Chromium, Playwright, NumPy and Pillow. |
 | `python qa/shaft-motion.py` | Test camera motion, segment splitting and path reversal on a frozen analytic light field with wgpu-py and NumPy |

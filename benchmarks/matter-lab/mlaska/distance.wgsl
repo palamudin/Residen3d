@@ -36,10 +36,11 @@ fn shoot(p:vec3f,r:vec3f,limit:f32)->f32{
  return -1.;
 }
 fn reflectedField(p:vec3f,d:vec3f,fallback:vec3f)->vec3f{
- let t=shoot(p+vec3f(0,.12,0),d,70.);
+ let origin=p+vec3f(0,.12,0);
+ let t=shoot(origin,d,70.);
  if(t<0.){return fallback;}
- let q=p+t*d;let n=gradient(q);
+ let q=origin+t*d;let n=gradient(q);
  let c=sdfColor(q-n*cellSize(q)*.83);
  let color=c*c*(C.fill.rgb+C.beam.rgb*sat(dot(n,C.sun.xyz))*lightAt(q+n*.22));
- return mix(fallback,color,.47*smoothstep(.5,3.,t)*(1.-smoothstep(32.,70.,t)));
+ return mix(fallback,color,.39*smoothstep(.05,.44,-dot(n,d))*smoothstep(.5,3.,t)*(1.-smoothstep(32.,70.,t)));
 }

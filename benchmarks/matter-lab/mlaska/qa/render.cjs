@@ -45,7 +45,7 @@ const launch=process.env.LAUNCH?require(process.env.LAUNCH):()=>require('playwri
    }
    const mat=params(false)`)
  }
- file=file.replace('requestAnimationFrame(draw)\n}',"window.stateFn=()=>({draw,d,ctx,by,choose,preset,setMode,canvas,step:z=>{pos[2]+=z;changed=true},stats:()=>[failed,paused,accum,seconds],finish:async()=>await q.onSubmittedWorkDone(),set:async(tick,pass)=>{if(pass){changed=true}if(tick<state.tick)throw Error('Render ticks must be non-decreasing');while(state.tick<tick){idle=false;sim.postMessage({tick});while(!idle)await new Promise(r=>setTimeout(r,1))}paused=true;auto=false;dirty=dirty||scale!==1;scale=1;}})\n}").replaceAll('requestAnimationFrame(draw)','void 0')
+ file=file.replace('requestAnimationFrame(draw)\n}',"window.stateFn=()=>({draw,d,ctx,by,choose,preset,setMode,canvas,step:z=>{pos[2]+=z;changed=true},stats:()=>[failed,paused,accum,seconds],finish:async()=>await q.onSubmittedWorkDone(),set:async(tick,pass)=>{if(pass){changed=true}if(tick<clock.tick)throw Error('Render ticks must be non-decreasing');while(clock.tick<tick){if(clock.solved<=clock.tick)await new Promise(r=>setTimeout(r,1));clock.selectTick(Math.min(tick,clock.solved))}paused=true;auto=false;dirty=dirty||scale!==1;scale=1;}})\n}").replaceAll('requestAnimationFrame(draw)','void 0')
  file=file.replace("alphaMode:'opaque'","alphaMode:'opaque',usage:T.COPY_SRC|T.RENDER_ATTACHMENT")
  .replace("view:ctx.getCurrentTexture().createView()","view:resolveImage.createView()")
  .replace("pass=enc.beginRenderPass({label:'Finish'", "const resolveImage=ctx.getCurrentTexture();pass=enc.beginRenderPass({label:'Finish'")

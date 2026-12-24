@@ -170,7 +170,8 @@ const shots=[
  ['Windward',[8.32,4.2,-56.35],[-18.,7.1,7.7],.391],
  ['Tufts',[-7.13,2.12,11.66],[-6.62,1.60,10.12],.88],
  ['Impact',[.44,.83,2.25],[0,.096,.77],.85],
- ['Curl',[0,.28,.27],[0,.127,-.496],.63]
+ ['Curl',[0,.28,.27],[0,.127,-.496],.63],
+ ['Moorings',[7,2,-43],[2,.65,-84],.385]
 ]
 function camera(eye,dir,fov,aspect,t,W,H,exposure=1,mirror=false){
  let F=norm(dir),R=norm(cross(F,up)),U=cross(R,F)

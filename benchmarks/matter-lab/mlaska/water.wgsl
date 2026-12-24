@@ -160,7 +160,93 @@ fn mirrorCoord(q:vec2f)->vec2f{
  let safe=pixel-excess*abs(excess)/(reserve+abs(excess));
  return .5+safe/size;
 }
-fn probe(p:vec3f,r:vec3f,uv:vec2f,path:f32,dist:f32,mirrorRay:bool)->vec4f{
+// Only completed sky, sun and probe images use temporal blending. No
+// previous scene colour or motion history is mixed into a moving boat.
+@fragment fn cacheBlend(in:SkyV)->@location(0) vec4f{
+ return textureLoad(reflection,vec2i(in.clip.xy),0);
+}
+@fragment fn mirrorReduce(in:SkyV)->@location(0) vec4f{
+ // Views restrict input to one mip. Normalized centres also handle odd sizes.
+ let extent=max(vec2u(1u),textureDimensions(reflection)/2u);
+ return textureSampleLevel(reflection,clampSam,in.clip.xy/vec2f(extent),0.);
+}
+// A three-tap anisotropic footprint across the unresolved slope lobe.
+// Only the coverage of a hull determines how much of the sky it blocks.
+fn planar(q:vec2f,sky:vec3f,rough:f32,foot:f32,dist:f32)->vec3f{
+ let uv=mirrorCoord(q);
+ let size=vec2f(textureDimensions(reflection));
+ let radius=clamp(rough*(4.2+2.5*smoothstep(5.,36.,dist))+.32*smoothstep(.01,.24,foot),0.,1.65);
+ let width=radius*clamp(size.y/640.,.55,1.85);
+ let lod=clamp(log2(1.+.68*width),0.,1.85);
+ let delta=vec2f(.18,.95)*width/size;
+ let a=textureSampleLevel(reflection,clampSam,uv,lod);
+ let b=textureSampleLevel(reflection,clampSam,uv-delta,lod);
+ let c=textureSampleLevel(reflection,clampSam,uv+delta,lod);
+ let colour=.5*a+.25*(b+c);
+ return colour.rgb+(1.-sat(colour.a))*sky;
+}
+fn rayUV(p:vec3f)->vec2f{
+ let clip=C.vp*vec4f(p,1.);
+ return select(vec2f(-1.),.5+vec2f(.5,-.5)*clip.xy/max(.001,clip.w),clip.w>.01);
+}
+// Pikes Peak's depth crossing, adapted to Mlaska's radial range buffer.
+// Never interpolate the range of a hull with the 5000 m sky sentinel.
+fn reflectedScreen(p:vec3f,r:vec3f,dist:f32,rough:f32,mirrorUV:vec2f)->vec4f{
+ let count=select(3,10,C.opts.x>.5);
+ var lo=0.;
+ for(var k=1;k<=count;k++){
+   let u=f32(k)/f32(count);
+   let t=34.*u*u;
+   let hit=p+r*t;
+   let uv=rayUV(hit);
+   if(any(abs(uv-.5)>=vec2f(.499))){break;}
+   let z=textureLoad(bed,vec2i(uv*C.opt.xy),0).a;
+   let depth=distance(hit,C.eye.xyz);
+   if(depth<z){lo=t;continue;}
+   if(z<dist-.005){break;}
+   var hi=t;
+   for(var j=0;j<4;j++){
+     let mid=.5*(hi+lo);
+     let at=p+r*mid;
+     let q=rayUV(at);
+     let range=textureLoad(bed,vec2i(q*C.opt.xy),0).a;
+     if(distance(at,C.eye.xyz)>=range){hi=mid;}else{lo=mid;}
+   }
+   let at=p+r*hi;
+   let q=rayUV(at);
+   let sampleHit=textureSampleLevel(bed,clampSam,q,0.);
+   let error=abs(distance(at,C.eye.xyz)-sampleHit.a);
+   let tolerance=.045+.021*hi;
+   var certainty=probeConfidence(q)*(1.-smoothstep(tolerance*.19,tolerance,error))
+     *smoothstep(.06,.62,hi)*(1.-smoothstep(23.,34.,hi))
+     *smoothstep(-.005,.12,sampleHit.a-dist);
+   // The reflected hit must fit the footprint of this wave facet in
+   // the same mirror. Otherwise a cabin light can split into two images.
+   if(C.eye.y>=0.){
+     let reprojected=rayUV(vec3f(at.x,-at.y,at.z));
+     let delta=length((reprojected-mirrorUV)*C.opt.xy*.5);
+     let allowance=1.+rough*C.opt.y*.006;
+     certainty*=1.-smoothstep(.45*allowance,2.2*allowance,delta);
+   }
+   if(certainty<=.001){return vec4f(0.);}
+   // Keep fine lighting on the same surface. Suppress cross-hull taps and
+   // background leakage in proportion to the discrepancy in metres.
+   let radius=clamp(rough*hi*C.opt.y/(max(.1,sampleHit.a)*C.up.w)*.087,.45,2.8);
+   var color=sampleHit.rgb;
+   var weight=1.;
+   for(var j=0;j<4;j++){
+     let offset=array<vec2f,4>(vec2f(.87,.50),vec2f(-.87,-.50),vec2f(-.50,.87),vec2f(.50,-.87))[j];
+     let neighbor=textureSampleLevel(bed,clampSam,q+offset*radius/C.opt.xy,0.);
+     let dz=abs(neighbor.a-sampleHit.a);
+     let w=.44*(1.-smoothstep(.36*tolerance,2.2*tolerance,dz));
+     color+=w*neighbor.rgb;
+     weight+=w;
+   }
+   return vec4f(color/weight,certainty);
+ }
+ return vec4f(0.);
+}
+fn throughWater(p:vec3f,r:vec3f,uv:vec2f,path:f32,dist:f32)->vec4f{
  let count=select(3,10,C.opts.x>.5);
  let back=textureSampleLevel(bed,clampSam,uv,0.);
  var last=-100.;var before=0.;
@@ -168,7 +254,7 @@ fn probe(p:vec3f,r:vec3f,uv:vec2f,path:f32,dist:f32,mirrorRay:bool)->vec4f{
  var confidence=0.;
  for(var k=1;k<=count;k++){
   let u=f32(k)/f32(count);
-  let t=select(path*1.18*u,34.*u*u,mirrorRay);
+  let t=path*1.18*u;
   let hit=p+r*t;
   let proj=C.vp*vec4f(hit,1.);
   let q=vec2f(.5,-.5)*proj.xy/max(.00001,proj.w)+.5;
@@ -177,7 +263,7 @@ fn probe(p:vec3f,r:vec3f,uv:vec2f,path:f32,dist:f32,mirrorRay:bool)->vec4f{
   let gap=length(hit-C.eye.xyz)-b.a;
   if(b.a>dist-.005&&b.a<2700.){
     let conf=probeConfidence(q);
-    if(!mirrorRay && gap<max(.16,.45*path)&&conf>confidence){
+    if(gap<max(.16,.45*path)&&conf>confidence){
       fallback=mix(back.rgb,b.rgb,conf);confidence=conf;
     }
     if(gap>=-.01&&gap<max(.105,1.52*t/f32(k))&&last<0.){
@@ -187,7 +273,6 @@ fn probe(p:vec3f,r:vec3f,uv:vec2f,path:f32,dist:f32,mirrorRay:bool)->vec4f{
       let uvHit=point.xy/max(.0001,point.w)*vec2f(.5,-.5)+.5;
       let accurateHit=textureSampleLevel(bed,clampSam,uvHit,0.);
       let refined=select(b.rgb,accurateHit.rgb,abs(accurateHit.a-length(p+r*len-C.eye.xyz))<.09+.07*len);
-      if(mirrorRay){return vec4f(refined,conf);}
       return vec4f(mix(back.rgb,refined,conf),mix(path,len,conf));
     }
   }
@@ -289,7 +374,7 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
   let ray=reflect(-eye,inward);
   let valid=dot(exit,exit)>.05;
   let air=environment(select(vec3f(0.,1.,0.),exit,valid));
-  let bounce=probe(p,ray,screen,6.,dist,true);
+  let bounce=reflectedScreen(p,ray,dist,spectra.rough,screen);
   let teal=vec3f(.021,.264,.287)*(C.fill.rgb+.38*C.beam.rgb);
   let back=mix(teal,bounce.xyz,sat(bounce.w)*.73);
   let interfaceF=select(1.,.0204+.9796*pow(1.-sat(dot(-inward,exit)),5.),valid);
@@ -303,7 +388,7 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let reflectedDir=reflect(-eye,n);
  let path=max(.001,h+bore.w)/max(.24,-transmitted.y);
  let l=lightAt(p);
- let through=probe(p,transmitted,screen,path,dist,false);
+ let through=throughWater(p,transmitted,screen,path,dist);
  let optical=mix(path,through.a,select(.0,.73,through.a>.0));
  let grains=suspended(q+transmitted.xz*min(2.2,.54*optical)+.038*slope);
  let trans=exp(-optical*(vec3f(.94,.282,.22)+grains*vec3f(.46,.426,.61)));
@@ -311,17 +396,24 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  // Pitch by itself must not displace the reflected horizon.
  let offset=vec2f(dot(n.xz,C.right.xz),-dot(n.xz,C.fwd.xz))*.149;
  let mirrorUV=screen+offset*min(1.,.37+h)+vec2f(0,p.y*.64/max(1.,dist));
- let mirror=textureSampleLevel(reflection,clampSam,mirrorCoord(mirrorUV),0.);
  let sky=environment(reflectedDir);
- let filteredHorizon=mix(mirror.rgb,sky,smoothstep(1850.,3070.,mirror.w));
- var reflected=mix(filteredHorizon,sky,.26*smoothstep(76.,194.,dist));
- if(C.opts.x>.5 && fres>.037){
-  let ssr=probe(p,reflectedDir,screen,22.,dist,true);
-  if(ssr.a>0.){reflected=mix(reflected,ssr.rgb,.73*ssr.a);}
-  else if(reflectedDir.y>-.06&&dist<58.){
-    let weight=(1.-smoothstep(38.,58.,dist))*smoothstep(-.06,.032,reflectedDir.y);
-    reflected=mix(reflected,reflectedField(p,reflectedDir,reflected),weight);
-  }
+ let mirror=planar(mirrorUV,sky,spectra.rough,foot,dist);
+ var reflected=mix(mirror,sky,.26*smoothstep(76.,194.,dist));
+ if(C.opts.x>.5&&fres>.026){
+   let strength=smoothstep(.026,.085,fres);
+   let ssr=reflectedScreen(p,reflectedDir,dist,spectra.rough,mirrorUV);
+   // Fade out the field before a trusted screen hit takes over. At zero
+   // confidence the result is identical to the miss path.
+   let field=(1.-smoothstep(38.,58.,dist))*smoothstep(-.06,.032,reflectedDir.y)
+              *(1.-smoothstep(.0,.82,ssr.a))*strength;
+   if(field>0.){
+     reflected=mix(reflected,reflectedField(p,reflectedDir,reflected),field);
+   }
+   // Bound a one-frame HDR outlier relative to the current mirror.
+   // This has no memory to drag highlights across the moving hull.
+   let difference=length(ssr.rgb-reflected)/(.035+length(reflected));
+   let agreement=1.-smoothstep(.55,2.4,difference);
+   reflected=mix(reflected,ssr.rgb,.64*ssr.a*strength*agreement);
  }
  let clear=mix(vec3f(.009,.386,.451),vec3f(.002,.061,.149),smoothstep(1.9,9.5,h));
  let lagoon=mix(mix(clear,vec3f(.146,.352,.292),sat(.76*grains)),vec3f(.128,.24,.309),.53*max(C.climate.x,C.met.x));
