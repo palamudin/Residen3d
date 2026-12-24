@@ -14,11 +14,11 @@ def restore():
     missing = [name for name in sizes if not (out / name).exists()]
     if not missing:
         return
-    html = root / 'Camp-Mlaska-14.html'
+    html = root / 'Camp-Mlaska-15.html'
     bank=root/'bank'
     from_bank=[name for name in missing if (bank/(name+'.bin')).is_file()]
     if not html.exists() and len(from_bank)!=len(missing):
-        raise SystemExit('Restore Camp-Mlaska-14.html from the archive or run python bake-all.py --html.')
+        raise SystemExit('Restore Camp-Mlaska-15.html from the archive or run python bake-all.py --html.')
     if len(from_bank)!=len(missing):
         with html.open(encoding='utf-8') as stream:
             for line in stream:

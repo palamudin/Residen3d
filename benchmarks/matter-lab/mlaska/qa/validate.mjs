@@ -1,13 +1,15 @@
 import {create,globals} from 'webgpu'
 import fs from 'node:fs'
+import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import {Worker as NodeWorker} from 'node:worker_threads'
-const t=fs.readFileSync(new URL('../Camp-Mlaska-14.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
+const t=fs.readFileSync(new URL('../Camp-Mlaska-15.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
 const g=create(['backend=null']),a=await g.requestAdapter(),can=process.argv[2]!=='wall'&&a.features.has('timestamp-query')
 const d=await a.requestDevice({requiredFeatures:can?['timestamp-query']:[]})
 const fake={getPreferredCanvasFormat:()=> 'bgra8unorm',requestAdapter:async()=>({requestDevice:async()=>d,features:d.features,info:a.info})}
 let nodes={},events={},queue=[],exception=null
-const el=id=>nodes[id]??={id,children:[],hidden:true,value:0,classList:{toggle(){}},appendChild(o){this.children.push(o)},getContext(){return {configure(){},getCurrentTexture:()=>d.createTexture({size:[this.width,this.height],format:'bgra8unorm',usage:globals.GPUTextureUsage.RENDER_ATTACHMENT})}}}
+const control=()=>({classList:{toggle(){}},attrs:{},setAttribute(k,v){this.attrs[k]=v},focus(){},blur(){}})
+const el=id=>nodes[id]??={...control(),id,children:[],hidden:true,value:0,appendChild(o){this.children.push(o)},getContext(){return {configure(){},getCurrentTexture:()=>d.createTexture({size:[this.width,this.height],format:'bgra8unorm',usage:globals.GPUTextureUsage.RENDER_ATTACHMENT})}}}
 const blobs=[]
 class Worker{
  constructor(blob){
@@ -25,7 +27,7 @@ parentPort.on('message',v=>self.onmessage({data:v}))
  terminate(){this.w.terminate()}
  postMessage(d,t){if(this.w)this.w.postMessage(d,t);else this.list.push([d,t])}
 }
-let ctx=vm.createContext({...globals,performance,Blob,Response,DecompressionStream,atob,Worker,URL:{createObjectURL:o=>String(blobs.push(o)-1),revokeObjectURL(){}},navigator:{gpu:fake},document:{getElementById:el,createElement:()=>({classList:{toggle(){}}})},innerWidth:960,innerHeight:540,devicePixelRatio:1,requestAnimationFrame:f=>queue.push(f),addEventListener:(id,f)=>events[id]=f,console})
+let ctx=vm.createContext({...globals,performance,Blob,Response,DecompressionStream,atob,Worker,URL:{createObjectURL:o=>String(blobs.push(o)-1),revokeObjectURL(){}},navigator:{gpu:fake},document:{getElementById:el,createElement:control},innerWidth:960,innerHeight:540,devicePixelRatio:1,requestAnimationFrame:f=>queue.push(f),addEventListener:(id,f)=>events[id]=f,console})
 d.pushErrorScope('validation')
 ctx.bakes=0
 // Inspect the scheduled commands independently of the in-app benchmark.
@@ -72,6 +74,54 @@ function checkViews(){
 await vm.runInContext(js.replace('if(slice===12){','if(slice===12){globalThis.bakes++;'),ctx)
 if(!queue.length)throw Error(nodes.message.textContent)
 console.log('startup OK',can)
+const nav=el('shots').children
+assert.deepEqual(nav.map(b=>b.attrs['aria-label']),['Velika Mlaska','Shingle','Camp shade','Breakwater','Mala Mlaska','Counterflow','Drone'])
+const weather=el('weatherList').children,mark=el('weatherMark'),picker=el('climate')
+assert.equal(weather.length,9)
+const art=new Set()
+for(const i of [0,2,3,4,5,6,7,8,1]){
+  picker.onclick()
+  assert.equal(el('weatherPanel').hidden,false)
+  weather[i].onclick()
+  assert.equal(el('weatherPanel').hidden,true)
+  assert.equal(weather[i].attrs['aria-pressed'],'true')
+  assert.equal(picker.value,String(i))
+  assert.match(mark.innerHTML,/<svg/)
+  art.add(mark.innerHTML)
+}
+assert.equal(art.size,9)
+const day=mark.innerHTML
+el('solar').value='22.5';el('solar').oninput()
+assert.equal(el('clock').textContent,'22:30')
+assert.notEqual(mark.innerHTML,day)
+el('hour').value='15.6';el('hour').oninput()
+assert.equal(el('solarTime').textContent,'15:36')
+assert.equal(mark.innerHTML,day)
+nav[6].onclick()
+const canvas=el('bay')
+canvas.setPointerCapture=()=>{}
+canvas.clientHeight=540
+canvas.getBoundingClientRect=()=>({left:0,top:0,width:960,height:540})
+const droneInfo=()=>el('droneInfo').textContent
+const start=droneInfo()
+assert.match(start,/94.0 m range/)
+canvas.onwheel({deltaY:-240,preventDefault(){}})
+assert.notEqual(droneInfo(),start)
+const pointer=(x,y,t,button=0)=>({clientX:x,clientY:y,timeStamp:t,pointerId:1,button})
+const drag=(button,dx,dy)=>{
+  canvas.onpointerdown(pointer(480,270,0,button))
+  canvas.onpointermove(pointer(480+dx,270+dy,100,button))
+  canvas.onpointerup(pointer(480+dx,270+dy,110,button))
+}
+drag(0,40,180);drag(2,35,13)
+const orbit=droneInfo()
+events.keydown({code:'KeyZ',target:{tagName:'BODY'}})
+assert.notEqual(droneInfo(),orbit)
+events.keydown({code:'Home',target:{tagName:'BODY'}})
+assert.equal(droneInfo(),start)
+nav[1].onclick()
+assert.equal(el('droneInfo').hidden,true)
+console.log('verified seven cameras, drone input, nine distinct weather marks and clock sync')
 let now=performance.now()
 for(let j=0;j<300;j++){
  let cb=queue.shift()

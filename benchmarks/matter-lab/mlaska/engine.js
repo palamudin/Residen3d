@@ -587,14 +587,37 @@ async function boot(){
    }
    pass.end()
  }
- let pos,yaw,pitch,fov,selected,drag,paused=false,dirty=true,exposure=1,rate=1,keys=new Set(),inflight=0,skip=0
- function choose(j){
-   selected=j;const [title,e,target,angle]=shots[j],dir=norm(sub(target,e))
-   pos=e.slice();yaw=atan2(dir[0],-dir[2]);pitch=Math.asin(dir[1]);fov=angle;changed=true
-   by('spot').textContent=title
-   for(let [i,b] of [...by('shots').children].entries())b.classList.toggle('chosen',i===j)
+ let pos,yaw,pitch,fov,selected,paused=false,dirty=true,exposure=1,rate=1,keys=new Set(),inflight=0,skip=0
+ const drone=makeDrone(terrain)
+ const isDrone=()=>selected===droneIndex
+ function publishDrone(){
+   const pose=drone.pose()
+   pos=pose.pos;yaw=pose.yaw;pitch=pose.pitch;fov=pose.fov;changed=true
+   const range=pose.distance<10?pose.distance.toFixed(2):pose.distance.toFixed(1)
+   by('droneInfo').textContent=range+' m range · '+pose.clearance.toFixed(1)+' m clearance'
  }
- shots.forEach(([title],i)=>{let b=document.createElement('button');b.textContent=(['T','R','G','B','L','K','I','J','P','U','Y','N','O'][i-10]??(i+1)%10)+'  '+title;b.onclick=()=>{choose(i);b.blur()};by('shots').appendChild(b)})
+ const cancelLook=bindLook(canvas,isDrone,drone,publishDrone,
+   (dx,dy)=>{yaw+=dx*.0029;pitch=max(-1.569,min(1.55,pitch-dy*.0029));changed=true},
+   delta=>{
+     fov=max(.33,min(1.44,fov*Math.exp(delta*.0008)))
+     if(isDrone())drone.lens(fov)
+     changed=true
+   })
+ const markView=makeViewBar(by,shots,choose)
+ function choose(j){
+   cancelLook()
+   selected=j
+   const [,eye,target,angle]=shots[j]
+   by('droneInfo').hidden=!isDrone()
+   if(isDrone()){
+     drone.reset(eye,target,angle)
+     publishDrone()
+   }else{
+     const dir=norm(sub(target,eye))
+     pos=eye.slice();yaw=atan2(dir[0],-dir[2]);pitch=Math.asin(dir[1]);fov=angle;changed=true
+   }
+   markView(j)
+ }
  by('msaa').onchange=e=>{anti=e.target.checked;dirty=true}
  let ao=4,power=1.17,rayGI=1,solo=0,probeAge=-100
  by('ao').onchange=e=>{ao=+e.target.value}
@@ -634,10 +657,11 @@ async function boot(){
    indicateAudio()
  }
  by('volume').oninput=e=>volumeLevel=+e.target.value
- function showClock(){
-   let m=Math.round(60*hour)%1440
-   by('clock').textContent=String(floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
- }
+ const picker=makeWeatherPicker(by,preset,value=>{
+   by('hour').value=value
+   by('hour').oninput()
+ })
+ function showClock(){picker.update(id,hour,cover,rain,wind,haze,snow)}
  function invalidate(){
    envDirty=changed=true;shadowDone=false;accum=0
    metrics.length=history.length=0
@@ -671,7 +695,7 @@ async function boot(){
  }
  const freeze=()=>{if(trial)return;if(mode===2){paused=false;setMode(1);return}paused=!paused;by('pause').textContent=paused?'Play':'Pause'}
  by('pause').onclick=freeze
- const toggle=()=>by('controls').hidden=!by('controls').hidden
+ const toggle=()=>{picker.close();by('controls').hidden=!by('controls').hidden}
  by('more').onclick=toggle
  by('close').onclick=toggle
  by('scale').onchange=e=>{auto=e.target.value==='auto';scale=auto?1:+e.target.value;dirty=true}
@@ -689,39 +713,26 @@ async function boot(){
  syncFilm()
  by('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch(e){by('status').textContent='Fullscreen unavailable'}}
  addEventListener('keydown',e=>{
-   if(/INPUT|SELECT/.test(e.target.tagName))return
+   if(e.code==='Escape'){picker.close(true);by('controls').hidden=true;return}
+   if(/INPUT|SELECT/.test(e.target.tagName)||e.target.tagName==='BUTTON'&&['Space','Enter'].includes(e.code))return
    if(e.code==='Space')e.preventDefault()
    if(e.repeat)return
    keys.add(e.code)
-   if(/^Digit[0-9]$/.test(e.code))choose((+e.code.slice(5)+9)%10)
-   if(e.code==='KeyT')choose(10)
-   if(e.code==='KeyR')choose(11)
-   if(e.code==='KeyG')choose(12)
-   if(e.code==='KeyB')choose(13)
-   if(e.code==='KeyL')choose(14)
-   if(e.code==='KeyK')choose(15)
-   if(e.code==='KeyI')choose(16)
-   if(e.code==='KeyJ')choose(17)
-   if(e.code==='KeyP')choose(18)
-   if(e.code==='KeyU')choose(19)
-   if(e.code==='KeyY')choose(20)
-   if(e.code==='KeyN')choose(21)
-   if(e.code==='KeyO')choose(22)
+   if(/^(Digit[0-9]|Key[A-Z])$/.test(e.code)){
+     const view=viewKeys.indexOf(e.code.slice(-1))
+     if(view>=0)choose(view)
+   }
+   if(e.code==='KeyZ'&&isDrone()){drone.overhead();publishDrone()}
    if(e.code==='KeyV')by('audio').click()
    if(e.code==='Space')freeze()
-   if(e.code==='KeyH')by('hud').hidden=!by('hud').hidden
+   if(e.code==='KeyH'){picker.close();by('hud').hidden=!by('hud').hidden}
    if(e.code==='KeyM')toggle()
    if(e.code==='KeyF')by('full').click()
-   if(e.code==='Escape')by('controls').hidden=true
    if(e.code==='Home')choose(selected)
  })
  addEventListener('keyup',e=>keys.delete(e.code))
- addEventListener('blur',()=>{keys.clear();drag=null})
+ addEventListener('blur',()=>{keys.clear();cancelLook()})
  addEventListener('resize',()=>dirty=true)
- canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);canvas.focus()}
- canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.0029;pitch=max(-1.569,min(1.55,pitch-(e.clientY-drag[1])*.0029));drag=[e.clientX,e.clientY];changed=true}
- canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>drag=null
- canvas.onwheel=e=>{e.preventDefault();fov=max(.33,min(1.44,fov*Math.exp(e.deltaY*.0008)));changed=true}
  let fps=0,history=[],lastDraw=0,windowStart=0,drawn=0,moved=0,mirrored=0,simStart=0
  let trial=null,nextAdjust=0,lastAuto=0,total=0
  preset(1)
@@ -729,6 +740,7 @@ async function boot(){
  const ms=x=>x==null?'—':x.toFixed(2)+' ms'
  by('test').onclick=()=>{
   if(trial||mode===2)return
+  picker.close()
   trial={started:performance.now(),audit:frameAudit(),gpu:[],interval:[],parts:{opaque:[],reflection:[],spectrum:[],orbitMap:[],capStep:[],water:[],sky:[],cloudShadow:[],probeRefresh:[],occlusion:[]},tick:state.tick,solved:clock.solved,resolution:[W,H],speed:rate,view:shots[selected][0],startSkip:skip}
   by('test').disabled=true;by('test').textContent='Measuring…';by('status').textContent='20 second capture · resolution locked'
   for(let k of ['speed','scale','wave','entrainment','halfLife','foamView','exposure','mode','grade','ao','rayGI','solo','msaa','strength','climate','bloom',...controls])by(k).disabled=true
@@ -737,7 +749,7 @@ async function boot(){
   const a=trial;trial=null
   let span=(now-a.started)*.001
   const pace=a.audit.report(stat)
-  const report={label:'Mlaska 14',startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 15',startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+pace.mirrorDraws+'/'+pace.aboveWater+' mirrors · '+pace.heldAnimationFrames+' holds · '+report.skips+' skipped'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false
@@ -795,7 +807,9 @@ async function boot(){
   if(keys.size){
    const key=k=>+keys.has('Key'+k),a=key('W')-key('S'),b=key('D')-key('A'),c=key('E')-key('Q')
    let speed=(keys.has('ShiftLeft')||keys.has('ShiftRight')?22:keys.has('ControlLeft')?1.05:4.4)*min(.06,dtDraw*.001)
-   if(a||b||c){
+   if(isDrone()&&(a||b||c)){
+    drone.move(speed*a,speed*b,speed*c);publishDrone()
+   }else if(a||b||c){
     pos[0]=max(-182,min(154,pos[0]+speed*(a*sin(yaw)+b*cos(yaw))))
     pos[2]=max(-216,min(120,pos[2]+speed*(-a*cos(yaw)+b*sin(yaw))))
     pos[1]=max(-16,terrain(pos[0],pos[2])+.18,min(173,pos[1]+speed*c));changed=true

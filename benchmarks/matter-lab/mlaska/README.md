@@ -1,4 +1,8 @@
-# Camp Mlaska 14 · Hvar
+# Camp Mlaska 15 · Hvar
+
+Select the icon beside **Camp Mlaska** to choose one of nine weather and light presets. The solar hour slider in the picker stays in sync with Settings. The icon responds to manual changes and the sun's position.
+
+**Drone · 7** replaces Overhead. Drag to orbit, right-drag or Shift-drag to pan, and scroll to approach the point of interest. Double-click a new patch of ground or sea to center it. Press **Z** for a vertical inspection and **Home** to reset. WASD moves across the scene, Q/E lowers or raises the eye, and Alt + wheel adjusts the lens. Touch controls include two-finger pan, pinch and double-tap. Focus uses terrain and mean water level, so the camera stays steady while waves pass. It does not lock onto moving boats or vegetation.
 
 **Open water.** Press **N** for a low view across the crests or **O** to inspect the foam from above. [Read the geometry, film tests and research notes](qa/OPEN-WATER.md).
 
@@ -6,7 +10,7 @@
 
 Run **[Start-Mlaska.cmd](Start-Mlaska.cmd)** on Windows or `node serve.cjs` in this directory. Open the loopback address printed in the terminal in a desktop WebGPU browser. The repository copy streams [index.html](index.html) and fifteen compressed assets from the local [bank](bank/). No internet connection or npm install is needed. For static hosting, serve the HTML and bank together over HTTPS and preserve the binary files as raw bytes.
 
-**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-14.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
+**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-15.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
 
 ## Check motion at the moorings
 
@@ -53,7 +57,7 @@ Both captures are from the same camera under Broken cumulus. The inlet readout s
 
 ## First visit
 
-Try these views with the display scale set to Native. The camera buttons scroll horizontally on smaller displays.
+Try these views with the display scale set to Native. The bar shows the seven original slots in a single row. The remaining inspection views are keyboard shortcuts.
 
 | Key | Detail | Inspection |
 |---|---|---|
@@ -77,8 +81,8 @@ Press **V** or click **Sound off** to enable audio. Start with **6** for the rol
 | Control | Action |
 |---|---|
 | 1, 2, 3, 4, 5 | Velika Mlaska, Shingle, Camp shade, Breakwater, Mala Mlaska |
-| 6, 7, 8, 9, 0 | Counterflow, Overhead, Afterglow, Rock garden, Swash |
-| Drag and wheel | Look around and change the field of view |
+| 6, 7, 8, 9, 0 | Counterflow, Drone, Afterglow, Rock garden, Swash |
+| Drag and wheel | Look around and change the field of view. In Drone, orbit and change distance |
 | WASD, Q and E | Move horizontally, descend and rise. Lower the camera offshore to dive |
 | Shift, Ctrl | Speed up, move precisely |
 | V, M, H | Toggle sound, settings and the overlay |
@@ -180,6 +184,7 @@ Run `python build.py` with Python 3.10+ after changing the source. It unpacks an
 | `python qa/crown-depth.py` | Draw five overlapping crown pairs separately and together at 1× and 4×. Check visibility under wind and movement at the edges. |
 | `node qa/grove-light.cjs` | Sample brightness changes across the shaded Windward canopy with the camera and lighting held fixed. Requires the portable HTML, Playwright and Chromium with WebGPU. |
 | `node qa/sea-state.cjs` | Twelve worker trials including all presets, wind limits and a live transition |
+| `node qa/drone.cjs` | Camera motion, terrain and water focus, edge constraints and reset |
 | `node qa/crest.cjs` and `node qa/whitecaps.cjs` | Open-water geometry and film response on a rendering adapter |
 | `node qa/boot-pool.cjs` and `node qa/sea-grid.cjs` | Worker parity, asset loading, mesh boundaries and prediction |
 | `python qa/storm.py` | Actual inverse FFT and water projection, crest compression, rain response and dry edge |
