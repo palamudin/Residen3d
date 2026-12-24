@@ -44,12 +44,13 @@ fn surfaceStock(s:f32)->vec2f{
 }
 // Signed distance on the displaced surface. The high-energy edge stays
 // coherent while the region behind it opens into streaks and then film.
-fn atContact(lane:u32,u:f32)->vec3f{
+fn atContact(lane:u32,u:f32)->vec4f{
  // Use only strikes that reach this vertex. A distant toe appearing or
  // dying must not move the rest of the wave. Overlaps share one centre.
  var moment=0.;
  var weight=0.;
  var value=vec2f(0.);
+ var lift=0.;
  let toe=strikes[4u*(lane%40u)];
  for(var j=0u;j<4u;j++){
    let site=strikes[4u*(lane%40u)+j];
@@ -64,12 +65,13 @@ fn atContact(lane:u32,u:f32)->vec3f{
    let joined=smoothstep(.014,.125,gap)*(1.-smoothstep(.36,.74,gap));
    let sameRush=toe.work*joined*smoothstep(.42,1.55,toe.speed)
                 *(1.-smoothstep(.45,1.35,abs(site.speed-toe.speed)));
-   let power=site.work*(1.-.91*sameRush)*head*(1.-smoothstep(.12,1.,distance));
+   let power=site.work*head*(1.-smoothstep(.12,1.,distance));
+   lift=max(lift,power*(1.-.91*sameRush));
    moment+=behind*power*power;
    weight+=power*power;
    value=max(value,vec2f(power,power*(1.-smoothstep(.06,.76,distance))));
  }
- return vec3f(value,u+moment/max(.0001,weight));
+ return vec4f(value,u+moment/max(.0001,weight),lift);
 }
 // The same knots belong to both adjoining tiles. U follows the material
 // profile through the trough, crest, underside and receiving film.
@@ -100,9 +102,15 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
  return mix(surfaceStock(shoreMesh[k].b.y).y,surfaceStock(shoreMesh[k+1u].b.y).y,t);
 }
 @vertex fn breaker(@builtin(vertex_index) id:u32,@builtin(instance_index) panel:u32)->W{
- let nx=knots[0];
- let u=knots[2u+(panel%nx)*16u+id%17u];
- let v=knots[2052u+(panel/nx)*8u+id/17u];
+ // One 16 × 8 panel, with neighbour pitch at the two outer edges.
+ // Snapping removes unmatched fine edge vertices on a coarser neighbour.
+ let tile=knots[2052u+panel];
+ let col=id%17u;
+ let u=knots[2u+(tile&127u)*16u+col];
+ let stepY=(tile>>18u)&7u;
+ let row=((tile>>7u)&2047u)+(id/17u)*stepY;
+ let edgeY=select(select(stepY,(tile>>21u)&7u,col==0u),tile>>24u,col==16u);
+ let v=((row+edgeY/2u)/edgeY)*edgeY;
  let cell=min(511u,u/4u);
  let t=f32(u-4u*cell)*.25;
  // The end row shares the rest profile and wet stocks of the first.
@@ -132,7 +140,10 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
  let shear=clamp(.264*breeze.y+.077*chop.z,-.052,.052)*lip;
  let lift=clamp(.57*breeze.x+.85*chop.x,-.019,.019)*lip;
  let foam=vec2f(b.y,mix(rowLace(lane,cell,t),rowLace(lane+1u,cell,t),f))*k;
- let contact=touch.xy*k*smoothstep(.0019,.006,b.x);
+ // A rolled face can outrun the planar toe. Its transported impact
+ // signal is co-located on the displaced knots. Geometry uses only the
+ // shared lift, while bubbles retain the full union of wet contacts.
+ let contact=max(touch.xy,vec2f(.86,.52)*b.w)*k*smoothstep(.0019,.0055,b.x);
  // The pinned edge and the fluid behind it share this surface. Deflect
  // around exposed packing, including on the way back down the beach.
  let stream=smoothstep(.05,1.25,abs(b.z))*smoothstep(.0019,.014,b.x);
@@ -146,7 +157,7 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
    grit=smoothstep(.004,.048,front+.21*(left+right)-.33*b.x);
    divert=vec2f(clamp((left-right)*.31,-.007,.007),-.012*grit*sign(b.z))*bank;
  }
- let fold=contact.x*smoothstep(.0019,.024,b.x);
+ let fold=touch.w*k*smoothstep(.0019,.024,b.x);
  var clump=.5;
  if(fold>.001){
    let local=vec2f(q.x,arc-.73*touch.z);
@@ -326,7 +337,8 @@ fn crestWhite(p:vec2f,compression:f32,foot:f32)->vec2f{
 // where the front meets water or sand. Use a second power-cell scale only
 // where a pixel can resolve millimetres. The mature film stays advected.
 fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
- let drive=sat(hit.x)*smoothstep(.0,.20,gas+wet);
+ let stock=smoothstep(.012,.29,wet+.56*gas);
+ let drive=sat(hit.x)*stock;
  if(drive<.003){return vec3f(0.);}
  // Part of the cap travels with the strike. The rest shears across
  // the shingle instead of sliding as a single sheet with the crest.
@@ -365,7 +377,10 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
      spark=detail*(.064*edge+.64*pow(sat(dot(reflect(-eye,n),C.sun.xyz)),76.));
    }
  }
- return vec3f(sat(cover)*smoothstep(.003,.34,drive),shade,spark);
+ // Dense overlapping bubbles at the advancing edge should not go
+ // transparent if one of the larger holes crosses the contact line.
+ let dense=stock*smoothstep(.11,.75,hit.x)*(.36+.36*head+.14*ridge);
+ return vec3f(max(dense,sat(cover)*smoothstep(.003,.34,drive)),shade,spark);
 }
 @fragment fn water(in:W)->@location(0) vec4f{
  let p=in.p;let t=C.eye.w;let q=p.xz;let screen=in.clip.xy/C.opt.xy;
@@ -490,7 +505,7 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let wrapX=24.*floor((q.x+12.)/24.);
  let chartShift=vec2f(wrapX,-.008*wrapX*(2.*q.x-wrapX));
  let old=raftSurface(q-chartShift,filmUV-chartShift,mix(foot,max(foot,matPixel),bend),wet,drained,eye);
- let fresh=whiteFront(matCoord,max(foot,matPixel),eye,in.hit,subAir,wet);
+ let fresh=whiteFront(matCoord,max(foot,matPixel),eye,in.hit,in.wash.y,wet);
  // Union at the interface. A newly impacted pixel replaces an older
  // lattice there without adding a second white layer or duplicate rims.
  let join=smoothstep(.0,.50,fresh.x);

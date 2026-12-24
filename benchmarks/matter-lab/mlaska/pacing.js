@@ -14,17 +14,25 @@ function makeShoreSampler(waveBytes,looseBytes,raftBytes){
  let slot=0
  // Each index now belongs to a permanent rest interval. A moving
  // displacing lip no longer suspends interpolation on unrelated lanes.
+ // A solved future packet must never announce a strike early. A
+ // secondary lip has its own onset. Only delay the new source, so
+ // geometry and the scattered residue of earlier waves keep moving.
+ const begun=new Float32Array(80)
  function surface(out,x,y,t){
-   for(let i=0;i<cells;i+=8){
+   const row=513*8
+   for(let k=0;k<cells;k+=row){
+    const lane=(k/row)%40,gasTime=Math.min(begun[2*lane],begun[2*lane+1])
+    for(let i=k;i<k+row;i+=8){
      out[i+1]=blend(x[i+1],y[i+1],t)
      out[i+2]=blend(x[i+2],y[i+2],t)
-     out[i+3]=blend(x[i+3],y[i+3],t)
+     out[i+3]=blend(x[i+3],y[i+3],gasTime)
      out[i+4]=blend(x[i+4],y[i+4],t)
      // Wet and drained stocks occupy independent bytes of one float.
      const a=x[i+5]|0,b=y[i+5]|0
-     out[i+5]=round(blend(a&255,b&255,t))+256*round(blend(a>>8,b>>8,t))
+     out[i+5]=round(blend(a&255,b&255,gasTime))+256*round(blend(a>>8,b>>8,gasTime))
      out[i+6]=blend(x[i+6],y[i+6],t)
-     out[i+7]=blend(x[i+7],y[i+7],t)
+     out[i+7]=blend(x[i+7],y[i+7],gasTime)
+    }
    }
  }
  function contacts(out,x,y,t){
@@ -35,7 +43,7 @@ function makeShoreSampler(waveBytes,looseBytes,raftBytes){
      if(!a||!b){
        const live=a?x:y
        for(let k=i;k<i+6;k++)out[k]=live[k]
-       out[i+3]=blend(a,b,t)
+       out[i+3]=blend(a,b,!a?begun[2*Math.floor(i/24)+(i%24===18?1:0)]:t)
      }else if(abs(x[i]-y[i])<.4){
        for(let k=i;k<i+6;k++)out[k]=blend(x[k],y[k],t)
      }
@@ -62,6 +70,10 @@ function makeShoreSampler(waveBytes,looseBytes,raftBytes){
    const sites=src.sites.slice()
    if(t>0&&t<1){
      const x=new Float32Array(a.buffer),y=new Float32Array(b.buffer)
+     for(let j=0;j<80;j++){
+       const stamp=b.onset?.[j]??-1
+       begun[j]=stamp<=a.tick?t:tick<stamp?0:(tick-stamp+1)/(b.tick-stamp+1)
+     }
      surface(out,x,y,t)
      contacts(sites,a.sites,b.sites,t)
      for(let i=waveBytes;i<stonesAt;i++)dst[i]=round(blend(u[i],v[i],t))
@@ -79,7 +91,7 @@ function makeShoreSampler(waveBytes,looseBytes,raftBytes){
        for(let i=siltAt;i<bytes;i++)dst[i]=round(blend(u[i],v[i],t))
      }
    }
-   return {...src,buffer:dst.buffer,sites,tick,
+   return {...src,buffer:dst.buffer,sites,tick,...(b.onset&&{onset:b.onset}),
            surge:blend(a.surge,b.surge,t),stones:blend(a.stones,b.stones,t)}
  }
 }

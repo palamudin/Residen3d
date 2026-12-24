@@ -185,6 +185,9 @@ function shoreJets(){
    settle(time)
    for(let row=2;row<38;row++)for(let slot=0;slot<4;slot++){
     const m=row*24+slot*6
+    // During catch-up, use the impact tick, even if the most recent
+    // display sample already contains a full strength strike.
+    if(sample.onset&&sample.onset[2*row+(slot===3?1:0)]>tick)continue
     const valid=sites[m+3]>.002&&previous[m+3]>.002&&abs(sites[m]-previous[m])<.4
     const strength=valid?mix(previous[m+3],sites[m+3],f):sites[m+3]
     if(strength<.036)continue
@@ -220,6 +223,7 @@ function shoreJets(){
    for(let i=0;i<rocks.length;i++){
     const [rx,rz,r,lift]=rocks[i],u=rz+.008*rx*rx
     const row=Math.round(rx/.60)+20,m=row*24+6
+    if(sample.onset&&sample.onset[2*row]>tick)continue
     if(sites[m+3]<.05||sites[m+2]<.7)continue
     const x0=sites[m],x1=previous[m]
     const face=Number.isFinite(x1)&&previous[m+3]>.01&&abs(x1-x0)<.45?mix(x1,x0,f):x0
@@ -246,19 +250,22 @@ function shoreJets(){
  }
  return {data,emit,get count(){return count},get secondary(){return secondary}}
 }
-// A tensor-product split keeps both sides of every edge on identical
-// knots. Publish one tiny schedule for the entire strip. The source
-// solver's 513 samples and 40 lanes remain the conserved state.
+// Local lane pairs use a common knot at every shared panel edge.
 function shoreGrid(){
- const knots=new Uint32Array(3072),cuts=new Uint8Array(512),bands=new Uint8Array(40)
+ // Each 16-interval block and pair of lanes chooses 4, 12 or 24
+ // alongshore intervals per lane. Adjacent blocks share edge vertices.
+ const knots=new Uint32Array(2052+128*27*6),cuts=new Uint8Array(512)
+ const detail=new Uint32Array(512),impact=new Uint32Array(512),step=new Uint8Array(128)
  const follow=new Float32Array(513)
  const {abs,max,sqrt,min}=Math
  let columns=0,rows=0
  function fit(s,sites){
-  cuts.fill(1);bands.fill(4)
+  cuts.fill(1);detail.fill(0);impact.fill(0)
   for(let j=0;j<=40;j++){
    const base=j*513*8
-   let arc=s[base+2],oldZ=1,oldY=0,lat=4
+   let arc=s[base+2],oldZ=1,oldY=0
+   // Lane 0 is the middle of a pair, lane 1 is a shared edge.
+   const mask=(1<<((j>>1)%20))|(1<<(((j+1)>>1)%20))
    // x is redundant on the regular solver lattice. Replace it only in
    // the upload, after all physics, with intrinsic distance in metres.
    s[base]=arc
@@ -280,9 +287,14 @@ function shoreGrid(){
       const pitch=pressure>.65?.007:.016
       if(len>pitch*2||turn>.41)n=4
       else if(len>pitch||turn>.105)n=2
-      if(pressure>.72)lat=12
-      else if(pressure>.28&&lat<8)lat=8
     }
+    // A flowing toe refines even if contact work falls briefly to zero.
+    // Keep narrow gas and thickness gradients inside the dense band.
+    const depth=min(s[k+4],s[k-4])
+    if(depth<.059&&(work>.075||depth<.012&&max(s[k+6],s[k-2])>.25)){
+      impact[i-1]|=mask
+      if(len>.006)n=4
+    }else if(pressure>.265||work>.024||depth<.046&&abs(s[k+6])>.18)detail[i-1]|=mask
     if(n>cuts[i-1])cuts[i-1]=n
     if(turn>.27&&i>1)cuts[i-2]=max(2,cuts[i-2])
    }
@@ -303,27 +315,40 @@ function shoreGrid(){
      bias+=max(-limit,min(limit,s[k]-s[k+2]-bias))
      s[k]-=.5*(bias+follow[i])
    }
-   if(j<40){
-    for(let m=24*j;m<24*j+24;m+=6)if(sites[m+3]>.24)lat=max(lat,8)
-    bands[j]=max(lat,bands[j])
-   }
-   if(j>0)bands[j-1]=max(bands[j-1],lat)
   }
   columns=rows=0
   for(let i=0;i<512;i++)for(let k=0;k<cuts[i];k++)knots[2+columns++]=i*4+k*4/cuts[i]
-  // Extend the same periodic solution seven lanes round each bend.
-  // The two wings interpolate the existing water with coarser side steps.
-  for(let j=-7;j<47;j++){
-    const n=j<0||j>=40?4:bands[j]
-    for(let k=0;k<n;k++)knots[2052+rows++]=(j+7)*24+k*24/n
+  const blocks=Math.ceil(columns/16)
+  knots.fill(512*4,2+columns,3+blocks*16)
+  // Merge the twenty pair masks for each block in place.
+  for(let b=0;b<blocks;b++){
+   const start=knots[2+b*16]>>2,end=knots[17+b*16]>>2
+   let medium=0,high=0
+   for(let i=start;i<=end&&i<512;i++){medium|=detail[i];high|=impact[i]}
+   detail[b]=medium;impact[b]=high
   }
-  const u=Math.ceil(columns/16),v=Math.ceil(rows/8)
-  knots.fill(512*4,2+columns,3+u*16)
-  knots.fill(54*24,2052+rows,2053+v*8)
-  knots[0]=u;knots[1]=v
-  return u*v
+  let panels=0
+  // Repeat seven solver lanes at either bend, sampling the same grades.
+  // Outer edges of denser tiles snap onto adjoining lower density knots.
+  for(let g=0;g<27;g++){
+   const mask=1<<((g+17)%20)
+   let finest=6
+   for(let b=0;b<blocks;b++){
+    step[b]=impact[b]&mask?1:detail[b]&mask?2:6
+    finest=min(finest,step[b])
+   }
+   rows+=48/finest
+   for(let b=0;b<blocks;b++){
+    const pitch=step[b]
+    const left=max(pitch,b?step[b-1]:0),right=max(pitch,b+1<blocks?step[b+1]:0)
+    const word=b|(pitch<<18)|(left<<21)|(right<<24)
+    for(let y=g*48;y<(g+1)*48;y+=8*pitch)knots[2052+panels++]=word|(y<<7)
+   }
+  }
+  knots[0]=blocks;knots[1]=panels
+  return panels
  }
- return {knots,cuts,bands,fit,get rows(){return rows},get columns(){return columns}}
+ return {knots,cuts,fit,get rows(){return rows},get columns(){return columns}}
 }
 
 async function boot(){
@@ -919,7 +944,7 @@ async function boot(){
   const a=trial;trial=null
   let span=(now-a.started)*.001
   const pace=a.audit.report(stat)
-  const report={label:'Mlaska 16',startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,displacedAtRest:state.deposited,belowMinus2m:state.offshore,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,secondaryBirths:jets.secondary,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 17',startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,displacedAtRest:state.deposited,belowMinus2m:state.offshore,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,secondaryBirths:jets.secondary,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+pace.mirrorDraws+'/'+pace.aboveWater+' mirrors · '+pace.heldAnimationFrames+' holds · '+report.skips+' skipped'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false
@@ -996,7 +1021,7 @@ async function boot(){
     state=sampleShore(clock.lower,clock.upper,tick)
     jets.emit(state);drops=jets.count
     panels=grid.fit(new Float32Array(state.buffer,0,objects.wave.size/4),state.sites)
-    q.writeBuffer(objects.knots,0,grid.knots)
+    q.writeBuffer(objects.knots,0,grid.knots,0,2052+panels)
     q.writeBuffer(objects.wave,0,state.buffer,0,objects.wave.size)
     q.writeBuffer(objects.strikes,0,state.sites)
     q.writeBuffer(foamRafts,0,state.buffer,objects.wave.size+40*288+looseSize,foamRafts.size)

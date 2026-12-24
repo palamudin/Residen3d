@@ -415,7 +415,7 @@ function makeFroth(h,bed,q,stride,opt){
  function inject(i,u){
    // The incoming bore can carry submerged air across the open gate.
    // No film is prescribed. Outgoing flux always takes its interior donor.
-   const load=min(.31,.0035/max(.001,h[i]))*min(1,opt.entrainment*smooth(.24,1.35,u))
+   const load=opt.postImpact?0:min(.31,.0035/max(.001,h[i]))*min(1,opt.entrainment*smooth(.24,1.35,u))
    fine[i]=.32*load;coarse[i]=.68*load
  }
  function integrate(i,old,dt){
@@ -496,7 +496,7 @@ function makeFroth(h,bed,q,stride,opt){
      const dry=1-smooth(.001,.015,h[R])
      const uprush=dry*smooth(.008,.075,h[L])*smooth(.28,1.8,vi)
      const amp=max(compression,.78*uprush)*smooth(.02,.52,vi)+impact*.83
-     react(i,du,amp,dt,pop,dryLife,wetLife)
+     react(i,du,opt.postImpact?0:amp,dt,pop,dryLife,wetLife)
      source[i]=amp
      const score=amp*max(.004,drop,impact*min(.11,min(h[L],h[R])))
      if(score>top){top=score;where=i}
@@ -539,15 +539,18 @@ function makeFroth(h,bed,q,stride,opt){
  function advanceEdge(){
   for(let j=0;j<NZ;j++){
    const a=j*stride+1,end=a+NX-1,t=4*j
-   let i=end
-   while(i>a&&h[i]<.0019)i--
+   // Follow the connected sheet from the sea. A pool stranded uphill
+   // on the last wave must not claim the new breaker's strike point.
+   let i=opt.postImpact?a:end
+   if(opt.postImpact){while(i<end&&h[i+1]>=.0019)i++}
+   else while(i>a&&h[i]<.0019)i--
    const mix=i===end?0:min(1,max(0,(h[i]-.0019)/max(.000001,h[i]-h[i+1])))
    const x=GATE+(i-a+mix)*DX
    const l=max(a,i-2),speed=max(0,V(i),V(max(a,i-1)),V(l))
    const push=max(0,q[i]+q[max(a,i-1)]+q[l])
    const strength=smooth(.0001,.0019,h[max(a,i-1)])*smooth(.13,1.37,speed)*smooth(.001,.030,push)*smooth(.003,.019,h[l])
    toe[t]=x;toe[t+1]=speed;toe[t+2]=strength;toe[t+3]=l
-   if(strength<.001||opt.entrainment<=0)continue
+   if(opt.postImpact||strength<.001||opt.entrainment<=0)continue
    for(let k=l;k<=min(end,i+1);k++){
     if(h[k]<=.0001||q[k]<=0)continue
     const room=max(0,min(.31,.016/h[k])-fine[k]-coarse[k]-wet[k]-drained[k])
@@ -557,17 +560,101 @@ function makeFroth(h,bed,q,stride,opt){
    }
   }
  }
+ // Each lane carries two parcels of air per metre of crest, one for
+ // the rolling bore and one for an occasional preceding overturn.
+ // The liquid front is a detector only. Trap air at touchdown, advect
+ // part with the roller and continuously shed the rest to real columns.
+ const roller=new Float64Array(2*NZ),origin=new Float64Array(2*NZ)
+ const onset=new Int32Array(2*NZ).fill(-1)
+ const released=opt.postImpact?vec():source
+ // Distribute a finite amount of air over a tongue of wet cells.
+ // Any unaccepted share stays with the roller, including at a dry bank.
+ function shed(a,b,x,radius,volume,drive){
+   const centre=min(b,max(a,a+Math.round((x-GATE)/DX)))
+   const lo=max(a,centre-radius),hi=min(b,centre+2)
+   let den=0,used=0
+   for(let i=lo;i<=hi;i++){
+     if(h[i]<.0005)continue
+     const weight=min(1,h[i]/.022)*(1-Math.abs(i-centre)/(radius+1))
+     den+=weight
+     released[i]=max(released[i],drive*weight)
+   }
+   if(den>0&&volume>0)for(let i=lo;i<=hi;i++){
+     if(h[i]<.0005)continue
+     const weight=min(1,h[i]/.022)*(1-Math.abs(i-centre)/(radius+1))
+     const room=max(0,min(.31,.016/h[i])-fine[i]-coarse[i]-wet[i]-drained[i])
+     const amount=min(room,volume*weight/(den*DX*h[i]))
+     wet[i]+=.54*amount;coarse[i]+=.28*amount;fine[i]+=.18*amount
+     used+=amount*DX*h[i]
+   }
+   return used
+ }
+ function breakWave(tick,roll){
+   const t=tick*DT,line=((tick>>1)%HIST)*FW*4
+   released.fill(0)
+   for(let j=0;j<NZ;j++){
+     const lane=roll.lanes[j],r=line+4*j,a=j*stride+1,b=a+NX-1
+     for(let n=0;n<2;n++){
+       const id=j*2+n,k=id*4,contact=n?lane.contact0:lane.contact1
+       const H=roll.now[k+1],fold=roll.now[k+3],root=roll.now[k]
+       const lip=contact>=0&&roll.now[k+2]>=0?fold:0
+       const u=toe[4*j],push=toe[4*j+2],v=toe[4*j+1]
+       // A weak, non-overturning wave may first strike the gravel.
+       // While a resolved lip is falling it owns the onset, even if
+       // the flat depth grid has already started to run up the beach.
+       const direct=!n&&lane.t1<0&&lane.t0<0&&push>.035&&v>.28&&
+            Math.abs(lane.x-u)<.38&&lane.x>-.34&&t-lane.last<.08
+       const fresh=contact>=0&&Math.round(contact/DT)===tick&&lip>.001
+       if(fresh||direct&&onset[id]<0)onset[id]=tick
+       if((contact<0&&!direct)||(n&&lip<.001)||(!n&&t-lane.last>.42&&push<.001))onset[id]=-1
+       const live=onset[id]>=0
+       const toeWork=!n&&live?push:0
+       const bore=!n&&live&&Math.abs(fronts[r]-lane.x)<.44?fronts[r+2]:0
+       const crash=live?lip*smooth(.027,.105,H):0
+       const drive=min(1,max(crash,toeWork,.74*bore))
+       let gas=roller[id]
+       if(drive<.0001&&gas<1e-9)continue
+       const speed=min(3.6,max(crash*sqrt(G*H),toeWork*v,bore*max(0,fronts[r+3])))
+       // Anchor deposition in the incoming column, never in a separate
+       // outgoing puddle at the leading edge of the displaced profile.
+       const boreX=lip>.01?root+.38*H:lane.x
+       const follow=toeWork*smooth(.08,.55,1-lip)*(1-smooth(.28,.65,Math.abs(boreX-u)))
+       const pos=boreX+follow*(u-.055-boreX)
+       if(drive>.0001)origin[id]=pos
+       const reach=max(.082,min(.43,1.53*H*crash+.095+.031*speed))
+       const cap=reach*min(.016,.004+.045*H+.002*speed)
+       const capture=opt.entrainment*(fresh?1.85*crash:0)+
+                     opt.entrainment*DT*drive*(10+9*speed)
+       const born=max(0,cap-gas)*capture/(1+capture)
+       gas+=born
+       // Exchange is bounded by donor stock and by each receiving
+       // column's free volume. Remaining gas rides on the moving face.
+       const spill=min(gas,gas*DT*(5.4+3.6*drive)+(fresh?.31*born:0))
+       // The fast part turns with the bore. Slower bubbles pass over
+       // its shoulder into the signed current. Limit the throw by both
+       // the available time since impact and the measured roller width.
+       const radius=min(10,max(3,Math.ceil(reach/DX)))
+       const travel=live?max(0,(tick-onset[id])*DT)*max(.55,speed):0
+       const shoulder=min(1.65*reach,travel)
+       const wake=spill*(.25+.21*crash)*smooth(.03,.24,shoulder)
+       gas-=shed(a,b,origin[id],radius,spill-wake,drive)
+       if(wake>0)gas-=shed(a,b,origin[id]-shoulder,radius,wake,.16*drive)
+       roller[id]=max(0,gas)/(1+DT*(live?.85:8))
+     }
+   }
+ }
  function litres(){
    let f=0,c=0,w=0,d=0
    for(let j=0;j<NZ;j++)for(let i=j*stride+1;i<=j*stride+NX;i++){
      const depth=h[i]
      f+=depth*fine[i];c+=depth*coarse[i];w+=depth*wet[i];d+=depth*drained[i]
    }
+   for(const area of roller)w+=area/DX
    const scale=1000*DX*DZ
    return {fine:f*scale,coarse:c*scale,wet:w*scale,drained:d*scale}
  }
- const state=[fine,coarse,wet,drained,source,fronts,toe]
- return {advect,inject,integrate,reset,fields,advanceEdge,toe,litres,fronts,fine,coarse,wet,drained,source,
+ const state=[fine,coarse,wet,drained,source,fronts,toe,roller,origin,onset,released]
+ return {advect,inject,integrate,reset,fields,advanceEdge,breakWave,roller,released,onset,toe,litres,fronts,fine,coarse,wet,drained,source,
          save:()=>({stocks:state.map(a=>a.slice()),entrainment:opt.entrainment,halfLife:opt.halfLife}),
          load:b=>{state.forEach((a,i)=>a.set(b.stocks[i]));opt.entrainment=b.entrainment;opt.halfLife=b.halfLife}}
 }
@@ -814,7 +901,7 @@ function makeRoll(w){
  return {step,pack,save,load,lanes,now,old,data,shelter,stats:()=>({tick,small,large})}
 }
 // Native counterflow depth, transverse flux, tracer, local curl clocks and froth.
-const w=shore({train:true,first:1.06,gap:4.65,foam:true,cove:true,permeability:.026}),roll=makeRoll(w)
+const w=shore({train:true,first:1.06,gap:4.65,foam:true,cove:true,postImpact:true,permeability:.026}),roll=makeRoll(w)
 const section=new Float32Array(PROFILE*NZ*4),water=new Float32Array(NX*NZ*4)
 // The static bed holds the buried fraction. These are its exposed grains.
 // Positions use the solver chart (x alongshore, u uphill). The optional
@@ -1025,8 +1112,9 @@ function advanceTo(n){
      w.opt.power+=(waveTarget-w.opt.power)*waveBlend
    }
    w.step()
-   rafts.step()
    if(!(w.tick&1))roll.step()
+   w.foam.breakWave(w.tick,roll)
+   rafts.step()
    if(!(w.tick%5))mobile.update()
    if(!(w.tick%10))silt.update()
  }
@@ -1040,6 +1128,9 @@ function projectContacts(dst,j,folded){
  const a=j*w.stride+1,first=j*PROFILE*8,last=first+(PROFILE-1)*8,o=j*24
  const lane=4*j,{toe,fronts,wet,coarse,fine}=w.foam
  const r=((w.tick>>1)%HIST)*FW*4+lane
+ const {onset,roller}=w.foam
+ const main=onset[2*j]>=0,small=onset[2*j+1]>=0
+ if(!main&&!small)return
  const index=u=>a+max(0,min(NX-1,Math.round((u-GATE)/DX)))
  const sat=v=>min(1,max(0,v)),smooth=v=>{v=sat(v);return v*v*(3-2*v)}
  function add(slot,x,y,speed,power,width,id){
@@ -1054,7 +1145,7 @@ function projectContacts(dst,j,folded){
  let carry=0
  if(folded)for(let n=0;n<2;n++){
    const g=8*j+n*4,H=roll.data[g+1],age=roll.data[g+2],weight=roll.data[g+3]
-   if(age<0||weight<.001||H<=.01)continue
+   if(!(n?small:main)||age<0||weight<.001||H<=.01)continue
    const root=roll.data[g],where=(root+H*1.4-GATE)/DX
    let lo=0,hi=PROFILE-1
    while(hi-lo>1){const m=(lo+hi)>>1;if(section[4*(j*PROFILE+m)]<where)lo=m;else hi=m}
@@ -1063,9 +1154,9 @@ function projectContacts(dst,j,folded){
    const power=sat(weight*1.48)*smooth(H/.099)
    const id=index(root-.04)
    add(2+n,x,y,max(roll.lanes[j].v,Math.sqrt(G*H)),power,.044+1.32*H,id)
-   if(abs(edge-root)<3.2*H+.15)carry=max(carry,power)
+   if(!n&&abs(edge-root)<3.2*H+.15)carry=max(carry,power)
  }
- if(fronts[r+2]>.003){
+ if(main&&fronts[r+2]>.003&&abs(fronts[r]-roll.lanes[j].x)<.44){
    const c=fronts[r],i=index(c)
    const L=max(a,i-3),R=min(a+NX-1,i+3)
    const jump=max(.012,w.h[L]+w.bed[L]-w.h[R]-w.bed[R])
@@ -1080,7 +1171,7 @@ function projectContacts(dst,j,folded){
    }
    add(1,x,y,u+.55*opposed,power,.068+min(.28,1.27*jump),L)
  }
- if(work>.001||carry>.001){
+ if(main&&(work>.001||carry>.001)){
    // Sub-cell crossing of the same 1.9 mm contour as water.wgsl. The lip
    // can land on nominally dry terrain outside its original columns.
    let foot=edge,level=w.bed[index(edge)]+.002
@@ -1109,15 +1200,28 @@ function projectContacts(dst,j,folded){
    film=max(film,wet[i])
    bubbles=max(bubbles,38*fine[i]+12*coarse[i])
   }
+  // Read the crest reservoir independently of the wet/dry donor.
+  // The pressure front can sit above a seaward-moving film with no
+  // gas of its own. Rendering this support does not inject more gas.
+  const parcel=2*j+(slot===3?1:0)
+  const area=roller[parcel]
+  const sheet=area/max(.15,width)
   const lead=slot===0?.042:.038+width*.29
+  // The newly aerated sheet climbs the fold from the landing point.
+  // Bound its travel along the face by elapsed time and strike speed.
+  const spread=.055+1.72*max(.6,sites[b+2])*DT*(w.tick-onset[parcel])
+  const anchor=sites[b+1]
   for(let k=first;k<=last;k+=8){
    const behind=x-dst[k+2],h=dst[k+4]
    if(behind>width||behind< -lead||h<.0001)continue
-   const envelope=amp*(1-smooth((behind-.18*width)/(.82*width)))*(1-smooth(-behind/lead))
+   const climb=max(0,dst[k+1]-anchor)
+   const path=max(0,behind)+.75*climb
+   const reach=1-smooth((path-spread)/.087)
+   const envelope=reach*amp*(1-smooth((behind-.18*width)/(.82*width)))*(1-smooth(-behind/lead))
    const intensity=envelope*(slot===0?1:.96)
    dst[k+7]=max(dst[k+7],intensity)
-   dst[k+3]=max(dst[k+3],min(1,bubbles)*envelope)
-   const thickness=min(.016,min(.31,film)*h)*envelope
+   dst[k+3]=max(dst[k+3],min(1,max(bubbles,118*sheet))*envelope)
+   const thickness=min(.016,max(min(.31,film)*h,min(.78*h,sheet)))*envelope
    const code=dst[k+5]|0
    dst[k+5]=(code&65280)|max(code&255,Math.round(255*thickness/(thickness+.0015)))
    dst[k+6]+=intensity*max(0,sites[b+2]-dst[k+6])
@@ -1148,7 +1252,7 @@ function snapshot(dst){
    const floor=w.bed[p]+(ix-lo)*(w.bed[p+1]-w.bed[p])
    dst[b+4]=Math.max(0,Y-floor);dst[b+5]=packed
    dst[b+6]=Math.min(4,Math.max(-3,((1-f)*w.q[a]+f*w.q[a+1])/Math.max(.006,h)))
-   dst[b+7]=(1-f)*w.foam.source[a]+f*w.foam.source[a+1]
+   dst[b+7]=(1-f)*w.foam.released[a]+f*w.foam.released[a+1]
  }
  for(let j=0;j<NZ;j++)projectContacts(dst,j,folded)
  const seam=NZ*PROFILE*8
@@ -1180,7 +1284,7 @@ if(typeof self!=='undefined'){
   new Float32Array(buf,bytes+NX*NZ,mobile.out.length).set(mobile.out)
   const carriers=rafts.pack(buf,bytes+NX*NZ+mobile.out.byteLength)
   new Uint8Array(buf,buf.byteLength-silt.out.byteLength).set(silt.out)
-  self.postMessage({buffer:buf,...mobile.read(),tick:w.tick,roll:roll.stats(),mass:w.budget(),
+  self.postMessage({buffer:buf,...mobile.read(),onset:w.foam.onset,tick:w.tick,roll:roll.stats(),mass:w.budget(),
                     inlet:w.opt.first,air:w.foam.litres(),rafts:carriers,sites},[buf])
   running=false
  }
@@ -1232,7 +1336,7 @@ function makeRafts(w,obstacles=true){
    depth=ha+hb+hc+hd
    if(depth<.0019)return
    if(needFilm){
-    const {wet,drained,source}=w.foam
+    const {wet,drained,released:source}=w.foam
     const fresh=ha*wet[a]+hb*wet[a+1]+hc*wet[b]+hd*wet[b+1]
     film=fresh+ha*drained[a]+hb*drained[a+1]+hc*drained[b]+hd*drained[b+1]
     wetShare=fresh/max(1e-10,film)
