@@ -108,7 +108,7 @@ function terrain(x,z,d=shoreDist(x,z)){
    let v=max(-.38,u*.125+shoal*sat((u+4.8)/1.1))+.085*min(0,u+5)
    const ca=(x*2.5+256)%256,cb=(u+14)*5,at=(i,j)=>relief[(i%256)*160+min(159,max(0,j))]*.0005
    const j=floor(cb),i=floor(ca),sand=mix(mix(at(i,j),at(i+1,j),ca-i),mix(at(i,j+1),at(i+1,j+1),ca-i),cb-j)
-   y=mix(y,v+sand*.56*smooth(2,5,abs(u)),(1-smooth(12,18,abs(x)))*smooth(-14,-6,u)*(1-smooth(7,14,u)))
+   y=mix(y,v+sand*.56*smooth(2,5,abs(u)),(1-smooth(14,18,abs(x)))*smooth(-14,-6,u)*(1-smooth(7,14,u)))
  }
  if(abs(x)>9&&abs(x)<54&&z<10&&z>-61){
    let ld=laneDist(x,z)
@@ -223,7 +223,7 @@ function limb(a,b,r,s,c,k=1,N=5,main=false){
 function grid(ax,az,sea=false,local=false){
  let start=sea?water.length/4:pts.length/12
  for(let j=0;j<az.length;j++)for(let i=0;i<ax.length;i++){
-   let x=ax[i],u=az[j],z=local?u-bend(x)*(1-smooth(12,19,abs(x))):u
+   let x=ax[i],u=az[j],z=local?u-bend(x)*(1-smooth(16.2,21,abs(x))):u
    let k=start+j*ax.length+i
    let d=shoreDist(x,z),h=terrain(x,z,d)
    if(sea)water.push(x,h,z,d)
@@ -231,7 +231,7 @@ function grid(ax,az,sea=false,local=false){
    if(i*j){
     let a=k-ax.length-1
     if(sea){
-      if(!local||abs(x-.0001)>12.00001||u<=-4.7999||u>6.681)wi.push(a,k-1,a+1,a+1,k-1,k)
+      if(!local||abs(x-.0001)>16.20001||u<=-4.7999||u>6.681)wi.push(a,k-1,a+1,a+1,k-1,k)
     }else tri(a,k-1,a+1,k)
    }
  }
@@ -300,7 +300,7 @@ function solidGrid(ax,az){
 }
 solidGrid(axis(-1260,[-190,12],[-62,1.6],[-16,.6],[16,.22],[65,.65],[156,1.6],[1230,13]),axis(-370,[-149,5],[-67,1],[-10,.65],[8,.113],[26,.46],[126,1.6],[870,9]))
 const soilEnd=pts.length
-grid(axis(-1750,[-175,14],[-72,1.6],[-20,.75],[-12,.3],[12,.3],[20,.3],[74,.8],[195,2],[1850,15]),axis(-2400,[-159,20],[-66,2.1],[-12,.84],[-4.8,.39],[6.68,.33],[34,.6],[120,3]),true,true)
+grid(axis(-1750,[-175,14],[-72,1.6],[-20,.75],[-16.2,.3],[-12,.3],[12,.3],[16.2,.3],[20,.3],[74,.8],[195,2],[1850,15]),axis(-2400,[-159,20],[-66,2.1],[-12,.84],[-4.8,.39],[6.68,.33],[34,.6],[120,3]),true,true)
 const shoreIndices=indices.length
 // A chain of foreshortened karst spurs across the channel. Lower slopes
 // project towards the sea. Independent gullies cross-cut the limestone.

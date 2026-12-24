@@ -9,33 +9,180 @@ function makeWorker(js){let url=URL.createObjectURL(new Blob([js],{type:'text/ja
 // batches interpolate sites in chart space before the beach is curved.
 // The clock stays on the liquid tick even when a draw is skipped.
 function shoreJets(){
- const data=new Float32Array(6144*8)
+ const capacity=6144, data=new Float32Array(capacity*8)
+ const parent=new Uint32Array(capacity),clearance=new Float32Array(capacity)
+ let secondary=0
  let count=0,last=-1,previous=null
  const rocks=[[-8,-1.52,.18,.043],[-4,-.77,.145,.036],[-1,-1.184,.20,.049],[1.6,-.66,.124,.033],[5.7,-1.21,.174,.044]]
- const {sqrt,min,max,abs,cos,sin}=Math
+ const {sqrt,min,max,abs,cos,sin,floor}=Math
  const sat=x=>min(1,max(0,x)),mix=(a,b,f)=>a+(b-a)*f
  let seed=1
  const next=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296
- function jet(x,y,u,t,vx,vy,vu,r){
-  if(count*8>=data.length)return
-  const m=count++*8
+ // The worker publishes 40 lanes plus the seam. The same rest columns
+ // can turn back on themselves as a lip curls. Bound all crossings in
+ // each lane with two monotone envelopes, then take the highest one.
+ // Only y, u and depth are needed. Grid fitting may overwrite channel 0.
+ const stride=513, size=stride*41
+ // Most jets travel over unchanged cross-shore coordinates. The surface
+ // height still moves there, but height queries need just four corners.
+ const rest=Float32Array.from({length:stride},(_,i)=>
+  -4.8+.04*Math.fround(i<48?i:i<384?48+(i-48)/3:160+(i-384)*127/128))
+ function profile(){
+  return {p:null,begin:new Float32Array(41),end:new Float32Array(41),high:new Float32Array(size),low:new Float32Array(size)}
+ }
+ let left=profile(),right=profile()
+ function index(page,buffer){
+  const p=page.p=new Float32Array(buffer,0,size*8)
+  const {high,low,begin,end}=page
+  for(let row=0;row<size;row+=stride){
+   let hi=-Infinity,lo=Infinity,beginU=Infinity,endU=-Infinity
+   for(let i=row,j=row+512;i<=row+512;i++,j--){
+    const u=p[8*i+2],base=rest[i-row]
+    high[i]=hi=max(hi,u)
+    low[j]=lo=min(lo,p[8*j+2])
+    if(u!==base){beginU=min(beginU,u,base);endU=max(endU,u,base)}
+   }
+   // Adjacent segments extend up to one 4 cm base cell on each side.
+   begin[row/stride]=beginU-.041;end[row/stride]=endU+.041
+  }
+ }
+ let level=0,depth=0,gradientX=0,gradientZ=0
+ function probe(page,x,u,full){
+  const {p,high,low}=page
+  const lane=x/.60+20,j=floor(lane)
+  if(j<0||j>=40)return false
+  const f=lane-j,row=j*stride
+  let a=row,b=row+512
+  while(b-a>1){
+   const k=(a+b)>>1
+   if(mix(high[k],high[k+stride],f)<u)a=k
+   else b=k
+  }
+  level=-Infinity
+  for(let i=a;i<row+512&&mix(low[i],low[i+stride],f)<=u;i++){
+   const l=8*i,r=8*(i+stride)
+   const u0=mix(p[l+2],p[r+2],f),u1=mix(p[l+10],p[r+10],f)
+   if((u0-u)*(u1-u)>0||abs(u1-u)<1e-7)continue
+   const g=(u-u0)/(u1-u0)
+   const y0=mix(p[l+1],p[r+1],f),y1=mix(p[l+9],p[r+9],f)
+   const y=mix(y0,y1,g)
+   if(y<=level)continue
+   level=y
+   if(!full)continue
+   depth=mix(mix(p[l+4],p[r+4],f),mix(p[l+12],p[r+12],f),g)
+   gradientZ=(y1-y0)/(u1-u0)
+   const dy=mix(p[r+1]-p[l+1],p[r+9]-p[l+9],g)
+   const du=mix(p[r+2]-p[l+2],p[r+10]-p[l+10],g)
+   gradientX=(dy-gradientZ*du)/.60+.016*x*gradientZ
+  }
+  return level> -Infinity
+ }
+ function receive(x,u,f,full=false){
+  if(!full&&x>=-12&&x<12&&u>=-4.8&&u<6.68){
+   const lane=x/.60+20,j=floor(lane),a=lane-j
+   const start=min(left.begin[j],left.begin[j+1],right.begin[j],right.begin[j+1])
+   const end=max(left.end[j],left.end[j+1],right.end[j],right.end[j+1])
+   if(u<start||u>end){
+    const col=(u+4.8)*25
+    const i=floor(col<=48?col:col<=160?48+3*(col-48):384+128*(col-160)/127)
+    const g=(u-rest[i])/(rest[i+1]-rest[i]),l=8*(j*stride+i)+1,r=l+8*stride
+    const p=right.p
+    level=mix(mix(p[l],p[r],a),mix(p[l+8],p[r+8],a),g)
+    if(f<1){
+     const q=left.p
+     level=mix(mix(mix(q[l],q[r],a),mix(q[l+8],q[r+8],a),g),level,f)
+    }
+    return true
+   }
+  }
+  if(!probe(right,x,u,full))return false
+  if(f>=1||!left.p)return true
+  const Y=level,H=depth,X=gradientX,Z=gradientZ
+  if(!probe(left,x,u,full))return false
+  level=mix(level,Y,f)
+  if(!full)return true
+  depth=mix(depth,H,f)
+  gradientX=mix(gradientX,X,f);gradientZ=mix(gradientZ,Z,f)
+  return true
+ }
+ let phase=1
+ function jet(x,y,u,t,vx,vy,vu,r,child=false){
+  if(count>=capacity)return
+  // Start above the displaced surface, including the raised side of a
+  // folded lip. Contact droplets come from a known receiver intersection.
+  if(!child&&receive(x,u,phase))y=max(y,level+.011)
+  const m=count*8
+  parent[count]=child?0:seed|1
+  clearance[count++]=child?1.1*r:.011
   data[m]=x;data[m+1]=y;data[m+2]=u-.008*x*x;data[m+3]=t
   data[m+4]=vx;data[m+5]=vy;data[m+6]=vu-.016*x*vx;data[m+7]=r
+ }
+ function splash(m,time,dt,ratio,closing,r){
+  // Signed relative speed from the two clearances captures a moving
+  // receiver, including rising water. Project it on the surface normal.
+  if(closing<.29||r<.003||count>=capacity-512)return
+  const t=time-.005*(1-ratio),age=max(0,dt-.005*(1-ratio))
+  const k=1/(1+min(3.4,.004/max(.0005,r))*age)
+  const x=data[m]+data[m+4]*age*k,z=data[m+2]+data[m+6]*age*k,u=z+.008*x*x
+  if(!receive(x,u,max(0,phase-(1-ratio)/stepSpan),true)||depth<=.0019)return
+  const inv=1/sqrt(1+gradientX*gradientX+gradientZ*gradientZ)
+  const impact=min(3.8,closing*inv)
+  if(impact<.29||inv<.33)return
+  const dose=sat((impact-.29)/1.25)*sat((depth-.0019)/.012)*sat((r-.003)/.003)
+  seed=parent[m>>3]
+  if(next()>=.65*dose)return
+  // Tangential momentum persists. The normal component pays for a
+  // small fan of children. Even five at maximum radius use <43% of
+  // the parent's sphere volume. No child can trigger another fan.
+  const n=3+floor(3*next()),vx=.33*data[m+4]*k*k,vz=.33*data[m+6]*k*k
+  for(let i=0;i<n;i++){
+   const angle=6.283185307*(i+next())/n
+   const size=r*(.24+.20*next())
+   const spread=impact*(.11+.26*next()),rise=impact*(.19+.34*next())
+   const dx=vx+cos(angle)*spread-gradientX*inv*rise
+   const dz=vz+sin(angle)*spread-gradientZ*inv*rise
+   jet(x,level+1.1*size,u,t,dx,rise*inv,dz+.016*x*dx,size,true)
+   secondary++
+  }
+ }
+ let stepSpan=1
+ function settle(time){
+  // Match water.wgsl filament at the leading tip (s=0) including drag.
+  // Resolve only entries from above. A dry landing simply retires the
+  // trajectory. Swap removal never visits a newborn in its birth tick.
+  for(let i=count-1;i>=0;i--){
+   const m=i*8,age=time-data[m+3],r=data[m+7]
+   if(age<=.58){
+    const flight=age/(1+min(3.4,.004/max(.0005,r))*age)
+    const x=data[m]+data[m+4]*flight,z=data[m+2]+data[m+6]*flight
+    if(receive(x,z+.008*x*x,phase)){
+     const gap=data[m+1]+data[m+5]*flight-4.905*age*age-level
+     if(gap>0){clearance[i]=gap;continue}
+     const before=clearance[i]
+     if(parent[i]&&before>0&&age>.006){
+      const crossed=before-gap
+      splash(m,time,age,before/crossed,200*crossed,r)
+     }
+    }
+   }
+   if(i!==--count){
+    data.copyWithin(m,count*8,count*8+8)
+    parent[i]=parent[count];clearance[i]=clearance[count]
+   }
+  }
  }
  function emit(sample){
   const now=sample.tick,sites=sample.sites
   if(now<=last)return
-  let n=0
-  for(let j=0;j<count;j++){
-   const k=j*8,t=now*.005-data[k+3]
-   if(t>.58||t>.122+.199*data[k+5])continue
-   if(n!==j)data.copyWithin(n*8,k,k+8)
-   n++
-  }
-  count=n
-  if(!previous)previous=sites
-  for(let tick=max(floor(last)+1,floor(now)-9);tick<=floor(now);tick++){
-   const f=last<0?1:(tick-last)/(now-last),time=tick*.005
+  const swap=left;left=right;right=swap
+  index(right,sample.buffer)
+  const reset=last<0||now-last>24
+  if(reset){count=0;previous=sites;left.p=null}
+  stepSpan=reset?1:now-last
+  for(let tick=reset?max(0,floor(now)-9):floor(last)+1;tick<=floor(now);tick++){
+   const f=reset?1:(tick-last)/stepSpan,time=tick*.005
+   phase=f
+   settle(time)
    for(let row=2;row<38;row++)for(let slot=0;slot<4;slot++){
     const m=row*24+slot*6
     const valid=sites[m+3]>.002&&previous[m+3]>.002&&abs(sites[m]-previous[m])<.4
@@ -97,7 +244,7 @@ function shoreJets(){
   }
   previous=sites;last=now
  }
- return {data,emit,get count(){return count}}
+ return {data,emit,get count(){return count},get secondary(){return secondary}}
 }
 // A tensor-product split keeps both sides of every edge on identical
 // knots. Publish one tiny schedule for the entire strip. The source
@@ -164,10 +311,15 @@ function shoreGrid(){
   }
   columns=rows=0
   for(let i=0;i<512;i++)for(let k=0;k<cuts[i];k++)knots[2+columns++]=i*4+k*4/cuts[i]
-  for(let j=0;j<40;j++)for(let k=0;k<bands[j];k++)knots[2052+rows++]=j*24+k*24/bands[j]
+  // Extend the same periodic solution seven lanes round each bend.
+  // The two wings interpolate the existing water with coarser side steps.
+  for(let j=-7;j<47;j++){
+    const n=j<0||j>=40?4:bands[j]
+    for(let k=0;k<n;k++)knots[2052+rows++]=(j+7)*24+k*24/n
+  }
   const u=Math.ceil(columns/16),v=Math.ceil(rows/8)
   knots.fill(512*4,2+columns,3+u*16)
-  knots.fill(40*24,2052+rows,2053+v*8)
+  knots.fill(54*24,2052+rows,2053+v*8)
   knots[0]=u;knots[1]=v
   return u*v
  }
@@ -324,6 +476,24 @@ async function boot(){
  objects.knots=newBuffer(grid.knots.byteLength,B.STORAGE)
  objects.wave=newBuffer(513*41*32,B.STORAGE)
  const sampleShore=makeShoreSampler(objects.wave.size,looseSize,foamRafts.size)
+ // Separate residual dampness from a covering water column. Use the
+ // same presentation sample as the mesh, including sub-packet draws.
+ const wetMap=new Uint8Array(288*40*2)
+ function bedsheet(buffer){
+   const damp=new Uint8Array(buffer,objects.wave.size,288*40)
+   const wave=new Float32Array(buffer,0,objects.wave.size/4)
+   for(let j=0;j<40;j++){
+    let k=j*513*8
+    for(let i=0;i<288;i++){
+     const a=2*(j*288+i)
+     // Regular rest cells, three substeps between columns 48 and 160.
+     const ix=i<=48?i:i<=160?48+3*(i-48):384+Math.round((i-160)*128/127)
+     wetMap[a]=damp[a/2]
+     wetMap[a+1]=Math.min(255,Math.round(8500*wave[k+ix*8+4]))
+    }
+   }
+   return wetMap
+ }
  objects.strikes=newBuffer(40*4*6*4,B.STORAGE)
  objects.mist=newBuffer(mistArray.byteLength);objects.strands=quads(5)
  const setPages=(array,s=8)=>{
@@ -472,7 +642,7 @@ async function boot(){
  q.writeTexture({texture:rootBed},rootDensity(m.grass),{bytesPerRow:4096},[4096,2048])
  const shaftLight=tex(512,512)
  let shaftX=NaN,shaftZ=NaN,shaftTime=-1
- const sandWet=d.createTexture({size:[288,40],format:"r8unorm",usage:T.TEXTURE_BINDING|T.COPY_DST})
+ const sandWet=d.createTexture({size:[288,40],format:"rg8unorm",usage:T.TEXTURE_BINDING|T.COPY_DST})
  let anti=true,aaColor,aaDepth,aaMirror,mirrorLevels,mirrorGroups
  let images=[],W=0,H=0,mirror,rDepth,paint,depth,bed
  // Keep the half-resolution mirror's original pixel grid. The extra
@@ -749,7 +919,7 @@ async function boot(){
   const a=trial;trial=null
   let span=(now-a.started)*.001
   const pace=a.audit.report(stat)
-  const report={label:'Mlaska 15',startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 16',startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,displacedAtRest:state.deposited,belowMinus2m:state.offshore,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,secondaryBirths:jets.secondary,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+pace.mirrorDraws+'/'+pace.aboveWater+' mirrors · '+pace.heldAnimationFrames+' holds · '+report.skips+' skipped'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false
@@ -830,7 +1000,7 @@ async function boot(){
     q.writeBuffer(objects.wave,0,state.buffer,0,objects.wave.size)
     q.writeBuffer(objects.strikes,0,state.sites)
     q.writeBuffer(foamRafts,0,state.buffer,objects.wave.size+40*288+looseSize,foamRafts.size)
-    q.writeTexture({texture:sandWet},new Uint8Array(state.buffer,objects.wave.size,40*288),{bytesPerRow:288},[288,40])
+    q.writeTexture({texture:sandWet},bedsheet(state.buffer),{bytesPerRow:576},[288,40])
     q.writeTexture({texture:sediment},new Uint8Array(state.buffer,state.buffer.byteLength-32768),{bytesPerRow:256},[128,128])
     if(drops)q.writeBuffer(objects.mist,0,mistArray,0,drops*8)
   }

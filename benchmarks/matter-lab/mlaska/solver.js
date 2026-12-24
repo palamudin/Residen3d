@@ -140,6 +140,25 @@ const forcing=(()=>{
     return samples[j]+(k-j)*(samples[j+1]-samples[j])
   }
 })()
+// The flume test injects a single positive bore. For a train in a cove,
+// compress the long shoulder and let the water behind each crest fall.
+// Tabulate once in incident time. Negative elevation is a rarefaction,
+// not a sign change in the direction of the incoming characteristic.
+const incident=(()=>{
+ const hz=200,gate=new Float32Array(hz*6+1)
+ for(let i=0;i<gate.length;i++){
+   const t=i/hz-1
+   const phase=t+1.34*Math.max(0,t-.81)
+   const a=Math.min(1,Math.max(0,(t-.96)/3.19))
+   gate[i]=1.12*forcing(phase)-.078*Math.sin(Math.PI*a)**2
+ }
+ return t=>{
+   const v=(t+1)*hz
+   if(v<0||v>=gate.length-1)return 0
+   const i=v|0
+   return gate[i]+(v-i)*(gate[i+1]-gate[i])
+ }
+})()
 function lateral(z,o){
  const a=2*Math.PI*z/(DZ*NZ)
  return [o*(.207*Math.sin(a)+.081*Math.sin(2*a)+.033*Math.sin(4*a)), 1+o*(.115*Math.sin(2*a)-.052*Math.sin(3*a)+.036*Math.sin(6*a))]
@@ -154,16 +173,43 @@ function pairAt(t,opt){
  return {start:START+2*n*opt.gap,first:opt.first*(.84+.14*Math.sin(2.62*n)),
    gap:opt.gap+.39*Math.sin(1.79*n),power:opt.power*(.9+.13*Math.sin(3.98*n))}
 }
+// Same five exposed rocks as the wake table and jet emitters. A rock
+// narrower than a lane must still turn flow on both sides of its centre.
+const outcrops=[[-8,-1.52,.18,.043],[-4,-.77,.145,.036],[-1,-1.184,.20,.049],[1.6,-.66,.124,.033],[5.7,-1.21,.174,.044]]
+function rockContacts(stride){
+ const list=[]
+ for(const [x,z,r,lift] of outcrops){
+   const u=z+.008*x*x
+   for(let j=0;j<NZ;j++){
+     const side=(j-20)*.60-x
+     if(Math.abs(side)>.30+1.4*r)continue
+     for(let k=0;k<NX;k++){
+       const d=GATE+k*DX-u
+       if(Math.abs(d)>1.6*r)continue
+       // Integrate projected width across this lane and retain the
+       // first moment of the normal on the exposed arc.
+       const half=r*1.4*Math.sqrt(Math.max(0,1-(d/(1.6*r))**2))
+       const l=Math.max(-half,side-.30),h=Math.min(half,side+.30)
+       if(h<=l)continue
+       const a=(l+h)*.5,b=d/1.18,m=Math.hypot(a,b)
+       if(m<.00001)continue
+       list.push({i:j*stride+k+1,nx:a/m,nu:b/m,rate:48*(h-l)/.60,top:lift+1.19*r})
+     }
+   }
+ }
+ return list
+}
 function shore(options={}){
- const opt={...baseOptions,...options}
+ const opt={...baseOptions,permeability:0,...options}
+ const pulse=opt.cove?incident:forcing
  const {max,min,sqrt,abs,cos,sin}=Math
  const stride=NX+2,count=stride*NZ,vec=()=>new Float64Array(count)
  const h=vec(),bed=vec(),q=vec(),s=vec(),u=vec(),v=vec(),wet=vec(),dye=vec(),f=vec()
  const dh=vec(),dq=vec(),ds=vec(),dd=vec()
  const foam=opt.foam?makeFroth(h,bed,q,stride,opt):null
- const delay=vec(),scale=vec(),turn=vec()
+ const delay=vec(),scale=vec(),turn=vec(),percolation=vec()
  const c0=sqrt(G*DEEP),dxx=1/DX,dzz=1/DZ
- let ticks=0,net=0,clamped=0,largest=0,nsub=0
+ let ticks=0,net=0,clamped=0,largest=0,nsub=0,infiltrated=0
  for(let j=0;j<NZ;j++){
    const z=(j-NZ*.5)*DZ,a=z*Math.PI*2/(DZ*NZ)
    ;[delay[j],scale[j]]=lateral(z,opt.oblique)
@@ -173,10 +219,30 @@ function shore(options={}){
      const shoal=opt.oblique*(.023*sin(a+.42*x)+.014*sin(3*a+.87*x)+.0045*sin(6*a-2.8*x)+.002*sin(9*a+5*x))
      bed[i]=max(-DEEP,x*opt.slope+shoal*min(1,max(0,(x-GATE)/1.1)))
      h[i]=max(0,-bed[i])
+     // A thin shingle layer drains into the sand above the still-water line.
+     // Effective capacity in m/s, tapered to zero on saturated foreshore.
+     percolation[i]=opt.permeability*min(1,max(0,bed[i]/.12))*
+        (1+.18*sin(4*a+2.9*x)+.105*sin(9*a-4.7*x))
    }
  }
  function volume(){let m=0;for(let j=0;j<NZ;j++)for(let i=j*stride+1;i<=j*stride+NX;i++)m+=h[i];return m*DX*DZ}
  const initial=volume()
+ const obstacles=opt.cove?rockContacts(stride):[]
+ // Dissipate only inward normal momentum. The remaining tangential
+ // component and the next face fluxes split the current round each rock.
+ // The sign test automatically swaps upstream sides in the return.
+ function turnAtRocks(dt){
+   for(let k=0;k<obstacles.length;k++){
+     const {i,nx,nu,rate,top}=obstacles[k]
+     if(h[i]<.0001)continue
+     const inward=q[i]*nu+s[i]*nx
+     if(inward>=0)continue
+     const gain=dt*rate*min(1,top/h[i])
+     const impulse=inward*gain/(1+gain)
+     q[i]-=nu*impulse
+     s[i]-=nx*impulse
+   }
+ }
  // One shared conservative flux at each face. Subtract local hydrostatic
  // pressure on each side in the *normal* momentum equation only.
  function face(i,r,normal,cross,qn,qt,inv){
@@ -243,12 +309,12 @@ function shore(options={}){
        u[i]=vel;v[i]=side;f[i]=dye[i]/h[i]
      }
      let t0=t-pair.start-delay[j],t1=t-pair.start-pair.gap+delay[j]*.72
-     const e0=pair.first*scale[j]*forcing(t0)
-     let e1=pair.power*(2-scale[j])*forcing(t1)
-     if(tail)e1+=tail.power*(2-scale[j])*forcing(t-tail.start-tail.gap+delay[j]*.72)
-     const rp=4*sqrt(G*(DEEP+e0+e1))-2*c0,rm=u[a+1]-2*sqrt(G*h[a+1])
+     const e0=pair.first*scale[j]*pulse(t0)
+     let e1=pair.power*(2-scale[j])*pulse(t1)
+     if(tail)e1+=tail.power*(2-scale[j])*pulse(t-tail.start-tail.gap+delay[j]*.72)
+     const rp=4*sqrt(G*max(.12,DEEP+e0+e1))-2*c0,rm=u[a+1]-2*sqrt(G*h[a+1])
      u[a]=.5*(rp+rm);h[a]=(rp-rm)**2/(16*G)
-     v[a]=u[a]>0?turn[j]*u[a]*(e0-.72*e1)/max(.0001,e0+e1):v[a+1]
+     v[a]=u[a]>0?turn[j]*u[a]*(max(0,e0)-.72*max(0,e1))/max(.0001,max(0,e0)+max(0,e1)):v[a+1]
      if(foam)foam.inject(a,u[a])
      f[a]=u[a]>0?0:f[a+1]
      lambda=max(lambda,(abs(u[a])+sqrt(G*h[a]))*dxx+(abs(v[a])+sqrt(G*h[a]))*dzz)
@@ -289,10 +355,21 @@ function shore(options={}){
        let drag=depth>.0001?1/(1+dt*opt.friction*sqrt(px*px+pz*pz)/(depth*depth)):0
        q[i]=px*drag;s[i]=pz*drag
        dye[i]=(bed[i]>.015&&q[i]<-.05*depth)?depth:min(depth,max(0,dye[i]+dt*dd[i]))
+       if(percolation[i]>0&&depth>0){
+         // Remove proportional momentum and suspended dye with the water.
+         // Gas in the lost fraction vents; concentrations remain unchanged.
+         const loss=depth<1e-7?depth:min(depth,percolation[i]*dt*min(1,depth/.008))
+         const keep=1-loss/depth
+         depth-=loss;h[i]=depth
+         if(depth<=.0001&&foam)foam.fine[i]=foam.coarse[i]=foam.wet[i]=foam.drained[i]=0
+         q[i]*=keep;s[i]*=keep;dye[i]*=keep
+         infiltrated+=loss*DX*DZ
+       }
        wet[i]=depth>.0015?1:max(0,wet[i]-dt/32)
      }
    }
    largest=max(largest,lambda*dt)
+   if(obstacles.length)turnAtRocks(dt)
    return dt
  }
  function step(){let left=DT;while(left>1e-9)left-=advance((ticks+1)*DT-left,left);ticks++
@@ -302,8 +379,8 @@ function shore(options={}){
   }
  }
  const state=[h,q,s,dye,wet,loads]
- function save(){return {ticks,net,clamped,largest,nsub,reaction,work,froth:foam&&foam.save(),fields:state.map(a=>a.slice())}}
- function load(b){({ticks,net,clamped,largest,nsub,reaction,work}=b);state.forEach((a,i)=>a.set(b.fields[i]));if(foam)foam.load(b.froth)}
+ function save(){return {ticks,net,infiltrated,clamped,largest,nsub,reaction,work,froth:foam&&foam.save(),fields:state.map(a=>a.slice())}}
+ function load(b){({ticks,net,infiltrated,clamped,largest,nsub,reaction,work}=b);state.forEach((a,i)=>a.set(b.fields[i]));if(foam)foam.load(b.froth)}
  function pack(out=new Float32Array(NX*NZ*4)){
    for(let j=0;j<NZ;j++)for(let k=0;k<NX;k++){
      let i=j*stride+k+1,w=4*(j*NX+k)
@@ -312,7 +389,7 @@ function shore(options={}){
    return out
  }
  return {foam,loads,step,save,load,pack,volume,opt,h,q,s,dye,bed,wet,stride,get tick(){return ticks},get t(){return ticks*DT},
-  budget:()=>({initial,net,residual:volume()-initial-net,clamped,largest,nsub,reaction,work})}
+  budget:()=>({initial,net,infiltrated,residual:volume()-initial-net+infiltrated,clamped,largest,nsub,reaction,work})}
 }
 // Matter Lab Water 04, reduced to depth-integrated columns. All four
 // tracers store ambient gas volume per liquid volume. Even surface stocks
@@ -497,6 +574,11 @@ function makeFroth(h,bed,q,stride,opt){
 // STING 15 • Two local breaker clocks. The incoming bore is measured on
 // the simulated field. No gate distance or absolute animation time triggers it.
 const EXTRA=224,PROFILE=NX+1+EXTRA
+// Stable rest coordinates through formation and collapse. Around the
+// steep face reserve 3 samples per cell, with single intervals elsewhere.
+// The renderer subdivides these same intervals further on demand.
+const restColumn=Float32Array.from({length:PROFILE},(_,i)=>
+ i<48?i:i<384?48+(i-48)/3:160+(i-384)*127/128)
 function makeRoll(w){
  const {h,bed,q,foam,stride,opt}=w,dt=2*DT
  const {max,min,abs,sqrt,floor,round}=Math
@@ -646,24 +728,16 @@ function makeRoll(w){
    if((k&3)===3&&data[k]>.0001)any=true
   }
   if(!any)return false
-  let mx=0,mass=0
-  for(let j=0;j<NZ;j++){const m=j*8,a=data[m+3]+data[m+7];mx+=a*data[m];mass+=a}
-  mx/=mass
   for(let j=0;j<NZ;j++){
    const m=j*8,base=j*NX*4,o=j*PROFILE*4
    let v0=data[m+3],v1=data[m+7]
    shelter[j]=v0*(1-sw((data[m+2]+.04)/.65))
-   // Insert 224 extra cross-shore intervals near the active pair. Keep
-   // the inlet and the landward end fixed during mesh redistribution.
-   const mid=mx+.24
-   const xL=max(GATE+.032,min(GATE+(NX-1)*DX-2.84,mid-1.42)),L=(xL-GATE)/DX
-   const window=71+EXTRA
    function value(x,bedOnly=false){
     const p=min(NX-1.00001,max(0,(x-GATE)/DX)),i=floor(p),d=p-i,k=base+4*i
     return blend(water[k+1],water[k+5],d)+(bedOnly?0:blend(water[k],water[k+4],d))
    }
    for(let i=0;i<PROFILE;i++){
-    const col=i<=L?i:i>=L+window?i-EXTRA:L+(i-L)*71/window
+    const col=restColumn[i]
     const xr=GATE+col*DX,idx=o+4*i
     let xx=xr,yy=value(xr),tint=0
     for(let n=0;n<2;n++){
@@ -740,62 +814,106 @@ function makeRoll(w){
  return {step,pack,save,load,lanes,now,old,data,shelter,stats:()=>({tick,small,large})}
 }
 // Native counterflow depth, transverse flux, tracer, local curl clocks and froth.
-const w=shore({train:true,first:1.06,gap:4.9,foam:true}),roll=makeRoll(w)
+const w=shore({train:true,first:1.06,gap:4.65,foam:true,cove:true,permeability:.026}),roll=makeRoll(w)
 const section=new Float32Array(PROFILE*NZ*4),water=new Float32Array(NX*NZ*4)
-// Mobile gravel. Keep the fixed 200 Hz water stencil independent of output FPS.
-// One-way coupling. A stone travels inside its original pocket between neighbours.
-// Bed stress ~ rho Cd |u|^2, submerged density contrast ~1.65 for carbonate gravel.
-function gravel(w){
- const N=14336, out=new Float32Array(N*8),p=new Float32Array(N*8)
- let seed=291811,rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296
- let surge=0,clatter=0,active=0
- for(let i=0;i<N;i++){
-  const j=8*i,x=20.8*((i%448+.12+.76*rand())/448-.5)
-  const u=-1.46+3.05*(Math.floor(i/448)+rand())/32+.18*Math.sin(x*1.65)+.046*Math.sin(x*4.95)
-  const r=.007+.017*rand()**1.5
-  p.set([x,u,.68+rand()*.58,(rand()-.5)*.65,0,0,0,0],j)
-  out.set([x,0,u-.008*x*x,r,.6+.36*rand(),.42+.36*rand(),6.28*rand(),rand()],j)
+// The static bed holds the buried fraction. These are its exposed grains.
+// Positions use the solver chart (x alongshore, u uphill). The optional
+// deterministic stride retains exactly the same grains for long soak tests.
+function gravel(w,{every=1}={}){
+ if(!Number.isSafeInteger(every)||every<1)throw Error('Invalid shingle sampling stride')
+ const count=448*64,N=Math.ceil(count/every),out=new Float32Array(N*8)
+ const p=new Float32Array(N*12),drift=new Float64Array(N)
+ const {min,max,abs,floor}=Math,S=w.stride,dt=DT*5
+ let seed=291811
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296
+ let surge=0,clatter=0,active=0,offshore=0,deposited=0
+ for(let i=0,n=0;i<count;i++){
+  const x=20.8*((i%448+.21+.58*rand())/448-.5)
+  const u=-1.46+2.98*(floor(i/448)+.18+.64*rand())/64+.153*Math.sin(x*1.65)+.043*Math.sin(x*4.95)
+  const size=rand()**1.38,r=.0058+.0222*size,lock=.74+.53*rand()
+  const cross=(rand()-.5)*.48,aspect=.60+.38*rand(),flat=.42+.39*rand()
+  const spin=6.283185*rand(),tone=rand(),seat=rand()
+  if(i%every)continue
+  // Hiding and interlocking increase with diameter. The exposed fine tail
+  // can migrate below the beach. Coarser clasts encounter a stable socket.
+  const free=(1-size)**2*(1-.86*max(0,min(1,(r-.014)/.005)))
+  const reach=.002+(.148+.173*seat)*free
+  const limit=seat>.56&&r<.0128?u+2.55+(seat-.56)*3.6:(.08+.54*seat)*free
+  p.set([x,u,0,0,0,0,free,.039*lock*(1+.73*size),cross,reach,limit,spin],n*12)
+  out.set([x,0,u-.008*x*x,r,aspect,flat,spin,tone],n*8)
+  n++
  }
  function update(){
-  let spent=0,pulse=0,moving=0
-  const dt=DT*5,S=w.stride
-  for(let j=0;j<p.length;j+=8){
-   let x=p[j]+p[j+6],u=p[j+1]+p[j+4]
-   const lane=20+x/.60,l=lane|0,f=lane-l,col=(u-GATE)/DX,c=col|0,sub=col-c
-   const a=l*S+c+1,b=a+S
-   const i=(sub>.5?1:0)+(f>.5?b:a)
-   const h=w.h[i],r=out[j+3],reach=.017+1.53*r
-   let vx=p[j+7],v=p[j+5],target=0,along=0
-   if(h>.003){
-    const inv=1/Math.max(.008,h),vel=Math.min(2.15,Math.max(-2.15,w.q[i]*inv))
-    const side=Math.min(.85,Math.max(-.85,w.s[i]*inv))
-    const theta=.019*(vel*vel+side*side)*Math.min(1,h/(1.48*r))/(1.65*G*2*r)
-    const slip=Math.min(1,Math.max(0,(theta-.043*p[j+2])/.087))
-    target=slip*(vel*.213-.013-.078*p[j+4]/reach)
-    along=slip*(.126*side+p[j+3]*target)
-    pulse+=Math.min(1.4,Math.abs(vel))*(vel>0?1:.27)*Math.min(1,h*24)
+  let spent=0,pulse=0,moving=0,exported=0,resting=0
+  const {h,q,s,bed}=w
+  for(let i=0,j=0,l=0;i<N;i++,j+=8,l+=12){
+   const r=out[j+3],ax=p[l],az=p[l+1],mx=p[l+2],mz=p[l+3]
+   const x=ax+mx,u=az+mz-drift[i]
+   // Even a fully exported clast stays inside the inlet. Interpolate
+   // discharge and depth first so a dry neighbour cannot launch a stone.
+   const lane=20+x/.60,row=lane|0,f=lane-row,col=(u-GATE)/DX,c=col|0,t=col-c
+   const a=row*S+c+1,b=a+S,A=(1-t)*(1-f),B=t*(1-f),C=(1-t)*f,D=t*f
+   const depth=A*h[a]+B*h[a+1]+C*h[b]+D*h[b+1]
+   const freedom=p[l+6],reach=p[l+9],span=reach*.49
+   let vx=p[l+4],v=p[l+5],along=0,target=0,step=0
+   if(depth>.0019){
+    const inv=1/max(.005,depth)
+    const vel=min(2.85,max(-2.85,(A*q[a]+B*q[a+1]+C*q[b]+D*q[b+1])*inv))
+    const side=min(1.22,max(-1.22,(A*s[a]+B*s[a+1]+C*s[b]+D*s[b+1])*inv*(.60/DZ)))
+    const wet=min(1,depth/(r*1.48))
+    // Shields-like excess stress. Only the wetted part of the clast
+    // receives drag. Downslope pressure lowers the threshold on return.
+    const theta=.022*(vel*vel+.78*side*side)*wet/(1.65*G*2*r)
+    const exceed=theta-p[l+7]*(vel<0?.84:1.10)
+    if(exceed>0){
+     const slip=exceed/(exceed+.052)
+     const scale=slip*(.012+.988*freedom)
+     target=scale*(.341*vel-.027)
+     along=scale*(.25*side)+p[l+8]*target
+     // A packet rolls over nearby sockets, then settles where the flow
+     // stops. With no drive there is no spring back to a spawn point.
+     target*=1-max(0,target>0?mz:-mz)/reach
+     along*=1-max(0,along>0?mx:-mx)/span
+     // Only sustained, energetic backwash erodes the supporting bed.
+     // Integrate a small residual bedload per metre of return flow and
+     // taper it as gravel deposits offshore. No respawn or packet swaps.
+     const excess=max(0,-vel-.74)
+     const remaining=max(0,1-drift[i]/p[l+10])
+     const sweep=1+4.35*min(1,max(0,(excess-.22)/.61))
+     step=dt*.00215*sweep*excess*excess*wet*slip*freedom*remaining
+    }
+    pulse+=min(1.4,abs(vel))*(vel>0?1:.27)*min(1,depth*24)
    }
-   v+=.35*(target-v);vx+=.42*(along-vx)
-   let dz=p[j+4]+v*dt,dx=p[j+6]+vx*dt
-   if(Math.abs(dz)>reach){dz=Math.sign(dz)*reach;v*= -.23}
-   if(Math.abs(dx)>reach*.53){dx=Math.sign(dx)*reach*.53;vx*= -.13}
-   const move=dz-p[j+4],drag=dx-p[j+6]
-   spent+=Math.abs(move)+Math.abs(drag)
-   if(Math.abs(move)+Math.abs(drag)>.00012)moving++
-   p[j+4]=dz;p[j+5]=v;p[j+6]=dx;p[j+7]=vx
-   const low=w.bed[a]+sub*(w.bed[a+1]-w.bed[a]),high=w.bed[b]+sub*(w.bed[b+1]-w.bed[b])
-   x+=drag;u+=move
-   out[j]=x;out[j+1]=low+(high-low)*f+.125*move+r*(.18+Math.min(.15,Math.abs(v)*.8))
-   out[j+2]=u-.008*x*x
-   out[j+6]+=(move*.53+drag*.85)/r
+   const response=depth>.0019?.23+.25*freedom:.66
+   vx+=response*(along-vx);v+=response*(target-v)
+   if(abs(v)<.00025&&target===0)v=0
+   if(abs(vx)<.00025&&along===0)vx=0
+   const dx=max(-span,min(span,mx+vx*dt)),dz=max(-reach,min(reach,mz+v*dt))
+   if(abs(dx)===span)vx=0
+   if(abs(dz)===reach)v=0
+   p[l+2]=dx;p[l+3]=dz;p[l+4]=vx;p[l+5]=v
+   drift[i]=min(p[l+10],drift[i]+step)
+   const moved=abs(dx-mx)+abs(dz-mz-step)
+   if(moved>.00012)moving++
+   else if(abs(dz-drift[i])+abs(dx)>2*r)resting++
+   spent+=moved
+   const xx=ax+dx,uu=az+dz-drift[i]
+   if(uu< -2)exported++
+   const yaw=p[l+11]+(.72*(dz-drift[i])+.83*dx)/r
+   const roll=abs(yaw*.63-floor(yaw*.63)-.5)
+   const lift=min(.56,moved*62)*(.54+roll)
+   const y=A*bed[a]+B*bed[a+1]+C*bed[b]+D*bed[b+1]
+   out[j]=xx;out[j+1]=y+.125*(uu-u)+r*(.19+lift)
+   out[j+2]=uu-.008*xx*xx;out[j+6]=yaw
   }
   surge+=.28*(-Math.expm1(-2.76*pulse/N)-surge)
-  clatter+=.39*(-Math.expm1(-840*spent/N)-clatter)
-  active=moving
+  clatter+=.39*(-Math.expm1(-740*spent/N)-clatter)
+  active=moving;offshore=exported;deposited=resting
  }
  update()
- return {out,update,read:()=>({stones:clatter,surge,active})}
+ return {out,update,read:()=>({stones:clatter,surge,active,offshore,deposited})}
 }
+
 // Two suspended-sediment tracers, 0.5 m texel centres in world coordinates.
 // The RG8 snapshot is only a transport format. Repeated quantization at 20 Hz
 // would freeze weak currents, so the field evolves in float throughout.
@@ -1013,7 +1131,7 @@ function snapshot(dst){
  sites.fill(0)
  for(let j=0;j<NZ;j++)for(let i=0;i<PROFILE;i++){
    let l=j%NZ,k=(l*PROFILE+i)*4,b=(j*PROFILE+i)*8
-   let col=folded?section[k]:i*(NX-1)/(PROFILE-1)
+   let col=restColumn[i]
    let m=Math.min(NX-2,Math.floor(col)),f=Math.min(1,col-m),a=l*w.stride+m+1
    const left=(1-f)*w.h[a],right=f*w.h[a+1]
    const h=left+right,bed=(1-f)*w.bed[a]+f*w.bed[a+1]
@@ -1098,7 +1216,7 @@ function makeRafts(w,obstacles=true){
  function sat(v){return max(0,min(1,v))}
  function signal(v){return v/sqrt(1+v*v)}
  // The five protrusions used by scene.js and rockBore, in world space.
- const rocks=[[-8,-1.52,.18,.043],[-4,-.77,.145,.036],[-1,-1.184,.20,.049],[1.6,-.66,.124,.033],[5.7,-1.21,.174,.044]]
+ const rocks=outcrops
  // All samples reuse these scalar registers. Evaluate hu and hv, then
  // divide by the *same* bilinear depth. The alongshore domain is periodic.
  let wetShare=0,forcing=0,vx=0,vz=0,depth=0,film=0,close=0,core=0,rx=0,rz=0

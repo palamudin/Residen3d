@@ -22,7 +22,7 @@ fn crestOrbit(q:vec2f,h:f32,near:f32,fine:f32)->vec4f{
 fn detailedSea(q:vec2f,h:f32)->vec3f{
  if(h<.01){return vec3f(0.);}
  // Preserve every legacy vertex along the curved solver boundary.
- let strip=max(abs(q.x)-12.,-q.y-.008*min(144.,q.x*q.x)-4.8);
+ let strip=max(abs(q.x)-16.2,-q.y-.008*min(262.44,q.x*q.x)-4.8);
  let outer=1.-smoothstep(139.,153.,max(abs(q.x),-q.y));
  let r=distance(C.eye.xyz,vec3f(q.x,0.,q.y));
  let gate=outer*smoothstep(.0,1.7,strip);

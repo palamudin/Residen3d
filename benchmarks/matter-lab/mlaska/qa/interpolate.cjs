@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const source=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8')
 const make=Function(source('pacing.js')+'\nreturn makeShoreSampler')()
-const wave=513*41*32,loose=14336*32,bins=96*56*16*2,rafts=bins+3072*20*4+8192
+const wave=513*41*32,loose=28672*32,bins=96*56*16*2,rafts=bins+3072*20*4+8192
 const gravel=wave+288*40,base=gravel+loose,rec=base+bins,bend=rec+3072*48
 const sample=make(wave,loose,rafts)
 function packet(tick,v){
@@ -29,9 +29,9 @@ assert.deepEqual(sample(a,a,8),a)
 assert.deepEqual(sample(a,b,10),b)
 assert.deepEqual([a,b],saved)
 assert.equal(p.sites[0],1.0625)
-new Float32Array(b.buffer)[8*512+2]=3 // same index now describes another column
-assert.equal(new Float32Array(sample(a,b,8.5).buffer)[1],0)
-assert.equal(new Float32Array(sample(a,b,9.5).buffer)[1],2)
+new Float32Array(b.buffer)[8*512+2]=3 // distant extreme motion must not freeze this lane
+assert.equal(new Float32Array(sample(a,b,8.5).buffer)[1],.5)
+assert.equal(new Float32Array(sample(a,b,9.5).buffer)[1],1.5)
 console.log('PASS  packed film, contacts, carriers, stone pose, wetness, silt, remap and source isolation')
 if(process.argv.includes('--solver')){
  let result
@@ -39,7 +39,11 @@ if(process.argv.includes('--solver')){
  Function('self',source('solver.js'))(self)
  const run=tick=>{while(!result||result.tick<tick)self.onmessage({data:{wave:.91,tick}});return result}
  const x=run(915),y=run(920),r=sample(x,y,917)
- assert.deepEqual(new Uint8Array(r.buffer,0,wave),new Uint8Array(x.buffer,0,wave))
+ const A=new Float32Array(x.buffer),B=new Float32Array(y.buffer),C=new Float32Array(r.buffer)
+ for(let i=0;i<wave/4;i+=8){
+   for(const k of [1,2,3,4,6,7])assert(Math.abs(C[i+k]-(.6*A[i+k]+.4*B[i+k]))<1e-6)
+ }
+ assert.notDeepEqual(new Uint8Array(r.buffer,0,wave),new Uint8Array(x.buffer,0,wave))
  assert.notDeepEqual(new Uint8Array(x.buffer,0,wave),new Uint8Array(y.buffer,0,wave))
- console.log('PASS  solver packets at 915 and 920, no interpolation through a chart change')
+ console.log('PASS  solver packets at 915 and 920, continuous across the former chart change')
 }

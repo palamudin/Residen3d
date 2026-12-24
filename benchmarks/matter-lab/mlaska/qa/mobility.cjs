@@ -15,7 +15,10 @@ for(let frame=1;frame<=480;frame++){
  for(let j=0;j<v.length;j+=8){
   let dx=v[j]-start[j],dz=v[j+2]-start[j+2],step=v[j+2]-prev[j+2]
   let travel=Math.sqrt(dx*dx+dz*dz)
-  assert.ok(travel<.069&&Number.isFinite(v[j+1]+v[j+6]))
+  // Pocket size falls with grain diameter. Include a small allowance
+  // for erosion, the slanted beach and the first 12 s of transport.
+  const diameter=2*v[j+3],bound=diameter>=.038?.022:diameter>=.021?.29:.41
+  assert.ok(travel<bound&&Number.isFinite(v[j+1]+v[j+6]),[diameter,travel,bound])
   maxTravel=Math.max(maxTravel,travel)
   maxStep=Math.max(maxStep,Math.abs(step))
   if(travel>.002&&!seen[j/8]){seen[j/8]=1;count++}
@@ -25,5 +28,5 @@ for(let frame=1;frame<=480;frame++){
  }
  prev.set(v)
 }
-assert.ok(toward>1000&&away>1000&&stopped>500&&count>1000&&maxStep<.013)
+assert.ok(toward>1000&&away>1000&&stopped>500&&count>1000&&maxStep<.030&&maxTravel>.069&&peakMoving>5000)
 console.log(JSON.stringify({seconds:w.t,mobile:start.length/8,count,peakMoving,minMoving,maxTravel,maxStep,peak,toward,away,stopped,samples},null,2))

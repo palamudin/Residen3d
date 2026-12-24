@@ -13,7 +13,7 @@ function record(t){
  const {columns,rows,knots,cuts}=grid
  assert.equal(panels,knots[0]*knots[1])
  assert.equal(knots[2],0);assert.equal(knots[2052],0)
- for(const [start,length,tile,n,end] of [[2,columns,16,knots[0],2048],[2052,rows,8,knots[1],960]]){
+ for(const [start,length,tile,n,end] of [[2,columns,16,knots[0],2048],[2052,rows,8,knots[1],54*24]]){
    for(let i=1;i<=length;i++)assert(knots[start+i]>knots[start+i-1])
    for(let i=length;i<=n*tile;i++)assert.equal(knots[start+i],end)
  }

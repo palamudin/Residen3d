@@ -45,22 +45,31 @@ fn surfaceStock(s:f32)->vec2f{
 // Signed distance on the displaced surface. The high-energy edge stays
 // coherent while the region behind it opens into streaks and then film.
 fn atContact(lane:u32,u:f32)->vec3f{
- // Share a single leading coordinate along the profile. Switching
- // between local peaks across its width would fold the bubble pattern.
- var anchor=0.;
- var anchored=false;
+ // Use only strikes that reach this vertex. A distant toe appearing or
+ // dying must not move the rest of the wave. Overlaps share one centre.
+ var moment=0.;
+ var weight=0.;
  var value=vec2f(0.);
+ let toe=strikes[4u*(lane%40u)];
  for(var j=0u;j<4u;j++){
    let site=strikes[4u*(lane%40u)+j];
    if(site.work<.001){continue;}
    let behind=site.u-u;
    let head=1.-smoothstep(.002,select(.039+.29*site.width,.034,j==0u),-behind);
    let distance=behind/site.width;
-   let power=site.work*head*(1.-smoothstep(.12,1.,distance));
-   if(!anchored){anchor=site.u;anchored=true;}
+   // A compression travelling just behind a fast toe is part of its
+   // roller. Keep the transported gas, but do not lift a second wall.
+   // A detached or opposing bore still makes an independent strike.
+   let gap=toe.u-site.u;
+   let joined=smoothstep(.014,.125,gap)*(1.-smoothstep(.36,.74,gap));
+   let sameRush=toe.work*joined*smoothstep(.42,1.55,toe.speed)
+                *(1.-smoothstep(.45,1.35,abs(site.speed-toe.speed)));
+   let power=site.work*(1.-.91*sameRush)*head*(1.-smoothstep(.12,1.,distance));
+   moment+=behind*power*power;
+   weight+=power*power;
    value=max(value,vec2f(power,power*(1.-smoothstep(.06,.76,distance))));
  }
- return vec3f(value,anchor);
+ return vec3f(value,u+moment/max(.0001,weight));
 }
 // The same knots belong to both adjoining tiles. U follows the material
 // profile through the trough, crest, underside and receiving film.
@@ -96,8 +105,9 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
  let v=knots[2052u+(panel/nx)*8u+id/17u];
  let cell=min(511u,u/4u);
  let t=f32(u-4u*cell)*.25;
- let lane=min(39u,v/24u);
- let f=f32(v-24u*lane)/24.;
+ // The end row shares the rest profile and wet stocks of the first.
+ let lane=(v/24u+33u)%40u;
+ let f=f32(v%24u)/24.;
  let l=shoreRow(lane,cell,t);
  let r=shoreRow(lane+1u,cell,t);
  var a=mix(l.a,r.a,f);
@@ -110,9 +120,9 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
    a=vec4f(a.x,yz,a.w);
  }
  let touch=mix(atContact(lane,l.a.z),atContact(lane+1u,r.a.z),f);
- let x=f32(v)*.025-12.;
+ let x=f32(v)*.025-16.2;
  let q=vec2f(x,a.z-.008*sq(x));
- let k=(1.-smoothstep(9.,12.,abs(x)))*smoothstep(-4.8,-3.94,a.z);
+ let k=(1.-smoothstep(12.25,16.2,abs(x)))*smoothstep(-4.8,-3.84,a.z);
  var d=vec3f(0.);
  if(k<1.){d=swell(q,max(0.,b.x-a.y))*(1.-k);}
  let arc=a.x-.008*sq(x);
@@ -123,25 +133,41 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
  let lift=clamp(.57*breeze.x+.85*chop.x,-.019,.019)*lip;
  let foam=vec2f(b.y,mix(rowLace(lane,cell,t),rowLace(lane+1u,cell,t),f))*k;
  let contact=touch.xy*k*smoothstep(.0019,.006,b.x);
- let bank=contact.x*(1.-smoothstep(.026,.11,b.x));
- var grit=0.;
- if(bank>.001){grit=gravelHeight(q);}
- let fold=contact.x*smoothstep(.002,.018,b.x);
+ // The pinned edge and the fluid behind it share this surface. Deflect
+ // around exposed packing, including on the way back down the beach.
+ let stream=smoothstep(.05,1.25,abs(b.z))*smoothstep(.0019,.014,b.x);
+ let bank=k*stream*(1.-smoothstep(.028,.115,b.x));
+ var grit=0.;var divert=vec2f(0.);
+ if(bank>.001){
+   let radius=.019;
+   let front=gravelHeight(q+vec2f(.0,sign(b.z)*radius));
+   let left=gravelHeight(q-vec2f(radius,0.));
+   let right=gravelHeight(q+vec2f(radius,0.));
+   grit=smoothstep(.004,.048,front+.21*(left+right)-.33*b.x);
+   divert=vec2f(clamp((left-right)*.31,-.007,.007),-.012*grit*sign(b.z))*bank;
+ }
+ let fold=contact.x*smoothstep(.0019,.024,b.x);
  var clump=.5;
- if(fold>.001){clump=mlNoise(vec2f(q.x*3.6,4.3*arc-2.2*touch.z));}
- let kick=fold*clamp(.14*chop.y+.04*breeze.z+.018*(clump-.5),-.012,.012);
- let cap=fold*(.008+.017*clump*clump+.004*clamp(chop.z*6.,-1.,1.))+.64*bank*min(.036,grit);
+ if(fold>.001){
+   let local=vec2f(q.x,arc-.73*touch.z);
+   clump=.68*mlNoise(local*vec2f(3.6,4.3))+.32*mlNoise(local*vec2f(13.3,9.8));
+ }
+ let kick=fold*clamp(.14*chop.y+.04*breeze.z+.064*(clump-.5),-.029,.029);
+ // Fraction of incident velocity head converted to a turbulent roller.
+ // The roughness is linked to the strength and phase of this contact.
+ let head=min(.066,.034*b.z*b.z);
+ let cap=fold*(.005+head*(.095+1.18*clump*clump+.16*contact.y)+.005*clamp(chop.z*6.,-1.,1.))+.012*bank*grit;
  // The lifted tongue sees the short chop along its own surface.
  // Keep relief continuous through contact, then let it vanish as
  // the last millimetres of wash drain away.
  var ripple=vec2f(0.);
  if(lip>.001){
-   let local=vec2f(x,arc-.64*touch.z);
+   let local=vec2f(x,arc-.64*contact.x*(touch.z-a.z));
    let heave=mlNoise(local*vec2f(5.9,3.1)+.075*b.z)-.5;
    let choplet=mlNoise(local*vec2f(14.6,8.1)-heave*.34)-.5;
    ripple=lip*vec2f(.027*heave+.014*choplet,.043*heave-.011*choplet);
  }
- let p=vec3f(q.x,a.y*k+lift+cap+ripple.x,q.y+shear+kick+ripple.y)+d;
+ let p=vec3f(q.x+divert.x,a.y*k+lift+cap+ripple.x,q.y+divert.y+shear+kick+ripple.y)+d;
  return W(project(p),p,vec4f(max(.0,b.x-a.y+p.y),a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y,vec3f(contact,touch.z),arc,vec2f(p.x,arc));
 }
 // Only the direct depth buffer ends at the viewport. The mirrored camera
@@ -362,7 +388,10 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let a=spectra.a;let b=spectra.b;let c=spectra.c;let d=spectra.d;let e=spectra.e;
  let local=in.motion.x;let flow=in.motion.y;
  let surge=sat((a.w+b.w+c.w*.65)*.98);
- let roughFlow=(1.-.17*sat(in.wash.y))*(.11+.89*smoothstep(.002,.132,h));
+ // Suppress capillary slope variance in aerated water. Leave the long
+ // surface intact. The density term also damps thin film during reversal.
+ let frothLoad=local*sat(.68*in.wash.z+.34*in.film+.43*in.wash.y);
+ let roughFlow=exp(-.82*frothLoad)*(.055+.945*smoothstep(.002,.154,h));
  let ripple=(.49+.07*surge)*c.yz+.52*d.yz+.61*e.yz;
  let raw=(a.yz+b.yz)*.835*(1.-local)+ripple*roughFlow;
  // The FFT gradient lives in rest coordinates. Solve (dX)^T n = (dq)^T grad H
@@ -396,9 +425,16 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let fres=.0204+.9796*pow(1.-cosine,5.);
  let transmitted=refract(-eye,n,.750188);
  let reflectedDir=reflect(-eye,n);
- let path=max(.001,h+bore.w)/max(.24,-transmitted.y);
+ // A protruding pebble may be much nearer than the mean solver bed.
+ // Shorten the refracted ray itself, avoiding a double image of the rock.
+ let clearance=max(.0,floorHit.w-dist);
+ let shallow=local*(1.-smoothstep(.019,.132,h));
+ let thickness=max(.0001,h+bore.w);
+ let column=mix(thickness,min(thickness,clearance*max(.19,abs(eye.y)+.10)),shallow);
+ let path=column/max(.24,-transmitted.y);
  let l=lightAt(p);
- let through=throughWater(p,transmitted,screen,path,dist);
+ var through=vec4f(floorHit.rgb,path);
+ if(path>.0008){through=throughWater(p,transmitted,screen,path,dist);}
  let optical=mix(path,through.a,select(.0,.73,through.a>.0));
  let grains=suspended(q+transmitted.xz*min(2.2,.54*optical)+.038*slope);
  let trans=exp(-optical*(vec3f(.94,.282,.22)+grains*vec3f(.46,.426,.61)));
@@ -447,7 +483,13 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let wet=in.wash.z;let drained=in.film;
  let gas=subAir+bore.z*.77*sat(subAir*7.);
  let work=(in.wash.w+.57*bore.z)*sat(5.*(wet+in.wash.y));
- let old=raftSurface(q,matCoord,max(foot,matPixel),wet,drained,eye);
+ // Carrier centres use physical x,z. Keep the arc correction local to
+ // overturns, never transfer a changing crest length to a draining sheet.
+ let bend=local*smoothstep(.22,.87,1.-abs(geom.y));
+ let filmUV=mix(q,matCoord,bend);
+ let wrapX=24.*floor((q.x+12.)/24.);
+ let chartShift=vec2f(wrapX,-.008*wrapX*(2.*q.x-wrapX));
+ let old=raftSurface(q-chartShift,filmUV-chartShift,mix(foot,max(foot,matPixel),bend),wet,drained,eye);
  let fresh=whiteFront(matCoord,max(foot,matPixel),eye,in.hit,subAir,wet);
  // Union at the interface. A newly impacted pixel replaces an older
  // lattice there without adding a second white layer or duplicate rims.
@@ -462,7 +504,7 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
   return vec4f(mix(waterDark,dye,sqrt(sat(field))),dist);
  }
  let aeration=sat(.69*gas+.36*work);
- let tau=aeration*(1.-exp(-10.*optical))*1.38+.53*fresh.x;
+ let tau=aeration*(1.-exp(-10.*optical))*mix(1.38,.92,local)+.42*fresh.x;
  let bubbleLight=vec3f(.44,.76,.78)*lighting*exp(-optical*.71);
  let body=mix(bubbleLight,refraction,exp(-tau));
  let thin=(1.-cosine)*smoothstep(.035,.23,p.y);
@@ -470,7 +512,12 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let forward=pow(sat(.48+.52*dot(-eye,C.sun.xyz)),6.);
  let rimLight=rim+.62*forward*sat(.92-cosine)*smoothstep(.014,.12,p.y+gas*.09);
  let scatter=vec3f(.058,.61,.514)*C.beam.rgb*rimLight*l*(1.-exp(-optical*7.))*exp(-.56*optical);
- var col=mix(body+scatter,reflected,fres)+gleam;
+ // Light across the actual shore face, including the sheltered side of
+ // the overturned lip. The ocean's spectral crest is a different limit.
+ let curlFace=local*smoothstep(.045,.24,h)*sat(.21+1.52*(1.-abs(geom.y))+.31*work);
+ let faceLight=sat(.45+.55*dot(geom,C.sun.xyz));
+ let wrap=vec3f(.032,.265,.215)*lighting*curlFace*(.32+forward)*(.47+rimLight);
+ var col=mix((body+scatter)*(1.-.41*curlFace*(1.-faceLight))+wrap,reflected,fres)+gleam;
  // Narrow crowns transmit more light, even when they never entrain air.
  let crown=smoothstep(.072,.29,surge)*(1.-local)*smoothstep(.04,1.1,h);
  col+=vec3f(.018,.235,.186)*lighting*crown*(.14+.62*forward)*(1.-fres);
@@ -483,19 +530,20 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
    let white=vec3f(.91,.978,1.)*whiteLight*f.y;
    col=mix(col,white,sat(f.x*.85+.135*breaking));
  }
- // Transmission through a shallow film and the reflectance at its top
- // have different limits. Leave the dry cutoff intact at 1.9 mm.
- var result=mix(floorHit.rgb,hazePath(col,dist,-eye),smoothstep(.0019,.023,h));
+ // A single coverage controls reflection, refraction and both foam
+ // phases. The ray path above, not an opacity ramp, makes shallow water clear.
+ let cover=smoothstep(.0019,mix(.023,.0055,local),h);
+ var result=hazePath(col,dist,-eye);
  if(film.x>.0001){
    // Bubbly caps scatter into many directions. A folded triangle's
    // individual orientation matters less as the cap gets more opaque.
    let foamLight=mix(whiteLight,1.26*C.fill.rgb+.345*C.beam.rgb*l,join*.81);
-   let light=vec3f(.88,.965,.99)*foamLight*film.y;
+   let relief=mix(1.,.64+.43*faceLight,local);
+   let light=vec3f(.88,.965,.99)*foamLight*film.y*relief;
    let sparkle=film.z*(C.fill.rgb+.57*l*C.beam.rgb);
-   let edge=mix(smoothstep(.0019,.010,h),smoothstep(.0019,.0045,h),join);
-   result=mix(result,hazePath(light+sparkle,dist,-eye),edge*film.x);
+   result=mix(result,hazePath(light+sparkle,dist,-eye),film.x);
  }
- return vec4f(result,dist);
+ return vec4f(mix(floorHit.rgb,result,cover),dist);
 }
 // A finite jet of fluid. The tip leaves first, then progressively
 // slower material at its root. Drag shortens the throw of fine droplets.

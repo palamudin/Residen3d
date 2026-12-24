@@ -5,7 +5,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const {Worker,workerData,parentPort}=require('node:worker_threads')
 const read=file=>fs.readFileSync(__dirname+'/../'+file,'utf8')
 const {climates,waveForcing}=vm.runInThisContext('(()=>{'+read('weather.js')+'\nreturn {climates,waveForcing}})()')
-const names=[...read('shell.html').split('id="climate">')[1].split('</select>')[0].matchAll(/<option\b[^>]*>([^<]+)</g)].map(m=>m[1])
+const names=vm.runInThisContext('(()=>{'+read('hud.js')+'\nreturn weatherNames})()')
 assert.equal(names.length,climates.length)
 const cases=climates.map((v,i)=>({name:names[i],wind:v[3],rain:v[2],gain:waveForcing(v[3],v[2])}))
 const calm=cases[6],windy=cases[1],squall=cases[3]

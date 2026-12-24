@@ -3,14 +3,20 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
 const read=name=>fs.readFileSync(__dirname+'/../'+name,'utf8')
 const engine=read('engine.js')
 const shoreJets=new Function(engine.slice(engine.indexOf('function shoreJets('),engine.indexOf('async function boot('))+'; return shoreJets')()
-const {w,sites,snapshot,advanceTo,PROFILE,NZ}=new Function(read('solver.js')+';return {w,sites,snapshot,advanceTo,PROFILE,NZ}')()
+const {w,sites,snapshot,advanceTo,PROFILE,NZ,restColumn}=new Function(read('solver.js')+';return {w,sites,snapshot,advanceTo,PROFILE,NZ,restColumn}')()
 const data=new Float32Array(PROFILE*(NZ+1)*8)
 function checkBend(){
  const stream=shoreJets()
+ const pool=new Float32Array(data.length)
+ for(let i=0;i<pool.length;i+=8){
+   pool[i]=(Math.floor(i/8/PROFILE)-20)*.60
+   pool[i+2]=-4.8+.04*restColumn[i/8%PROFILE]
+   pool[i+4]=.1
+ }
  const active=new Float32Array(sites.length)
  // A line at elevation 0.32 m on the curved beach, away from rocks.
  for(let row=2;row<38;row++)active.set([1.55,.32,2,1,.12,0],row*24)
- for(let t=1;t<=40;t++)stream.emit({tick:t,sites:active})
+ for(let t=1;t<=40;t++)stream.emit({tick:t,buffer:pool.buffer,sites:active})
  let worst=0
  assert(stream.count>150)
  for(let i=0;i<stream.count*8;i+=8){
@@ -20,7 +26,8 @@ function checkBend(){
  assert(worst<1e-6)
  const activeCount=stream.count
  const empty=new Float32Array(active.length)
- for(let t=41;t<=170;t++)stream.emit({tick:t,sites:empty})
+ // Allow the last parent to land and its children to exhaust their lifetime.
+ for(let t=41;t<=280;t++)stream.emit({tick:t,buffer:pool.buffer,sites:empty})
  assert.equal(stream.count,0)
  return {jets:activeCount,maxBendError_m:worst,afterDrain:stream.count}
 }
@@ -31,7 +38,7 @@ let peak=0,sitePeak=0
 const frames=[]
 for(let tick=320;tick<=1120;tick+=5){
  advanceTo(tick);snapshot(data)
- const sample={tick,sites:sites.slice()}
+ const sample={tick,sites:sites.slice(),buffer:data.buffer.slice(0)}
  stream.emit(sample);batch.emit(sample)
  assert.equal(stream.count,batch.count)
  assert.deepEqual(stream.data,batch.data)

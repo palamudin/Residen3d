@@ -12,13 +12,8 @@ function makeShoreSampler(waveBytes,looseBytes,raftBytes){
  const {round,abs,floor}=Math
  const blend=(x,y,t)=>x+t*(y-x)
  let slot=0
- function sameChart(x,y){
-   // The roller inserts 224 extra intervals around an active pair of lips.
-   // When that chart appears/disappears an index can move several metres.
-   // Never morph such unrelated samples through one another.
-   for(let i=2;i<cells;i+=8)if(abs(x[i]-y[i])>.5)return false
-   return true
- }
+ // Each index now belongs to a permanent rest interval. A moving
+ // displacing lip no longer suspends interpolation on unrelated lanes.
  function surface(out,x,y,t){
    for(let i=0;i<cells;i+=8){
      out[i+1]=blend(x[i+1],y[i+1],t)
@@ -67,10 +62,8 @@ function makeShoreSampler(waveBytes,looseBytes,raftBytes){
    const sites=src.sites.slice()
    if(t>0&&t<1){
      const x=new Float32Array(a.buffer),y=new Float32Array(b.buffer)
-     if(sameChart(x,y)){
-       surface(out,x,y,t)
-       contacts(sites,a.sites,b.sites,t)
-     }
+     surface(out,x,y,t)
+     contacts(sites,a.sites,b.sites,t)
      for(let i=waveBytes;i<stonesAt;i++)dst[i]=round(blend(u[i],v[i],t))
      if(floor(a.tick/5)!==floor(b.tick/5)){
        // Position and continuous roll angle vary. Preserve stone shape and seed.

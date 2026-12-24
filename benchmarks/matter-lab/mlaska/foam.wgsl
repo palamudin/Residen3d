@@ -83,13 +83,13 @@ fn filmSample(id:u32,pos:vec2f,px:f32,wet:f32,stock:f32,fresh:f32)->FilmSample{
  let weak=mlNoise(st*13.4+9.7);
  let strand=abs(lace-.51+.095*(pool-.5)+.068*tear);
  let threads=abs(tissue-.50+.18*(weak-.5));
- let islands=.47*(pool-.50)+.28*(clump-.5)+.13*(mottling-.5)+.068*squeeze;
+ let islands=.64*(pool-.50)+.34*(clump-.5)+.13*(mottling-.5)+.068*squeeze;
  let rank=.51*strand/(strand+.066)+.26*threads/(threads+.068);
  let neck=tear*smoothstep(.17,.75,weak+.27*(tissue-.5));
  let cover=stock+islands+.054*churn+.055*cohesion-.065*damage*(1.-wetness);
- let sheet=cover-.155-rank-.12*neck;
- let thread=cover-.227-.64*strand-1.76*threads-.29*neck;
- let cable=cover-.195-2.64*strand-.18*threads-.38*neck;
+ let sheet=cover-.203-rank-.12*neck;
+ let thread=cover-.268-.94*strand-2.1*threads-.29*neck;
+ let cable=cover-.224-2.85*strand-.20*threads-.38*neck;
  let reserve=max(sheet,max(thread,cable));
  let density=.57+.25*pool+.28*(mottling-.5)+.11*wetness+.127*clump+.12*flank.y;
  // Use Matter Lab's round wet caps and adjoining drained borders only
@@ -114,13 +114,15 @@ fn filmSample(id:u32,pos:vec2f,px:f32,wet:f32,stock:f32,fresh:f32)->FilmSample{
 // No opacity stacking, per-node edges, winning ID or two-chart handover.
 fn raftSurface(pos:vec2f,uv:vec2f,px:f32,wet:f32,drained:f32,eye:vec3f)->vec4f{
  if(wet+drained<.004){return vec4f(0.);}
- let mean=sat(wet*.92+drained*.183);
+ let mean=sat(wet*.48+drained*.195);
  let far=vec4f(mean,.94,0.,.183*drained);
  if(px>=.056){return far;}
  let tile=vec2i(floor((pos+vec2f(12.,7.))*4.));
  if(any(tile<vec2i(0))||any(tile>=vec2i(96,56))){return vec4f(0.);}
  let fresh=smoothstep(.028,.73,wet);
- let stock=sat(.604*drained+wet*(.73-.338*fresh)+.096*fresh);
+ // The two populations share one optical area. Uncorrelated patches
+ // overlap less and less as the gas inventory saturates.
+ let stock=sat(.53*drained+(.79-.53*drained)*wet+.018*fresh);
  let start=2u*u32(tile.y*96+tile.x);
  var support=0.;
  var sum=0.;
@@ -172,7 +174,7 @@ fn raftSurface(pos:vec2f,uv:vec2f,px:f32,wet:f32,drained:f32,eye:vec3f)->vec4f{
  let size=px*222.;
  var shell=0.;
  var milk=field.y;
- var alpha=mask*(.87+.11*fresh);
+ var alpha=mask*(.73+.22*fresh);
  if(size<.81 && mask>.002){
    let rim=1.-smoothstep(.016,.082+.41*size,abs(bubble.x));
    let cap=smoothstep(-.03-.48*size,.041+.43*size,bubble.x);

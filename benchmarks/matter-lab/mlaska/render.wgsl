@@ -7,6 +7,15 @@ struct View{vp:mat4x4f,eye:vec4f,right:vec4f,up:vec4f,fwd:vec4f,opt:vec4f,sun:ve
 @group(0) @binding(9) var wetSand:texture_2d<f32>;
 @group(0) @binding(34) var rootBed:texture_2d<f32>;
 @group(0) @binding(25) var pebbleRelief:texture_2d<f32>;
+// First channel retains a damp footprint after the water has left.
+// Green suppresses the independent wet-rock glaze under the swash.
+fn shoreDamp(p:vec3f)->vec2f{
+ let u=p.z+.008*sq(p.x);
+ let uv=vec2f((u+4.82)/11.52,fract((p.x+12.3)/24.));
+ let fade=(1.-smoothstep(12.25,16.2,abs(p.x)))*(1.-smoothstep(4.8,6.,u))*smoothstep(-4.8,-3.84,u);
+ let wet=textureSampleLevel(wetSand,clampSam,uv,0.).rg;
+ return vec2f(wet.x,smoothstep(.065,.86,wet.y))*fade;
+}
 fn gravelHeight(xz:vec2f)->f32{
  let uv=vec2f(xz.x/32.+.5,(xz.y+.008*xz.x*xz.x+3.)*.125);
  return .046789*textureSampleLevel(pebbleRelief,clampSam,uv,0.).r;
@@ -293,7 +302,7 @@ fn surface(in:V,substrate:bool)->Solid{
  var depth=in.clip.z;
  var dst=length(C.eye.xyz-p);
  let L=C.sun.xyz;
- var moisture=C.met.w;
+ var moisture=C.met.w;var covered=0.;
  var rough=.77;
  var f0=vec3f(.035);
  var transmission=vec3f(0.);
@@ -345,7 +354,9 @@ fn surface(in:V,substrate:bool)->Solid{
   depth=sat(clip.z/clip.w);
   dst=length(C.eye.xyz-p);
   let washPoint=vec2f((p.z+.008*p.x*p.x+4.82)/11.52,(p.x+12.3)/24.);
-  let lastWash=textureSampleLevel(wetSand,clampSam,washPoint,0.).r*(1.-smoothstep(9.,12.,abs(p.x)))*(1.-smoothstep(4.8,6.,p.z));
+  let dampMap=shoreDamp(p);
+  let lastWash=dampMap.x;
+  covered=dampMap.y;
   let wet=max(lastWash,1.-smoothstep(.04,.47,p.y+.092*(micro.r-.5)));
   moisture=max(moisture,wet);
   let sand=mix(vec3f(.71,.60,.45),vec3f(.864,.82,.721),g.r)*(.86+.25*micro.r+.33*(grain.z-.5)+.35*(grain.a-.5));
@@ -486,7 +497,9 @@ fn surface(in:V,substrate:bool)->Solid{
    n=normalize(n+.18*(crystal.rgb-.5)+vec3f(1.,.2,-1.)*(micro.a-.5)*.073);
    col*=.78+.22*smoothstep(-.03,.35,p.y);
    amb=.59+.41*sat(n.y);rough=.58;
-   moisture=max(moisture,1.-smoothstep(.06,.52,p.y));
+   let wash=shoreDamp(p);
+   moisture=max(moisture,max(wash.x,1.-smoothstep(.06,.52,p.y)));
+   covered=wash.y;
  }else if(d>5.5){
   let uvRock=vec2f(p.x-.39*p.y+.23*p.z,p.y+.3*p.z);
   let veins=textureSampleLevel(tiles,sm,uvRock*.005,0,lod-7.77);
@@ -565,7 +578,7 @@ fn surface(in:V,substrate:bool)->Solid{
  let wet=sat(moisture*(.6+.4*n.y)+.16*(g.y-.5));
  let nr=rainNormal(p.xz);
  n=safeN(n+vec3f(nr.x,0.,nr.y)*.057*wet);
- rough=mix(rough,.158,wet*.89);
+ rough=mix(rough,.158,wet*.89*(1.-covered));
  if(p.y<-.16){rough=max(rough,.56);f0*=.124;}
  let albedo=col*col*(1.-.24*wet);
  let diffuse=sat(dot(n,L));
@@ -575,7 +588,7 @@ fn surface(in:V,substrate:bool)->Solid{
  let dirLight=C.beam.rgb*light;
  let glint=min(vec3f(9.),ggx(n,view,rough,f0));
  var lit=albedo*(skyFill+bounce+dirLight*(diffuse+transmission))+dirLight*glint;
- let coat=sat(wet*wet+select(0.,.92,rough<.21)+select(0.,.54,abs(d-1.2)<.04));
+ let coat=(1.-covered)*sat(wet*wet+select(0.,.92,rough<.21)+select(0.,.54,abs(d-1.2)<.04));
  let fres=.024+.976*pow(1.-sat(dot(n,view)),5.);
  let reflected=reflect(-view,n);
  var glossy=environment(reflected);

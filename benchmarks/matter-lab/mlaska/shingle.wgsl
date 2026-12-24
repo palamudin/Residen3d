@@ -42,18 +42,17 @@ fn yawG(p:vec3f,cs:vec2f)->vec3f{return vec3f(p.x*cs.x+p.z*cs.y,p.y,p.z*cs.x-p.x
  if(seed>.939){albedo=vec3f(.613,.448,.332)*(.58+shade*.51);}
  let line=1.-smoothstep(.021,.094,abs(m.y+.31*m.x-.22*m.z+.28*(pores.g-.5)+2.*seed-1.));
  albedo=mix(albedo,vec3f(.881,.861,.82),line*(.15+.50*pores.r));
- let wetUV=vec2f((p.z+.008*p.x*p.x+4.82)/11.52,(p.x+12.3)/24.);
- let wash=textureSampleLevel(wetSand,clampSam,wetUV,0.).r*(1.-smoothstep(9.,12.,abs(p.x)));
- let wet=max(C.met.w,max(wash,1.-smoothstep(.012,.34,p.y)));
+ let damp=shoreDamp(p);
+ let wet=max(C.met.w,max(damp.x,1.-smoothstep(.012,.34,p.y)));
  let light=lightAt(anchor+vec3f(0.,r*.84,0.));
  let sun=C.beam.rgb*light;let diff=dot(C.sun.xyz,n);
  let contact=.31+.69*smoothstep(-.07,.71,m.y+.25*pores.g);
  let grain=(.779+.31*pores.a+.137*pores.b)*(1.-.319*wet);
  let sss=vec3f(1.,.77,.48)*.116*shade*sat(-dot(ray,-C.sun.xyz))*sat(.9-diff);
  let bounce=C.fill.rgb*(.71+.21*n.y)+vec3f(.128,.108,.078)*C.beam.rgb*(1.-.69*n.y)*light;
- let glint=ggx(n,-ray,mix(.64,.177,wet),vec3f(.031));
+ let glint=ggx(n,-ray,mix(.64,.177,wet*(1.-damp.y)),vec3f(.031));
  var lit=albedo*albedo*grain*contact*(bounce+sun*(sat(diff)+sss))+sun*min(vec3f(2.4),glint);
- lit+=C.fill.rgb*wet*(.018+.34*pow(1.-sat(-dot(ray,n)),4.));
+ lit+=C.fill.rgb*wet*(1.-damp.y)*(.018+.34*pow(1.-sat(-dot(ray,n)),4.));
  let clip=C.vp*vec4f(p,1.);
  return Solid(vec4f(lit,dst),sat(clip.z/clip.w));
 }
