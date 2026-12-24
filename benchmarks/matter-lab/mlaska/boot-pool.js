@@ -22,7 +22,7 @@ async function prepareMlaska(assets,spawn,sendBed,cores=navigator.hardwareConcur
  function load(name){
    let asset=assets[name]
    if(typeof asset!=='string'){
-     if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-17.html works directly.')
+     if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-18.html works directly.')
      // Blob workers have no document base URL.
      asset={src:new URL(asset.src,location.href).href}
    }

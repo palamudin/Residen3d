@@ -1,3 +1,36 @@
+// The incident chart comes from the same worker publication as the
+// folded shore. Column 4 is the incoming characteristic at u = -4.8.
+// Follow each crest offshore with the integral of 1/c over the sloping
+// bay. A signed extension into the shallow grid avoids a stationary seam.
+@group(0) @binding(41) var<storage,read> incomingHeight:array<f32>;
+fn incidentRow(n:u32,i:u32,f:f32)->f32{
+ let o=40u*n;
+ return mix(incomingHeight[o+i],incomingHeight[o+(i+1u)%40u],f);
+}
+fn baySwell(q:vec2f,h:f32)->f32{
+ let x=abs(q.x);
+ let s=-4.8-q.y-.008*min(262.44,x*x);
+ if(s<= -.96||s>=38.||x>=26.||h<.01){return 0.;}
+ let wide=smoothstep(0.,21.,s);
+ let share=(1.-smoothstep(12.25+3.8*wide,16.2+9.8*wide,x))*(1.-smoothstep(22.,38.,s));
+ if(share<.0001){return 0.;}
+ let depth=.38+.085*max(0.,s);
+ // Effective depth includes the upper portion of the moving column.
+ let travel=2.*s/(sqrt(9.81*.61)+sqrt(9.81*(depth+.23)));
+ let delay=clamp(4.+10.*travel,1.,101.999);
+ let n=u32(delay);
+ let row=q.x/.60+60.;
+ let j=u32(row)%40u;
+ let f=fract(row);
+ let a=incidentRow(n-1u,j,f);
+ let b=incidentRow(n,j,f);
+ let c=incidentRow(n+1u,j,f);
+ let d=incidentRow(n+2u,j,f);
+ let u=fract(delay);
+ let wave=b+.5*u*(c-a+u*(2.*a-5.*b+4.*c-d+u*(3.*(b-c)+d-a)));
+ let green=sqrt(sqrt(.38/depth));
+ return max(-.72*h,wave*share*green*smoothstep(.025,.26,h));
+}
 // Material coordinates q follow the orbit. Keep the same long and short
 // packet phases in geometry, the compression atlas and the optical normal.
 // Components: height, displacement XZ, minus spectral divergence.

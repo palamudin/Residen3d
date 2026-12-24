@@ -1,7 +1,7 @@
 // Keep up to four 25 ms intervals of *solved* water in hand. One display
 // time for the whole draw, no extrapolation of breaking fronts or per-pass clocks.
 // Worker replies never change the picture while paused or accumulating a still.
-function makeFrameClock(send,recycle,start=550){
+function makeFrameClock(send,recycle,start=10){
  const packets=[]
  let pending=false,tick=start,speed=1
  function fill(){

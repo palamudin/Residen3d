@@ -17,6 +17,7 @@ function makeShoreSampler(waveBytes,looseBytes,raftBytes){
  // A solved future packet must never announce a strike early. A
  // secondary lip has its own onset. Only delay the new source, so
  // geometry and the scattered residue of earlier waves keep moving.
+ const waves=[new Float32Array(40*104),new Float32Array(40*104)]
  const begun=new Float32Array(80)
  function surface(out,x,y,t){
    const row=513*8
@@ -91,7 +92,12 @@ function makeShoreSampler(waveBytes,looseBytes,raftBytes){
        for(let i=siltAt;i<bytes;i++)dst[i]=round(blend(u[i],v[i],t))
      }
    }
-   return {...src,buffer:dst.buffer,sites,tick,...(b.onset&&{onset:b.onset}),
+   let swell=src.swell
+   if(t>0&&t<1&&a.swell&&b.swell){
+     swell=waves[slot]
+     for(let i=0;i<swell.length;i++)swell[i]=blend(a.swell[i],b.swell[i],t)
+   }
+   return {...src,buffer:dst.buffer,sites,tick,...(swell&&{swell}),...(b.onset&&{onset:b.onset}),
            surge:blend(a.surge,b.surge,t),stones:blend(a.stones,b.stones,t)}
  }
 }

@@ -117,7 +117,8 @@ function build(H,d,L,U){
 }
 const B=new Float64Array(448)
 // SI units, x increases up the beach, z runs along the shore.
-// Inlet r+ is set using the actual, post-rollover v06 surface at x = 5.2 H.
+// The standalone flume uses its v06 gate. The cove takes its incoming
+// characteristic directly from the propagating bay swell.
 // Preserve the characteristic r- leaving the patch through that gate.
 const DX=.04,DZ=.375,NX=288,NZ=40,G=9.81,GATE=-4.8,DT=1/200,DEEP=.38,HEIGHT=.33,TG=Math.sqrt(HEIGHT/G),START=1.22,OFFSET=5.2
 const baseOptions={slope:.125,gap:5.35,power:.88,first:1,friction:.010,oblique:1,hold:.50,brake:1,
@@ -140,25 +141,62 @@ const forcing=(()=>{
     return samples[j]+(k-j)*(samples[j+1]-samples[j])
   }
 })()
-// The flume test injects a single positive bore. For a train in a cove,
-// compress the long shoulder and let the water behind each crest fall.
-// Tabulate once in incident time. Negative elevation is a rarefaction,
-// not a sign change in the direction of the incoming characteristic.
-const incident=(()=>{
- const hz=200,gate=new Float32Array(hz*6+1)
- for(let i=0;i<gate.length;i++){
-   const t=i/hz-1
-   const phase=t+1.34*Math.max(0,t-.81)
-   const a=Math.min(1,Math.max(0,(t-.96)/3.19))
-   gate[i]=1.12*forcing(phase)-.078*Math.sin(Math.PI*a)**2
+// The bay and R+ at the surf boundary read one directional swell.
+// The carrier and two oblique sidebands interfere continuously. Bound
+// harmonics steepen its front and flatten the trough without replaying
+// a post-break profile. t is phase time at the 38 cm contour in seconds.
+function incoming(t,j,opt,direction,index){
+ const {PI,cos,sin,hypot}=Math
+ const a=(j-NZ*.5)*(2*PI/NZ),l=opt.oblique
+ const elapsed=t-2.04,turn=l*(.19*sin(a)+.065*sin(2*a-.7))
+ const p=elapsed*2*PI/opt.gap-turn
+ const q=elapsed*2*PI/4.04-l*a+.45
+ const r=elapsed*2*PI/5.43+l*a-.55
+ const c=cos(p)+.122*cos(q)+.089*cos(r)
+ const s=sin(p)+.122*sin(q)+.089*sin(r)
+ // Direction is -d(angle)/dz divided by d(angle)/dt, including the
+ // sidebands. Cache along with elevation so the inlet momentum turns
+ // as the actual wave veers across the mouth.
+ const amp=hypot(c,s),x=c/amp,y=s/amp
+ if(direction){
+   const main=x*cos(p)+y*sin(p),left=.122*(x*cos(q)+y*sin(q)),right=.089*(x*cos(r)+y*sin(r))
+   const dz=l*(main*(.19*cos(a)+.13*cos(2*a-.7))+left-right)/(DZ*NZ)
+   const dt=main/opt.gap+left/4.04+right/5.43
+   direction[index]=Math.sqrt(G*DEEP)*dz/dt
  }
- return t=>{
-   const v=(t+1)*hz
-   if(v<0||v>=gate.length-1)return 0
-   const i=v|0
-   return gate[i]+(v-i)*(gate[i+1]-gate[i])
+ const c2=2*x*x-1,c3=2*x*c2-x,c4=2*x*c3-c2,c5=2*x*c4-c3
+ const crest=x+.57*c2+.32*c3+.15*c4+.052*c5+.32*y*(1-x)
+ // Soft start in the solver. The first crest is already offshore at t=0.
+ const ramp=Math.max(0,Math.min(1,t/1.1))
+ return .113*(.36+.64*amp)*crest*(ramp*ramp*(3-2*ramp))
+}
+// Cache 10 Hz knots in absolute phase time. Cubic readout at each
+// substep and publication. A ring rebuild on seek is deterministic.
+function swellChart(opt){
+ const ring=new Float32Array(NZ*128),stamp=new Float64Array(128).fill(-Infinity)
+ const field=new Float32Array(NZ*104),dir=new Float32Array(ring.length)
+ function slot(n){
+   const side=n&127,offset=side*NZ
+   if(stamp[side]!==n){
+     for(let j=0;j<NZ;j++)ring[offset+j]=incoming(n*.1,j,opt,dir,offset+j)
+     stamp[side]=n
+   }
+   return offset
  }
-})()
+ function read(t,j,data=ring){
+   const x=t*10,i=Math.floor(x),d=x-i
+   const a=data[slot(i-1)+j],b=data[slot(i)+j],c=data[slot(i+1)+j],e=data[slot(i+2)+j]
+   return b+.5*d*((c-a)+d*((2*a-5*b+4*c-e)+d*(3*(b-c)+e-a)))
+ }
+ function publish(t){
+   // Columns from -0.4 to 9.9 s of propagation offshore of the inlet.
+   // The displayed phases travel with the same interpolated clock as h,q.
+   for(let k=0;k<104;k++)for(let j=0;j<NZ;j++)
+     field[k*NZ+j]=opt.first*read(t+.1*(k-4),j)
+   return field
+ }
+ return {read,publish,turn:(t,j)=>read(t,j,dir)}
+}
 function lateral(z,o){
  const a=2*Math.PI*z/(DZ*NZ)
  return [o*(.207*Math.sin(a)+.081*Math.sin(2*a)+.033*Math.sin(4*a)), 1+o*(.115*Math.sin(2*a)-.052*Math.sin(3*a)+.036*Math.sin(6*a))]
@@ -201,7 +239,7 @@ function rockContacts(stride){
 }
 function shore(options={}){
  const opt={...baseOptions,permeability:0,...options}
- const pulse=opt.cove?incident:forcing
+ const swell=opt.cove?swellChart(opt):null
  const {max,min,sqrt,abs,cos,sin}=Math
  const stride=NX+2,count=stride*NZ,vec=()=>new Float64Array(count)
  const h=vec(),bed=vec(),q=vec(),s=vec(),u=vec(),v=vec(),wet=vec(),dye=vec(),f=vec()
@@ -296,8 +334,8 @@ function shore(options={}){
  }
  function advance(t,remaining){
    let lambda=0
-   const pair=pairAt(t,opt)
-   const tail=opt.train&&pair.start>START&&t-pair.start<1.4?pairAt(pair.start-2*opt.gap,opt):null
+   const pair=swell?null:pairAt(t,opt)
+   const tail=!swell&&opt.train&&pair.start>START&&t-pair.start<1.4?pairAt(pair.start-2*opt.gap,opt):null
    if(foam)foam.reset()
    dh.fill(0);dq.fill(0);ds.fill(0);dd.fill(0)
    for(let j=0;j<NZ;j++){
@@ -308,13 +346,18 @@ function shore(options={}){
        lambda=max(lambda,(abs(vel)+c)*dxx+(abs(side)+c)*dzz)
        u[i]=vel;v[i]=side;f[i]=dye[i]/h[i]
      }
-     let t0=t-pair.start-delay[j],t1=t-pair.start-pair.gap+delay[j]*.72
-     const e0=pair.first*scale[j]*pulse(t0)
-     let e1=pair.power*(2-scale[j])*pulse(t1)
-     if(tail)e1+=tail.power*(2-scale[j])*pulse(t-tail.start-tail.gap+delay[j]*.72)
+     let e0=0,e1=0
+     if(swell)e0=opt.first*swell.read(t,j)
+     else{
+       const t0=t-pair.start-delay[j],t1=t-pair.start-pair.gap+delay[j]*.72
+       e0=pair.first*scale[j]*forcing(t0)
+       e1=pair.power*(2-scale[j])*forcing(t1)
+       if(tail)e1+=tail.power*(2-scale[j])*forcing(t-tail.start-tail.gap+delay[j]*.72)
+     }
      const rp=4*sqrt(G*max(.12,DEEP+e0+e1))-2*c0,rm=u[a+1]-2*sqrt(G*h[a+1])
      u[a]=.5*(rp+rm);h[a]=(rp-rm)**2/(16*G)
-     v[a]=u[a]>0?turn[j]*u[a]*(max(0,e0)-.72*max(0,e1))/max(.0001,max(0,e0)+max(0,e1)):v[a+1]
+     const tangent=swell?swell.turn(t,j):turn[j]*(max(0,e0)-.72*max(0,e1))/max(.0001,max(0,e0)+max(0,e1))
+     v[a]=u[a]>0?tangent*u[a]:v[a+1]
      if(foam)foam.inject(a,u[a])
      f[a]=u[a]>0?0:f[a+1]
      lambda=max(lambda,(abs(u[a])+sqrt(G*h[a]))*dxx+(abs(v[a])+sqrt(G*h[a]))*dzz)
@@ -388,7 +431,7 @@ function shore(options={}){
    }
    return out
  }
- return {foam,loads,step,save,load,pack,volume,opt,h,q,s,dye,bed,wet,stride,get tick(){return ticks},get t(){return ticks*DT},
+ return {foam,swell,loads,step,save,load,pack,volume,opt,h,q,s,dye,bed,wet,stride,get tick(){return ticks},get t(){return ticks*DT},
   budget:()=>({initial,net,infiltrated,residual:volume()-initial-net+infiltrated,clamped,largest,nsub,reaction,work})}
 }
 // Matter Lab Water 04, reduced to depth-integrated columns. All four
@@ -471,7 +514,7 @@ function makeFroth(h,bed,q,stride,opt){
  }
  function fields(ticks){
    const age=ticks*DT,seq=(ticks/2)|0
-   const pair=pairAt(age,opt),dt=histDt
+   const pair=opt.cove?null:pairAt(age,opt),dt=histDt
    const pop=Math.LN2*dt/max(.01,opt.halfLife),dryLife=exp(-pop),wetLife=exp(-.30*pop)
    const line=seq%HIST*FW*4
    for(let j=0;j<NZ;j++){
@@ -519,6 +562,7 @@ function makeFroth(h,bed,q,stride,opt){
     }
     const idx=line+j*4
     fronts[idx]=xf;fronts[idx+1]=yf;fronts[idx+2]=amp;fronts[idx+3]=vel
+    if(opt.cove)continue
     // Offshore head. Only use the outer seam after physical lip contact.
     const [phase,gain]=lateral(z,opt.oblique),second=age>pair.start+pair.gap-1.16
     const r=(age-pair.start-(second?pair.gap-.72*phase:phase))/TG
@@ -602,14 +646,14 @@ function makeFroth(h,bed,q,stride,opt){
        // A weak, non-overturning wave may first strike the gravel.
        // While a resolved lip is falling it owns the onset, even if
        // the flat depth grid has already started to run up the beach.
-       const direct=!n&&lane.t1<0&&lane.t0<0&&push>.035&&v>.28&&
+       const direct=!opt.cove&&!n&&lane.t1<0&&lane.t0<0&&push>.035&&v>.28&&
             Math.abs(lane.x-u)<.38&&lane.x>-.34&&t-lane.last<.08
        const fresh=contact>=0&&Math.round(contact/DT)===tick&&lip>.001
        if(fresh||direct&&onset[id]<0)onset[id]=tick
        if((contact<0&&!direct)||(n&&lip<.001)||(!n&&t-lane.last>.42&&push<.001))onset[id]=-1
        const live=onset[id]>=0
        const toeWork=!n&&live?push:0
-       const bore=!n&&live&&Math.abs(fronts[r]-lane.x)<.44?fronts[r+2]:0
+       const bore=!n&&live&&Math.abs(fronts[r]-lane.x)<.44?fronts[r+2]*smooth(.045,.22,(tick-onset[id])*DT):0
        const crash=live?lip*smooth(.027,.105,H):0
        const drive=min(1,max(crash,toeWork,.74*bore))
        let gas=roller[id]
@@ -617,7 +661,10 @@ function makeFroth(h,bed,q,stride,opt){
        const speed=min(3.6,max(crash*sqrt(G*H),toeWork*v,bore*max(0,fronts[r+3])))
        // Anchor deposition in the incoming column, never in a separate
        // outgoing puddle at the leading edge of the displaced profile.
-       const boreX=lip>.01?root+.38*H:lane.x
+       const elapsed=live?(tick-onset[id])*DT:0
+       const returnTime=.14+.27*H
+       const reachBack=smooth(0,returnTime,elapsed)
+       const boreX=lip>.01?root+(1.4-1.02*reachBack)*H:lane.x
        const follow=toeWork*smooth(.08,.55,1-lip)*(1-smooth(.28,.65,Math.abs(boreX-u)))
        const pos=boreX+follow*(u-.055-boreX)
        if(drive>.0001)origin[id]=pos
@@ -633,7 +680,7 @@ function makeFroth(h,bed,q,stride,opt){
        // The fast part turns with the bore. Slower bubbles pass over
        // its shoulder into the signed current. Limit the throw by both
        // the available time since impact and the measured roller width.
-       const radius=min(10,max(3,Math.ceil(reach/DX)))
+       const radius=min(10,max(1,Math.ceil(min(reach,.025+elapsed*speed)/DX)))
        const travel=live?max(0,(tick-onset[id])*DT)*max(.55,speed):0
        const shoulder=min(1.65*reach,travel)
        const wake=spill*(.25+.21*crash)*smooth(.03,.24,shoulder)
@@ -674,7 +721,7 @@ function makeRoll(w){
  const gain=opt.conflict??1, scale=opt.shoaling??1
  const lanes=Array.from({length:NZ},()=>({x:-4.5,b:0,v:2,last:-1,t0:-1,t1:-1,
   H:0,S:0,cs:0,cm:0,drive:0,ratio:0,ret:0,qret:0,xb:0,xs:0,gap:0,run:0,crest:0,peak:0,
-  bias:0,debt0:0,debt1:0,entry0:0,entry1:0,resist:0,leadLag:0,mainLag:0,contact0:-1,contact1:-1}))
+  bias:0,debt0:0,debt1:0,entry0:0,entry1:0,resist:0,leadLag:0,mainLag:0,opening:0,contact0:-1,contact1:-1}))
  // Integrate a smooth reduction of phase velocity early in the rise.
  // The two ramps have equal duration. Integrated lost time is exactly lag.
  // Even at maximum lag the phase velocity is positive. During the final
@@ -721,7 +768,7 @@ function makeRoll(w){
    if(t-a.last>.45||x<a.x-.85){
     a.t0=a.t1=-1;a.drive=a.ratio=a.gap=a.run=a.peak=0;a.v=2;a.x=x
     a.bias=a.debt0=a.debt1=0
-    a.resist=a.leadLag=a.mainLag=0;a.contact0=a.contact1=-1
+    a.resist=a.leadLag=a.mainLag=a.opening=0;a.contact0=a.contact1=-1
    }
    const prevX=a.x
    a.last=t;a.x=x;a.run+=dt
@@ -743,7 +790,10 @@ function makeRoll(w){
    const collision=.5*hi*hr/max(.0001,hi+hr)*(vi+vr)**2
     *sw((vi-.064)/.22)*sw((vr-.075)/.27)*sw(jump/.113)
    a.drive+=.19*(collision-a.drive)
-   a.ratio+=.18*(level/rest-a.ratio)
+   // Measure the rise above the actual trough as well as still water.
+   // The second breaker often meets a depressed, rapidly draining bed.
+   const relief=opt.cove?max(level,.78*jump):level
+   a.ratio+=.18*(relief/rest-a.ratio)
    a.ret=depth*DX;a.qret=flux/11;a.crest=jump
    // Relative discharge ahead of this lane, filtered over ~50 ms.
    // A thin film or still water carries very little opposition. Sample it
@@ -751,9 +801,10 @@ function makeRoll(w){
    const back=a.qret/(a.qret+hi*vi+.010)
    const opposition=sat(1.58*back)*sw(vr/.32)*sw(hr/.06)
    a.resist+=.18*(opposition-a.resist)
-   // Independent release thresholds. A calm beach never arms the
-   // precursor. At most one of each fold per passage through this lane.
-   if(a.t0<0&&a.t1<0&&a.run>.12&&a.drive*gain>.079&&hr>.006&&E>.24&&a.ratio<1.38){
+   // The counterflow flume can split into two folds. In the cove
+   // the return instead loads and slows one connected overturn. A
+   // secondary shoulder cannot spawn gas ahead of the falling lip.
+   if(!opt.cove&&a.t0<0&&a.t1<0&&a.run>.12&&a.drive*gain>.079&&hr>.006&&E>.24&&a.ratio<1.38){
     a.t0=t;a.xs=x;a.peak=a.drive
     a.entry0=a.v;a.leadLag=opt.hold*a.resist
     a.S=min(.14,max(.057,.033+.58*a.drive+.065*min(.55,hr)))
@@ -762,7 +813,7 @@ function makeRoll(w){
    if(a.t1<0&&a.run>.12&&a.ratio*scale>.86&&jump>.039&&E>.27&&bed[o]<.009){
     a.t1=t;a.xb=x
     a.entry1=a.v;a.mainLag=.68*opt.hold*a.resist
-    a.H=min(.344,max(.095,1.12*jump+.035+.43*a.drive))
+    a.H=opt.cove?min(.326+.14*sw((opt.first-.92)/.48),max(.095,.91*jump+.034+.19*a.drive)):min(.344,max(.095,1.12*jump+.035+.43*a.drive))
     a.cm=sqrt(a.H/G)*(.95+.12*sat(vi))
     large++
    }
@@ -779,7 +830,19 @@ function makeRoll(w){
    const ts=a.t0>=0?age/a.cs-3.20:-12
    const tm=a.t1>=0?elapsed(e1,3.52*a.cm,a.mainLag)/a.cm-3.52:-12
    if(ts>=0&&a.contact0<0)a.contact0=t
-   if(tm>=0&&a.contact1<0)a.contact1=t
+   // An airborne lip keeps its captured head even as the column
+   // below drains. Its tip and receiving sheet meet at section 120.
+   // Require a descending tip through closure, with a full-strength
+   // landing, rather than starting air from pressure or a leading toe.
+   if(a.t1>=0&&a.contact1<0){
+    // Two points in the same material curve. The underside and
+    // receiving sheet meet on the descending branch of the tip.
+    if(opt.cove){
+      const opening=lipOpening(tm,a.H)
+      if(a.opening>0&&opening<=0&&old[m+3]>.98&&tm>=0)a.contact1=t
+      a.opening=opening
+    }else if(tm>=0)a.contact1=t
+   }
    if(a.t0>=0){
     // Separation is integrated relative to the moving bore. Propagation
     // of the first wash slows, and the crest behind it catches up.
@@ -794,7 +857,8 @@ function makeRoll(w){
    const env=(p,end)=>sw((p+3.48)/1.72)*(1-sw((p-1.20)/(end-1.20)))
    const mainH=a.H>0?a.H:.15,S=a.S>0?a.S:.07
    const rel=sw((a.gap-.065)/(.26+.66*mainH))
-   let swell=env(tm,5.63)*sw((hi-.046)/.125)
+   const support=sw((hi-.046)/.125)
+   let swell=env(tm,5.63)*(opt.cove?blend(1,support,sw((tm-.06)/1.63)):support)
    let smallWeight=env(ts,9.1)*rel
    if(a.t1>=0)smallWeight*=1-sw((tm-.92)/2.25)
    now[m]=x-.31*mainH;now[m+1]=mainH;now[m+2]=tm;now[m+3]=swell
@@ -804,6 +868,15 @@ function makeRoll(w){
  }
  const data=new Float32Array(NZ*8),shelter=new Float32Array(NZ)
  const table=breaker.A
+ function lipOpening(p,H){
+   // In the last part of the fall both knots have full support.
+   // At closure they have the same horizontal coordinate and use
+   // the same bed-clamped receiver. Negative gaps are not reopened.
+   const frame=Math.min(120,Math.max(0,(p+6)*20))
+   const k=Math.floor(frame),f=frame-k
+   const gap=i=>table[i*896+431]-table[i*896+641]
+   return H*blend(gap(k),gap(k+1),f)
+ }
  // The very same non-dimensional folded section used offshore. The top,
  // underside and receiving face have separate material intervals. After
  // contact close the cavity onto the advancing toe without reversing it.
@@ -873,7 +946,10 @@ function makeRoll(w){
      const px=root+H*tx
      const receiver=value(root+H*1.5)
      const floorY=max(value(px,true)+.002,receiver+.24*min(0,px-root-H*1.5)*opt.slope)
-     const py=floorY+H*ty
+     // Spend vertical head as the jet turns shoreward. Without this
+     // correction the rising bed carries the crest UP through impact.
+     const drawdown=opt.cove ? .255*sw((p+1.42)/1.82) : 0
+     const py=floorY+H*ty*(1-drawdown)
      // Offset the small lip above the outgoing film. The larger one
      // replaces the steep part of the resolved face.
      xx=blend(xx,px,amount)
@@ -881,16 +957,16 @@ function makeRoll(w){
      // The analytic receiving curve has an unbounded low skirt. On dry
      // shingle let only the actual folding tongue overrun the wet grid.
      // Retract its thin outer branch as the throw dies out.
-     if(b>.64&&p>=0){
+     if((b>.64||strength<.14)&&p>=0){
        const dry=xx-foam.toe[4*j]
        if(dry>0){
-        const reach=H*(.27+1.25*strength)+.028
-        const stop=sw((dry-.16*reach)/reach)*sw((b-.64)/.8)
+        const reach=H*(.27*sw(strength/.14)+1.25*strength)+.028
+        const stop=sw((dry-.16*reach)/reach)*blend(1,sw((b-.64)/.8),sw(strength/.14))
         yy=blend(yy,value(xx,true),stop)
        }
      }
-     const breaking=sw((p+.32)/.85)
-     const white=(.14+.86*breaking)*sw((b+.88)/1.38)*(1-sw((b-1.22)/1.5))
+     const breaking=sw(p/.53)
+     const white=breaking*sw((b+.88)/1.38)*(1-sw((b-1.22)/1.5))
      tint+=amount*(white-.72*(1-breaking))
     }
     out[idx]=col;out[idx+1]=xx;out[idx+2]=yy;out[idx+3]=tint
@@ -1156,12 +1232,13 @@ function projectContacts(dst,j,folded){
    add(2+n,x,y,max(roll.lanes[j].v,Math.sqrt(G*H)),power,.044+1.32*H,id)
    if(!n&&abs(edge-root)<3.2*H+.15)carry=max(carry,power)
  }
- if(main&&fronts[r+2]>.003&&abs(fronts[r]-roll.lanes[j].x)<.44){
+ const since=(w.tick-onset[2*j])*DT
+ if(main&&since>.075&&fronts[r+2]>.003&&abs(fronts[r]-roll.lanes[j].x)<.44){
    const c=fronts[r],i=index(c)
    const L=max(a,i-3),R=min(a+NX-1,i+3)
    const jump=max(.012,w.h[L]+w.bed[L]-w.h[R]-w.bed[R])
    const u=fronts[r+3],opposed=max(0,-w.q[R]/max(.004,w.h[R]))
-   const power=sat(fronts[r+2])*smooth((u+opposed-.05)/.68)
+   const power=sat(fronts[r+2])*smooth((u+opposed-.05)/.68)*smooth((since-.075)/.175)
    const x=c+min(.072,.45*jump)
    let y=w.h[i]+w.bed[i],best=.09
    // Select the closest point on the face, not the largest peak in the row.
@@ -1185,7 +1262,10 @@ function projectContacts(dst,j,folded){
     best=u;foot=u;level=dst[k+1]+f*(dst[k+9]-dst[k+1])
    }
    work=max(work,carry);speed=max(speed,carry*1.46)
-   add(0,foot,level,speed,work,.043+min(.205,.056*speed+1.2*w.h[donor]),donor)
+   // Follow the full width between the rolled toe and the
+   // advancing column, including the last few mm of uprush.
+   const width=max(.043+min(.205,.056*speed+1.2*w.h[donor]),.067+1.35*min(.21,max(0,foot-edge)))
+   add(0,foot,level,speed,work,width,donor)
  }
  // Map a donor's gas onto the extended rolling surface. This projection
  // creates no mass and never feeds the transported fields back into h,q.
@@ -1209,14 +1289,14 @@ function projectContacts(dst,j,folded){
   const lead=slot===0?.042:.038+width*.29
   // The newly aerated sheet climbs the fold from the landing point.
   // Bound its travel along the face by elapsed time and strike speed.
-  const spread=.055+1.72*max(.6,sites[b+2])*DT*(w.tick-onset[parcel])
+  const spread=.025+1.12*max(.6,sites[b+2])*DT*(w.tick-onset[parcel])
   const anchor=sites[b+1]
   for(let k=first;k<=last;k+=8){
    const behind=x-dst[k+2],h=dst[k+4]
    if(behind>width||behind< -lead||h<.0001)continue
    const climb=max(0,dst[k+1]-anchor)
-   const path=max(0,behind)+.75*climb
-   const reach=1-smooth((path-spread)/.087)
+   const path=Math.sqrt(max(0,behind)**2+climb*climb)
+   const reach=1-smooth((path-spread)/.042)
    const envelope=reach*amp*(1-smooth((behind-.18*width)/(.82*width)))*(1-smooth(-behind/lead))
    const intensity=envelope*(slot===0?1:.96)
    dst[k+7]=max(dst[k+7],intensity)
@@ -1226,6 +1306,43 @@ function projectContacts(dst,j,folded){
    dst[k+5]=(code&65280)|max(code&255,Math.round(255*thickness/(thickness+.0015)))
    dst[k+6]+=intensity*max(0,sites[b+2]-dst[k+6])
   }
+ }
+}
+// Depth-integrated air belongs on the water it came from. During
+// overturn, a folded column can have a dry upper face over a bubbly
+// return. Restrict the mapped stocks to the lower branch until the
+// splash has actually travelled up the face. Never delete solver mass.
+function separateFace(dst,j,folded){
+ if(!folded)return
+ const n=j*8,root=roll.data[n],H=roll.data[n+1],shape=roll.data[n+3]
+ if(shape<.001||H<.01)return
+ const stamp=w.foam.onset[2*j]
+ const age=stamp>=0?(w.tick-stamp)*DT:0
+ if(age>.5)return
+ const hit=24*j+12
+ const lipX=stamp>=0?sites[hit]:root+1.4*H
+ const lipY=stamp>=0?sites[hit+1]:0
+ const travel=age*(.65+1.31*Math.sqrt(G*H))
+ const soft=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
+ const begin=j*PROFILE*8
+ for(let k=begin;k<begin+PROFILE*8;k+=8){
+   const x=dst[k+2],depth=dst[k+4]
+   if(x<root-2.8*H||x>root+2.6*H)continue
+   const y=dst[k+1]
+   const back=lipX-x,climb=Math.max(0,y-lipY)
+   const path=Math.hypot(Math.max(0,back),climb)
+   // Retain the existing wake where it meets the lower sheet.
+   const branch=soft((depth-.018)/.044)*soft((x-root+2.8*H)/H)*
+       Math.max(soft((back+.018)/.075),soft((climb-.018)/.047))
+   // Wetting varies with the local signed velocity. Broaden the
+   // transition as the air packet disperses over the breaking face.
+   const reach=travel*(.89+.092*Math.max(0,Math.min(2.5,dst[k+6])))
+   const shield=branch*soft(shape/.55)*(stamp<0?1:soft((path-reach-.019)/(.038+.24*travel)))
+   if(shield<=0)continue
+   const keep=1-shield,code=dst[k+5]|0
+   dst[k+3]*=keep
+   dst[k+5]=Math.round((code&255)*keep)+256*Math.round((code>>8)*keep)
+   dst[k+7]*=keep
  }
 }
 function snapshot(dst){
@@ -1254,7 +1371,7 @@ function snapshot(dst){
    dst[b+6]=Math.min(4,Math.max(-3,((1-f)*w.q[a]+f*w.q[a+1])/Math.max(.006,h)))
    dst[b+7]=(1-f)*w.foam.released[a]+f*w.foam.released[a+1]
  }
- for(let j=0;j<NZ;j++)projectContacts(dst,j,folded)
+ for(let j=0;j<NZ;j++){projectContacts(dst,j,folded);separateFace(dst,j,folded)}
  const seam=NZ*PROFILE*8
  dst.copyWithin(seam,0,8*PROFILE)
  for(let k=seam;k<seam+8*PROFILE;k+=8)dst[k]=12
@@ -1284,7 +1401,7 @@ if(typeof self!=='undefined'){
   new Float32Array(buf,bytes+NX*NZ,mobile.out.length).set(mobile.out)
   const carriers=rafts.pack(buf,bytes+NX*NZ+mobile.out.byteLength)
   new Uint8Array(buf,buf.byteLength-silt.out.byteLength).set(silt.out)
-  self.postMessage({buffer:buf,...mobile.read(),onset:w.foam.onset,tick:w.tick,roll:roll.stats(),mass:w.budget(),
+  self.postMessage({buffer:buf,swell:w.swell.publish(w.t),...mobile.read(),onset:w.foam.onset,tick:w.tick,roll:roll.stats(),mass:w.budget(),
                     inlet:w.opt.first,air:w.foam.litres(),rafts:carriers,sites},[buf])
   running=false
  }

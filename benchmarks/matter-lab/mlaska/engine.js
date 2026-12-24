@@ -404,8 +404,8 @@ async function boot(){
  pipeline('sky','skyVertex','skyPixel',[],[0,2,12])
  pipeline('orbitMap','skyVertex','orbitMap',[],[0,2,23])
  pipeline('capStep','skyVertex','capStep',[],[0,7,38,39,40])
- pipeline('sea','sea','water',[[v,[4]]],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30,32,38])
- pipeline('breaker','breaker','water',[],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,25,26,30,32,35,36,37,38])
+ pipeline('sea','sea','water',[[v,[4]]],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30,32,38,41])
+ pipeline('breaker','breaker','water',[],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,25,26,30,32,35,36,37,38,41])
  pipeline('spray','spray','mist',[[i,[4,4]]],[0,3,4,5,7,13])
  pipeline('shaftLight','skyVertex','bakeShafts',[],[0,1,2,3,4,7,13,23])
  pipeline('post','skyVertex','finish',[],[0,3,4,7,8,13,17,18,20,30,33])
@@ -631,6 +631,7 @@ async function boot(){
   volume('near',192,64,144,'rgba8unorm',4),volume('far',256,80,256,'rgba8unorm',4),volume('island',256,72,256,'rgba8unorm',4)])
  // Physical history survives resolution, camera, MSAA and mode changes.
  const capSize=768,capHistory=tex(capSize,capSize),orbits=tex(capSize,capSize),nextCaps=tex(capSize,capSize)
+ const bayHeight=newBuffer(40*104*4,B.STORAGE)
  const capParams=newBuffer(16,B.UNIFORM),capValues=new Float32Array(4)
  let lastSeaTime=-1,capSide=0
  async function layered(key,width,depth){
@@ -692,7 +693,7 @@ async function boot(){
    ;[mirror,rDepth,paint,depth,bed]=images
    gi0=tex(W/2,H/2);gi1=tex(W/2,H/2);glow=tex(Math.ceil(W/4),Math.ceil(H/4));vis=tex(W/2,H/2);photo=tex(mode===2?W:1,mode===2?H:1);images.push(gi0,gi1,glow,vis,photo)
    if(anti){aaColor=multi('rgba16float');aaDepth=multi('depth24plus');aaMirror=multi('rgba16float',rw,rh);images.push(aaColor,aaDepth,aaMirror)}
-   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts},shaftLight.createView(),rootBed.createView(),{buffer:objects.wave},{buffer:objects.strikes},{buffer:objects.knots},capHistory.createView(),orbits.createView(),{buffer:capParams}]
+   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts},shaftLight.createView(),rootBed.createView(),{buffer:objects.wave},{buffer:objects.strikes},{buffer:objects.knots},capHistory.createView(),orbits.createView(),{buffer:capParams},{buffer:bayHeight}]
    for(let mode of ['S','D','R','B','A']){
     resources[16]=(mode==='B'?gi1:gi0).createView()
     resources[17]=(mode==='B'?gi0:gi1).createView()
@@ -944,7 +945,7 @@ async function boot(){
   const a=trial;trial=null
   let span=(now-a.started)*.001
   const pace=a.audit.report(stat)
-  const report={label:'Mlaska 17',startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,displacedAtRest:state.deposited,belowMinus2m:state.offshore,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,secondaryBirths:jets.secondary,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 18',startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,displacedAtRest:state.deposited,belowMinus2m:state.offshore,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,secondaryBirths:jets.secondary,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+pace.mirrorDraws+'/'+pace.aboveWater+' mirrors · '+pace.heldAnimationFrames+' holds · '+report.skips+' skipped'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false
@@ -1024,6 +1025,7 @@ async function boot(){
     q.writeBuffer(objects.knots,0,grid.knots,0,2052+panels)
     q.writeBuffer(objects.wave,0,state.buffer,0,objects.wave.size)
     q.writeBuffer(objects.strikes,0,state.sites)
+    q.writeBuffer(bayHeight,0,state.swell)
     q.writeBuffer(foamRafts,0,state.buffer,objects.wave.size+40*288+looseSize,foamRafts.size)
     q.writeTexture({texture:sandWet},bedsheet(state.buffer),{bytesPerRow:576},[288,40])
     q.writeTexture({texture:sediment},new Uint8Array(state.buffer,state.buffer.byteLength-32768),{bytesPerRow:256},[128,128])

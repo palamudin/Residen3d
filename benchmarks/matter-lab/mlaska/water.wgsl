@@ -31,8 +31,9 @@
  return V(project(w),w,normal,c,d,vec4f(p,n.y));
 }
 @vertex fn sea(@location(0) a:vec4f)->W{
- let p=vec3f(a.x,0.,a.z)+detailedSea(a.xz,-a.y);
- return W(project(p),p,vec4f(p.y-a.y,0.,0.,0.),vec2f(0.),0.,vec3f(0.),p.z,a.xz);
+ let arrival=baySwell(a.xz,-a.y);
+ let p=vec3f(a.x,arrival,a.z)+detailedSea(a.xz,-a.y);
+ return W(project(p),p,vec4f(p.y-a.y,0.,0.,0.),vec2f(0.),0.,vec3f(0.),p.z,a.xz,arrival);
 }
 struct ShorePair {a:vec4f,b:vec4f}
 struct Strike {u:f32,y:f32,speed:f32,work:f32,width:f32,lateral:f32}
@@ -132,7 +133,14 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
  let q=vec2f(x,a.z-.008*sq(x));
  let k=(1.-smoothstep(12.25,16.2,abs(x)))*smoothstep(-4.8,-3.84,a.z);
  var d=vec3f(0.);
- if(k<1.){d=swell(q,max(0.,b.x-a.y))*(1.-k);}
+ var arrival=0.;
+ if(k<1.){
+  let depth=max(0.,b.x-a.y);
+  d=swell(q,depth)*(1.-k);
+  // Near the sides the worker is already weighted by the side taper.
+  // Crossfade only in the direction of travel, without applying it twice.
+  arrival=baySwell(q,depth)*(1.-smoothstep(-4.8,-3.84,a.z));
+ }
  let arc=a.x-.008*sq(x);
  let breeze=band(q,12.,2);
  let chop=band(vec2f(x,arc),2.1,3);
@@ -157,7 +165,9 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
    grit=smoothstep(.004,.048,front+.21*(left+right)-.33*b.x);
    divert=vec2f(clamp((left-right)*.31,-.007,.007),-.012*grit*sign(b.z))*bank;
  }
- let fold=touch.w*k*smoothstep(.0019,.024,b.x);
+ // The x coordinate alone cannot identify a branch inside a curl.
+ // Pin turbulent lift to the part of the face reached by the strike.
+ let fold=touch.w*k*smoothstep(.0019,.024,b.x)*smoothstep(.0,.16,b.w);
  var clump=.5;
  if(fold>.001){
    let local=vec2f(q.x,arc-.73*touch.z);
@@ -178,8 +188,8 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
    let choplet=mlNoise(local*vec2f(14.6,8.1)-heave*.34)-.5;
    ripple=lip*vec2f(.027*heave+.014*choplet,.043*heave-.011*choplet);
  }
- let p=vec3f(q.x+divert.x,a.y*k+lift+cap+ripple.x,q.y+divert.y+shear+kick+ripple.y)+d;
- return W(project(p),p,vec4f(max(.0,b.x-a.y+p.y),a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y,vec3f(contact,touch.z),arc,vec2f(p.x,arc));
+ let p=vec3f(q.x+divert.x,a.y*k+arrival+lift+cap+ripple.x,q.y+divert.y+shear+kick+ripple.y)+d;
+ return W(project(p),p,vec4f(max(.0,b.x-a.y+p.y),a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y,vec3f(contact,touch.z),arc,vec2f(p.x,arc),arrival);
 }
 // Only the direct depth buffer ends at the viewport. The mirrored camera
 // sees past all four sides, so valid shore colours survive up to the edge.
@@ -394,6 +404,9 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let qx=dpdx(matCoord);let qy=dpdy(matCoord);
  let px=dpdx(p.xz);let py=dpdy(p.xz);
  let matPixel=max(length(dpdx(matCoord)),length(dpdy(matCoord)));
+ // Isolate the added swell slope so the optical normal follows the
+ // long face without counting FFT gradients twice.
+ let sx=dpdx(in.setHeight);let sy=dpdy(in.setHeight);
  let geom=face*select(-1.,1.,dot(face,eye)>.0);
  if(h<.0019){discard;}
  let floorHit=textureLoad(bed,vec2i(in.clip.xy),0);
@@ -421,7 +434,9 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let bore=rockBore(q,h,flow,t);
  let slope=bore.xy+normalWave*(1.+.41*local*sat(in.wash.y))-.245*showerHit.xy;
  let bump=vec3f(slope.x,.0,slope.y);
- let baseNormal=safeN(mix(vec3f(0,1,0),geom,.115+.885*local));
+ let gradient=(vec2f(py.y,-py.x)*sx+vec2f(-px.y,px.x)*sy)*sign(area)/max(abs(area),1e-10);
+ let arrivalNormal=safeN(vec3f(-gradient.x,1.,-gradient.y));
+ let baseNormal=safeN(mix(arrivalNormal,geom,.115+.885*local));
  if(C.climate.w>.0&&eye.y<.0){
   let inward=safeN(vec3f(.0,-1.,.0)+bump);
   let exit=refract(-eye,inward,1.333);

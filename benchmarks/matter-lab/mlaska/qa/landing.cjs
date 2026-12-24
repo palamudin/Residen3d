@@ -1,6 +1,6 @@
 // Reproduce the dry blink at the second break. Read the actual dual-packet
 // display sampler at 120 Hz. Pass another checkout to measure without the
-// build 17 assertions, e.g. node qa/landing.cjs ../mlaska16.
+// build 18 assertions, e.g. node qa/landing.cjs ../mlaska16.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const root=process.argv[2]||path.join(__dirname,'..')
 const read=file=>fs.readFileSync(path.join(root,file),'utf8')
@@ -15,7 +15,7 @@ const get=tick=>{
  assert.equal(received.tick,tick)
  return received
 }
-let before=0,leaks=0,offGrid=0,active=0,missing=0,longest=0
+let firstTouch=Infinity,before=0,leaks=0,offGrid=0,active=0,missing=0,longest=0
 const runs=new Uint16Array(NZ),bad=[]
 function windowAt(first,end,lo,hi){
  let a=get(first),b=get(first+5)
@@ -26,9 +26,10 @@ function windowAt(first,end,lo,hi){
   if(tick>b.tick){a=b;b=get(a.tick+5)}
   const packet=sample(a,b,tick)
   const p=new Float32Array(packet.buffer,0,floats)
-  // First touchdown in this deterministic inlet is at 3.25 s (tick
-  // 650). The earlier packet is still clean up to the last subframe.
-  if(tick<650){
+  // Inspect the full period before contact including the packet
+  // which straddles it. The swell and the fold are both evolving.
+  for(const hit of roll.lanes)if(hit.contact1>=0)firstTouch=Math.min(firstTouch,Math.round(hit.contact1*200))
+  if(tick<firstTouch){
    before++
    let wet=false
    for(let i=0;i<p.length;i+=8)if(p[i+3]>0||p[i+5]!==0){wet=true;break}
@@ -57,9 +58,10 @@ function windowAt(first,end,lo,hi){
   }
  }
 }
-windowAt(600,800,10,26)
-windowAt(1590,1710,13,16)
-console.log(JSON.stringify({before,leaks,active,offGrid,missing,longest,bad},null,2))
+windowAt(600,840,0,39)
+windowAt(1500,1830,0,39)
+windowAt(2430,2750,0,39)
+console.log(JSON.stringify({firstTouch,before,leaks,active,offGrid,missing,longest,bad},null,2))
 if(!process.argv[2]){
  assert.equal(w.opt.first,.91)
  assert.equal(leaks,0)

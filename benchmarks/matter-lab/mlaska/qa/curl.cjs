@@ -81,7 +81,10 @@ function record(t){
    return [.1,.5,.9].map(q=>+v[Math.floor(q*v.length)].toFixed(5))
  }
  if(old.length)rec.upright={segments:old.length,horizontalProjection:percentile(old),arcAtKnots:percentile(chart),reconstructed:percentile(sub),step_m:percentile(mid)}
- if(t===682||t===1658){
+ // Include the clean vertical approach at 682. Full-density
+ // impact panels start later, when the lip actually comes down.
+ if(t===682)assert(old.length>0&&rec.refined>0&&rows>160)
+ if(t===714||t===1658){
    assert(old.length>0&&rec.refined>0&&rows>160&&hitPanels>0)
    assert(rec.upright.reconstructed[2]<1.5)
  }
@@ -102,7 +105,7 @@ assert(toe.hitPanels>0&&toe.transitions>0)
 assert(toe.submittedTriangles<1.2*frames[0].submittedTriangles)
 assert.equal(grid.cuts[249],4)
 assert.equal(grid.cuts[250],4)
-for(let t of [550,672,682,692,750,790,840,1080,1220,1310,1658]){
+for(let t of [550,672,682,692,714,750,790,840,1080,1220,1310,1658]){
  advanceTo(t);snapshot(surf);record(t)
 }
 console.log(JSON.stringify({wave:.91,percentiles:[10,50,90],frames},null,2))

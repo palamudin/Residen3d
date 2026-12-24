@@ -29,11 +29,11 @@ for(const fps of [60,120,144,240]){
      flush()
    }
    const report=audit.report(stat)
-   assert(Math.abs(c.tick-550-4000*rate)<1e-6)
+   assert(Math.abs(c.tick-10-4000*rate)<1e-6)
    assert.equal(report.draws,n)
    assert.equal(report.mirrorDraws,n-fps)
    for(const key of ['heldAnimationFrames','solverLimitedFrames','unpairedOrStale','maxUniformSkewMs'])assert.equal(report[key],0,key)
-   assert(returned.every((tick,i)=>tick===550+5*i))
+   assert(returned.every((tick,i)=>tick===10+5*i))
  }
 }
 const {c,flush}=setup(),audit=frameAudit()
