@@ -10,7 +10,7 @@ const {once}=require('node:events')
 const root=path.resolve(__dirname,'..')
 const bytes=name=>fs.readFileSync(path.join(root,name))
 const digest=data=>createHash('sha256').update(data).digest('hex')
-const packedName='Camp-Mlaska-12.1.html'
+const packedName='Camp-Mlaska-12.html'
 ;(async()=>{
  const server=spawn(process.execPath,['serve.cjs','--quiet'],{cwd:root,stdio:['ignore','pipe','inherit']})
  try{

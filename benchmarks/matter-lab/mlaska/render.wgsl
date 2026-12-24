@@ -301,7 +301,7 @@ fn surface(in:V,substrate:bool)->Solid{
  let axis=vec2f(bindPos.x+bindPos.z*.72,bindPos.y);
  let uv=select(bindPos.xz,vec2f(bindPos.x+bindPos.z,bindPos.y),abs(in.rest.w)<.61);
  let dp=vec2f(length(dpdx(in.p)),length(dpdy(in.p)));
- let lod=log2(max(.0001,max(dp.x,dp.y)*select(512.,256.,PHONE)));
+ let lod=log2(max(.0001,max(dp.x,dp.y)*512.));
  let u0=dpdx(in.p.xz);let v0=dpdy(in.p.xz);
  let ux=dpdx(uv);let vx=dpdy(uv);
  let ba=axis*vec2f(1.3,.53);let bx=dpdx(ba);let by=dpdy(ba);

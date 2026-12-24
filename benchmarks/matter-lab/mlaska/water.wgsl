@@ -200,7 +200,7 @@ fn probe(p:vec3f,r:vec3f,uv:vec2f,path:f32,dist:f32,mirrorRay:bool)->vec4f{
 // No sequence player or sliding flow map is involved in film transport.
 @group(0) @binding(24) var frothBlock:texture_2d_array<f32>;
 fn crestWhite(p:vec2f,compression:f32,foot:f32)->vec2f{
- let lod=log2(max(.03,foot*select(80.,40.,PHONE)));
+ let lod=log2(max(.03,foot*80.));
  let grain=textureSampleLevel(frothBlock,sm,p*.31,0,lod);
  let curl=textureSampleLevel(frothBlock,sm,p*.294+.122*grain.xy,7,lod);
  let edge=textureSampleLevel(frothBlock,sm,p*1.37+.09*curl.zw,0,lod+2.);

@@ -4,8 +4,6 @@
 @group(0) @binding(11) var cloudNoise:texture_3d<f32>;
 @group(0) @binding(12) var dome:texture_2d<f32>;
 @group(0) @binding(13) var sunAtlas:texture_2d<f32>;
-const SKY_W=select(1152.,384.,PHONE);
-const SKY_H=select(320.,112.,PHONE);
 const PI=3.141592654;
 fn octSky(d:vec3f)->vec2f{
  return vec2f(.5+atan2(d.x,-d.z)/(2.*PI),clamp((sqrt(.3025+1.80*asin(sat(d.y))*(2./PI))-.55)/.9,.004,.996));
@@ -46,8 +44,8 @@ fn nightLights(d:vec3f,mu:f32)->vec3f{
 // Materials retain the single-sample reflection path.
 fn skyVisible(d:vec3f)->vec3f{
  let uv=octSky(d);
- let a=vec2f(.488,.323)/vec2f(SKY_W,SKY_H);
- let b=vec2f(a.y*SKY_H/SKY_W,-a.x*SKY_W/SKY_H);
+ let a=vec2f(.488,.323)/vec2f(1152.,320.);
+ let b=vec2f(a.y*320./1152.,-a.x*1152./320.);
  let filtered=.25*(textureSampleLevel(dome,sm,uv+a,0.)+textureSampleLevel(dome,sm,uv-a,0.)+textureSampleLevel(dome,sm,uv+b,0.)+textureSampleLevel(dome,sm,uv-b,0.));
  let mu=dot(C.sun.xyz,d);
  let disc=smoothstep(.999982,.999995,mu);
@@ -112,7 +110,7 @@ fn sunTrans(p:vec3f)->f32{
 }
 @fragment fn sunFog(in:SkyV)->@location(0) vec4f{
  let p=vec3f((in.clip.x/128.-.5)*1.8,0.,(in.clip.y/128.-.5)*1.8);
- let s=C.sun.xyz;let count=select(36,16,PHONE);
+ let s=C.sun.xyz;let count=36;
  let stepLength=min(28.,3.48/s.y)/f32(count);
  var tau=0.;
  for(var j=0;j<count;j++){
@@ -127,7 +125,7 @@ fn scatterDeck(origin:vec3f,d:vec3f,air:vec3f,phaseNoise:f32)->vec4f{
  let start=(.54-origin.y)/max(.006,d.y);
  let end=min(33.,(3.88-origin.y)/max(.006,d.y));
  if(end<=start){return vec4f(air,1.);}
- let count=select(select(60,90,C.opts.x>.5),24,PHONE);
+ let count=select(60,90,C.opts.x>.5);
  let dt=(end-start)/f32(count);
  var T=1.;var Li=vec3f(0.);
  let phase=.67+.46*pow(mu,5.)+1.05*pow(mu,23.)+1.74*pow(mu,134.);
@@ -157,7 +155,7 @@ fn scatterDeck(origin:vec3f,d:vec3f,air:vec3f,phaseNoise:f32)->vec4f{
  return vec4f(Li+air*T,T);
 }
 @fragment fn skyBake(in:SkyV)->@location(0) vec4f{
- let uv=in.clip.xy/vec2f(SKY_W,SKY_H);
+ let uv=in.clip.xy/vec2f(1152.,320.);
  let a=(uv.x-.5)*2.*PI;let h=sin(uv.y*(.55+.45*uv.y)*PI*.5);
  let r=sqrt(1.-h*h);let d=vec3f(sin(a)*r,h,-cos(a)*r);
  let air=zenithColor(d);

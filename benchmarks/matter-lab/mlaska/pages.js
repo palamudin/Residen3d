@@ -46,21 +46,20 @@ function pageTriangles(model){
  }
  // Orthographic packing-height texture for contact shade and centimetre
  // terrain occlusion. Dynamic pebbles receive light but leave no static mark.
- const pitch=typeof ML_PHONE!=='undefined'&&ML_PHONE?64:128
- const width=32*pitch,height=model.packing=new Uint8Array(width*8*pitch)
+ let height=model.packing=new Uint8Array(4096*1024)
  for(let arr of [model.shingle,...model.rocks.slice(16)]){
   for(let j=0;j<arr.length;j+=8){
    let x=arr[j],z=arr[j+2]+bend(x),r=arr[j+3],h=arr[j+5]
    if(abs(x)>16||z< -3||z>5)continue
-   let cx=(x+16)*pitch-.5,cz=(z+3)*pitch-.5
-   let R=r*pitch*(arr===model.shingle?1:.63),w=R*arr[j+4],t=arr[j+6],c=cos(t),s=sin(t)
+   let cx=(x+16)*128-.5,cz=(z+3)*128-.5
+   let R=r*128*(arr===model.shingle?1:.63),w=R*arr[j+4],t=arr[j+6],c=cos(t),s=sin(t)
    let limit=Math.ceil(max(R,w)*1.22)
-   for(let b=max(0,floor(cz)-limit);b<=min(8*pitch-1,cz+limit);b++){
-    for(let a=max(0,floor(cx)-limit);a<=min(width-1,cx+limit);a++){
+   for(let b=max(0,floor(cz)-limit);b<=min(1023,cz+limit);b++){
+    for(let a=max(0,floor(cx)-limit);a<=min(4095,cx+limit);a++){
      let dx=a-cx,dz=b-cz-.016*x*dx
      let dist=((c*dx+s*dz)/R)**2+((c*dz-s*dx)/w)**2
      if(dist>1.36)continue
-     let i=b*width+a
+     let i=b*4096+a
      height[i]=max(height[i],min(255,(.107+h*sqrt(max(0,1-dist*.75)))*r*5450))
     }
    }

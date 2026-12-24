@@ -3,20 +3,17 @@
 // of the sand column. A small, bounded local walk suffices for the residual.
 // Copyright (c) 2026 palamudin, MIT license in vendor/relief.
 struct Facet {p:vec3f,n:vec3f}
-const SAND_CELL=select(.005,.01,PHONE);
-const SAND_MASK=select(511,255,PHONE);
 fn grainBed(p:vec3f,ray:vec3f,N:vec3f,gain:f32)->Facet {
  let delta=vec3f(ray.x,dot(N,ray)/N.y,ray.z);
  let dir=vec2i(select(-1,1,delta.x>0.),select(-1,1,delta.z>0.));
  let inv=vec2f(dir)/max(abs(delta.xz),vec2f(.000001));
- let ro=vec3f(p.x/SAND_CELL,0.,p.z/SAND_CELL);
- let cellGain=gain*.005/SAND_CELL;
- let tEnd=-1.14*cellGain/delta.y;
+ let ro=vec3f(p.x/.005,0.,p.z/.005);
+ let tEnd=-1.14*gain/delta.y;
  var t=-tEnd;
  var cell=vec2i(floor(ro.xz+t*delta.xz));
  let next=vec2f(max(vec2i(0),dir));
  for(var j=0;j<18;j++){
-   let h=(textureLoad(tiles,cell&vec2i(SAND_MASK),9,0)-.5)*(2.2727*cellGain);
+   let h=(textureLoad(tiles,cell&vec2i(511),9,0)-.5)*(2.2727*gain);
    let r=ro+delta*t;
    let u=r.xz-vec2f(cell);
    let stepT=(next-u)*inv;
@@ -30,7 +27,7 @@ fn grainBed(p:vec3f,ray:vec3f,N:vec3f,gain:f32)->Facet {
    let z=select(vec2f(1e6),dist,ok);
    if(any(ok)){
     let g=select(a,b,z.y<z.x);
-    return Facet(p+ray*(t+min(z.x,z.y))*SAND_CELL,normalize(N-N.y*vec3f(g.x,0,g.y)));
+    return Facet(p+ray*(t+min(z.x,z.y))*.005,normalize(N-N.y*vec3f(g.x,0,g.y)));
    }
    if(t>tEnd){break;}
    cell+=select(vec2i(0),dir,stepT<=vec2f(span));
@@ -54,7 +51,7 @@ fn bedProjection(cell:vec2f,gx:vec2f,gy:vec2f,rock:bool)->BedProjection{
  let dx=m*gx;let dy=m*gy;
  let du=dot(dx,dx);let dv=dot(dy,dy);
  let rho=max(.5*max(du,dv),min(du,dv)+.000002);
- let level=clamp(.5*log2(max(.00000001,min(max(du,dv),rho)))+select(9.,8.,PHONE),0.,9.);
+ let level=clamp(.5*log2(max(.00000001,min(max(du,dv),rho)))+9.,0.,9.);
  return BedProjection(m,shift,k,level);
 }
 fn bedSkew(p:vec2f)->vec2f{return vec2f(p.x-.57735027*p.y,1.15470054*p.y);}
@@ -82,8 +79,8 @@ fn bedColumn(chart:BedChart,uv:vec2f,duv:vec2f)->f32{
  return dot(h,r)/max(.000001,dot(r,vec3f(1.)));
 }
 fn bedSand(xz:vec2f)->f32{
- let p=xz/SAND_CELL; let u=fract(p);
- let h=(textureLoad(tiles,vec2i(floor(p))&vec2i(SAND_MASK),9,0)-.5)*.0113635;
+ let p=xz/.005; let u=fract(p);
+ let h=(textureLoad(tiles,vec2i(floor(p))&vec2i(511),9,0)-.5)*.0113635;
  return select(h.x+dot(u,h.yz-h.xx),h.w+dot(u-vec2f(1.),h.ww-h.zy),u.x+u.y>1.);
 }
 struct BedProfile {
@@ -132,7 +129,7 @@ fn resolveBed(p:vec3f,V:vec3f,N:vec3f,L:vec3f,dx:vec2f,dy:vec2f,footprint:f32,ds
   let karst=smoothstep(.08,.92,carbonate+2.85*carbonate*(1.-carbonate));
   let limit=mix(.00569,mix(.0161,.0412,karst),cover)*gain;
   let travel=V.xz/rise;
-  let steps=clamp(5.+ceil(1.25*limit*length(travel)/.005),6.,select(20.,8.,PHONE));
+  let steps=clamp(5.+ceil(1.25*limit*length(travel)/.005),6.,20.);
   let top=min(limit,max(.0,dst-.039)*rise);
   var front=top;var back=-limit;
   var above=top;var below=.0;
@@ -160,7 +157,7 @@ fn resolveBed(p:vec3f,V:vec3f,N:vec3f,L:vec3f,dx:vec2f,dy:vec2f,footprint:f32,ds
  // the bottom of the crack in shade even with its rim in direct sunlight.
  let lightRise=dot(N,L)/N.y;
  var blocking=0.;
- if(lightRise>.0&&!PHONE){
+ if(lightRise>.0){
   for(var k=0;k<5;k++){
    let t=array<f32,5>(.0035,.0075,.014,.024,.042)[k];
    if(t*lightRise+height>.042*gain){break;}

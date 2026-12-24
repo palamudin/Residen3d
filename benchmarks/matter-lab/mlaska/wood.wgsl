@@ -133,7 +133,7 @@ fn woodEntry(eye:vec3f,v:vec3f,n:vec3f,h:f32,k:vec2f,r:vec2f,near:f32)->f32{
  let ey=cross(ex,up);
  let coord=vec3f(dot(rest,ex),dot(rest,up),dot(rest,ey));
  let weights=smoothstep(.42,.86,abs(dot(n,ex)));
- let lod=clamp(log2(max(.006,select(1820.,910.,PHONE)*C.up.w*t/C.opt.y)),0.,9.);
+ let lod=clamp(log2(max(.006,1820.*C.up.w*t/C.opt.y)),0.,9.);
  let knots=textureSampleLevel(tiles,sm,vec2f(coord.x-.38*coord.z,coord.y)*.67,0,lod);
  let twist=(knots.xz-.5)*vec2f(.046,.097);
  let u=vec2f(coord.x+.035*coord.z,coord.y)+twist;

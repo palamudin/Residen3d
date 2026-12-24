@@ -12,37 +12,13 @@ for(const [key,ref] of Object.entries(refs)){
  if(!fs.statSync(file).isFile())throw Error('Missing '+ref.src)
  files.set('/'+ref.src,file)
 }
-const name='Camp-Mlaska-12.1.html'
+const name='Camp-Mlaska-12.html'
 function portable(){
  const data={}
  for(const [key,ref] of Object.entries(refs)){
    data[key]=key==='sim'?ref:fs.readFileSync(files.get('/'+ref.src)).toString('base64')
  }
  return player.replace(marker,()=>('const assets='+JSON.stringify(data)+';'))
-}
-// Build the lightweight offline file without unpacking all 15 inputs at once.
-// The normal static player selects the equivalent path on a touch device.
-function phonePortable(){
- const {gzipSync,gunzipSync}=require('node:zlib')
- const convert=require('./phone-assets.js')
- const data={}
- for(const [key,ref] of Object.entries(refs)){
-   if(key==='sim'){data.sim=ref;continue}
-   if(['near','far','island','arbor'].includes(key))continue
-   const packed=fs.readFileSync(files.get('/'+ref.src))
-   const raw=gunzipSync(packed)
-   const bytes=raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.length)
-   const reduced=convert(key,bytes)
-   data[key]=(reduced===bytes?packed:gzipSync(new Uint8Array(reduced),{level:7})).toString('base64')
- }
- return player.replace('const ML_PACK_PHONE=false','const ML_PACK_PHONE=true')
-   .replace(marker,()=>('const assets='+JSON.stringify(data)+';'))
-}
-if(process.argv.includes('--phone')){
- const phone='Camp-Mlaska-12.1-Phone.html'
- fs.writeFileSync(path.join(__dirname,phone),phonePortable())
- console.log('Created '+phone)
- process.exit(0)
 }
 if(process.argv.includes('--pack')){
  fs.writeFileSync(path.join(__dirname,name),portable())

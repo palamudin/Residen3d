@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mlaska 12.1 · Hvar | Residen3d</title>
+<title>Mlaska 12 · Hvar | Residen3d</title>
 <style>
 :root{color-scheme:dark;--glass:rgba(8,26,32,.81);--a:#9eeed7;--line:#ffffff30}
 *{box-sizing:border-box}
@@ -47,45 +47,22 @@ dd{text-align:right;margin:0;color:var(--a);font:13px/1.45 ui-monospace,monospac
 #audio[aria-pressed=true]{color:var(--a)}#clock,#life,#airGain,#windSpeed{font-variant-numeric:tabular-nums;color:var(--a)}
 @media(max-width:1310px){nav{display:grid;grid-template-columns:repeat(5,auto)}nav button{text-align:left;padding:6px 10px}}
 @media(max-width:800px){nav{display:flex;max-width:95vw}footer{display:block}footer .glass.row{position:fixed;right:2vw;top:14vh}#controls{z-index:3}}
-#retry{margin:12px;background:#e9f8ef;color:#0d3031}
-#safe{border-color:var(--line);width:100%}
-html[data-phone] .desktop{display:none!important}
-html[data-phone] .glass{backdrop-filter:none;background:#081d24df}
-html[data-phone] #controls{background:#081d24f5;z-index:4;top:calc(62px + env(safe-area-inset-top));bottom:auto;max-height:calc(100dvh - 82px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overscroll-behavior:contain}
-html[data-phone] header,html[data-phone] footer{left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right))}
-html[data-phone] header{top:max(10px,env(safe-area-inset-top));flex-wrap:nowrap;align-items:center;gap:4px}
-html[data-phone] header>div:first-child{flex:1;min-width:0}
-html[data-phone] header h1{font-size:clamp(17px,5.25vw,29px);white-space:nowrap}
-html[data-phone] header small{font-size:8px;letter-spacing:.1em}
-html[data-phone] #climate{font-size:12px;padding:6px 2px;max-width:31vw}
-html[data-phone] #more{padding:6px;font-size:0}
-html[data-phone] #more:after{content:'☰';font-size:15px}
-html[data-phone] #fps{font-size:12px;white-space:nowrap}
-html[data-phone] footer{bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column-reverse;gap:6px;align-items:end}
-html[data-phone] footer>div:first-child{width:100%}
-@media(max-width:380px){html[data-phone] header>div:first-child{display:none}html[data-phone] #climate{max-width:52vw}}
-html[data-phone] nav{display:flex;max-width:100%;overflow-x:auto;scrollbar-width:none}
-html[data-phone] nav button{padding:10px 12px}
-html[data-phone] .caption{display:none}
-html[data-phone] footer .glass.row{position:static;padding:2px;gap:2px}
-html[data-phone] #controls .row:first-child{position:sticky;top:-17px;background:#081d24;z-index:1;padding:5px 0}
-@media(max-height:510px){html[data-phone] footer .glass.row{position:absolute;right:0;bottom:53px}}
 </style>
 </head>
 <body>
 <canvas id="bay" tabindex="0" aria-label="Interactive three-dimensional view of Camp Mlaska"></canvas>
 <div id="hud">
-<header><div><small>Hvar &nbsp; / &nbsp; Croatia</small><h1>Camp Mlaska</h1></div><div class="glass"><select aria-label="Weather and light" id="climate"><option value="0">Clear Adriatic</option><option value="1" selected>Broken cumulus</option><option value="2">Golden hour</option><option value="3">Passing squall</option><option value="4">After rain</option><option value="5">Sea mist</option><option value="6">Moonlit bay</option><option value="7">Snow flurry</option><option value="8">Dawn</option></select></div><div class="glass"><span id="progress"></span><button id="more" aria-label="Settings"><span id="fps">WebGPU</span> Settings &nbsp;☰</button></div></header>
+<header><div><small>Hvar &nbsp; / &nbsp; Croatia</small><h1>Camp Mlaska</h1></div><div class="glass"><select aria-label="Weather and light" id="climate"><option value="0">Clear Adriatic</option><option value="1" selected>Broken cumulus</option><option value="2">Golden hour</option><option value="3">Passing squall</option><option value="4">After rain</option><option value="5">Sea mist</option><option value="6">Moonlit bay</option><option value="7">Snow flurry</option><option value="8">Dawn</option></select></div><div class="glass"><span id="progress"></span><button id="more"><span id="fps">WebGPU</span> Settings &nbsp;☰</button></div></header>
 <footer><div><div class="caption"><span id="spot"></span> &nbsp; / &nbsp; Drag to look &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; WASD to fly &nbsp; · &nbsp; H to hide</div><nav class="glass" id="shots" aria-label="Camera views"></nav></div><div class="glass row"><button id="audio" title="Toggle sound (V)" aria-pressed="false">Sound off</button><button id="pause">Pause</button><button id="full">Fullscreen</button></div></footer>
 <aside id="controls" hidden class="glass">
-<div class="row"><small>Residen3d &nbsp; / &nbsp; Mlaska 12.1</small><button id="close" aria-label="Close">×</button></div>
-<label class="desktop">4× foliage and land MSAA<input type="checkbox" id="msaa" checked></label>
-<label class="desktop">Lighting<select id="mode"><option value="0">Live · FFT bay</option><option value="1">Ray · SDF + screen</option><option value="2">Still · 4 bounces</option></select></label>
-<label class="desktop">Diffuse GI<select id="rayGI"><option value="1">SDF probes · 3 levels</option><option value="0">Probes off</option></select></label>
+<div class="row"><small>Residen3d &nbsp; / &nbsp; Mlaska 12</small><button id="close" aria-label="Close">×</button></div>
+<label>4× foliage and land MSAA<input type="checkbox" id="msaa" checked></label>
+<label>Lighting<select id="mode"><option value="0">Live · FFT bay</option><option value="1">Ray · SDF + screen</option><option value="2">Still · 4 bounces</option></select></label>
+<label>Diffuse GI<select id="rayGI"><option value="1">SDF probes · 3 levels</option><option value="0">Probes off</option></select></label>
 <label>Occlusion<select id="ao"><option value="4">Visibility bitmask + GI</option><option value="5">Circular ray AO</option><option value="2">GTAO · horizons</option><option value="3">MSAO · 3 scales</option><option value="1">SSAO · local</option><option value="0">Off</option></select></label>
 <label>AO strength<input id="strength" type="range" min="0" max="2" step=".01" value="1.17"></label>
 <label>Inspect occlusion<input id="solo" type="checkbox"></label>
-<label>Render scale<select id="scale"><option id="adaptive" value="auto">Adaptive · 120 Hz</option><option id="native" value="1">Native · 100%</option><option value=".85">85%</option><option value=".7">70%</option><option value=".55">55%</option></select></label>
+<label>Render scale<select id="scale"><option value="auto">Adaptive · 120 Hz</option><option value="1">Native · 100%</option><option value=".85">85%</option><option value=".7">70%</option><option value=".55">55%</option></select></label>
 <label>Wind <output id="windSpeed"></output><input id="wind" type="range" min="0" max="20" step=".1"></label>
 <label>Shore waves<select id="wave"><option value=".62">Sheltered</option><option value="1" selected>Follow weather</option><option value="1.32">Exposed</option></select></label>
 <label>Foam view<select id="foamView"><option value="0">Natural</option><option value="1">Suspended air</option><option value="2">Wet froth</option><option value="3">Drained lattice</option></select></label>
@@ -103,14 +80,14 @@ html[data-phone] #controls .row:first-child{position:sticky;top:-17px;background
 <label>Bloom<input id="bloom" type="range" min="0" max=".9" step=".01" value=".22"></label>
 <label>Exposure<input id="exposure" type="range" value="1" min=".52" max="1.7" step=".02"></label>
 <dl><dt>Render pixels</dt><dd id="res">—</dd><dt>Frame interval p95</dt><dd id="dt">—</dd><dt>GPU p95</dt><dd id="gpu">—</dd><dt>Water GPU sample</dt><dd id="wt">—</dd><dt>Foam shapes / nodes</dt><dd id="rafts">—</dd><dt>Solver ticks</dt><dd id="solver">—</dd><dt>Inlet → target</dt><dd id="forcing"></dd><dt>Air / wet / dry (L)</dt><dd id="stocks"></dd><dt>Moving stones</dt><dd id="stones">—</dd><dt>Spray jets · crown cards</dt><dd id="spray">—</dd></dl>
-<div class="row"><button id="test">Measure 20 s</button><a id="json" hidden download="Mlaska-12.1-timing.json">Save JSON ↓</a></div>
-<p id="status">120 Hz budget · 8.33 ms per frame</p><button id="safe" hidden>Restart in safe mode</button>
-<p id="guide">U looks into the curl. P follows beach impact. L shows the bubble film. K shows the film joining and splitting at a rock. I frames the distant grove. Turn Air capture to zero after a breaker to watch the existing air rise and drain.</p>
-<p class="desktop">Camera keys 1–9 and 0 · V for sound · WASD to move · Q/E to dive or rise · Shift for speed · Ctrl for fine movement · Home to reset · Space to pause · F for fullscreen · M for settings · H to hide.</p>
-<p class="desktop">Still freezes the scene for 128 samples per half-resolution pixel. Move to restart accumulation. Press Space to resume live rendering.</p>
-<p id="detail">Counterflow 15.1 simulates the main beach. Wave settings affect incoming water. Five live FFT bands carry wind waves across the bay. GPU figures require timestamp support.</p>
+<div class="row"><button id="test">Measure 20 s</button><a id="json" hidden download="Mlaska-12-timing.json">Save JSON ↓</a></div>
+<p id="status">120 Hz budget · 8.33 ms per frame</p>
+<p>U looks into the curl. P follows beach impact. L shows the bubble film. K shows the film joining and splitting at a rock. I frames the distant grove. Turn Air capture to zero after a breaker to watch the existing air rise and drain.</p>
+<p>Camera keys 1–9 and 0 · V for sound · WASD to move · Q/E to dive or rise · Shift for speed · Ctrl for fine movement · Home to reset · Space to pause · F for fullscreen · M for settings · H to hide.</p>
+<p>Still freezes the scene for 128 samples per half-resolution pixel. Move to restart accumulation. Press Space to resume live rendering.</p>
+<p>Counterflow 15.1 simulates the main beach. Wave settings affect incoming water. Five live FFT bands carry wind waves across the bay. GPU figures require timestamp support.</p>
 </aside></div>
-<div id="splash"><main><small id="splashMode">Dalmatia &nbsp; / &nbsp; Residen3d</small><h1>Camp Mlaska</h1><div id="wheel"></div><p id="message">Opening WebGPU…</p><button id="retry" hidden>Restart in safe mode</button></main></div>
+<div id="splash"><main><small>Dalmatia &nbsp; / &nbsp; Residen3d</small><h1>Camp Mlaska</h1><div id="wheel"></div><p id="message">Opening WebGPU…</p></main></div>
 <script>
 'use strict';
 /*APP*/

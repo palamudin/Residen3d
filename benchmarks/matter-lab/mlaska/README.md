@@ -1,18 +1,10 @@
-# Camp Mlaska 12.1 · Hvar
+# Camp Mlaska 12 · Hvar
 
 ![A breaker over the shingle in the Counterflow camera](qa/views/Breaker.jpg)
 
 Run **[Start-Mlaska.cmd](Start-Mlaska.cmd)** on Windows or `node serve.cjs` in this directory. Open the loopback address printed in the terminal in a desktop WebGPU browser. The repository copy streams [index.html](index.html) and fifteen compressed assets from the local [bank](bank/). No internet connection or npm install is needed. For static hosting, serve the HTML and bank together over HTTPS and preserve the binary files as raw bytes.
 
-**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-12.1.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
-
-## On a phone
-
-Open the hosted player over HTTPS in a WebGPU browser, or use **Camp-Mlaska-12.1-Phone.html**. To generate the compact offline file from this checkout, run `node serve.cjs --phone`. The launcher’s loopback address works on the computer running the server. For a phone, transfer the file or host the player and bank together.
-
-The universal player detects phones and coarse touch input before generating the landscape. The compact download always uses the phone profile. Swipe the camera strip for **Curl**, **Foam**, **Impact** and **Rock wake**. Tap the menu beside the frame rate for render scale and **Restart in safe mode**. If startup is interrupted, reopening in the same tab selects safe mode when session storage is available. The hosted player also accepts `?profile=safe`, `?profile=phone` and `?profile=desktop`.
-
-Phone mode targets 30 Hz and permits one outstanding frame. It uses smaller texture maps, wind-animated tree impostors and live planar reflections. It keeps the five FFT bands and 200 Hz solver step, with fewer surface subdivisions. Actual solver throughput depends on the device. The 120 Hz desktop target, 4× MSAA, SDF probes and still accumulation remain available on desktop. See the [mobile checks](qa/NOTES.md#phone-startup).
+**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-12.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
 
 ## Watch the curl and the returning film
 
