@@ -1,10 +1,10 @@
-# Mlaska 10 validation
+# Mlaska 11 validation
 
 The browser tests exercise the packed HTML. Chromium renders use software WebGPU. Dawn's null backend checks commands, binding layouts and transitions with and without timestamp queries. Its virtual clock does not measure frame rate. Use the built-in 20-second test to measure a physical GPU.
 
 ## Inspection route
 
-Start in **6** with Passing squall. Switch to **L** after the wave reaches the beach. In Settings, compare the three foam fields at a paused tick. Then resume with Air capture at zero and let the films drain. The isolated case in foam.json starts with 138 mL of suspended gas. At 0.30 s the surface contains 35.0 mL in wet foam and 23.25 mL in drained film. At 3.80 s those values are 1.13 and 75.32 mL. After 28.30 s less than 0.64 mL remains. No new air enters that test. The independent crest fixture uses the unmodified inlet defaults. The interactive page starts with Broken cumulus weather forcing.
+Start in **6** with Passing squall. Switch to **L** after the wave reaches the beach. In Settings, compare the three foam fields at a paused tick. Then resume with Air capture at zero and let the films drain. The [isolated case](foam.json) starts with 138 mL of suspended gas. At 0.30 s the surface contains 35.0 mL in wet foam and 23.25 mL in drained film. At 3.80 s those values are 1.13 and 75.32 mL. After 28.30 s less than 0.64 mL remains. No new air enters that test. The independent crest fixture uses the unmodified inlet defaults. At tick 550 it recorded 103.06 L of wet foam gas and 191.52 L of drained film gas. The liquid fields matched the run with air disabled, and replay was bit-identical. The interactive page starts with Broken cumulus weather forcing.
 
 1. Press **R** and select Clear Adriatic. Pause, then move along the quay. The mineral marks should stay on the same stones even where the wall reflects in the water. The shoreline spray, reflections and view-dependent specular highlights are separate from the base colour.
 2. Press **G** for the trail. Follow it toward the sea. Heel bowls, insteps and toe ridges have mesh depth. These are static tracks in this build.
@@ -12,6 +12,29 @@ Start in **6** with Passing squall. Switch to **L** after the wave reaches the b
 4. Keep Broken cumulus and press **3**. Inspect the foreground in both sun and shade.
 5. Press **T** with Clear Adriatic. Use the hour slider at fixed weather to compare daytime haze and settling with evening clarity.
 6. Press **6** and **0**. Enable sound with **V** to check the wave, bubble film and rolling shingle together.
+
+## Foam at first contact
+
+The [collision test](collision.json) puts two 12 cm deep streams on a level surface, each moving at 1.3 m/s toward the other. At the first 10 ms reaction, before the water level changes, build 10 produced no air. Build 11 produced a wet foam volume fraction of 0.0297 and submerged air fraction of 0.0326 at the seam. Still water, parallel flow and separating streams produced zero. Turning off air capture preserved the impact signal and produced no gas. In a separate 5 ms test, only the advancing 7 mm tip generated foam. Withdrawal, a dry bed and a stranded puddle across a dry gap produced none.
+
+The [front test](front.cjs) measures the distance from the leading water vertex to the leading vertex with a wet foam signal above 0.08. It checks 29 lanes every 25 ms from 3.10 to 6.00 s. Each lane must have shoreward speed of at least 0.65 m/s near the 6 mm water contour. Vertices must clear the terrain by at least 2 mm. The table covers the first 0.5 s after each lane’s lip lands. A sample is one qualifying lane at one time. Both depth cutoffs use the same snapshots.
+
+| Inlet and reports | Minimum water depth | 10 median gap | 11 median gap | 10 within 4 cm | 11 within 4 cm |
+|---|---:|---:|---:|---:|---:|
+| Broken cumulus · [10](front-10.json) / [11](front.json) | 5 mm | 33.0 cm | 0 cm | 15 / 558 | 558 / 558 |
+| Broken cumulus | 2.5 mm | 34.4 cm | 0 cm | 5 / 558 | 558 / 558 |
+| Passing squall · [10](front-squall-10.json) / [11](front-squall.json) | 5 mm | 51.6 cm | 0 cm | 2 / 512 | 512 / 512 |
+| Passing squall | 2.5 mm | 52.8 cm | 0 cm | 1 / 512 | 512 / 512 |
+
+At both cutoffs, the wet signal also stayed within 4 cm in all 2,436 qualifying samples from 0.5 to 1.55 s after contact. Across both runs, 967,003 dry column checks found no retained gas and all 8,301 active tips had connected water and positive discharge. A zero gap means the signal reached the same sampled vertex. The test uses the worker’s displaced surface before shader chop, bubble shading, foam breakup and occlusion. It cannot establish final pixel coverage or frame rate.
+
+Run `python restore_assets.py` in each checkout. From the 11 demo directory, run `node qa/collision.cjs`, then `node qa/front.cjs . .91` and `node qa/front.cjs . 1.39975`. To repeat the 10 controls, pass its demo path and `--baseline`, for example `node qa/front.cjs ../mlaska10 .91 --baseline`.
+
+### Spray
+
+The [emitter check](shore-jets.cjs) samples ticks 320 through 1120 at five-tick intervals. It replays identical inputs twice, repeats each publication, checks finite values and waits for the spray to clear after a synthetic contact stops. Maximum launch-position error on the curved beach was under 0.000001 m. The peak was [3,728 jets](shore-jets.json) at 0.91× inlet and [4,418 jets](shore-jets-squall.json) at 1.39975×, out of 6,144 slots. These are active records before depth testing. Other wave histories can have different peaks.
+
+Run `node qa/shore-jets.cjs` and `node qa/shore-jets.cjs 1.39975`. In **P** under Broken cumulus, inspect the first plunge at 3.75 s, the advancing edge at 3.95 s and run-up at 4.375 s. Check **0** at 4.975 s for film left over the stones.
 
 ## Reflections at the water edges
 
@@ -87,13 +110,13 @@ Run `node serve.cjs --pack`, then `node qa/grove-light.cjs`. An optional first a
 
 ## Motion regressions
 
-Use **K** for the rock and **I** for the trees. The following measurements come from the production shader functions executed in compute on SwiftShader. Their inputs isolate motion from shading, antialiasing, camera movement and presentation.
+Use **K** for the rock and **I** for the trees. Worker tests check transport and connectivity. The shader tests run the production functions in compute on SwiftShader to isolate motion from scene lighting, antialiasing, camera movement and presentation.
 
 - A [controlled reversal](foam-union.json) joined two regions, pulled them apart, rejoined them and then cleared the dry bed. A separate breadth-first graph traversal confirmed the connected regions across eight live snapshots. The worker retains the underlying material nodes throughout a join.
 - The [shader contact test](film-union.json) checked 114,688 sample points per grid. Coincident inputs gave zero change in opacity, brightness, sheen and drained coverage. A 16 cm overlap formed a connected bridge and a 12 cm separation left zero alpha in the gap. Reversing input order preserved the result. The test exercises the shared field before lighting and depth masking.
-- The fixed-light test measured fine-pattern correlation over five rock annuli at 4 mm per pixel. The old periods correspond to 0.44, 0.885 and 3.62 seconds on the 200 Hz worker. The largest absolute per-rock correlation at those lags was 0.02423. Predicting the next 10 ms from signed flow gave 0.800 on approach and 0.828 during retreat, compared with 0.104 and 0.606 for a stationary sample. In a separate rigid-translation control the transported detail scored above 0.99999. These two sampled windows test the old repeat, without ruling out all other artifacts.
-- Across six snapshots, patch supports covered 99.55–99.95% of sampled interior sites with at least 0.30 mm of film. No bin overflowed at those ticks. At tick 834 the fraction of weakly covered samples in the fifth-rock annulus was 0.041%. See [rafts.json](rafts.json).
-- The [high-load test](foam-stress.json) uses a 1.55× inlet, 2× capture and a 6 s half-life. It reached 1,998 live nodes, with up to 20 intersecting one bin. The 16-slot limit trimmed 335 entries. At 19,602 subgrid locations across 242 saturated bins, the three strongest weights agreed with the unrestricted search. Pruned nodes accounted for at most 4.43% of the local interpolation weight at these locations. The cap applies only to shading. The connectivity search includes every node.
+- The [fixed-light test](foam-motion.json) measured fine-pattern correlation over five rock annuli at 4 mm per pixel. The old periods correspond to 0.44, 0.885 and 3.62 seconds on the 200 Hz worker. The largest absolute per-rock correlation at those lags was 0.06137. Predicting the next 10 ms from signed flow gave 0.793 on approach and 0.841 during retreat, compared with 0.105 and 0.650 for a stationary sample. In a separate rigid-translation control the transported detail scored above 0.99999. These two sampled windows test the old repeat, without ruling out all other artifacts.
+- Across six snapshots, patch supports covered 99.51–100% of sampled interior sites with at least 0.30 mm of film. No bin overflowed at those ticks. At tick 834 the fraction of weakly covered samples in the fifth-rock annulus was 0.325%. See [rafts.json](rafts.json).
+- The [high-load test](foam-stress.json) uses a 1.55× inlet, 2× capture and a 6 s half-life. It reached 1,982 live nodes, with up to 18 intersecting one bin. The 16-slot limit trimmed 101 entries. At 6,885 subgrid locations across 85 saturated bins, the three strongest weights agreed with the unrestricted search. Pruned nodes accounted for at most 0.071% of the local interpolation weight at these locations. The cap applies only to shading. The connectivity search includes every node.
 - Under a steady 13 m/s wind, the 24 representative plant instances showed 15.5 cm RMS tree-tip motion at 140 m and 4.3 cm RMS grass-tip motion at 41 m. The tree root error remained below 1 micrometre in the packed test cases. Quantizing the ground pivot in the scene can introduce additional error. Wind alone caused no octahedral frame changes. A frozen clock and a zero-wind run each reproduced identical positions. See [grove-motion.json](grove-motion.json).
 
 ## Reproducible checks
@@ -107,8 +130,8 @@ Use **K** for the rock and **I** for the trees. The following measurements come 
 | Branches | All 578,560 intersection tests across 565 shared spine joints passed. Welding coincident fallback ring vertices left zero exposed edges. See wood-check.txt. |
 | Crowns | 1,048,576 test rays, 256 directions across four species. Mean silhouette overlap was 0.815–0.858. Median front depth error ranged from 1.358 to 1.522 voxels. The test includes the crown bend helper used in the shipping shader. See trees5-check.txt. |
 | Water | At the old three-metre period, irradiance-field correlation dropped from nearly 1 on both axes to −0.0069 and 0.0085 over 32,768 points. See focus5.json. The four paired wave bands measured at most 0.037 absolute slope correlation on the original and rotated axes. See chop-check.json. |
-| Motion | The 60 s solver test ran 12,000 nominal ticks. Maximum sampled mass residual was 5.33 × 10⁻¹³. The mobile gravel trace matched build 04 exactly. See solver-check.json at the project root and gravel.json. |
-| Silt | Opposing currents carried the two test pulses in opposite directions. A 32 KiB RG8 field transfers at 20 Hz. The solver and browser reuse the same worker buffers. See silt-check.json. |
+| Motion | The 60 s solver test ran 12,000 nominal ticks. Maximum sampled mass residual was 5.33 × 10⁻¹³. The mobile gravel trace matched build 04 exactly. Over 12 s, 14,163 of 14,336 stones travelled more than 2 mm, with a maximum displacement of 64.8 mm. See [solver-check.json](../solver-check.json) and [gravel.json](gravel.json). |
+| Silt | Currents of ±0.13 m/s shifted the pulse centres 18.2 cm seaward and 18.0 cm shoreward. A 32 KiB RG8 field transfers at 20 Hz. The solver and browser reuse the same worker buffers. See silt-check.json. |
 | Sound | Both the AudioWorklet and fallback used the 14 embedded recordings. Playback suspended and resumed correctly. See qa-worklet.json and qa-fallback.json. |
 
 The terrain, wood and camera tests carry forward from the unchanged Mlaska 05 materials. The preset probes use the renderer’s linear scene and final colour pass, with the UI hidden. To test the rock walk and return at a fixed tick, run the following from the project root after installing Playwright and a WebGPU-capable Chromium.

@@ -32,9 +32,49 @@
 }
 @vertex fn sea(@location(0) a:vec4f)->W{
  let p=vec3f(a.x,0.,a.z)+swell(a.xz,-a.y);
- return W(project(p),p,vec4f(p.y-a.y,0.,0.,0.),vec2f(0.),0.);
+ return W(project(p),p,vec4f(p.y-a.y,0.,0.,0.),vec2f(0.),0.,vec3f(0.));
 }
-@vertex fn breaker(@location(0)a:vec4f,@location(1)b:vec4f)->W{
+struct ShorePair {a:vec4f,b:vec4f}
+struct Strike {u:f32,y:f32,speed:f32,work:f32,width:f32,lateral:f32}
+@group(0) @binding(35) var<storage,read> shoreMesh:array<ShorePair>;
+@group(0) @binding(36) var<storage,read> strikes:array<Strike>;
+fn surfaceStock(s:f32)->vec2f{
+ let code=u32(s+.5);
+ return vec2f(f32(code&255u),f32(code>>8u))/255.;
+}
+// Signed distance on the displaced surface. The high-energy edge stays
+// coherent while the region behind it opens into streaks and then film.
+fn atContact(lane:u32,u:f32)->vec3f{
+ // Share a single leading coordinate along the profile. Switching
+ // between local peaks across its width would fold the bubble pattern.
+ var anchor=0.;
+ var anchored=false;
+ var value=vec2f(0.);
+ for(var j=0u;j<4u;j++){
+   let site=strikes[4u*(lane%40u)+j];
+   if(site.work<.001){continue;}
+   let behind=site.u-u;
+   let head=1.-smoothstep(.002,select(.039+.29*site.width,.034,j==0u),-behind);
+   let distance=behind/site.width;
+   let power=site.work*head*(1.-smoothstep(.12,1.,distance));
+   if(!anchored){anchor=site.u;anchored=true;}
+   value=max(value,vec2f(power,power*(1.-smoothstep(.06,.76,distance))));
+ }
+ return vec3f(value,anchor);
+}
+// Four lateral samples between adjacent solver profiles. Interpolate
+// only after decoding the two gas channels. Positions include the local
+// shingle relief and wind deformation, entirely in world coordinates.
+@vertex fn breaker(@builtin(vertex_index) id:u32)->W{
+ let row=id/513u;
+ let cell=id%513u;
+ let lane=min(row/4u,39u);
+ let f=f32(row-4u*lane)*.25;
+ let l=shoreMesh[lane*513u+cell];
+ let r=shoreMesh[(lane+1u)*513u+cell];
+ let a=mix(l.a,r.a,f);
+ let b=mix(l.b,r.b,f);
+ let touch=mix(atContact(lane,l.a.z),atContact(lane+1u,r.a.z),f);
  let q=vec2f(a.x,a.z-.008*sq(a.x));
  let k=(1.-smoothstep(9.,12.,abs(a.x)))*smoothstep(-4.8,-3.94,a.z);
  // The same field on both sides of the wet grid edge. Counterflow carries
@@ -47,11 +87,18 @@
  let lip=k*smoothstep(.026,.165,b.x)*(.22+.78*sat(a.w+b.w));
  let shear=clamp(.264*breeze.y+.077*chop.z,-.052,.052)*lip;
  let lift=clamp(.57*breeze.x+.85*chop.x,-.019,.019)*lip;
- let p=vec3f(q.x,a.y*k+lift,q.y+shear)+d;
- // Decode both optical thicknesses at the vertex, before interpolation.
- let stocks=u32(b.y+.5);
- let foam=vec2f(f32(stocks&255u),f32(stocks>>8u))*(k/255.);
- return W(project(p),p,vec4f(max(.0,b.x-a.y+p.y),a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y);
+ let foam=mix(surfaceStock(l.b.y),surfaceStock(r.b.y),f)*k;
+ let contact=touch.xy*k*smoothstep(.0019,.006,b.x);
+ let bank=contact.x*(1.-smoothstep(.026,.11,b.x));
+ var grit=0.;
+ if(bank>.001){grit=gravelHeight(q);}
+ let fold=contact.x*smoothstep(.002,.018,b.x);
+ var clump=.5;
+ if(fold>.001){clump=mlNoise(vec2f(q.x*3.6,4.3*q.y-2.2*touch.z));}
+ let kick=fold*clamp(.14*chop.y+.04*breeze.z+.018*(clump-.5),-.012,.012);
+ let cap=fold*(.008+.017*clump*clump+.004*clamp(chop.z*6.,-1.,1.))+.64*bank*min(.036,grit);
+ let p=vec3f(q.x,a.y*k+lift+cap,q.y+shear+kick)+d;
+ return W(project(p),p,vec4f(max(.0,b.x-a.y+p.y),a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y,vec3f(contact,touch.z));
 }
 // Only the direct depth buffer ends at the viewport. The mirrored camera
 // sees past all four sides, so valid shore colours survive up to the edge.
@@ -119,6 +166,50 @@ fn crestWhite(p:vec2f,compression:f32,foot:f32)->vec2f{
  let normal=safeN(vec3f(1.-2.*curl.z,1.,1.-2.*curl.w));
  let milk=(.55+.53*curl.y+.21*edge.w)*(.68+.34*sat(dot(normal,C.sun.xyz)));
  return vec2f(froth*sat(compression*2.),milk);
+}
+// An active rim and a porous wake share one coverage. Keep holes small
+// where the front meets water or sand. Use a second power-cell scale only
+// where a pixel can resolve millimetres. The mature film stays advected.
+fn whiteFront(p:vec3f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
+ let drive=sat(hit.x)*smoothstep(.0,.20,gas+wet);
+ if(drive<.003){return vec3f(0.);}
+ // Part of the cap travels with the strike. The rest shears across
+ // the shingle instead of sliding as a single sheet with the crest.
+ let chart=vec2f(p.x,p.z-.61*hit.z-.20*p.y);
+ let q=vec2f(chart.x+.27*chart.y,chart.y-.27*chart.x);
+ let ripple=vec2f(mlNoise(q*12.7),mlNoise(q*17.3+41.))-.5;
+ let flow=q+.036*ripple;
+ let plume=.61*mlNoise(flow*4.3)+.39*mlNoise(flow*9.1+23.);
+ let rough=mlNoise(flow*38.4)+.32*mlNoise(q*83.);
+ let head=sat(hit.y);
+ let holes=1.-smoothstep(.23,.92,head);
+ let ridge=smoothstep(.19,.84,plume+.37*(rough-.65));
+ let coherence=drive*(.78+.22*head);
+ var cover=smoothstep(.04,.78,coherence+(.52+.62*holes)*(ridge-.54)+.34*(rough-.65));
+ var shade=.59+.48*ridge+.29*rough+.14*ripple.x;
+ var spark=0.;
+ if(px<.019){
+   // Open only scattered caps. Leave opaque clusters, clear windows and
+   // intermediate froth instead of outlining every bubble in the field.
+   let flecks=mlNearest(flow*61.);
+   let blend=1.-smoothstep(.003,.019,px);
+   let sparse=smoothstep(.14,.81,.69*(1.-ridge)+.45*flecks.seed);
+   let radial=length(flecks.v);
+   let size=.10+.39*flecks.seed;
+   let hollow=1.-smoothstep(.03,size+.54*px*42.,radial);
+   cover*=1.-blend*(.14+.63*holes)*hollow*sparse;
+   let rim=1.-smoothstep(.014,.086+px*37.,abs(radial-size));
+   shade+=blend*(sparse*(.16*rim-.165*hollow)+.12*(flecks.seed-.5));
+   if(px<.0055){
+     let cap=mlNearest((q+.006*ripple)*162.);
+     let edge=1.-smoothstep(.014,.087+px*52.,abs(cap.edge));
+     let n=safeN(vec3f(cap.v.x*1.32,1.,cap.v.y*1.32));
+     let detail=1.-smoothstep(.001,.0055,px);
+     shade+=detail*(.16*edge-.18*cap.seed+.105*dot(n,C.sun.xyz));
+     spark=detail*(.09*edge+.64*pow(sat(dot(reflect(-eye,n),C.sun.xyz)),76.));
+   }
+ }
+ return vec3f(sat(cover)*smoothstep(.003,.34,drive),shade,spark);
 }
 @fragment fn water(in:W)->@location(0) vec4f{
  let p=in.p;let t=C.eye.w;let q=p.xz;let screen=in.clip.xy/C.opt.xy;
@@ -199,7 +290,12 @@ fn crestWhite(p:vec2f,compression:f32,foot:f32)->vec2f{
  let wet=in.wash.z;let drained=in.film;
  let gas=subAir+bore.z*.77*sat(subAir*7.);
  let work=(in.wash.w+.57*bore.z)*sat(5.*(wet+subAir));
- let film=raftFilm(q,foot,wet,drained,eye);
+ let old=raftFilm(q,foot,wet,drained,eye);
+ let fresh=whiteFront(p,matPixel,eye,in.hit,subAir,wet);
+ // Union at the interface. A newly impacted pixel replaces an older
+ // lattice there without adding a second white layer or duplicate rims.
+ let join=smoothstep(.0,.50,fresh.x);
+ let film=vec4f(max(old.x,.982*fresh.x),mix(old.yz,fresh.yz,join),old.w*(1.-join));
  if(C.surf.x>.5){
   let waterDark=mix(vec3f(.002,.013,.024),refraction,.11);
   let field=select(select(film.w,film.x-film.w,C.surf.x<2.5),subAir,C.surf.x<1.5);
@@ -207,7 +303,7 @@ fn crestWhite(p:vec2f,compression:f32,foot:f32)->vec2f{
   return vec4f(mix(waterDark,dye,sqrt(sat(field))),dist);
  }
  let aeration=sat(.69*gas+.36*work);
- let tau=aeration*(1.-exp(-10.*optical))*1.38;
+ let tau=aeration*(1.-exp(-10.*optical))*1.38+.53*fresh.x;
  let bubbleLight=vec3f(.44,.76,.78)*lighting*exp(-optical*.71);
  let body=mix(bubbleLight,refraction,exp(-tau));
  let thin=(1.-cosine)*smoothstep(.035,.23,p.y);
@@ -222,27 +318,72 @@ fn crestWhite(p:vec2f,compression:f32,foot:f32)->vec2f{
  let splash=showerHit.z*(1.-sat(wet+drained));
  let whiteLight=(1.12*C.fill.rgb+.46*C.beam.rgb*l)*(.71+.29*sat(n.y));
  col+=whiteLight*splash*.86;
- if(film.x>.0001){
-   let light=vec3f(.88,.965,.99)*whiteLight*film.y;
-   let sparkle=film.z*(C.fill.rgb+.57*l*C.beam.rgb);
-   col=mix(col,light+sparkle,film.x);
- }
- let breaking=sat(windy*.87+work*.88);
+ let breaking=sat(windy*.87+work*.88)*(1.-join);
  if(breaking>.008){
    let f=crestWhite(matCoord+.24*slope,breaking,matPixel);
    let white=vec3f(.91,.978,1.)*whiteLight*f.y;
    col=mix(col,white,sat(f.x*.85+.135*breaking));
  }
- return vec4f(mix(floorHit.rgb,hazePath(col,dist,-eye),smoothstep(.0019,.023,h)),dist);
+ // Transmission through a shallow film and the reflectance at its top
+ // have different limits. Leave the dry cutoff intact at 1.9 mm.
+ var result=mix(floorHit.rgb,hazePath(col,dist,-eye),smoothstep(.0019,.023,h));
+ if(film.x>.0001){
+   // Bubbly caps scatter into many directions. A folded triangle's
+   // individual orientation matters less as the cap gets more opaque.
+   let foamLight=mix(whiteLight,1.31*C.fill.rgb+.396*C.beam.rgb*l,join*.81);
+   let light=vec3f(.88,.965,.99)*foamLight*film.y;
+   let sparkle=film.z*(C.fill.rgb+.57*l*C.beam.rgb);
+   let edge=mix(smoothstep(.0019,.010,h),smoothstep(.0019,.0045,h),join);
+   result=mix(result,hazePath(light+sparkle,dist,-eye),edge*film.x);
+ }
+ return vec4f(result,dist);
 }
-// Ballistic droplets seeded from actual compressed fluid cells.
-struct Drop{@builtin(position) clip:vec4f,@location(0) uv:vec2f,@location(1) life:f32,@location(2) distance:f32}
+// A finite jet of fluid. The tip leaves first, then progressively
+// slower material at its root. Drag shortens the throw of fine droplets.
+struct Drop{@builtin(position) clip:vec4f,@location(0) uv:vec2f,@location(1) life:f32,@location(2) distance:f32,@location(3) shape:vec2f,@location(4) world:vec3f}
+fn filament(a:vec3f,v:vec3f,s:f32,age:f32,duration:f32,drag:f32)->vec3f{
+ let t=max(0.,age-duration*s);
+ let flight=t/(1.+drag*t);
+ return a+v*(flight*(1.-.61*s))-vec3f(0.,4.905*t*t,0.);
+}
 @vertex fn spray(@location(0)a:vec4f,@location(1)b:vec4f,@builtin(vertex_index)i:u32)->Drop{
- let t=C.eye.w-a.w;let uv=corner(i)-.5;
- let p=a.xyz+b.xyz*t-vec3f(0.,4.905*t*t,0.)+b.w*(uv.x*C.right.xyz+uv.y*C.up.xyz*1.44);
- return Drop(project(p),uv,t,length(p-C.eye.xyz));
+ let age=C.eye.w-a.w;
+ let uv=corner(i)*2.-1.;
+ let id=i/4u;
+ let seed=mlRand(floor(a.xz*161.)+vec2f(floor(a.w*200.),f32(id)));
+ let duration=.035+min(.104,10.*b.w);
+ let drag=min(3.4,.004/max(.0005,b.w));
+ let s=f32(id)*.2;
+ let start=filament(a.xyz,b.xyz,s,age,duration,drag);
+ let end=filament(a.xyz,b.xyz,s+.20,age,duration,drag);
+ let life=age-duration*s;
+ let radius=b.w*(.61+.56*s)*inverseSqrt(1.+5.*max(0.,life));
+ // Rayleigh capillary time with a small spread in neck failure times.
+ let rupture=1.5*sqrt(1000.*radius*radius*radius/.0727)+.018+.039*seed.y;
+ let split=smoothstep(rupture*.7,rupture+.016,life);
+ let rel=start-end;
+ let plane=vec2f(dot(rel,C.right.xyz),dot(rel,C.up.xyz));
+ let len=length(plane);
+ let axis=select(vec2f(1.,0.),plane/max(.000001,len),len>.000001);
+ let along=axis.x*C.right.xyz+axis.y*C.up.xyz;
+ let crossAxis=axis.y*C.right.xyz-axis.x*C.up.xyz;
+ let centre=(start+end)*.5+split*max(.0,life)*.21*(seed-.5);
+ let dist=length(C.eye.xyz-centre);
+ let physical=radius*mix(1.,.84,split);
+ let r=max(physical,.91*C.up.w*dist/C.opt.y);
+ let halfLine=.5*len*(1.-split);
+ let p=centre+uv.x*crossAxis*r+uv.y*along*(r+halfLine);
+ return Drop(project(p),uv,life,length(p-C.eye.xyz),vec2f(halfLine/r,sat(physical/r)),centre);
 }
 @fragment fn mist(in:Drop)->@location(0) vec4f{
- if(in.distance>textureLoad(bed,vec2i(in.clip.xy),0).w||dot(in.uv,in.uv)>.25||in.life<0.||in.life>.82){discard;}
- return vec4f(C.fill.rgb*1.5+.54*C.beam.rgb,(.53-.22*in.uv.y)*(1.-smoothstep(.04,.25,dot(in.uv,in.uv))));
+ let uv=vec2f(in.uv.x,max(0.,abs(in.uv.y)*(1.+in.shape.x)-in.shape.x));
+ let radial=dot(uv,uv);
+ if(in.life<0.||radial>=1.||in.distance>textureLoad(bed,vec2i(in.clip.xy),0).w){discard;}
+ let fade=(1.-smoothstep(.28,.58,in.life))*smoothstep(.0,.007,in.life);
+ let alpha=fade*in.shape.y*(1.-smoothstep(.52,1.,radial));
+ let glint=pow(max(0.,1.-distance(in.uv,vec2f(-.29,.28))),9.);
+ let sun=lightAt(in.world);
+ let skyRim=.58+1.19*radial+1.54*glint;
+ let milk=C.fill.rgb*(.48+skyRim)+C.beam.rgb*(.109*skyRim+sun*(.31+.16*in.uv.y+1.55*glint));
+ return vec4f(milk,alpha*(.72+.23*radial));
 }

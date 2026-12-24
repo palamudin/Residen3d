@@ -2,12 +2,12 @@
   "wave": 1.55,
   "entrainment": 2,
   "halfLife": 6,
-  "peak": 1998,
-  "clipped": 335,
-  "fullBins": 242,
-  "peakOverlap": 20,
-  "tested": 19602,
+  "peak": 1982,
+  "clipped": 101,
+  "fullBins": 85,
+  "peakOverlap": 18,
+  "tested": 6885,
   "missed": 0,
   "missedThird": 0,
-  "maxMissingFraction": 0.0442369125653292
+  "maxMissingFraction": 0.0007077969067743573
 }

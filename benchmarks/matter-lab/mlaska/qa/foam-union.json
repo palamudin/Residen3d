@@ -26,50 +26,50 @@
     {
       "tick": 300,
       "active": 8,
-      "components": 3,
-      "largestComponent": 6
+      "components": 4,
+      "largestComponent": 3
     },
     {
       "tick": 330,
-      "active": 23,
-      "components": 2,
-      "largestComponent": 22
+      "active": 26,
+      "components": 1,
+      "largestComponent": 26
     },
     {
       "tick": 380,
-      "active": 96,
-      "components": 5,
-      "largestComponent": 77
+      "active": 102,
+      "components": 4,
+      "largestComponent": 83
     },
     {
       "tick": 550,
-      "active": 444,
+      "active": 456,
       "components": 1,
-      "largestComponent": 444
+      "largestComponent": 456
     },
     {
       "tick": 834,
-      "active": 902,
+      "active": 905,
       "components": 1,
-      "largestComponent": 902
+      "largestComponent": 905
     },
     {
       "tick": 1200,
-      "active": 1452,
+      "active": 1474,
       "components": 1,
-      "largestComponent": 1452
+      "largestComponent": 1474
     },
     {
       "tick": 1600,
-      "active": 1708,
+      "active": 1703,
       "components": 1,
-      "largestComponent": 1708
+      "largestComponent": 1703
     },
     {
       "tick": 1900,
-      "active": 1438,
+      "active": 1472,
       "components": 1,
-      "largestComponent": 1438
+      "largestComponent": 1472
     }
   ],
   "independentGraphCheck": true

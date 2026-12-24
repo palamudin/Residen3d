@@ -168,7 +168,8 @@ const shots=[
  ['Foam',[1.54,.79,-1.04],[1.33,.05,-1.46],.84],
  ['Rock wake',[-.96,1.31,-.60],[-1.,.04,-1.21],.879],
  ['Windward',[8.32,4.2,-56.35],[-18.,7.1,7.7],.391],
- ['Tufts',[-7.13,2.12,11.66],[-6.62,1.60,10.12],.88]
+ ['Tufts',[-7.13,2.12,11.66],[-6.62,1.60,10.12],.88],
+ ['Impact',[.44,.83,2.25],[0,.096,.77],.85]
 ]
 function camera(eye,dir,fov,aspect,t,W,H,exposure=1,mirror=false){
  let F=norm(dir),R=norm(cross(F,up)),U=cross(R,F)
@@ -1189,6 +1190,6 @@ for(const [x,lift,z,r] of [[-8,.043,-1.52,.18],[-4,.036,-.77,.145],[-1,.049,-1.1
  rocks[3].push(x,terrain(x,z)+lift,z,r,1.18,1.19,.207,.62)
 
 let surf=[]
-for(let j=0;j<40;j++)for(let i=0;i<512;i++){let a=j*513+i;surf.push(a,a+1,a+513,a+513,a+1,a+514)}
+for(let j=0;j<160;j++)for(let i=0;i<512;i++){let a=j*513+i;surf.push(a,a+1,a+513,a+513,a+1,a+514)}
 return {shoreIndices,reefStart,rawRocks,wood:new Float32Array(wood),shingle:new Float32Array(shingle),pages:new Float32Array(pages),mesh:new Float32Array(pts),indices:new Uint32Array(indices),sea:new Float32Array(water),wi:new Uint32Array(wi),surf:new Uint32Array(surf),trees:new Float32Array(leaves),grass:new Float32Array(grasses),rocks:rocks.map(x=>new Float32Array(x))}
 }

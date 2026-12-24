@@ -6,7 +6,7 @@ async function unpack(asset){
  let stream
  if(typeof asset==='string')stream=new Blob([decode(asset)]).stream()
  else{
-   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-10.html works directly.')
+   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-11.html works directly.')
    const r=await fetch(asset.src)
    if(!r.ok)throw Error('Could not load '+asset.src+' ('+r.status+')')
    stream=r.body
@@ -17,6 +17,100 @@ const progress=msg=>by('message').textContent=msg
 let failed=false
 function fatal(e){failed=true;by('splash').hidden=false;by('wheel').hidden=true;progress(e.message||String(e));console.error(e)}
 function makeWorker(js){let url=URL.createObjectURL(new Blob([js],{type:'text/javascript'})),w=new Worker(url);URL.revokeObjectURL(url);w.onerror=e=>fatal(Error(e.message||'Worker unavailable. Try localhost.'));return w}
+// One deterministic birth stream per contact and lane. Short solver
+// batches interpolate sites in chart space before the beach is curved.
+// The clock stays on the liquid tick even when a draw is skipped.
+function shoreJets(){
+ const data=new Float32Array(6144*8)
+ let count=0,last=-1,previous=null
+ const rocks=[[-8,-1.52,.18,.043],[-4,-.77,.145,.036],[-1,-1.184,.20,.049],[1.6,-.66,.124,.033],[5.7,-1.21,.174,.044]]
+ const {sqrt,min,max,abs,cos,sin}=Math
+ const sat=x=>min(1,max(0,x)),mix=(a,b,f)=>a+(b-a)*f
+ let seed=1
+ const next=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296
+ function jet(x,y,u,t,vx,vy,vu,r){
+  if(count*8>=data.length)return
+  const m=count++*8
+  data[m]=x;data[m+1]=y;data[m+2]=u-.008*x*x;data[m+3]=t
+  data[m+4]=vx;data[m+5]=vy;data[m+6]=vu-.016*x*vx;data[m+7]=r
+ }
+ function emit(sample){
+  const now=sample.tick,sites=sample.sites
+  if(now<=last)return
+  let n=0
+  for(let j=0;j<count;j++){
+   const k=j*8,t=now*.005-data[k+3]
+   if(t>.58||t>.122+.199*data[k+5])continue
+   if(n!==j)data.copyWithin(n*8,k,k+8)
+   n++
+  }
+  count=n
+  if(!previous)previous=sites
+  for(let tick=max(last+1,now-9);tick<=now;tick++){
+   const f=last<0?1:(tick-last)/(now-last),time=tick*.005
+   for(let row=2;row<38;row++)for(let slot=0;slot<4;slot++){
+    const m=row*24+slot*6
+    const valid=sites[m+3]>.002&&previous[m+3]>.002&&abs(sites[m]-previous[m])<.4
+    const strength=valid?mix(previous[m+3],sites[m+3],f):sites[m+3]
+    if(strength<.036)continue
+    seed=Math.imul(tick+71,0x9e3779b1)^Math.imul(m+31,0x85ebca6b)
+    const speed=valid?mix(previous[m+2],sites[m+2],f):sites[m+2]
+    const rate=slot===0?.235:slot===1?.119:.32
+    if(next()>rate*strength*sat((speed-.19)/1.45))continue
+    const lane=row+next(),x=(lane-20)*.60
+    const fall=sat((11.7-abs(x))/2.65)
+    if(next()>fall)continue
+    const interp=k=>{
+     const v=sites[m+k],v0=valid?mix(previous[m+k],v,f):v
+     const i=m+24
+     if(sites[i+3]<.002||abs(sites[m]-sites[i])>.58)return v0
+     const v1=previous[i+3]>.002&&abs(previous[i]-sites[i])<.4?mix(previous[i+k],sites[i+k],f):sites[i+k]
+     return mix(v0,v1,lane-row)
+    }
+    const u=interp(0),y=interp(1),side=interp(5)
+    const amp=min(3.2,speed)*(.45+.55*strength)
+    const centre=(next()-.5)*.66,angle=next()
+    const high=slot===0?.38+.56*angle:slot===1?.40+.59*angle:.53+.69*angle
+    const reach=slot===0?.67+.50*next():.21+.38*next()
+    const members=2+Math.floor(3*next())
+    for(let j=0;j<members;j++){
+     const spread=next()-.5,scale=j?.25+.74*next():1
+     const radius=(.0027+.006*next())*(.43+.57*strength)*(.49+.51*scale)
+     jet(x+.024*spread,y+.012,u,time,
+       .52*side+amp*(centre+.41*spread),amp*high*scale,amp*(reach+.25*spread),radius)
+    }
+   }
+   // Rollover Rig obstacle response. Only the exposed, incoming side
+   // emits. Seven angular sectors partition normal and glancing velocity.
+   for(let i=0;i<rocks.length;i++){
+    const [rx,rz,r,lift]=rocks[i],u=rz+.008*rx*rx
+    const row=Math.round(rx/.60)+20,m=row*24+6
+    if(sites[m+3]<.05||sites[m+2]<.7)continue
+    const x0=sites[m],x1=previous[m]
+    const face=Number.isFinite(x1)&&previous[m+3]>.01&&abs(x1-x0)<.45?mix(x1,x0,f):x0
+    const delta=face-(u-r)
+    if(delta<-.072||delta>2.32*r)continue
+    const base=.125*u,top=base+lift+1.19*r
+    const wet=sites[m+1],exposed=sat((top-wet+.036)/(r*.62))
+    const speed=sites[m+2]*sites[m+3]
+    const hit=exposed*sat(1-abs(delta-.33*r)/(1.86*r))*sat(speed/1.62)
+    for(let k=0;k<7;k++){
+      seed=Math.imul(tick+3,0x27d4eb2d)^Math.imul(7*i+k+29,0x165667b1)
+      if(next()>hit*.51)continue
+      const phi=(k-3+next()-.5)*.405,dx=sin(phi),dz=cos(phi)
+      const liftY=min(top+.013,max(wet,base+.059)+.038*dz)
+      const hi=min(3.25,speed*(.34+dz*(.47+.71*next())))
+      const radius=r*(1.06-.38*sat((liftY-base-lift)/(r*1.19)))
+      const x=rx+dx*radius
+      jet(x,liftY,rz-dz*radius+.008*x*x,time,speed*(dx*.82+.18*(next()-.5)),hi,
+          speed*(.46*abs(dx)-.21*dz),.003+.006*next())
+    }
+   }
+  }
+  previous=sites;last=now
+ }
+ return {data,emit,get count(){return count}}
+}
 async function boot(){
  const canvas=by('bay'),gpu=navigator.gpu
  if(!gpu)throw Error('This scene requires WebGPU. Open the downloaded HTML in a current Chrome or Edge with hardware acceleration enabled.')
@@ -68,8 +162,8 @@ async function boot(){
  pipeline('skyAA','skyVertex','skyPixel',[],[0,2,12])
  pipeline('sky','skyVertex','skyPixel',[],[0,2,12])
  pipeline('sea','sea','water',[[v,[4]]],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30,32])
- pipeline('breaker','breaker','water',[[v,[4,4]]],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30,32])
- pipeline('spray','spray','mist',[[i,[4,4]]],[0,5])
+ pipeline('breaker','breaker','water',[],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,25,26,30,32,35,36])
+ pipeline('spray','spray','mist',[[i,[4,4]]],[0,3,4,5,7,13])
  pipeline('shaftLight','skyVertex','bakeShafts',[],[0,1,2,3,4,7,13,23])
  pipeline('post','skyVertex','finish',[],[0,3,4,7,8,13,17,18,20,30,33])
  pipeline('photo','skyVertex','finish',[],registry.post)
@@ -88,36 +182,11 @@ async function boot(){
  let state,idle=false,goal=550,seconds=0,lastTick=-1
  let firstReady
  const first=new Promise(r=>firstReady=r)
- const mistArray=new Float32Array(8*2200)
- let drops=0,simStep=0,stonePacket=-1
- function emit(sample){
-    const arr=new Float32Array(sample.buffer),now=sample.tick/200
-    let count=0
-    for(let j=0;j<drops;j++){
-     let k=j*8,age=now-mistArray[k+3]
-     if(age<.78&&mistArray[k+1]+mistArray[k+5]*age-4.905*age*age>0){
-      if(count!==j)mistArray.copyWithin(count*8,k,k+8)
-      count++
-     }
-    }
-    drops=count
-    const dt=min(.04,max(.005,now-simStep));simStep=now
-    for(let row=3;row<38;row++){
-      let score=.046,index=0
-      for(let n=0;n<513;n+=3){
-        const o=8*(row*513+n)
-        if(arr[o+7]>score&&arr[o+2]>-4.12&&arr[o+4]>.014){score=arr[o+7];index=o}
-      }
-      if(!index)continue
-      let how=dt*204*score*min(1,abs(arr[index+6]))+Math.random()
-      for(let j=1;j<=how&&drops<2200;j++){
-        mistArray.set([arr[index]+rr(-.34,.34),arr[index+1]+rr(.015,.075),arr[index+2]-.008,now,rr(-.6,.6),rr(.29,2.42)*min(.96,.26+score),arr[index+6]*.45+rr(-.28,.67),rr(.0025,.010)],8*drops++)
-      }
-    }
- }
+ const jets=shoreJets(),mistArray=jets.data
+ let drops=0,stonePacket=-1
  sim.onmessage=({data})=>{
     if(state)sim.postMessage({buffer:state.buffer},[state.buffer])
-    state=data;emit(data)
+    state=data;jets.emit(data);drops=jets.count
     if(data.tick<550){sim.postMessage({tick:550});return}
     firstReady();idle=true
  }
@@ -170,7 +239,9 @@ async function boot(){
  // Three joined quads per blade, five blades per tuft.
  objects.nearBlades=upload(new Uint32Array(Array.from({length:15},(_,j)=>
   [0,1,2,2,1,3].map(t=>20+8*floor(j/3)+2*(j%3)+t)).flat()),B.INDEX)
- objects.wave=newBuffer(513*41*32);objects.mist=newBuffer(mistArray.byteLength)
+ objects.wave=newBuffer(513*41*32,B.STORAGE)
+ objects.strikes=newBuffer(40*4*6*4,B.STORAGE)
+ objects.mist=newBuffer(mistArray.byteLength);objects.strands=quads(5)
  const setPages=(array,s=8)=>{
   const cells=new Map()
   for(let i=0;i<array.length;i+=8){
@@ -333,7 +404,7 @@ async function boot(){
    gi0=tex(W/2,H/2);gi1=tex(W/2,H/2);glow=tex(Math.ceil(W/4),Math.ceil(H/4));vis=tex(W/2,H/2);photo=tex(mode===2?W:1,mode===2?H:1);images.push(gi0,gi1,glow,vis,photo)
    const multi=format=>d.createTexture({size:[W,H],format,sampleCount:4,usage:T.RENDER_ATTACHMENT})
    if(anti){aaColor=multi('rgba16float');aaDepth=multi('depth24plus');images.push(aaColor,aaDepth)}
-   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts},shaftLight.createView(),rootBed.createView()]
+   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts},shaftLight.createView(),rootBed.createView(),{buffer:objects.wave},{buffer:objects.strikes}]
    for(let mode of ['S','D','R','B','A']){
     resources[16]=(mode==='B'?gi1:gi0).createView()
     resources[17]=(mode==='B'?gi0:gi1).createView()
@@ -409,7 +480,7 @@ async function boot(){
    by('spot').textContent=title
    for(let [i,b] of [...by('shots').children].entries())b.classList.toggle('chosen',i===j)
  }
- shots.forEach(([title],i)=>{let b=document.createElement('button');b.textContent=(['T','R','G','B','L','K','I','J'][i-10]??(i+1)%10)+'  '+title;b.onclick=()=>{choose(i);b.blur()};by('shots').appendChild(b)})
+ shots.forEach(([title],i)=>{let b=document.createElement('button');b.textContent=(['T','R','G','B','L','K','I','J','P'][i-10]??(i+1)%10)+'  '+title;b.onclick=()=>{choose(i);b.blur()};by('shots').appendChild(b)})
  by('msaa').onchange=e=>{anti=e.target.checked;dirty=true}
  let ao=4,power=1.17,rayGI=1,solo=0,probeAge=-100
  by('ao').onchange=e=>{ao=+e.target.value}
@@ -517,6 +588,7 @@ async function boot(){
    if(e.code==='KeyK')choose(15)
    if(e.code==='KeyI')choose(16)
    if(e.code==='KeyJ')choose(17)
+   if(e.code==='KeyP')choose(18)
    if(e.code==='KeyV')by('audio').click()
    if(e.code==='Space')freeze()
    if(e.code==='KeyH')by('hud').hidden=!by('hud').hidden
@@ -546,7 +618,7 @@ async function boot(){
  function endTest(now){
   const a=trial;trial=null
   let span=(now-a.started)*.001
-  const report={label:'Mlaska 10',submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 11',submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,splashJets:drops,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+Math.round(report.solverStepsPerSecond)+' steps/s'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false
@@ -598,6 +670,7 @@ async function boot(){
   if(lastTick!==state.tick){
     lastTick=state.tick;seconds=state.tick/200
     q.writeBuffer(objects.wave,0,state.buffer,0,objects.wave.size)
+    q.writeBuffer(objects.strikes,0,state.sites)
     q.writeBuffer(foamRafts,0,state.buffer,objects.wave.size+40*288+looseSize,foamRafts.size)
     q.writeTexture({texture:sandWet},new Uint8Array(state.buffer,objects.wave.size,40*288),{bytesPerRow:288},[288,40])
 
@@ -703,9 +776,9 @@ async function boot(){
   changed=false
   enc.copyTextureToTexture({texture:bed},{texture:paint},[W,H,1])
   let pass=enc.beginRenderPass({label:'STING · moving shore',...stamp(1,2),colorAttachments:[{view:paint.createView(),loadOp:'load',storeOp:'store'}],depthStencilAttachment:{view:depth.createView(),depthLoadOp:'clear',depthClearValue:1,depthStoreOp:'discard'}})
-  for(let [name,buffer,idx,instances] of [['sea',objects.sea,objects.wi,1],['breaker',objects.wave,objects.surf,1],['spray',objects.mist,objects.quad,drops]]){
+  for(let [name,buffer,idx,instances] of [['sea',objects.sea,objects.wi,1],['breaker',null,objects.surf,1],['spray',objects.mist,objects.strands,drops]]){
    if(!instances)continue
-   pass.setPipeline(pipes[name]);pass.setBindGroup(0,groups.D[name]);pass.setVertexBuffer(0,buffer);pass.setIndexBuffer(idx,'uint32')
+   pass.setPipeline(pipes[name]);pass.setBindGroup(0,groups.D[name]);if(buffer)pass.setVertexBuffer(0,buffer);pass.setIndexBuffer(idx,'uint32')
    if(name==='sea'){for(const r of sets.D.ranges.bay)pass.drawIndexed(r.n,1,r.start)}
    else pass.drawIndexed(idx.size/4,instances)
   }

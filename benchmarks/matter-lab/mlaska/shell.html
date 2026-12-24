@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mlaska 10 · Hvar | Residen3d</title>
+<title>Mlaska 11 · Hvar | Residen3d</title>
 <style>
 :root{color-scheme:dark;--glass:rgba(8,26,32,.81);--a:#9eeed7;--line:#ffffff30}
 *{box-sizing:border-box}
@@ -55,7 +55,7 @@ dd{text-align:right;margin:0;color:var(--a);font:13px/1.45 ui-monospace,monospac
 <header><div><small>Hvar &nbsp; / &nbsp; Croatia</small><h1>Camp Mlaska</h1></div><div class="glass"><select aria-label="Weather and light" id="climate"><option value="0">Clear Adriatic</option><option value="1" selected>Broken cumulus</option><option value="2">Golden hour</option><option value="3">Passing squall</option><option value="4">After rain</option><option value="5">Sea mist</option><option value="6">Moonlit bay</option><option value="7">Snow flurry</option><option value="8">Dawn</option></select></div><div class="glass"><span id="progress"></span><button id="more"><span id="fps">WebGPU</span> Settings &nbsp;☰</button></div></header>
 <footer><div><div class="caption"><span id="spot"></span> &nbsp; / &nbsp; Drag to look &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; WASD to fly &nbsp; · &nbsp; H to hide</div><nav class="glass" id="shots" aria-label="Camera views"></nav></div><div class="glass row"><button id="audio" title="Toggle sound (V)" aria-pressed="false">Sound off</button><button id="pause">Pause</button><button id="full">Fullscreen</button></div></footer>
 <aside id="controls" hidden class="glass">
-<div class="row"><small>Residen3d &nbsp; / &nbsp; Mlaska 10</small><button id="close" aria-label="Close">×</button></div>
+<div class="row"><small>Residen3d &nbsp; / &nbsp; Mlaska 11</small><button id="close" aria-label="Close">×</button></div>
 <label>4× foliage and land MSAA<input type="checkbox" id="msaa" checked></label>
 <label>Lighting<select id="mode"><option value="0">Live · FFT bay</option><option value="1">Ray · SDF + screen</option><option value="2">Still · 4 bounces</option></select></label>
 <label>Diffuse GI<select id="rayGI"><option value="1">SDF probes · 3 levels</option><option value="0">Probes off</option></select></label>
@@ -79,10 +79,10 @@ dd{text-align:right;margin:0;color:var(--a);font:13px/1.45 ui-monospace,monospac
 <label>Haze<input id="haze" type="range" min=".04" max="3.5" step=".01"></label>
 <label>Bloom<input id="bloom" type="range" min="0" max=".9" step=".01" value=".22"></label>
 <label>Exposure<input id="exposure" type="range" value="1" min=".52" max="1.7" step=".02"></label>
-<dl><dt>Render pixels</dt><dd id="res">—</dd><dt>Frame interval p95</dt><dd id="dt">—</dd><dt>GPU p95</dt><dd id="gpu">—</dd><dt>Water GPU sample</dt><dd id="wt">—</dd><dt>Foam shapes / nodes</dt><dd id="rafts">—</dd><dt>Solver ticks</dt><dd id="solver">—</dd><dt>Inlet → target</dt><dd id="forcing"></dd><dt>Air / wet / dry (L)</dt><dd id="stocks"></dd><dt>Moving stones</dt><dd id="stones">—</dd><dt>Spray · crown cards</dt><dd id="spray">—</dd></dl>
-<div class="row"><button id="test">Measure 20 s</button><a id="json" hidden download="Mlaska-10-timing.json">Save JSON ↓</a></div>
+<dl><dt>Render pixels</dt><dd id="res">—</dd><dt>Frame interval p95</dt><dd id="dt">—</dd><dt>GPU p95</dt><dd id="gpu">—</dd><dt>Water GPU sample</dt><dd id="wt">—</dd><dt>Foam shapes / nodes</dt><dd id="rafts">—</dd><dt>Solver ticks</dt><dd id="solver">—</dd><dt>Inlet → target</dt><dd id="forcing"></dd><dt>Air / wet / dry (L)</dt><dd id="stocks"></dd><dt>Moving stones</dt><dd id="stones">—</dd><dt>Spray jets · crown cards</dt><dd id="spray">—</dd></dl>
+<div class="row"><button id="test">Measure 20 s</button><a id="json" hidden download="Mlaska-11-timing.json">Save JSON ↓</a></div>
 <p id="status">120 Hz budget · 8.33 ms per frame</p>
-<p>L shows the bubble film. K shows the film joining and splitting at a rock. I frames the distant grove. Turn Air capture to zero after a breaker to watch the existing air rise and drain.</p>
+<p>P follows beach impact. L shows the bubble film. K shows the film joining and splitting at a rock. I frames the distant grove. Turn Air capture to zero after a breaker to watch the existing air rise and drain.</p>
 <p>Camera keys 1–9 and 0 · V for sound · WASD to move · Q/E to dive or rise · Shift for speed · Ctrl for fine movement · Home to reset · Space to pause · F for fullscreen · M for settings · H to hide.</p>
 <p>Still freezes the scene for 128 samples per half-resolution pixel. Move to restart accumulation. Press Space to resume live rendering.</p>
 <p>Counterflow 15.1 simulates the main beach. Wave settings affect incoming water. Five live FFT bands carry wind waves across the bay. GPU figures require timestamp support.</p>

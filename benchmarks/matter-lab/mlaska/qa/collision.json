@@ -1,0 +1,131 @@
+{
+  "baseline": false,
+  "reaction_s": 0.01,
+  "controls": [
+    {
+      "name": "still",
+      "left": 0,
+      "right": 0,
+      "delta": 0,
+      "entrainment": 1,
+      "source": 0,
+      "wet": 0,
+      "air": 0
+    },
+    {
+      "name": "moving together",
+      "left": 1.3,
+      "right": 1.3,
+      "delta": 0,
+      "entrainment": 1,
+      "source": 0,
+      "wet": 0,
+      "air": 0
+    },
+    {
+      "name": "diverging",
+      "left": -1.3,
+      "right": 1.3,
+      "delta": 0,
+      "entrainment": 1,
+      "source": 0,
+      "wet": 0,
+      "air": 0
+    },
+    {
+      "name": "head-on",
+      "left": 1.3,
+      "right": -1.3,
+      "delta": 0,
+      "entrainment": 1,
+      "source": 0.8299999833106995,
+      "wet": 0.029654325917363167,
+      "air": 0.03257313556969166
+    },
+    {
+      "name": "small step",
+      "left": 1.3,
+      "right": -1.3,
+      "delta": 0.003,
+      "entrainment": 1,
+      "source": 0.8299999833106995,
+      "wet": 0.029654325917363167,
+      "air": 0.03257313556969166
+    },
+    {
+      "name": "large step",
+      "left": 1.3,
+      "right": -1.3,
+      "delta": 0.08,
+      "entrainment": 1,
+      "source": 1.6450473070144653,
+      "wet": 0.04196992143988609,
+      "air": 0.041018009185791016
+    },
+    {
+      "name": "head-on, air off",
+      "left": 1.3,
+      "right": -1.3,
+      "delta": 0,
+      "entrainment": 0,
+      "source": 0.8299999833106995,
+      "wet": 0,
+      "air": 0
+    },
+    {
+      "name": "large step, air off",
+      "left": 1.3,
+      "right": -1.3,
+      "delta": 0.08,
+      "entrainment": 0,
+      "source": 1.6450473070144653,
+      "wet": 0,
+      "air": 0
+    }
+  ],
+  "edge_s": 0.005,
+  "toes": [
+    {
+      "name": "still",
+      "strength": 0,
+      "wetAtTip": 0,
+      "gasLitres": 0,
+      "dryStocks": 0
+    },
+    {
+      "name": "withdrawal",
+      "strength": 0,
+      "wetAtTip": 0,
+      "gasLitres": 0,
+      "dryStocks": 0
+    },
+    {
+      "name": "dry",
+      "strength": 0,
+      "wetAtTip": 0,
+      "gasLitres": 0,
+      "dryStocks": 0
+    },
+    {
+      "name": "disconnected puddle",
+      "strength": 0,
+      "wetAtTip": 0,
+      "gasLitres": 0,
+      "dryStocks": 0
+    },
+    {
+      "name": "advance",
+      "strength": 1,
+      "wetAtTip": 0.047079723328351974,
+      "gasLitres": 0.04303799090674147,
+      "dryStocks": 0
+    },
+    {
+      "name": "advance, air off",
+      "strength": 1,
+      "wetAtTip": 0,
+      "gasLitres": 0,
+      "dryStocks": 0
+    }
+  ]
+}

@@ -1,10 +1,16 @@
-# Camp Mlaska 10 · Hvar
+# Camp Mlaska 11 · Hvar
 
 ![A breaker over the shingle in the Counterflow camera](qa/views/Breaker.jpg)
 
 Run **[Start-Mlaska.cmd](Start-Mlaska.cmd)** on Windows or `node serve.cjs` in this directory. Open the loopback address printed in the terminal in a desktop WebGPU browser. The repository copy streams [index.html](index.html) and fifteen compressed assets from the local [bank](bank/). No internet connection or npm install is needed. For static hosting, serve the HTML and bank together over HTTPS and preserve the binary files as raw bytes.
 
-**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-10.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
+**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-11.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
+
+## Watch the first impact
+
+Press **P** to look down the beach at the advancing edge. In **M** → **Water speed**, choose **Slow motion** (0.2×). Leave **Broken cumulus** selected. Follow the curling lip into the returning water, then watch the thin wash hit the shingle. **Space** freezes the wave. Switch **Foam view** between **Wet froth** and **Drained lattice** to separate new bubbles from the older film. Change to **Passing squall** and give the next train time to arrive.
+
+The [first-contact checks](qa/NOTES.md#foam-at-first-contact) compare builds 10 and 11 at the same inlet settings. Use **Measure 20 s** on the target GPU for frame times.
 
 ## Check the water and grass
 
@@ -38,6 +44,7 @@ Try these views with the display scale set to Native. The camera buttons scroll 
 | Key | Detail | Inspection |
 |---|---|---|
 | K | Rock wake | Follow the same stone through the rush, slack water and reversal. Look for a split at its upstream edge and threads in its lee. |
+| P | Impact | Watch the tip of the incoming wash. Spray should break away at the moving edge. |
 | J | Tufts | Inspect curved blades, root contacts and light through nearby leaves. |
 | I | Windward | Look across the bay. Move Wind from zero to 13 m/s and give the trees a few seconds to respond. |
 | L | Foam | Follow a crest through churn, froth and the draining lattice. |
@@ -76,6 +83,10 @@ Settings give independent control of the solar hour, wind, cloud cover, haze, ra
 The offshore statistic is four standard deviations of surface elevation at 4.5 m uniform depth, sampled at 8,192 positions on three ticks. The inlet is measured above still water at the first interior cell over the first five seconds, sampled at 10 Hz. Nearshore RMS spans the 0.5–1.5 m strip seaward of the still shoreline over a 12 s run. These are separate diagnostics. See [offshore probes](qa/storm.json) and [twelve shoreline cases](qa/sea-state.json).
 
 **Aeration, froth and film.** The beach adapts [Water 04](../aeration/water/) to a depth-averaged strip. Fine and coarse gas, wet foam and drained film cross each face with the same signed flux used by the liquid. Front compression and relative motion supply new gas. Breakup, rise, burial and drainage transfer it between populations. The reference rise speeds are 0.045 and 0.205 m/s. Retreating water vents any unsupported gas. These tracers have no feedback into momentum. Offshore whitecaps are an optical response to spectral compression, confined to the area outside the resolved beach.
+
+**First contact.** Opposing streams can entrain air across a face even when both water levels are equal. Every 5 ms the strip locates the advancing 1.9 mm depth contour and checks the incoming flow and depth behind it. A share of the available gas goes straight into wet froth. The worker projects the gas from the donor columns onto the displaced surface at the shore, the compressed front and up to two plunging lips per lane. The wet surface stays visible in a shallow film as the submerged contribution fades. Fresh and older foam share one coverage mask.
+
+The solver retains 4 cm cross-shore cells and 40 lanes. The renderer reconstructs 160 intervals across the 24 m beach, with 15 cm between samples along the shore. This increases surface detail without adding simulated liquid cells. Four contact records per lane add 3,840 bytes per publication alongside the recycled packet. The spray follows these contacts and the beach curvature. At the five anchor rocks, exposed sectors redirect it up and sideways. Each jet stretches into five sections, thins and breaks apart under gravity and drag. Spray is visual and carries no liquid mass away from the solver. Air capture controls gas production independently of spray.
 
 **One film on contact.** Up to 3,072 moving nodes describe the material inside the film. A node records a local reference position, rotation, stretch and bubble seed. It has no opacity or gas of its own. At every publication the worker groups intersecting node footprints into connected shapes. A chain of contacts joins a whole region. The next publication can split it wherever the connecting material has gone. The **Foam shapes / nodes** counter shows connected support regions and the number of internal nodes. A region can contain many holes or isolated visible strands as its gas drains.
 

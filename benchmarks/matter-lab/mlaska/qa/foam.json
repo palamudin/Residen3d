@@ -33,13 +33,13 @@
     }
   },
   "crestAtTick550": {
-    "fine": 93.06143405592695,
-    "coarse": 76.92465945996112,
-    "wet": 101.19770220184881,
-    "drained": 183.228343869823
+    "fine": 86.35760177733083,
+    "coarse": 72.36495437722355,
+    "wet": 103.06410550526245,
+    "drained": 191.52266789171696
   },
-  "wetVertices": 6517,
-  "drainedVertices": 5555,
+  "wetVertices": 6784,
+  "drainedVertices": 5686,
   "bytes": 1495584,
   "waveAfterOneTimeConstant": 0.6311944032317247,
   "liquidBitIdentical": true,

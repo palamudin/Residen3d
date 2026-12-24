@@ -1,0 +1,158 @@
+{
+  "wave": 0.91,
+  "baseline": false,
+  "signalThreshold": 0.08,
+  "terrainClearance_m": 0.002,
+  "controls": {
+    "dryCells": 556439,
+    "dryStocks": 0,
+    "activeToes": 3928,
+    "unsupportedToes": 0
+  },
+  "cutoff_m": 0.005,
+  "summary": {
+    "plunge": {
+      "count": 558,
+      "edgeMinusPhysical_m": {
+        "median": 0.257,
+        "p95": 0.424,
+        "max": 0.483
+      },
+      "gas": {
+        "within4cm": 558,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "wet": {
+        "within4cm": 558,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "source": {
+        "within4cm": 558,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      }
+    },
+    "runup": {
+      "count": 1217,
+      "edgeMinusPhysical_m": {
+        "median": 0.017,
+        "p95": 0.118,
+        "max": 0.203
+      },
+      "gas": {
+        "within4cm": 1217,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "wet": {
+        "within4cm": 1217,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "source": {
+        "within4cm": 1191,
+        "missing": 26,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      }
+    }
+  },
+  "thinCutoff_m": 0.0025,
+  "thin": {
+    "plunge": {
+      "count": 558,
+      "edgeMinusPhysical_m": {
+        "median": 0.267,
+        "p95": 0.443,
+        "max": 0.498
+      },
+      "gas": {
+        "within4cm": 558,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "wet": {
+        "within4cm": 558,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "source": {
+        "within4cm": 558,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      }
+    },
+    "runup": {
+      "count": 1217,
+      "edgeMinusPhysical_m": {
+        "median": 0.025,
+        "p95": 0.143,
+        "max": 0.223
+      },
+      "gas": {
+        "within4cm": 1217,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "wet": {
+        "within4cm": 1217,
+        "missing": 0,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      },
+      "source": {
+        "within4cm": 1191,
+        "missing": 26,
+        "detectedGap_m": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        }
+      }
+    }
+  }
+}

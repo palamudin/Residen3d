@@ -1,0 +1,70 @@
+{
+  "wave": 0.91,
+  "bend": {
+    "jets": 868,
+    "maxBendError_m": 1.542383978314632e-7,
+    "afterDrain": 0
+  },
+  "peak": 3728,
+  "sitePeak": 40,
+  "capacity": 6144,
+  "repeatable": true,
+  "frames": [
+    {
+      "tick": 550,
+      "swash": 0,
+      "plunge": 0,
+      "double": 0,
+      "jets": 160
+    },
+    {
+      "tick": 650,
+      "swash": 0,
+      "plunge": 0,
+      "double": 0,
+      "jets": 504
+    },
+    {
+      "tick": 730,
+      "swash": 38,
+      "plunge": 37,
+      "double": 38,
+      "jets": 2030
+    },
+    {
+      "tick": 750,
+      "swash": 40,
+      "plunge": 40,
+      "double": 40,
+      "jets": 2885
+    },
+    {
+      "tick": 790,
+      "swash": 40,
+      "plunge": 34,
+      "double": 40,
+      "jets": 3728
+    },
+    {
+      "tick": 875,
+      "swash": 40,
+      "plunge": 0,
+      "double": 40,
+      "jets": 2320
+    },
+    {
+      "tick": 995,
+      "swash": 40,
+      "plunge": 0,
+      "double": 37,
+      "jets": 1407
+    },
+    {
+      "tick": 1120,
+      "swash": 40,
+      "plunge": 0,
+      "double": 3,
+      "jets": 668
+    }
+  ]
+}
