@@ -63,7 +63,7 @@ fn rainNormal(p:vec2f)->vec2f{
  
 struct V{@builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) n:vec3f,@location(2) color:vec3f,@location(3) @interpolate(flat) d:vec3f,@location(4) rest:vec4f}
 @vertex fn ground(@location(0) p:vec3f,@location(1)n:vec3f,@location(2)c:vec3f,@location(3)d:vec3f)->V{
- return V(project(p),p,n,c,d,vec4f(p,n.y));
+ return V(project(p),p,n,c,d,vec4f(p.xz,d.yz));
 }
 fn turn(p:vec3f,t:f32)->vec3f{return vec3f(p.x*cos(t)-p.z*sin(t),p.y,p.z*cos(t)+p.x*sin(t));}
 @vertex fn stone(@location(0) q:vec3f,@location(1)n:vec3f,@location(2)a:vec4f,@location(3)b:vec4f)->V{
@@ -176,6 +176,69 @@ fn quayFinish(kind:i32,base:vec3f,p:vec3f,restN:vec3f,n:vec3f,v:vec3f,gx:vec3f,g
  let normal=safeN(n+(tangent*perturb.x+bitangent*perturb.y)*smoothstep(.014,.26,dot(n,v)));
  return QuaySurface(max(tint,vec3f(.04)),normal,gloss,ao,damp);
 }
+// Separable [1,3,4,3,1] shadow filter. Pairing adjacent samples gives nine
+// bilinear comparisons. Offset each receiver on its own projected plane.
+fn meadowLight(p:vec3f,N:vec3f)->f32{
+ let s=shad(p);
+ let size=f32(textureDimensions(shadow).x);
+ let f=fract(s.xy*size-.5);
+ let a=4.-3.*f;let b=1.+3.*f;
+ let weights=array<vec2f,3>(a,vec2f(7.),b);
+ let step=array<vec2f,3>(-2.+(3.-2.*f)/a,(3.+f)/7.,2.+f/b);
+ let slope=vec2f(dot(N,sunR()),-dot(N,sunUp()))*(176./270.)/max(.16,dot(N,C.sun.xyz));
+ let z=s.z-.009/270.-1.035*(abs(slope.x)+abs(slope.y))/size;
+ var light=0.;
+ for(var y=0;y<3;y++){
+  for(var x=0;x<3;x++){
+   let delta=(vec2f(step[x].x,step[y].y)-f)/size;
+   light+=weights[x].x*weights[y].y*textureSampleCompareLevel(shadow,comp,s.xy+delta,z+dot(slope,delta));
+  }
+ }
+ return mix(light/144.,1.,smoothstep(.44,.49,max(abs(s.x-.5),abs(s.y-.5))))*sunTrans(p);
+}
+// Race Day foliage model in the bay's linear colour and irradiance space.
+// Blade folds, wax and the dry margin remain attached through a gust.
+fn meadowShade(v:V,view:vec3f,dst:f32,span:f32)->vec3f{
+ let L=C.sun.xyz;let n=safeN(v.n);
+ let blade=v.d.y<1.5;let litter=v.d.y>2.5;
+ let dry=v.rest.z;
+ let tiny=smoothstep(.38,1.8,span);
+ let resolved=select(0.,1.-tiny,blade);
+ let rim=abs(2.*v.rest.x-1.);
+ let rib=resolved*(1.-smoothstep(.014,.17,rim));
+ let edge=resolved*smoothstep(.69,1.,rim);
+ let ridge=.094*rib+.074*edge+.035*resolved*cos(17.*rim);
+ let h=select(mix(v.rest.y,.62,tiny),.48,litter);
+ let cover=smoothstep(.02,.93,h);
+ let ao=select(.34+.66*cover,.84,!blade);
+ let pigment=v.color*v.color*(.71+.35*h+ridge)*(1.-.16*C.met.w);
+ let normal=safeN(vec3f(n.x*.56,.42+abs(n.y),n.z*.56));
+ let gi=diffuseGI(v.p,normal);
+ let sky=(C.fill.rgb*(.72+.28*normal.y)*(.38+.62*gi.w)+gi.rgb)*ao;
+ let vis=meadowLight(v.p,vec3f(0,1,0));
+ let near=mix(vec3f(.067,.121,.031),vec3f(.19,.131,.052),dry);
+ let bleed=near*ao*(1.-.78*h)*(.19+vis*sat(L.y))*C.beam.rgb;
+ let direct=C.beam.rgb*vis*ao*(.58+.42*cover);
+ let nl=dot(n,L);let nv=dot(n,view);
+ let face=mix(max(0.,-nl),max(0.,nl),smoothstep(-.32,.32,nv));
+ let diffuse=mix(face,.31+.13*L.y,tiny*.66);
+ var c=pigment*(sky+bleed+direct*(.096+1.26*diffuse)+campLamp(v.p));
+ if(!litter){
+   let inner=refract(-L,select(-n,n,nl>0.),.708);
+   let path=(1.20-.41*h+.25*rib-.18*edge)/max(.69,abs(dot(inner,n)));
+   let extinction=mix(vec3f(1.83,1.28,2.92),vec3f(1.07,1.34,2.53),dry);
+   let forward=sat(dot(-view,L));
+   let phase=.24+.36*sq(forward)+.47*pow(forward,8.);
+   let back=.075+.90*(abs(nl)-face);
+   let tissue=mix(sqrt(pigment),vec3f(.39,.54,.35),.34);
+   let wax=v.rest.w*(1.-dry);
+   let gloss=pow(sat(dot(reflect(-view,n),L)),10.+resolved*(10.+44.*wax));
+   let fresnel=.027+.17*pow(1.-sat(abs(nv)),5.);
+   let glint=gloss*fresnel*(.31+resolved*(.46+1.43*wax))*(.27+.73*h);
+   c+=direct*(exp(-path*extinction)*tissue*phase*back+glint)*(1.-.87*C.climate.x);
+ }
+ return hazePath(c,dst,-view);
+}
 @fragment fn shadeDepth(in:V){}
 @fragment fn land(in:V)->Solid{return surface(in,true);}
 @fragment fn prop(in:V)->@location(0) vec4f{return surface(in,false).color;}
@@ -200,8 +263,7 @@ fn surface(in:V,substrate:bool)->Solid{
  let gradX=dpdx(bindPos);let gradY=dpdy(bindPos);
  let axis=vec2f(bindPos.x+bindPos.z*.72,bindPos.y);
  let uv=select(bindPos.xz,vec2f(bindPos.x+bindPos.z,bindPos.y),abs(in.rest.w)<.61);
- var light=1.;
- if(substrate){light=groundLight(in.p,geo*sign(geo.y));}else{light=lightAt(p);}
+ let foldSpan=2.*fwidth(in.rest.x);
  let dp=vec2f(length(dpdx(in.p)),length(dpdy(in.p)));
  let lod=log2(max(.0001,max(dp.x,dp.y)*512.));
  let u0=dpdx(in.p.xz);let v0=dpdy(in.p.xz);
@@ -210,6 +272,13 @@ fn surface(in:V,substrate:bool)->Solid{
  let micro=textureSampleGrad(tiles,sm,p.xz*.49,0,u0*.49,v0*.49);
 
  if(C.fwd.w>.5&&p.y<.013){discard;}
+ if(d==5.125){return Solid(vec4f(meadowShade(in,view,dst,foldSpan),dst),depth);}
+ var light=1.;
+ if(substrate){
+   let receiver=geo*sign(geo.y);
+   if(in.color.x>2.5&&abs(p.x)<65.&&abs(p.z)<55.){light=meadowLight(in.p,receiver);}
+   else{light=groundLight(in.p,receiver);}
+ }else{light=lightAt(p);}
  if(substrate){
   // Transition across the dry wrack line. Pebble beaches on the flanks
   // expose carbonate outcrops while the basin remains mostly sand.
@@ -293,6 +362,16 @@ fn surface(in:V,substrate:bool)->Solid{
    let relief=shape.xy*(1.17-.3*damp);
    let perturb=vec3f(relief.x,dot(relief,vec2f(.53,-.47)),relief.y);
    n=safeN(n+cover*(perturb-n*dot(n,perturb)));
+   // Preserve mineral and carbonate detail under the plants. Humus follows
+   // the actual tufts and duff, including gaps in each colony.
+   let roots=in.rest.z;let duff=in.rest.w;
+   let bed=cover*(1.-crust)*(1.-pressed);
+   let pocket=sat(1.12-shape.z+.42*(grain.r-.5));
+   let organic=sat(.57*roots+.78*duff)*bed;
+   let litter=mix(vec3f(.294,.181,.098),vec3f(.574,.411,.226),grain.a);
+   col=mix(col,litter,organic*(.24+.47*pocket));
+   amb*=1.-.27*organic;
+   light*=1.-bed*(.36*roots+.12*duff)*(.73+.27*pocket);
   }
   amb*=hit.ao;
   // The sub-millimetre fraction is filtered in its own frequency band.

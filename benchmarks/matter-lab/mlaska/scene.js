@@ -267,6 +267,7 @@ function solidGrid(ax,az){
  }
 }
 solidGrid(axis(-1260,[-190,12],[-62,1.6],[-16,.6],[16,.22],[65,.65],[156,1.6],[1230,13]),axis(-370,[-149,5],[-67,1],[-10,.65],[8,.113],[26,.46],[126,1.6],[870,9]))
+const soilEnd=pts.length
 grid(axis(-1750,[-175,14],[-72,1.6],[-20,.75],[-12,.3],[12,.3],[20,.3],[74,.8],[195,2],[1850,15]),axis(-2400,[-159,20],[-66,2.1],[-12,.84],[-4.8,.39],[6.68,.33],[34,.6],[120,3]),true,true)
 const shoreIndices=indices.length
 // A chain of foreshortened karst spurs across the channel. Lower slopes
@@ -950,7 +951,8 @@ for(const [cx,cz] of [[-3,8.7],[-12,7.5],[3.2,7.7],[10.6,6],[-8,12.4],[-1,13.1]]
   }
  }
 }
-// The nearest dry edges use the three spatial scales from Pikes Peak 14.
+// Race Day meadow sampling, restricted to dry coastal pockets. One
+// quarter-metre cell supplies a shifted low-discrepancy sequence of roots.
 // A separate seed keeps the original crowns, rocky banks and spray in place.
 const sow=random(83712)
 const roots=trunks.filter(([x,z])=>Math.abs(x)<40&&z>-28)
@@ -968,16 +970,39 @@ for(let i=0;i<21400;i++){
  const living=smooth(.17,1.92,reach)
  const growth=bank*shore*(.06+.94*clear)*(.05+.95*living)*smooth(.335,.695,water)
  if(sow()>growth)continue
- let a=sow()*tau, tall=(.041+.122*local+.104*group)*(.53+.66*sow())
- const golden=sat(.32+.28*(1.-group)+.3*sow()+.17*(1.-shore))
- let amount=4+floor(7*growth),bloom=water>.61&&sow()<.073
+ const sx=sow(),sz=sow(),tall=(.054+.108*local+.101*group)*(.66+.51*sow())
+ const golden=sat(.23+.61*(1.-water)+.16*sow()+.19*(1.-shore))
+ const amount=4+floor(9*growth),bloom=water>.61&&sow()<.082
  for(let j=0;j<amount;j++){
-   const radius=.19*sqrt(sow())
-   a+=2.4
-   const u=x+cos(a)*radius,v=z+sin(a)*radius
+   const u=x+((sx+j*.754877666+sow()*.048)%1-.5)*.25
+   const v=z+((sz+j*.569840296+sow()*.048)%1-.5)*.25
+   if(laneDist(u,v)<1.66||shoreDist(u,v)<3.5||pitched(u,v))continue
    const type=(bloom&&j<2)?2:(sow()<.19?1:0)
    grasses.push(u,terrain(u,v)-.013,v,.032+.084*sow(),tall*(type===2?1.47:.68+.58*sow()),seed(u,v),sow(),type+.991*sat(golden+.25*(sow()-.5)))
  }
+}
+
+// Bake the actual root and fallen-needle distributions into the two free
+// terrain attributes. Compact cubic kernels avoid cell-shaped contact marks.
+// Keep the global plant set here so culling never changes the soil colour.
+const pitch=8,size=1024,coverMap=new Float32Array(size*size),duffMap=new Float32Array(size*size)
+for(let i=0;i<grasses.length;i+=8){
+ const x=grasses[i]*pitch+512,z=grasses[i+2]*pitch+512
+ if(x<4||x>1019||z<4||z>1019)continue
+ const dead=grasses[i+7]>=3
+ const map=dead?duffMap:coverMap,weight=dead?.19:.08+grasses[i+4]*.5
+ const reach=dead?2.95:1.53+.88*grasses[i+4]
+ for(let v=Math.ceil(z-reach);v<=z+reach;v++)for(let u=Math.ceil(x-reach);u<=x+reach;u++){
+   const k=max(0,1-((u-x)**2+(v-z)**2)/(reach*reach))
+   map[v*size+u]+=weight*k*k*(3-2*k)
+ }
+}
+for(let i=0;i<soilEnd;i+=12){
+ const x=pts[i]*pitch+512,z=pts[i+2]*pitch+512
+ if(x<1||x>1022||z<1||z>1022)continue
+ const a=floor(x),b=floor(z),j=a+b*size
+ const tap=t=>1-exp(-mix(mix(t[j],t[j+1],x-a),mix(t[j+size],t[j+size+1],x-a),z-b))
+ pts[i+10]=tap(coverMap);pts[i+11]=tap(duffMap)
 }
 
 }

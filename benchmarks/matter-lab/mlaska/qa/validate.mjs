@@ -2,7 +2,7 @@ import {create,globals} from 'webgpu'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {Worker as NodeWorker} from 'node:worker_threads'
-const t=fs.readFileSync(new URL('../Camp-Mlaska-08.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
+const t=fs.readFileSync(new URL('../Camp-Mlaska-09.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
 const g=create(['backend=null']),a=await g.requestAdapter(),can=process.argv[2]!=='wall'&&a.features.has('timestamp-query')
 const d=await a.requestDevice({requiredFeatures:can?['timestamp-query']:[]})
 const fake={getPreferredCanvasFormat:()=> 'bgra8unorm',requestAdapter:async()=>({requestDevice:async()=>d,features:d.features,info:a.info})}

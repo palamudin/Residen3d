@@ -1,4 +1,4 @@
-# Mlaska 08 validation
+# Mlaska 09 validation
 
 The browser tests exercise the packed HTML. Chromium renders use software WebGPU. Dawn's null backend checks commands, binding layouts and transitions with and without timestamp queries. Its virtual clock does not measure frame rate. Use the built-in 20-second test to measure a physical GPU.
 
@@ -12,6 +12,27 @@ Start in **6** with Passing squall. Switch to **L** after the wave reaches the b
 4. Keep Broken cumulus and press **3**. Inspect the foreground in both sun and shade.
 5. Press **T** with Clear Adriatic. Use the hour slider at fixed weather to compare daytime haze and settling with evening clarity.
 6. Press **6** and **0**. Enable sound with **V** to check the wave, bubble film and rolling shingle together.
+
+## Reflections at the water edges
+
+The [test](mirror-edge.py) compares two Moonlit bay renders at 2.75 s. Both use a 504-pixel height, the same vertical field of view and the same eye. A centred 896-pixel crop of the 1120-pixel view supplies the reference for the narrower view. Two 32 × 29 water patches directly below the headlands measure the mean absolute difference in 8-bit display luma. A separate check counts warm pixels below the right-hand group of boats so a black border cannot pass.
+
+| Mode | [08](mirror-edge-08.json) left | [08](mirror-edge-08.json) right | [09](mirror-edge.json) left | [09](mirror-edge.json) right |
+|---|---:|---:|---:|---:|
+| Live | 28.78 | 21.74 | 1.39 | 1.27 |
+| Ray | 23.82 | 21.43 | 1.72 | 1.42 |
+
+These measurements isolate the mirror change before the meadow and dive updates. Small residual differences include the vignette and wave offsets expressed in screen coordinates. The test passes below five units on each side, with at least 13 warm pixels. Run with `--source PATH` to check an earlier packed version. Use `--frames DIR` to retain the readbacks.
+
+## Underwater movement
+
+The [motion test](shaft-motion.json) splits 4,096 frozen paths into a 5–45 cm prefix and a remainder. The sum of the two integrals should equal the full integral. With the same analytic source, the 95th percentile absolute discrepancy fell from 0.60924 with six camera-relative taps to 0.000011 with fixed world planes. This measures integration error in source units times metres. The test also reverses every path and checks uniform illumination.
+
+The [packed renderer test](shaft-grid.json) freezes Clear Adriatic at 2.75 s and moves the Rock garden camera by −0.35 m along world Z. This crosses a map boundary. After registering the eight rows of displacement, all four channels matched bit for bit across 258,048 shared texels. The same data compared without alignment had a mean absolute difference of 0.225. This checks the light field itself. The diver still sees parallax, distance attenuation and different occlusion at the new position.
+
+## Meadow
+
+The shoreline contains 66,725 grass tufts, 19,027 broad-leaf plants, 3,777 flower records and 2,333 groups of fallen needles. The area between x = −13 and 3 m, z = 4 and 14 m contains 13,476 records, up from 11,915. The grass still uses one draw with five quads per visible record. The ground contact term uses a fixed population that survives view culling. The same receiver-plane correction filters the projected shadow across the grass and the nearby soil.
 
 ## Fixed-camera canopy
 

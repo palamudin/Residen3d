@@ -6,7 +6,7 @@ async function unpack(asset){
  let stream
  if(typeof asset==='string')stream=new Blob([decode(asset)]).stream()
  else{
-   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-08.html works directly.')
+   if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-09.html works directly.')
    const r=await fetch(asset.src)
    if(!r.ok)throw Error('Could not load '+asset.src+' ('+r.status+')')
    stream=r.body
@@ -47,7 +47,7 @@ async function boot(){
   if(key==='photo')target.blend={color:{srcFactor:'constant',dstFactor:'one-minus-constant'},alpha:{srcFactor:'one',dstFactor:'zero'}}
   if(key==='spray')Object.assign(target,{writeMask:7,blend:{color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'one',dstFactor:'zero'}}})
   const desc={label:key,layout:'auto',vertex:{module:mod,entryPoint:v,buffers},fragment:{module:mod,entryPoint:f,targets:(f==='shadeDepth'||f==='treeDepth')?[]:[target]},primitive:{topology:'triangle-list'}}
-  if(!['post','present','photo','lightCache','occlusion','trace','sunFog','skyBake','glare'].includes(key))desc.depthStencil={format:'depth24plus',depthWriteEnabled:key!=='sky'&&key!=='skyAA'&&key!=='spray',depthCompare:'less-equal'}
+  if(!['post','present','photo','lightCache','occlusion','trace','sunFog','skyBake','glare','shaftLight'].includes(key))desc.depthStencil={format:'depth24plus',depthWriteEnabled:key!=='sky'&&key!=='skyAA'&&key!=='spray',depthCompare:'less-equal'}
   if(key.endsWith('AA'))desc.multisample={count:4}
   registry[key]=bindings
   jobs.push(d.createRenderPipelineAsync(desc).then(p=>pipes[key]=p))
@@ -69,7 +69,8 @@ async function boot(){
  pipeline('sea','sea','water',[[v,[4]]],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30,32])
  pipeline('breaker','breaker','water',[[v,[4,4]]],[0,2,3,4,5,6,7,12,13,14,15,19,21,23,24,26,30,32])
  pipeline('spray','spray','mist',[[i,[4,4]]],[0,5])
- pipeline('post','skyVertex','finish',[],[0,1,2,3,4,7,8,13,17,18,20,23,30])
+ pipeline('shaftLight','skyVertex','bakeShafts',[],[0,1,2,3,4,7,13,23])
+ pipeline('post','skyVertex','finish',[],[0,3,4,7,8,13,17,18,20,30,33])
  pipeline('photo','skyVertex','finish',[],registry.post)
  pipeline('present','skyVertex','present',[],[0,22])
  pipeline('lightCache','skyVertex','lightCache',[],[0,3,4,7,13,14,15,19,21])
@@ -294,21 +295,27 @@ async function boot(){
  let lightSlice=0,cycles=0
  let gi0,gi1,glow,vis,photo
  const shadow=tex(3072,3072,true)
+ const shaftLight=tex(512,512)
+ let shaftX=NaN,shaftZ=NaN,shaftTime=-1
  const sandWet=d.createTexture({size:[288,40],format:"r8unorm",usage:T.TEXTURE_BINDING|T.COPY_DST})
  let anti=true,aaColor,aaDepth
  let images=[],W=0,H=0,mirror,rDepth,paint,depth,bed
+ // Keep the half-resolution mirror's original pixel grid. The extra
+ // texels on each side include scenery just outside the primary frustum.
+ const mirrorExtent=n=>n/2+2*max(2,Math.ceil(n/32))
  let scale=1,auto=true,changed=true,shadowDone=false,sceneAge=0,refAge=0
  function resize(){
    const limit=min(d.limits.maxTextureDimension2D,4096)
    const ratio=min(devicePixelRatio,limit/max(innerWidth,innerHeight))*scale
    W=canvas.width=max(2,2*floor(innerWidth*ratio/2));H=canvas.height=max(2,2*floor(innerHeight*ratio/2))
    for(let image of images)image.destroy()
-   images=[tex(W/2,H/2),tex(W/2,H/2,true),tex(W,H),tex(W,H,true),tex(W,H)]
+   const rw=mirrorExtent(W),rh=mirrorExtent(H)
+   images=[tex(rw,rh),tex(rw,rh,true),tex(W,H),tex(W,H,true),tex(W,H)]
    ;[mirror,rDepth,paint,depth,bed]=images
    gi0=tex(W/2,H/2);gi1=tex(W/2,H/2);glow=tex(Math.ceil(W/4),Math.ceil(H/4));vis=tex(W/2,H/2);photo=tex(mode===2?W:1,mode===2?H:1);images.push(gi0,gi1,glow,vis,photo)
    const multi=format=>d.createTexture({size:[W,H],format,sampleCount:4,usage:T.RENDER_ATTACHMENT})
    if(anti){aaColor=multi('rgba16float');aaDepth=multi('depth24plus');images.push(aaColor,aaDepth)}
-   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts}]
+   const resources=[null,atlas.createView({dimension:'2d-array'}),sample,shadow.createView(),cmp,bed.createView(),mirror.createView(),clampSample,paint.createView(),sandWet.createView(),air,noise,dome.createView(),sunAtlas.createView(),nearSdf,farSdf,null,null,glow.createView(),probes.createView(),vis.createView(),islandSdf,photo.createView(),fft.view,foam,packing.createView(),bores.createView(),soil,arbor,boughs,sediment.createView(),rind,{buffer:foamRafts},shaftLight.createView()]
    for(let mode of ['S','D','R','B','A']){
     resources[16]=(mode==='B'?gi1:gi0).createView()
     resources[17]=(mode==='B'?gi0:gi1).createView()
@@ -513,7 +520,7 @@ async function boot(){
  function endTest(now){
   const a=trial;trial=null
   let span=(now-a.started)*.001
-  const report={label:'Mlaska 08',submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 09',submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,shingle:m.shingle.length/8,mobile:looseSize/32,lastMoving:state.active,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(state.tick-a.tick)/span,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:a.interval.length,volume:state.mass,roll:state.roll,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+Math.round(report.solverStepsPerSecond)+' steps/s'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false
@@ -588,12 +595,20 @@ async function boot(){
   let dir=front
   const met=weatherState(id,hour,cover,rain,wind,haze,wet,seconds,mode,grade,accum,bloom,snow)
   const fresh=mode===2&&accum<128
-  const params=mirror=>{
-   const out=new Float32Array([...camera(pos,dir,fov,W/H,seconds,W,H,exposure,mirror),...met,ao,power,rayGI,solo+(anti?0:2),snow,nightFactor(hour,snow),hour,max(0,-pos[1]),foamView,canopyWind,halfLife,windRun])
+  const params=reflected=>{
+   const out=new Float32Array([...camera(pos,dir,fov,W/H,seconds,W,H,exposure,reflected),...met,ao,power,rayGI,solo+(anti?0:2),snow,nightFactor(hour,snow),hour,max(0,-pos[1]),foamView,canopyWind,halfLife,windRun])
    if(mode===2){
     const j=min(128,accum+1),dx=(radical(j,2)*2-1)/W,dy=(radical(j,3)*2-1)/H
     for(let i=0;i<16;i+=4){out[i]+=dx*out[i+3];out[i+1]+=dy*out[i+3]}
     for(let i=0;i<3;i++)out[28+i]-=dx*out[23]*out[20+i]+dy*out[27]*out[24+i]
+   }
+   if(reflected){
+    // Expand after Still jitter so the projected subpixel offset stays
+    // identical. Culling, sky rays and geometry must all see the guard.
+    const sx=.5*W/mirror.width,sy=.5*H/mirror.height
+    for(let i=0;i<16;i+=4){out[i]*=sx;out[i+1]*=sy}
+    out[23]/=sx;out[27]/=sy
+    out[32]/=sx;out[33]/=sy
    }
    return out
   }
@@ -639,6 +654,15 @@ async function boot(){
      probeAge=seconds;cycles++
     }
   }
+  // The light field is never drawn above water. During a paused dive,
+  // reuse it until a world-grid crossing or a lighting change.
+  if(pos[1]<0){
+   const x=floor(mat[16]+.5),z=floor(mat[18]+.5)
+   if(x!==shaftX||z!==shaftZ||seconds!==shaftTime||spectrumUpdated||!wasLit||bakeNow){
+    flat(enc,'shaftLight',shaftLight)
+    shaftX=x;shaftZ=z;shaftTime=seconds
+   }
+  }else shaftTime=-1
   const reflectNow=pos[1]>=0&&(changed||fresh||litChange||seconds-refAge>.26)
   if(reflectNow){
    const mr=params(true);q.writeBuffer(sets.R.ub,0,mr)

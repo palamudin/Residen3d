@@ -113,6 +113,64 @@ fn precipitate(ray:vec3f,d:f32,snow:bool)->f32{
  }
  return sat(out);
 }
+// A 64 m square in the mean sea plane. Integer metre updates move the
+// coverage by whole texels, never the pattern. All samples are indexed
+// by the place where refracted sunlight entered the water.
+@group(0) @binding(33) var sunSheet:texture_2d<f32>;
+fn sheetCentre()->vec2f{return floor(C.eye.xz+.5);}
+@fragment fn bakeShafts(in:SkyV)->@location(0) vec4f{
+ let top=sheetCentre()+(in.clip.xy-256.)*.125;
+ let w=band(top,12.,2);
+ let small=band(top,2.1,3);
+ let lit=lightAt(vec3f(top.x,.025,top.y));
+ // Four depths share their point of entry, FFT slopes and visibility.
+ let flux=vec4f(entryFocus(top,0.,4.35,w,small),entryFocus(top,1.75,4.35,w,small),
+                entryFocus(top,3.5,4.35,w,small),entryFocus(top,5.25,4.35,w,small));
+ return max(vec4f(0.),.15+.78*flux)*lit;
+}
+fn shaftSource(p:vec3f)->f32{
+ let depth=clamp(-p.y,0.,15.);
+ let uv=.5+(p.xz-sheetCentre()+sunShear()*depth)/64.;
+ let sampleLight=textureSampleLevel(sunSheet,clampSam,uv,0.);
+ let z=min(3.,depth/1.75);
+ let weights=max(vec4f(0.),1.-abs(vec4f(0.,1.,2.,3.)-z));
+ return dot(sampleLight,weights)*(1.-smoothstep(6.,15.,depth));
+}
+// BEGIN SHAFT INTEGRATION
+// Exact integral of the piecewise-linear field between fixed world planes.
+// Only the end intervals change when the eye advances or a rock clips the
+// path. Never stretch a fixed number of samples across the new interval.
+fn shaftAxis(eye:vec3f,ray:vec3f,path:f32,axis:i32)->f32{
+ let rate=2.*abs(ray[axis]);
+ let dt=1./rate;
+ var t=-fract(2.*sign(ray[axis])*eye[axis])*dt;
+ var a=shaftSource(eye+ray*t);
+ var energy=0.;
+ for(var i=0;i<26;i++){
+   let next=t+dt;
+   let b=shaftSource(eye+ray*next);
+   let lo=max(0.,t);
+   let hi=min(path,next);
+   energy+=(hi-lo)*mix(a,b,((lo-t)+(hi-t))*(.5*rate));
+   if(next>=path){break;}
+   t=next;
+   a=b;
+ }
+ return energy;
+}
+fn shaftIntegral(eye:vec3f,ray:vec3f,path:f32)->f32{
+ if(path<=0.){return 0.;}
+ let direction=abs(ray);
+ let peak=max(direction.x,max(direction.y,direction.z));
+ // Blend over ties rather than switching the planes on the screen diagonal.
+ let w=smoothstep(vec3f(.71*peak),vec3f(.97*peak),direction);
+ var sum=0.;
+ for(var axis=0;axis<3;axis++){
+  if(w[axis]>0.){sum+=w[axis]*shaftAxis(eye,ray,path,axis);}
+ }
+ return sum/(w.x+w.y+w.z);
+}
+// END SHAFT INTEGRATION
 // Only the camera-side path in seawater. The bottom, transmitted light and
 // water surface already have their own attenuation in scene radiance.
 fn immersed(c:vec3f,ray:vec3f,d:f32)->vec3f{
@@ -122,15 +180,9 @@ fn immersed(c:vec3f,ray:vec3f,d:f32)->vec3f{
  let trans=exp(-path*(vec3f(.207,.088,.069)+sediment*vec3f(.091,.096,.134)));
  let light=C.fill.rgb+C.beam.rgb*(.32*sat(C.sun.y));
  let water=light*vec3f(.009,.198,.297)*exp(-.11*depth);
- // A short underwater single-scatter integral through the drifting wave focus.
- var shafts=0.;
- for(var i=0;i<6;i++){
-  let p=C.eye.xyz+ray*min(12.,path)*(.084+.1666*f32(i));
-  let flux=focusedSun(p.xz,max(.01,-p.y),4.7);
-  shafts+=max(.0,.15+.57*flux);
- }
- let scatter=C.beam.rgb*vec3f(.16,.85,1.)*shafts*.029*(.38+.62*sat(dot(ray,C.sun.xyz)));
-
+ let extent=min(12.,path);
+ let meanLight=shaftIntegral(C.eye.xyz,ray,extent)/max(.001,extent);
+ let scatter=C.beam.rgb*vec3f(.16,.85,1.)*meanLight*.174*(.38+.62*sat(dot(ray,C.sun.xyz)));
  return mix(c,c*trans+(water+scatter)*(1.-trans),smoothstep(.0,.12,depth));
 }
 fn displayGrade(c:vec3f)->vec3f{

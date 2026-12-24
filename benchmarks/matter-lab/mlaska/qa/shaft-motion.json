@@ -1,0 +1,28 @@
+{
+  "adapter": "SwiftShader Device (Subzero)",
+  "rays": 4096,
+  "advance_m": [
+    0.05,
+    0.45
+  ],
+  "path_m": [
+    0.6,
+    11.99
+  ],
+  "results": {
+    "legacy_six_taps": {
+      "split_p95": 0.6092383414506912,
+      "split_max": 2.7265951186418533,
+      "reverse_max": 0.13935089111328125,
+      "constant_max": 9.5367431640625e-07,
+      "path_mean_std": 0.09937925763104248
+    },
+    "world_cells": {
+      "split_p95": 1.0974705219268799e-05,
+      "split_max": 4.2125582695007324e-05,
+      "reverse_max": 7.963180541992188e-05,
+      "constant_max": 9.5367431640625e-07,
+      "path_mean_std": 0.0818107864552352
+    }
+  }
+}

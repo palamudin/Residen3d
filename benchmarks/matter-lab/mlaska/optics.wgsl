@@ -25,16 +25,15 @@ fn lensPatch(cell:vec2f,p:vec2f,t:f32,lod:f32)->f32{
  // Recover the relative photon count from the square-root encoded splat.
  return a*a*5.669-.98;
 }
-fn focusedSun(pos:vec2f,depth:f32,lod:f32)->f32{
- if(lod>7.4||depth>15.){return .0;}
+// Reverse Snell to the mean interface. Continue in the refracted
+// direction below the depth at which the wave spread saturates.
+fn sunShear()->vec2f{
+ let sunRay=refract(-C.sun.xyz,vec3f(0,1,0),.750188);
+ return sunRay.xz/min(-.42,sunRay.y);
+}
+fn entryFocus(top:vec2f,depth:f32,lod:f32,w:vec4f,small:vec4f)->f32{
  let t=C.eye.w;
  let d=min(5.2,depth);
- // Reverse Snell to the mean interface, then refract through the current
- // Counterflow long and short slopes. The same lookup feeds bed and shafts.
- let sunRay=refract(-C.sun.xyz,vec3f(0,1,0),.750188);
- let top=pos+sunRay.xz*d/min(-.42,sunRay.y);
- let w=band(top,12.,2);
- let small=band(top,2.1,3);
  let offset=(.55*w.yz+.224*small.yz)*(.36+d*.45);
  let q=top+offset;
  let u=vec2f(q.x-.57735027*q.y,1.15470054*q.y)*.392;
@@ -53,4 +52,9 @@ fn focusedSun(pos:vec2f,depth:f32,lod:f32)->f32{
  let focus=.18*w.w+.13*small.w;
  let atten=(1.-smoothstep(5.35,7.4,lod))*(1.-smoothstep(6.,15.,depth));
  return clamp(.49*density+focus,-.48,1.65)*atten;
+}
+fn focusedSun(pos:vec2f,depth:f32,lod:f32)->f32{
+ if(lod>7.4||depth>15.){return .0;}
+ let top=pos+sunShear()*depth;
+ return entryFocus(top,depth,lod,band(top,12.,2),band(top,2.1,3));
 }

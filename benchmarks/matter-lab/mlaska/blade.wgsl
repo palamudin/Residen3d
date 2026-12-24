@@ -27,13 +27,23 @@
  let f=select(uv.y,select((uv.y+j%2.)*.5,uv.y,j>3.5),leaf);
  let base=a.xyz+rad*a.w*(.038+.053*k);
  let bend=rad*(.17+.30*b.z+.13*snow)+wind;
- let span=select(.011*(1.-f*.93),.032*select(.69,1.,f>.1)*(1.-pow(f,4.)*.96),leaf);
- let side=safeN(edge*(.80-.26*f)+C.right.xyz*.23);
+ // Race Day projected width. Turn through the edge-on pose continuously,
+ // preserving a narrow tip and retaining coverage on distant grass.
+ let arch=fract(4.37*b.z+6.74*b.y+.713*k);
+ let wax=fract(9.1*b.z+6.9*b.y+2.31*k);
+ let eyeSide=safeN(vec3f(C.eye.z-base.z+.0001,0.,base.x-C.eye.x));
+ let turn=dot(edge,eyeSide);
+ let side=safeN(edge*turn+eyeSide*.54);
+ let width=.005+.0076*arch+.0036*b.y+.00064*max(0.,eyeDist-6.);
+ let span=select(width*(1.-.83*f),.032*select(.69,1.,f>.1)*(1.-pow(f,4.)*.96),leaf)
+             *mix(.68+.32*abs(turn),1.,smoothstep(3.,14.,eyeDist));
  var p=base+l*(upright*f*(1.-.23*snow)+bend*f*f)+side*span*visibility*(uv.x-.5);
- var n=safeN(upright*.85-rad*(.49+.15*f)+edge*(uv.x-.5)*.67);
- var albedo=mix(vec3f(.264,.371,.145),vec3f(.82,.672,.379),tint*tint);
+ let tilt=.22+f*(.33+.97*dot(bend,rad));
+ var n=safeN(upright*tilt-rad*(1.-.23*f)+edge*(uv.x-.5)*(.46+.68*wax));
+ let dry=sat(tint+.21*(wax-.5)+(.043+.14*tint)*f);
+ var albedo=mix(vec3f(.214,.361,.137),vec3f(.675,.557,.327),dry*dry);
  if(leaf){albedo=mix(vec3f(.165,.311,.135),vec3f(.64,.636,.336),tint*.79);}
- albedo*=.37+.72*f;
+ albedo*=.86+.23*arch;
  if(species==2){
    // Two pairs of opposed corollas share one pliant broom stem.
    let pair=floor((j-1.)*.5);
@@ -63,5 +73,5 @@
    albedo=mix(vec3f(.22,.125,.067),vec3f(.636,.449,.251),tint)*(.77+.19*q);
  }
  albedo=mix(albedo,vec3f(.885,.927,.982),sat(snow*(.24+.63*n.y)*(.68+.32*b.y)));
- return V(project(p),p,n,albedo,vec3f(5,f32(species),b.z),vec4f(uv.x,f,tint,n.y));
+ return V(project(p),p,n,albedo,vec3f(5.125,f32(species),b.z),vec4f(uv.x,f,dry,wax));
 }

@@ -1,0 +1,52 @@
+{
+  "shot": [
+    "Moorings",
+    [
+      2.65,
+      1.36,
+      -1.68
+    ],
+    [
+      11.25,
+      -3.0,
+      -101.68
+    ],
+    0.96
+  ],
+  "tick": 550,
+  "weather": "Moonlit bay",
+  "width": 896,
+  "reference_width": 1120,
+  "height": 504,
+  "rows": [
+    257,
+    286
+  ],
+  "edge_width": 32,
+  "results": {
+    "live": {
+      "left": {
+        "mean_bias": 28.783,
+        "mean_abs_error": 28.783
+      },
+      "right": {
+        "mean_bias": 21.736,
+        "mean_abs_error": 21.736
+      },
+      "warm_pixels": 284,
+      "passed": false
+    },
+    "ray": {
+      "left": {
+        "mean_bias": 23.815,
+        "mean_abs_error": 23.815
+      },
+      "right": {
+        "mean_bias": 21.428,
+        "mean_abs_error": 21.428
+      },
+      "warm_pixels": 241,
+      "passed": false
+    }
+  }
+}

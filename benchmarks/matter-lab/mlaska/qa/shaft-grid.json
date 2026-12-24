@@ -1,0 +1,12 @@
+{
+  "view": "Rock garden",
+  "time_s": 2.75,
+  "z_move_m": -0.35,
+  "texels": 258048,
+  "channels": 4,
+  "mean": 0.15847332925408236,
+  "std": 0.24796458828657897,
+  "changed_texels": 0,
+  "max_abs": 0.0,
+  "unregistered_mean_abs": 0.22456959699417212
+}

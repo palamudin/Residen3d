@@ -53,7 +53,22 @@
  let foam=vec2f(f32(stocks&255u),f32(stocks>>8u))*(k/255.);
  return W(project(p),p,vec4f(max(.0,b.x-a.y+p.y),a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y);
 }
-fn viewportFade(q:vec2f)->f32{return 1.-smoothstep(.442,.499,max(abs(q.x-.5),abs(q.y-.5)));}
+// Only the direct depth buffer ends at the viewport. The mirrored camera
+// sees past all four sides, so valid shore colours survive up to the edge.
+fn probeConfidence(q:vec2f)->f32{return 1.-smoothstep(.442,.499,max(abs(q.x-.5),abs(q.y-.5)));}
+fn mirrorCoord(q:vec2f)->vec2f{
+ let size=vec2f(textureDimensions(reflection));
+ let interior=C.opt.xy*.5;
+ let pixel=(q-.5)*interior;
+ // Start compressing extreme displacements halfway through the guard.
+ // The derivative is one at the join. Approach the last texel centre
+ // smoothly so a steep breaker cannot smear one column across the water.
+ let reserve=(size-interior)*.25;
+ let knee=size*.5-.5-reserve;
+ let excess=pixel-clamp(pixel,-knee,knee);
+ let safe=pixel-excess*abs(excess)/(reserve+abs(excess));
+ return .5+safe/size;
+}
 fn probe(p:vec3f,r:vec3f,uv:vec2f,path:f32,dist:f32,mirrorRay:bool)->vec4f{
  let count=select(3,10,C.opts.x>.5);
  let back=textureSampleLevel(bed,clampSam,uv,0.);
@@ -70,7 +85,7 @@ fn probe(p:vec3f,r:vec3f,uv:vec2f,path:f32,dist:f32,mirrorRay:bool)->vec4f{
   let b=textureSampleLevel(bed,clampSam,q,0.);
   let gap=length(hit-C.eye.xyz)-b.a;
   if(b.a>dist-.005&&b.a<2700.){
-    let conf=viewportFade(q);
+    let conf=probeConfidence(q);
     if(!mirrorRay && gap<max(.16,.45*path)&&conf>confidence){
       fallback=mix(back.rgb,b.rgb,conf);confidence=conf;
     }
@@ -154,12 +169,13 @@ fn crestWhite(p:vec2f,compression:f32,foot:f32)->vec2f{
  let optical=mix(path,through.a,select(.0,.73,through.a>.0));
  let grains=suspended(q+transmitted.xz*min(2.2,.54*optical)+.038*slope);
  let trans=exp(-optical*(vec3f(.94,.282,.22)+grains*vec3f(.46,.426,.61)));
- let offset=vec2f(dot(n,C.right.xyz),-dot(n,C.fwd.xyz))*.149;
+ // A level surface already projects onto the reflected camera at screen.
+ // Pitch by itself must not displace the reflected horizon.
+ let offset=vec2f(dot(n.xz,C.right.xz),-dot(n.xz,C.fwd.xz))*.149;
  let mirrorUV=screen+offset*min(1.,.37+h)+vec2f(0,p.y*.64/max(1.,dist));
- let mirror=textureSampleLevel(reflection,clampSam,mirrorUV,0.);
- let visible=viewportFade(mirrorUV);
+ let mirror=textureSampleLevel(reflection,clampSam,mirrorCoord(mirrorUV),0.);
  let sky=environment(reflectedDir);
- let filteredHorizon=mix(sky,mirror.rgb,(1.-smoothstep(1850.,3070.,mirror.w))*visible);
+ let filteredHorizon=mix(mirror.rgb,sky,smoothstep(1850.,3070.,mirror.w));
  var reflected=mix(filteredHorizon,sky,.26*smoothstep(76.,194.,dist));
  if(C.opts.x>.5 && fres>.037){
   let ssr=probe(p,reflectedDir,screen,22.,dist,true);
