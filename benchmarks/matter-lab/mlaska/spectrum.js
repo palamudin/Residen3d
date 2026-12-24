@@ -65,10 +65,10 @@ struct Params{clock:f32,wind:f32,unused:vec2f}
 @group(0) @binding(3) var outputGrid:texture_storage_2d_array<rgba16float,write>;
 @group(0) @binding(4) var<storage,read> roots:array<vec2f>;
 var<workgroup> line:array<vec4f,128>;
-// Three geometry layers augment the five independent slope layers.
+// Five geometry layers augment the five independent slope layers.
 // Keep one phase bank: a displaced crest and the normal riding it agree.
 fn fields(i:u32,j:u32,layer:u32)->vec4f{
- let c=layer%5u;
+ var c=layer%5u; if(layer>=8u){c=layer-6u;}
  let id=c*16384u+j*128u+i;
  let knots=array<f32,4>(1.1,6.8,13.,20.);
  let n=select(select(0u,1u,params.wind>=6.8),2u,params.wind>=13.);
@@ -89,7 +89,11 @@ fn fields(i:u32,j:u32,layer:u32)->vec4f{
  if(layer>=5u){
   let capillary=7.28e-5*r*r;
   let lambda=1.15*(9.81-capillary)/((9.81+capillary)*r);
-  let split=1.-smoothstep(4.333333,7.666667,r);
+  var split=1.-smoothstep(4.333333,7.666667,r);
+  // Extra detail bands are alternate reconstructions, never additive
+  // copies of the low-pass 12 m band. Shortest wavelength is 14.6 cm.
+  if(layer==8u){split=1.-smoothstep(17.,26.,r);}
+  if(layer==9u){split=1.-smoothstep(32.,43.,r);}
   let orbital=vec2f(-h.y,h.x)*lambda;
   // real channels: height, horizontal X, horizontal Z, compression
   return vec4f(h*(1.-lambda*k.x),orbital*(k.y+r*r))*split;
@@ -125,18 +129,18 @@ fn fft128(lane:u32){
  textureStore(outputGrid,vec2u(g.x,lane+64u),g.y,line[lane+64u]);
 }
 `
-async function makeSpectrum(d){
+async function makeSpectrum(d,seeds){
  const T=GPUTextureUsage,B=GPUBufferUsage
- const tex=d.createTexture({label:'STING slopes + orbit',size:[128,128,8],format:'rgba16float',usage:T.STORAGE_BINDING|T.TEXTURE_BINDING|T.COPY_SRC})
+ const tex=d.createTexture({label:'STING slopes + orbit',size:[128,128,10],format:'rgba16float',usage:T.STORAGE_BINDING|T.TEXTURE_BINDING|T.COPY_SRC})
  const view=tex.createView({dimension:'2d-array'})
  const buffer=(size,usage)=>d.createBuffer({size,usage})
  const upload=a=>{const b=buffer(a.byteLength,B.STORAGE|B.COPY_DST);d.queue.writeBuffer(b,0,a);return b}
  const module=d.createShaderModule({code:oceanKernel,label:'STING FFT · Counterflow 15.1'})
  const pipe=entryPoint=>d.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint}})
  const pipelines=Promise.all([pipe('rows'),pipe('columns')])
- const input=upload(spectrumBank())
+ const input=upload(seeds?await seeds:spectrumBank())
  const roots=upload(Float32Array.from({length:128},(_,k)=>(k%2?Math.sin:Math.cos)(Math.PI*(k>>1)/64)))
- const params=buffer(16,B.UNIFORM|B.COPY_DST),tmp=buffer(131072*16,B.STORAGE)
+ const params=buffer(16,B.UNIFORM|B.COPY_DST),tmp=buffer(163840*16,B.STORAGE)
  const pipes=await pipelines
  const bindings=[[0,1,2,4],[2,3,4]].map((ids,i)=>d.createBindGroup({
   layout:pipes[i].getBindGroupLayout(0),entries:ids.map(binding=>({binding,resource:binding===3?view:{buffer:[params,input,tmp,null,roots][binding]}}))
@@ -146,9 +150,9 @@ async function makeSpectrum(d){
  return {view,update(encoder,t,u,qs){
   if(t===clock&&wind===u)return
   p[0]=clock=t;p[1]=wind=u;d.queue.writeBuffer(params,0,p)
-  const pass=encoder.beginComputePass({...(qs?{timestampWrites:{querySet:qs,beginningOfPassWriteIndex:12,endOfPassWriteIndex:13}}:{}),label:'STING · 5 sea bands + 3 orbital fields'})
+  const pass=encoder.beginComputePass({...(qs?{timestampWrites:{querySet:qs,beginningOfPassWriteIndex:12,endOfPassWriteIndex:13}}:{}),label:'STING · 5 sea bands + 5 orbital fields'})
   for(let j=0;j<2;j++){
-   pass.setPipeline(pipes[j]);pass.setBindGroup(0,bindings[j]);pass.dispatchWorkgroups(128,8)
+   pass.setPipeline(pipes[j]);pass.setBindGroup(0,bindings[j]);pass.dispatchWorkgroups(128,10)
   }
   pass.end();return true
  }}
@@ -156,7 +160,7 @@ async function makeSpectrum(d){
 
 // Independent scalar reference for offline image tests. Never called in the browser.
 function spectrumPixels(t,wind){
- const F=spectrumBank(),out=new Float32Array(131072*4)
+ const F=spectrumBank(),out=new Float32Array(163840*4)
  const speeds=[1.1,6.8,13,20],n=wind<6.8?0:wind<13?1:2
  const alpha=Math.min(1,Math.max(0,(wind-speeds[n])/(speeds[n+1]-speeds[n])))
  const mix=k=>F[k+n*81920*4]*(1-alpha)+F[k+(n+1)*81920*4]*alpha
@@ -178,10 +182,10 @@ function spectrumPixels(t,wind){
    }
   }
  }
- for(let l=0;l<8;l++){
-  const dk=Math.PI*2/[600,85,12,2.1,.37][l%5]
+ for(let l=0;l<10;l++){
+  const band=l>=8?l-6:l%5,dk=Math.PI*2/[600,85,12,2.1,.37][band]
   for(let j=0;j<128;j++)for(let i=0;i<128;i++){
-   const dst=(l*16384+j*128+i)*4,k=dst%(81920*4),kx=sign(i)*dk,ky=sign(j)*dk,r=Math.hypot(kx,ky)
+   const dst=(l*16384+j*128+i)*4,k=(band*16384+j*128+i)*4,kx=sign(i)*dk,ky=sign(j)*dk,r=Math.hypot(kx,ky)
    const w=Math.sqrt((9.81+7.28e-5*r*r)*r*Math.tanh(Math.min(20,4*r)))
    const u=Math.max(0,Math.min(1,(w-131.947)/(188.496-131.947))),gain=1-u*u*(3-2*u)
    const re=gain*((mix(k)+mix(k+2))*Math.cos(w*t)+(mix(k+1)-mix(k+3))*Math.sin(w*t))
@@ -189,7 +193,8 @@ function spectrumPixels(t,wind){
    let x=1-kx,y=ky+r
    if(l>=5){
     const cap=7.28e-5*r*r,lambda=1.15*(9.81-cap)/((9.81+cap)*Math.max(1e-6,r))
-    const db=Math.max(0,Math.min(1,(r-4.333333)/(7.666667-4.333333))), split=1-db*db*(3-2*db)
+    const lo=l===9?32:l===8?17:4.333333,hi=l===9?43:l===8?26:7.666667
+    const db=Math.max(0,Math.min(1,(r-lo)/(hi-lo))), split=1-db*db*(3-2*db)
     x=(1-lambda*kx)*split;y=lambda*(ky+r*r)*split
    }
    out[dst]=x*re;out[dst+1]=x*im;out[dst+2]=-y*im;out[dst+3]=y*re

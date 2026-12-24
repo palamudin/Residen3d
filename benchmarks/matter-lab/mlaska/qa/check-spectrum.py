@@ -14,7 +14,7 @@ import numpy as np
 import wgpu
 
 SOURCE = Path(__file__).resolve().parents[1] / "spectrum.js"
-N, BANDS, LAYERS = 128, 5, 8
+N, BANDS, LAYERS = 128, 5, 10
 CARDS = [(2.75, 6.8), (0.75, 3.3), (5., 10.2), (7.5, 13.), (4., 17.5), (10., 20.)]
 SHAPE = (LAYERS, N, N, 4)
 NODE = """
@@ -49,11 +49,17 @@ def numpy_surface(seeds, t, wind):
     slopes = real_fields([h, 1j*kx*h, 1j*kz*h, r*h])
     cap = 7.28e-5*r*r
     chop = 1.15*(9.81-cap)/(9.81+cap)
-    db = np.clip((r-4.333333)/(7.666667-4.333333),0.,1.)
+    # Compare the shoreline layers and two close-range layers independently.
+    # The two 12 m orbits share seeds and differ only in their passbands.
+    layers = [0, 1, 2, 2, 3]
+    r, h, chop, kx, kz = (a[layers] for a in (r, h, chop, kx, kz))
+    lo = np.array([4.333333] * 3 + [17., 32.])[:, None, None]
+    hi = np.array([7.666667] * 3 + [26., 43.])[:, None, None]
+    db = np.clip((r-lo)/(hi-lo), 0., 1.)
     eta = h*(1.-db*db*(3.-2.*db))
     horizontal = chop * eta / np.maximum(1.e-6, r)
     orbit = real_fields([eta, 1j*kx*horizontal, 1j*kz*horizontal, r*chop*eta])
-    return np.concatenate([slopes,orbit[:3]],axis=0)
+    return np.concatenate([slopes,orbit],axis=0)
 
 
 def compute(device, code, binary_seeds, cards=CARDS):
@@ -109,7 +115,7 @@ def main():
         "adapter": {k: str(adapter.info.get(k)) for k in ('device', 'backend_type', 'adapter_type')},
         "slope_components": ["height", "slope_x", "slope_z", "compression"],
         "orbit_components": ["filtered_height", "displacement_x", "displacement_z", "filtered_compression"],
-        "orbital_periods_m": [600, 85, 12],
+        "orbital_periods_m": [600, 85, 12, 12, 2.1],
         "layers_m": [600, 85, 12, 2.1, .37],
         "limits": {"max_absolute": .002, "worst_relative_rms_per_layer_channel": .006},
         "cases": [],

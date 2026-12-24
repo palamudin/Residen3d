@@ -1,10 +1,12 @@
-# Camp Mlaska 13 · Hvar
+# Camp Mlaska 14 · Hvar
+
+**Open water.** Press **N** for a low view across the crests or **O** to inspect the foam from above. [Read the geometry, film tests and research notes](qa/OPEN-WATER.md).
 
 ![A breaker over the shingle in the Counterflow camera](qa/views/Breaker.jpg)
 
 Run **[Start-Mlaska.cmd](Start-Mlaska.cmd)** on Windows or `node serve.cjs` in this directory. Open the loopback address printed in the terminal in a desktop WebGPU browser. The repository copy streams [index.html](index.html) and fifteen compressed assets from the local [bank](bank/). No internet connection or npm install is needed. For static hosting, serve the HTML and bank together over HTTPS and preserve the binary files as raw bytes.
 
-**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-13.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
+**Single-file edition.** Run `node serve.cjs --pack` or use the second URL printed by the launcher to save **Camp-Mlaska-14.html**. Open that file directly in a WebGPU browser. It includes the scene and all 14 sound clips. The repository index expects a server.
 
 ## Check motion at the moorings
 
@@ -55,6 +57,8 @@ Try these views with the display scale set to Native. The camera buttons scroll 
 
 | Key | Detail | Inspection |
 |---|---|---|
+| N | Surface | Inspect nearby crests at 6.8 m/s, then raise the wind to 13 m/s. |
+| O | Drift | Look down at the same patch. Watch fresh foam separate into thin strands. |
 | Y | Moorings | Compare the cabin lights and moving hulls against their reflections. |
 | K | Rock wake | Follow the same stone through the rush, slack water and reversal. Look for a split at its upstream edge and threads in its lee. |
 | U | Curl | Inspect the falling sheet and scale of its bubbles. |
@@ -84,7 +88,7 @@ Settings give independent control of the solar hour, wind, cloud cover, haze, ra
 
 ## What drives the scene
 
-**Shoreline.** STING Counterflow 15.1 advances 288 × 40 cells at 5 ms with CFL subdivisions. Its 11.52 × 15 m numerical domain maps to 24 m of curved beach. Returning flow, depth, gas generation and crest clocks vary through the train. The open bay uses five finite-depth FFT bands at 600, 85, 12, 2.1 and 0.37 m. Three further layers carry low-passed surface elevation, horizontal displacements and convergence. The eight layers share two FFT dispatches. Independent rotations, slowly varying phases, moving gusts and energy-normalized weights break up the common axes. The geometry, slope, mooring and light lookups share these waves. The weather drives both the shore train and the spectral waves. The local inlet eases toward the weather target over a 1.3 s time constant without restarting the solver. There is no whole-bay mass exchange with the local strip.
+**Shoreline.** STING Counterflow 15.1 advances 288 × 40 cells at 5 ms with CFL subdivisions. Its 11.52 × 15 m numerical domain maps to 24 m of curved beach. Returning flow, depth, gas generation and crest clocks vary through the train. The open bay uses five finite-depth FFT bands at 600, 85, 12, 2.1 and 0.37 m. Five further layers carry filtered surface elevation, horizontal displacements and convergence, including two close-range reconstructions. The ten layers share two FFT dispatches. Independent rotations, slowly varying phases, moving gusts and energy-normalized weights break up the common axes. The geometry, slope, mooring and light lookups share these waves. The weather drives both the shore train and the spectral waves. The local inlet eases toward the weather target over a 1.3 s time constant without restarting the solver. There is no whole-bay mass exchange with the local strip.
 
 **Sea states.** Four phase-aligned JONSWAP spectra at 1.1, 6.8, 13 and 20 m/s share the random modes. The FFT reads the two neighbouring coefficient sets for the current wind. It still needs two compute dispatches. The cove response and directional gust strengths are calibrated for the scene. Rain excites the two shortest bands and adds local expanding ring impacts. Wind raises the long swell and increases crest convergence and whitecaps. The 200 Hz beach receives the same weather through a separate capped inlet law. Rain contributes at most 0.075 to the inlet multiplier. The model has no measured storm history or live weather feed.
 
@@ -96,7 +100,7 @@ Settings give independent control of the solar hour, wind, cloud cover, haze, ra
 
 The offshore statistic is four standard deviations of surface elevation at 4.5 m uniform depth, sampled at 8,192 positions on three ticks. The inlet is measured above still water at the first interior cell over the first five seconds, sampled at 10 Hz. Nearshore RMS spans the 0.5–1.5 m strip seaward of the still shoreline over a 12 s run. These are separate diagnostics. See [offshore probes](qa/storm.json) and [twelve shoreline cases](qa/sea-state.json).
 
-**Aeration, froth and film.** The beach adapts [Water 04](../aeration/water/) to a depth-averaged strip. Fine and coarse gas, wet foam and drained film cross each face with the same signed flux used by the liquid. Front compression and relative motion supply new gas. Breakup, rise, burial and drainage transfer it between populations. The reference rise speeds are 0.045 and 0.205 m/s. Retreating water vents any unsupported gas. These tracers have no feedback into momentum. Offshore whitecaps are an optical response to spectral compression, confined to the area outside the resolved beach.
+**Aeration, froth and film.** The beach adapts [Water 04](../aeration/water/) to a depth-averaged strip. Fine and coarse gas, wet foam and drained film cross each face with the same signed flux used by the liquid. Front compression and relative motion supply new gas. Breakup, rise, burial and drainage transfer it between populations. The reference rise speeds are 0.045 and 0.205 m/s. Retreating water vents any unsupported gas. These tracers have no feedback into momentum. Within the central 96 m offshore map, rising wave compression and crest curvature feed an advected fresh and draining film. Distant caps use an instantaneous response. These effects are independent of the beach gas budget.
 
 **First contact.** Opposing streams can entrain air across a face even when both water levels are equal. Every 5 ms the strip locates the advancing 1.9 mm depth contour and checks the incoming flow and depth behind it. A share of the available gas goes straight into wet froth. The worker projects the gas from the donor columns onto the displaced surface at the shore, the compressed front and up to two plunging lips per lane. The wet surface stays visible in a shallow film as the submerged contribution fades. Fresh and older foam share one coverage mask.
 
@@ -148,9 +152,9 @@ Both cameras use the same fractional time as the FFT, moorings, wind, foam and s
 
 ## Measure 120 Hz
 
-Set the display to at least 120 Hz. Use fullscreen, Native, Physical, and check that Settings shows 2560 × 1440. After warm-up, select **Measure 20 s** and **Save JSON**. Repeat for views 1, 3, J, 6, 9, 0 and a moving camera. The JSON includes `nearTufts` for the subdivided draw. Compare with Adaptive in a separate run. An 8.33 ms GPU p95 alone cannot certify pacing. Check frame p95, skipped submissions, actual pixels and solver ticks per second as well. Physical speed requires 200 ticks per second.
+Set the display to at least 120 Hz. Use fullscreen, Native, Physical, and check that Settings shows 2560 × 1440. After warm-up, select **Measure 20 s** and **Save JSON**. Repeat for views N, O, 1, 3, J, 6, 9, 0 and a moving camera. The JSON includes `nearTufts` for the subdivided draw. Compare with Adaptive in a separate run. An 8.33 ms GPU p95 alone cannot certify pacing. Check frame p95, skipped submissions, actual pixels and solver ticks per second as well. Physical speed requires 200 ticks per second.
 
-The report includes optional sampled GPU timestamps for water, spectrum, opaque scenery, mirrored shore, sky, cloud shadows, probe updates and occlusion. Timer results are null on unsupported adapters. A conditional pass can have zero samples. The mirror timer includes its two reduction passes. Total GPU time includes cache blending. The two-frame queue cap and bounded solver queue limit latency. The CPU work and presentation fall outside GPU timestamps.
+The report includes optional sampled GPU timestamps for water, spectrum, orbital displacement, offshore film, opaque scenery, mirrored shore, sky, cloud shadows, probe updates and occlusion. Timer results are null on unsupported adapters. A conditional pass can have zero samples. The mirror timer includes its two reduction passes. Total GPU time includes cache blending. The two-frame queue cap and bounded solver queue limit latency. The CPU work and presentation fall outside GPU timestamps.
 
 Across the seventeen camera orientations the resident frustum rejected 24.1–80.7% of the 2,172,843 triangles in the terrain, camp and spectral bay partitions. This count excludes independent stone, crown, foliage, local surf and dive-detail draws. See qa/pages.json. It is a geometry count, independent of GPU time. The software adapter used for validation cannot establish a hardware frame rate.
 
@@ -176,6 +180,8 @@ Run `python build.py` with Python 3.10+ after changing the source. It unpacks an
 | `python qa/crown-depth.py` | Draw five overlapping crown pairs separately and together at 1× and 4×. Check visibility under wind and movement at the edges. |
 | `node qa/grove-light.cjs` | Sample brightness changes across the shaded Windward canopy with the camera and lighting held fixed. Requires the portable HTML, Playwright and Chromium with WebGPU. |
 | `node qa/sea-state.cjs` | Twelve worker trials including all presets, wind limits and a live transition |
+| `node qa/crest.cjs` and `node qa/whitecaps.cjs` | Open-water geometry and film response on a rendering adapter |
+| `node qa/boot-pool.cjs` and `node qa/sea-grid.cjs` | Worker parity, asset loading, mesh boundaries and prediction |
 | `python qa/storm.py` | Actual inverse FFT and water projection, crest compression, rain response and dry edge |
 | `node test.cjs 60` | 12,000 physics ticks, finite nonnegative depth, mass balance and CFL |
 | `node qa/mobility.cjs` | 12 seconds of stone transport, direction changes, settling and travel bounds |

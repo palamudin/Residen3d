@@ -2,7 +2,7 @@ import {create,globals} from 'webgpu'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import {Worker as NodeWorker} from 'node:worker_threads'
-const t=fs.readFileSync(new URL('../Camp-Mlaska-13.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
+const t=fs.readFileSync(new URL('../Camp-Mlaska-14.html',import.meta.url),'utf8'),js=t.split('<script>')[1].split('</script>')[0]
 const g=create(['backend=null']),a=await g.requestAdapter(),can=process.argv[2]!=='wall'&&a.features.has('timestamp-query')
 const d=await a.requestDevice({requiredFeatures:can?['timestamp-query']:[]})
 const fake={getPreferredCanvasFormat:()=> 'bgra8unorm',requestAdapter:async()=>({requestDevice:async()=>d,features:d.features,info:a.info})}
@@ -29,6 +29,7 @@ let ctx=vm.createContext({...globals,performance,Blob,Response,DecompressionStre
 d.pushErrorScope('validation')
 ctx.bakes=0
 // Inspect the scheduled commands independently of the in-app benchmark.
+let previousSea,previousWind
 let above=0,dives=0,draws=0,pausedTime=null
 const labels=[],clocks=[]
 const begin=globals.GPUCommandEncoder.prototype.beginRenderPass
@@ -53,6 +54,12 @@ function checkViews(){
     (required&&labels.indexOf('Mirror footprint 2')>labels.indexOf('Camp')))
      throw Error('Unpaired commands '+labels.join(', '))
  const t=direct[19]
+ const refresh=previousSea!==t||previousWind!==direct[41]
+ const n=Number(refresh)
+ if(count('orbitMap')!==n||count('capStep')!==n||
+    (refresh&&!(labels.indexOf('orbitMap')<labels.indexOf('capStep')&&labels.indexOf('capStep')<labels.indexOf('Camp'))))
+    throw Error('Out-of-sync offshore film '+labels)
+ previousSea=t;previousWind=direct[41]
  if(t!==direct[51]||mirrors.some(v=>v[19]!==t||v[51]!==t||v[17]!==-direct[17]))throw Error('Skew in camera, FFT or wind time')
  if(direct[44]===2){
     if(pausedTime!==null&&t!==pausedTime)throw Error('Solver advanced during Still')
@@ -114,6 +121,10 @@ for(let j=0;j<300;j++){
  if(j===9){
    events.keydown({code:'KeyU',target:{tagName:'BODY'}})
    if(el('spot').textContent!=='Curl')throw Error('Missing curl camera')
+ }
+ if(j===13||j===15){
+   events.keydown({code:j===13?'KeyN':'KeyO',target:{tagName:'BODY'}})
+   if(el('spot').textContent!==(j===13?'Surface':'Drift'))throw Error('Open-water camera shortcut')
  }
  if(j===19)events.resize()
  if(j===25)now+=21000

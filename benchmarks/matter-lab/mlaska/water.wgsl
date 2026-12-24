@@ -31,8 +31,8 @@
  return V(project(w),w,normal,c,d,vec4f(p,n.y));
 }
 @vertex fn sea(@location(0) a:vec4f)->W{
- let p=vec3f(a.x,0.,a.z)+swell(a.xz,-a.y);
- return W(project(p),p,vec4f(p.y-a.y,0.,0.,0.),vec2f(0.),0.,vec3f(0.),p.z);
+ let p=vec3f(a.x,0.,a.z)+detailedSea(a.xz,-a.y);
+ return W(project(p),p,vec4f(p.y-a.y,0.,0.,0.),vec2f(0.),0.,vec3f(0.),p.z,a.xz);
 }
 struct ShorePair {a:vec4f,b:vec4f}
 struct Strike {u:f32,y:f32,speed:f32,work:f32,width:f32,lateral:f32}
@@ -142,7 +142,7 @@ fn rowLace(lane:u32,cell:u32,t:f32)->f32{
    ripple=lip*vec2f(.027*heave+.014*choplet,.043*heave-.011*choplet);
  }
  let p=vec3f(q.x,a.y*k+lift+cap+ripple.x,q.y+shear+kick+ripple.y)+d;
- return W(project(p),p,vec4f(max(.0,b.x-a.y+p.y),a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y,vec3f(contact,touch.z),arc);
+ return W(project(p),p,vec4f(max(.0,b.x-a.y+p.y),a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y,vec3f(contact,touch.z),arc,vec2f(p.x,arc));
 }
 // Only the direct depth buffer ends at the viewport. The mirrored camera
 // sees past all four sides, so valid shore colours survive up to the edge.
@@ -349,20 +349,30 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  // Physical pixel footprint includes vertical travel. The profile UV
  // uses the measured arc rather than dropping the vertical component.
  let foot=max(length(dpdx(p)),length(dpdy(p)));
- let matCoord=vec2f(p.x,in.arc);
+ let matCoord=in.chart;
+ let qx=dpdx(matCoord);let qy=dpdy(matCoord);
+ let px=dpdx(p.xz);let py=dpdy(p.xz);
  let matPixel=max(length(dpdx(matCoord)),length(dpdy(matCoord)));
  let geom=face*select(-1.,1.,dot(face,eye)>.0);
  if(h<.0019){discard;}
  let floorHit=textureLoad(bed,vec2i(in.clip.xy),0);
  if(dist>floorHit.w+.00016*dist){discard;}
  // Collapse frequencies below pixel scale into the unresolved specular lobe.
- let spectra=shoalSpectrum(matCoord,h,max(foot,matPixel));
+ let spectra=shoalSpectrum(matCoord,h,max(foot,matPixel),in.motion.x);
  let a=spectra.a;let b=spectra.b;let c=spectra.c;let d=spectra.d;let e=spectra.e;
  let local=in.motion.x;let flow=in.motion.y;
  let surge=sat((a.w+b.w+c.w*.65)*.98);
  let roughFlow=(1.-.17*sat(in.wash.y))*(.11+.89*smoothstep(.002,.132,h));
  let ripple=(.49+.07*surge)*c.yz+.52*d.yz+.61*e.yz;
- let normalWave=(a.yz+b.yz)*.835*(1.-local)+ripple*roughFlow;
+ let raw=(a.yz+b.yz)*.835*(1.-local)+ripple*roughFlow;
+ // The FFT gradient lives in rest coordinates. Solve (dX)^T n = (dq)^T grad H
+ // for the physical slope. Reject grazing, collapsed or reversed mappings.
+ let area=px.x*py.y-px.y*py.x;
+ let baseArea=qx.x*qy.y-qx.y*qy.x;
+ let valid=smoothstep(.14,.48,area*sign(baseArea)/max(1e-12,abs(baseArea)));
+ let transported=(vec2f(py.y,-py.x)*dot(raw,qx)+vec2f(-px.y,px.x)*dot(raw,qy))
+                   *sign(area)/max(1e-12,abs(area));
+ let normalWave=mix(raw,transported,.81*valid*(1.-local));
  let showerHit=shower(matCoord,foot,t);
  let bore=rockBore(q,h,flow,t);
  let slope=bore.xy+normalWave*(1.+.41*local*sat(in.wash.y))-.245*showerHit.xy;
@@ -422,19 +432,29 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let variance=spectra.rough;
  let gleam=min(vec3f(25.),ggx(n,eye,.104+.004*C.met.y+variance,vec3f(.0204)))*l*C.beam.rgb;
  let focusing=1.+clamp(.63*(c.w+b.w)+.22*d.w,-.18,.19)*l*smoothstep(.02,.38,h);
- let refraction=through.rgb*trans*focusing+lagoon*(1.-trans)*lighting;
+ // Shadowed slopes receive less direct radiance. Filter the low bands
+ // independently so the loss of light wraps across the whole face.
+ let faceSlope=a.yz+b.yz+.47*c.yz;
+ let sunward=sat(.52-2.9*dot(faceSlope,C.sun.xz)+.72*(a.w+b.w));
+ let openPath=(1.-local)*smoothstep(.62,2.8,h);
+ let selfLight=1.+openPath*(mix(.56,1.16,sunward)-1.);
+ let waterLight=lagoon*(1.-trans)*lighting;
+ let refraction=(through.rgb*trans*focusing+waterLight)*selfLight;
  // Water 04 transport order: bubble scattering affects transmitted radiance
  // before the Fresnel split. STING gas and gas production remain distinct.
- let subAir=in.wash.y;
+ let cap=surfaceCap(matCoord,h,local,max(foot,matPixel),surge,b.yz*.4+c.yz*.73);
+ let subAir=in.wash.y+.76*cap.z;
  let wet=in.wash.z;let drained=in.film;
  let gas=subAir+bore.z*.77*sat(subAir*7.);
- let work=(in.wash.w+.57*bore.z)*sat(5.*(wet+subAir));
+ let work=(in.wash.w+.57*bore.z)*sat(5.*(wet+in.wash.y));
  let old=raftSurface(q,matCoord,max(foot,matPixel),wet,drained,eye);
  let fresh=whiteFront(matCoord,max(foot,matPixel),eye,in.hit,subAir,wet);
  // Union at the interface. A newly impacted pixel replaces an older
  // lattice there without adding a second white layer or duplicate rims.
  let join=smoothstep(.0,.50,fresh.x);
- let film=vec4f(max(old.x,.982*fresh.x),mix(old.yz,fresh.yz,join),old.w*(1.-join));
+ let shoreFilm=vec4f(max(old.x,.982*fresh.x),mix(old.yz,fresh.yz,join),old.w*(1.-join));
+ let capCover=cap.x+cap.y;
+ let film=select(shoreFilm,vec4f(capCover,cap.w,0.,cap.y),capCover>shoreFilm.x);
  if(C.surf.x>.5){
   let waterDark=mix(vec3f(.002,.013,.024),refraction,.11);
   let field=select(select(film.w,film.x-film.w,C.surf.x<2.5),subAir,C.surf.x<1.5);
@@ -451,13 +471,13 @@ fn whiteFront(uv:vec2f,px:f32,eye:vec3f,hit:vec3f,gas:f32,wet:f32)->vec3f{
  let rimLight=rim+.62*forward*sat(.92-cosine)*smoothstep(.014,.12,p.y+gas*.09);
  let scatter=vec3f(.058,.61,.514)*C.beam.rgb*rimLight*l*(1.-exp(-optical*7.))*exp(-.56*optical);
  var col=mix(body+scatter,reflected,fres)+gleam;
- // Finite-depth spectral compression makes transient caps offshore.
- // Only the strip carries persistent, advected surface gas.
- let windy=smoothstep(6.7,16.,C.met.y)*smoothstep(.16,.42,surge)*smoothstep(.25,1.05,h)*(1.-local);
+ // Narrow crowns transmit more light, even when they never entrain air.
+ let crown=smoothstep(.072,.29,surge)*(1.-local)*smoothstep(.04,1.1,h);
+ col+=vec3f(.018,.235,.186)*lighting*crown*(.14+.62*forward)*(1.-fres);
  let splash=showerHit.z*(1.-sat(wet+drained));
  let whiteLight=(1.12*C.fill.rgb+.46*C.beam.rgb*l)*(.71+.29*sat(n.y));
  col+=whiteLight*splash*.86;
- let breaking=sat(windy*.87+work*.88)*(1.-join);
+ let breaking=sat(work*.88)*(1.-join);
  if(breaking>.008){
    let f=crestWhite(matCoord+.24*slope,breaking,matPixel);
    let white=vec3f(.91,.978,1.)*whiteLight*f.y;

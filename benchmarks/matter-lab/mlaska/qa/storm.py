@@ -36,7 +36,7 @@ fn probe(@builtin(global_invocation_id) id:vec3u){
  let h=swell(q,4.5);
  let edge=swell(q,0.);
  let thin=swell(q,.16);
- let f=shoalSpectrum(q,4.5,.001);
+ let f=shoalSpectrum(q,4.5,.001,0.);
  results[id.x]=Reading(vec4f(h.y,length(edge),thin.y,length(h.xz)),
        vec4f(f.d.yz+f.e.yz,(f.a.w+f.b.w+.65*f.c.w)*.98,seaGust(q)));
 }

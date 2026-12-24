@@ -1,8 +1,8 @@
 // Surface projection after the Counterflow 15.1 IFFT. The first five array
-// slices are elevation, gradient and |k| eta. The last three carry low-passed
+// slices are elevation, gradient and |k| eta. The last five carry low-passed
 // geometric height, the two horizontal orbits and their negative divergence.
 @group(0) @binding(23) var windSea:texture_2d_array<f32>;
-struct W{@builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) wash:vec4f,@location(2) motion:vec2f,@location(3) film:f32,@location(4) hit:vec3f,@location(5) arc:f32}
+struct W{@builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) wash:vec4f,@location(2) motion:vec2f,@location(3) film:f32,@location(4) hit:vec3f,@location(5) arc:f32,@location(6) chart:vec2f}
 struct SeaFields{a:vec4f,b:vec4f,c:vec4f,d:vec4f,e:vec4f,rough:f32}
 
 fn seaRotate(p:vec2f,r:vec2f)->vec2f{
@@ -83,7 +83,7 @@ fn swell(q:vec2f,h:f32)->vec3f{
  let horizontal=displacement.yz*smoothstep(.016,.31,h);
  return vec3f(horizontal.x,max(-.87*h,displacement.x),horizontal.y);
 }
-fn shoalSpectrum(q:vec2f,h:f32,foot:f32)->SeaFields{
+fn shoalSpectrum(q:vec2f,h:f32,foot:f32,shore:f32)->SeaFields{
  let E=envelope(h);
  let g=seaGust(q);
  let gust=1.+.327*g;
@@ -93,12 +93,12 @@ fn shoalSpectrum(q:vec2f,h:f32,foot:f32)->SeaFields{
  var c=vec4f(0.);var d=vec4f(0.);var e=vec4f(0.);
  // Orbitally transport the small scales across the long crests. A smooth
  // receiver displacement is bounded to avoid stretching the short ripples.
- let orbit=clamp(.54*a.yz+.104*b.yz,vec2f(-.073),vec2f(.073));
+ let orbit=shore*clamp(.54*a.yz+.104*b.yz,vec2f(-.073),vec2f(.073));
  if(resolvable.x>.0){
   c=seaPair(q-orbit,12.,2,2)*(resolvable.x*gust);
   c=vec4f(c.x,c.yz*1.32,c.w);
  }
- let slip=orbit+.009*c.yz;
+ let slip=orbit+shore*.009*c.yz;
  let crest=clamp(.83*b.w+.57*c.w,-.27,.33);
  let capGain=(1.+.42*g)*(1.+crest);
  if(resolvable.y>.0){
