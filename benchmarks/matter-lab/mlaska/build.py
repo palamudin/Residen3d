@@ -34,7 +34,7 @@ from sun import pack
 js+='/*\n'+read('vendor/relief/LICENSE-Resident.txt')+'\n*/\n'+pack()+read('spectrum.js')+'\n'+world+'\n'+read('frustum.js')+'\n'+read('matter-ground.js')+'\n'+read('engine.js')
 assert '</script' not in js
 page=read('shell.html').replace('/*APP*/',js)
-(root/'Camp-Mlaska-07.html').write_bytes(page.encode('utf-8'))
+(root/'Camp-Mlaska-08.html').write_bytes(page.encode('utf-8'))
 # The repository player streams the same gzipped bytes as the portable edition.
 start=page.index('const assets=')
 end=page.index(';',start)

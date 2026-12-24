@@ -1,0 +1,362 @@
+{
+  "adapter": "SwiftShader Device (Subzero)",
+  "ticks": 33,
+  "interval_s": 0.125,
+  "totals": {
+    "1x at 0 m/s": {
+      "shared_pixels": 28025,
+      "owner_swaps": 0,
+      "affected_pixels": 0,
+      "varying_silhouette_pixels": 0
+    },
+    "1x at 6.8 m/s": {
+      "shared_pixels": 27699,
+      "owner_swaps": 46509,
+      "affected_pixels": 5299,
+      "varying_silhouette_pixels": 1367
+    },
+    "1x at 13 m/s": {
+      "shared_pixels": 27168,
+      "owner_swaps": 42190,
+      "affected_pixels": 5288,
+      "varying_silhouette_pixels": 3950
+    },
+    "4x at 0 m/s": {
+      "shared_pixels": 26043,
+      "owner_swaps": 0,
+      "affected_pixels": 0,
+      "varying_silhouette_pixels": 0
+    },
+    "4x at 6.8 m/s": {
+      "shared_pixels": 25777,
+      "owner_swaps": 69579,
+      "affected_pixels": 5707,
+      "varying_silhouette_pixels": 4008
+    },
+    "4x at 13 m/s": {
+      "shared_pixels": 25270,
+      "owner_swaps": 64688,
+      "affected_pixels": 5683,
+      "varying_silhouette_pixels": 7942
+    }
+  },
+  "cases": {
+    "4131+16711": {
+      "forward_depth_m": [
+        118.23061287157249,
+        118.23216293049427
+      ],
+      "rows": [
+        {
+          "samples": 1,
+          "wind_m_s": 0,
+          "shared_pixels": 2188,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 6.8,
+          "shared_pixels": 2168,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 109
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 13,
+          "shared_pixels": 2133,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 292
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 0,
+          "shared_pixels": 2081,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 6.8,
+          "shared_pixels": 2054,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 336
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 13,
+          "shared_pixels": 2023,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 599
+        }
+      ]
+    },
+    "2409+16439": {
+      "forward_depth_m": [
+        110.45645767673683,
+        110.45471558478532
+      ],
+      "rows": [
+        {
+          "samples": 1,
+          "wind_m_s": 0,
+          "shared_pixels": 9197,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 6.8,
+          "shared_pixels": 9124,
+          "owner_swaps": 21570,
+          "affected_pixels": 2670,
+          "max_swaps_in_one_step": 2006,
+          "varying_silhouette_pixels": 240
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 13,
+          "shared_pixels": 8936,
+          "owner_swaps": 20673,
+          "affected_pixels": 2486,
+          "max_swaps_in_one_step": 1138,
+          "varying_silhouette_pixels": 1049
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 0,
+          "shared_pixels": 8392,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 6.8,
+          "shared_pixels": 8333,
+          "owner_swaps": 29633,
+          "affected_pixels": 2757,
+          "max_swaps_in_one_step": 2211,
+          "varying_silhouette_pixels": 868
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 13,
+          "shared_pixels": 8151,
+          "owner_swaps": 29023,
+          "affected_pixels": 2529,
+          "max_swaps_in_one_step": 1443,
+          "varying_silhouette_pixels": 2293
+        }
+      ]
+    },
+    "2962+2964": {
+      "forward_depth_m": [
+        82.33264858460892,
+        82.32903971177296
+      ],
+      "rows": [
+        {
+          "samples": 1,
+          "wind_m_s": 0,
+          "shared_pixels": 4199,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 6.8,
+          "shared_pixels": 4132,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 239
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 13,
+          "shared_pixels": 4096,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 425
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 0,
+          "shared_pixels": 4007,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 6.8,
+          "shared_pixels": 3952,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 626
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 13,
+          "shared_pixels": 3923,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 838
+        }
+      ]
+    },
+    "8355+16739": {
+      "forward_depth_m": [
+        124.92546130532705,
+        124.93170251721915
+      ],
+      "rows": [
+        {
+          "samples": 1,
+          "wind_m_s": 0,
+          "shared_pixels": 7974,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 6.8,
+          "shared_pixels": 7875,
+          "owner_swaps": 18067,
+          "affected_pixels": 1720,
+          "max_swaps_in_one_step": 1171,
+          "varying_silhouette_pixels": 429
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 13,
+          "shared_pixels": 7738,
+          "owner_swaps": 14112,
+          "affected_pixels": 1916,
+          "max_swaps_in_one_step": 946,
+          "varying_silhouette_pixels": 1104
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 0,
+          "shared_pixels": 7367,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 6.8,
+          "shared_pixels": 7291,
+          "owner_swaps": 28796,
+          "affected_pixels": 1965,
+          "max_swaps_in_one_step": 1521,
+          "varying_silhouette_pixels": 1281
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 13,
+          "shared_pixels": 7141,
+          "owner_swaps": 24350,
+          "affected_pixels": 2153,
+          "max_swaps_in_one_step": 1288,
+          "varying_silhouette_pixels": 2411
+        }
+      ]
+    },
+    "15371+15372": {
+      "forward_depth_m": [
+        130.9962065941958,
+        130.98046598254209
+      ],
+      "rows": [
+        {
+          "samples": 1,
+          "wind_m_s": 0,
+          "shared_pixels": 4467,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 6.8,
+          "shared_pixels": 4400,
+          "owner_swaps": 6872,
+          "affected_pixels": 909,
+          "max_swaps_in_one_step": 470,
+          "varying_silhouette_pixels": 350
+        },
+        {
+          "samples": 1,
+          "wind_m_s": 13,
+          "shared_pixels": 4265,
+          "owner_swaps": 7405,
+          "affected_pixels": 886,
+          "max_swaps_in_one_step": 522,
+          "varying_silhouette_pixels": 1080
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 0,
+          "shared_pixels": 4196,
+          "owner_swaps": 0,
+          "affected_pixels": 0,
+          "max_swaps_in_one_step": 0,
+          "varying_silhouette_pixels": 0
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 6.8,
+          "shared_pixels": 4147,
+          "owner_swaps": 11150,
+          "affected_pixels": 985,
+          "max_swaps_in_one_step": 629,
+          "varying_silhouette_pixels": 897
+        },
+        {
+          "samples": 4,
+          "wind_m_s": 13,
+          "shared_pixels": 4032,
+          "owner_swaps": 11315,
+          "affected_pixels": 1001,
+          "max_swaps_in_one_step": 671,
+          "varying_silhouette_pixels": 1801
+        }
+      ]
+    }
+  },
+  "checks": {
+    "overlap": true,
+    "still": true,
+    "swaying": true,
+    "stable_ownership": false
+  },
+  "passed": false
+}

@@ -1,0 +1,20 @@
+{
+  "file": "Camp-Mlaska-07.html",
+  "W": 640,
+  "H": 360,
+  "rows": 128,
+  "visible": 9131,
+  "near": 2016,
+  "frames": 33,
+  "seconds": 4,
+  "wind": 6.8,
+  "msaa": 4,
+  "blockWidth": 8,
+  "persistentBlockPairs": 40896,
+  "stepEV": {
+    "p95": 0.01071133092045784,
+    "p99": 0.02785997837781906,
+    "worst": 0.20815208740532398
+  },
+  "aboveTenthEV": 46
+}

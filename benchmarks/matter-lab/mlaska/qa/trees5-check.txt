@@ -1,5 +1,5 @@
-llvmpipe (LLVM 19.1.7, 256 bits) 1048576 rays at 256 capture directions
-species 0 projected IoU min 0.822, mean 0.863, median front depth error 1.400 voxels
-species 1 projected IoU min 0.789, mean 0.839, median front depth error 1.528 voxels
-species 2 projected IoU min 0.799, mean 0.852, median front depth error 1.469 voxels
-species 3 projected IoU min 0.845, mean 0.878, median front depth error 1.342 voxels
+SwiftShader Device (Subzero) 1048576 rays at 256 capture directions
+species 0 projected IoU min 0.795, mean 0.842, median front depth error 1.397 voxels
+species 1 projected IoU min 0.756, mean 0.815, median front depth error 1.522 voxels
+species 2 projected IoU min 0.771, mean 0.830, median front depth error 1.448 voxels
+species 3 projected IoU min 0.817, mean 0.858, median front depth error 1.358 voxels

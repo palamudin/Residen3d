@@ -1,11 +1,11 @@
 @echo off
 cd /d "%~dp0"
 where node.exe >nul 2>nul && goto serve
-if exist "Camp-Mlaska-07.html" goto open
+if exist "Camp-Mlaska-08.html" goto open
 where python.exe >nul 2>nul || (echo This checkout needs Node.js or Python 3.10+ to launch. & pause & exit /b 1)
 python build.py || (pause & exit /b 1)
 :open
-start "" "Camp-Mlaska-07.html"
+start "" "Camp-Mlaska-08.html"
 exit /b
 :serve
 node serve.cjs

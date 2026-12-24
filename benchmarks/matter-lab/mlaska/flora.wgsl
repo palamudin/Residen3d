@@ -59,7 +59,9 @@ struct Crown{
  @location(6) @interpolate(flat) axis0:vec4f,
  @location(7) @interpolate(flat) axis1:vec4f,
  @location(8) @interpolate(flat) axis2:vec4f,
- @location(9) @interpolate(flat) curve:vec3f
+ @location(9) @interpolate(flat) curve:vec3f,
+ @location(10) @interpolate(flat) base:vec4f,
+ @location(11) plane:vec3f
 }
 fn crownWorld(p:vec3f,axes:vec4f)->vec3f{
  let v=vec2f(axes.x*p.x-axes.y*p.z,axes.y*p.x+axes.x*p.z);
@@ -89,13 +91,25 @@ fn octView(xy:vec2f,kind:f32)->vec4f{
  let focus=a.xyz+movement.shift;
  let tilt=movement.shear;
  let axes=vec4f(cos(yaw*6.2831853),sin(yaw*6.2831853),tilt);
- let sight=crownLocal(select(C.eye.xyz-focus,C.sun.xyz,casting),axes,scale);
+ // A moving proxy plane can trade depth with another entire crown,
+ // even with a fixed camera and unchanged atlas frames. Keep its raster
+ // position invariant beyond the near volume. Invert the wind instead
+ // to find the moving material under each stationary pixel. A small
+ // margin around the captured silhouette leaves room for the tips.
+ let restAxes=vec4f(axes.xy,0.,0.);
+ let rest=crownLocal(select(C.eye.xyz-a.xyz,C.sun.xyz,casting),restAxes,scale);
+ let free=select(1.-smoothstep(22.,33.,d),0.,casting);
+ let rasterFocus=a.xyz+movement.shift*free;
+ let rasterAxes=vec4f(axes.xy,tilt*free);
+ let sight=crownLocal(select(C.eye.xyz-rasterFocus,C.sun.xyz,casting),rasterAxes,scale);
  let v=safeN(sight);
  let side=safeN(vec3f(v.z+.000001,0.,-v.x));
  let top=cross(v,side);
- let expand=select(1.+.27/max(.42,dot(sight,sight)),1.,casting);
- var q=(side*(uv.x-.5)-top*(uv.y-.5))*crownSpan*expand;
- let p=focus+crownWorld(q*scale,axes)+vec3f(tilt.x,0.,tilt.y)*q.y;
+ let expand=select(1.+.27/max(.42,dot(sight,sight))+.054*(1.-free),1.,casting);
+ let planeQ=(side*(uv.x-.5)-top*(uv.y-.5))*crownSpan*expand;
+ let offset=vec3f(tilt.x,0.,tilt.y)*planeQ.y;
+ let p=rasterFocus+crownWorld(planeQ*scale,axes)+offset*free;
+ var q=planeQ-crownLocal((movement.shift+offset)*(1.-free),axes,scale);
  var clip=project(p);
  // An eye inside a canopy must not clip the proxy. Intersect the signed
  // volume directly with perspective rays from the near plane in this case.
@@ -107,7 +121,7 @@ fn octView(xy:vec2f,kind:f32)->vec4f{
  }
  // Select physical images from the rest view. Wind alone cannot
  // switch the selected octahedral neighbourhood back and forth.
- let rest=crownLocal(select(C.eye.xyz-a.xyz,C.sun.xyz,casting),vec4f(axes.xy,0.,0.),scale);
+
  var st=rest.xz/max(.000001,abs(rest.x)+abs(rest.y)+abs(rest.z));
  if(rest.y<0.){st=(1.-abs(st.yx))*select(vec2f(-1.),vec2f(1.),st>=vec2f(0.));}
  st=(st+1.)*4.-.5;
@@ -116,7 +130,8 @@ fn octView(xy:vec2f,kind:f32)->vec4f{
  let pivot=select(vec2f(0.,1.),vec2f(1.,0.),f.x>f.y);
  let weights=vec3f(1.-max(f.x,f.y),abs(f.x-f.y),min(f.x,f.y));
  return Crown(clip,q,vec4f(focus,a.w),vec4f(b.xyz,yaw),axes,sight,weights,
-   octView(root,b.y),octView(root+pivot,b.y),octView(root+1.,b.y),vec3f(crownLocal(vec3f(tilt.x,0.,tilt.y),axes,scale).xz,movement.pivot));
+   octView(root,b.y),octView(root+pivot,b.y),octView(root+1.,b.y),vec3f(crownLocal(vec3f(tilt.x,0.,tilt.y),axes,scale).xz,movement.pivot),
+   vec4f(a.xyz,d),p-C.eye.xyz);
 }
 // The four-vertex proxy shears linearly. Remove the excess at mid-height
 // when reconstructing material positions so displacement follows height².
@@ -233,9 +248,14 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  let bendSlope=select(1.,2.*max(0.,h+q.y)/(.5+h),h>0.);
  let leaned=vec3f(n.x,n.y-bendSlope*dot(n.xz,i.bend.zw)/scale.y,n.z);
  let bn=safeN(leaned+.28*eye/scale.x);
- let gi=diffuseGI(p,bn);
- let key=lightAt(p+bn*.109);
- let sun=mix(key,sunTrans(i.origin.xyz),.23*far)*selfLight;
+ // Both the solar depth atlas and the diffuse probes were baked with
+ // wind at zero. Sample them at the corresponding undeformed leaf. Live
+ // normals still drive directional lighting, transmission and glints.
+ let restHit=i.base.xyz+crownWorld(q*scale,i.bend);
+ let restNormal=safeN(n+.28*safeN(C.eye.xyz-restHit)/scale.x);
+ let gi=diffuseGI(restHit,restNormal);
+ let key=lightAt(restHit+restNormal*.109);
+ let sun=mix(key,sunTrans(i.base.xyz),.23*far)*selfLight;
  let palette=array<vec3f,4>(vec3f(.315,.38,.203),vec3f(.31,.363,.219),vec3f(.43,.455,.331),vec3f(.299,.346,.19));
  let hue=(fract(24.23*i.style.w)-.5)*.29;
  let lift=sat(.54+q.y*.94);
@@ -261,13 +281,17 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
  let lit=diffuse*skyTint+C.beam.rgb*sun*(wrapped*(.87+.49*edge)+trans);
  let foliage=base*(lit+campLamp(p)*.49)+glint*sun*C.beam.rgb;
  let clip=project(p);
- let z=mix(i.clip.z,sat(clip.z/max(.0001,clip.w)),1.-smoothstep(33.,45.,d));
- return NeedlePixel(vec4f(hazePath(foliage,dst,-eye),dst),mask,z);
+ // Keep the depth used by AO, refraction and reflections consistent
+ // with the depth test. The near pass retains reconstructed hit depth.
+ let flat=smoothstep(33.,45.,d);
+ let z=mix(sat(clip.z/max(.0001,clip.w)),i.clip.z,flat);
+ let depth=mix(dst,length(i.plane),flat);
+ return NeedlePixel(vec4f(hazePath(foliage,dst,-eye),depth),mask,z);
 }
 @fragment fn needles(proxy:Crown)->NeedlePixel{
  let in=materialCrown(proxy);
- let d=distance(in.origin.xyz,C.eye.xyz);
- let v=safeN(in.sight-in.q);
+ let d=in.base.w;
+ let v=safeN(proxy.sight-proxy.q);
  let foot=max(length(dpdx(in.q)),length(dpdy(in.q)));
  let lod=clamp(log2(max(.00001,89.51*foot)),0.,4.6);
  let quality=select(1.,1.45,C.opts.x>.5);
@@ -313,8 +337,8 @@ fn crownShade(i:Crown,v:vec3f,tip:Tip,d:f32,lamina:vec3f,selfLight:f32)->NeedleP
 }
 @fragment fn farNeedles(proxy:Crown)->StandPixel{
  let in=materialCrown(proxy);
- let d=distance(in.origin.xyz,C.eye.xyz);
- let v=safeN(in.sight-in.q);
+ let d=in.base.w;
+ let v=safeN(proxy.sight-proxy.q);
  let foot=max(length(dpdx(in.q)),length(dpdy(in.q)));
  let lod=clamp(log2(max(.00001,89.51*foot)),0.,4.6);
  let result=crownShade(in,v,crownImage(in,v,lod,false),d,vec3f(1.),1.);

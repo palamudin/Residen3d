@@ -8,7 +8,7 @@ import numpy as np
 adapter=wgpu.gpu.request_adapter_sync()
 d=adapter.request_device_sync()
 src=Path('flora.wgsl').read_text()
-helpers=src[src.index('@group(0) @binding(28)'):src.index('@vertex fn tree')]+src[src.index('struct Tip'):src.index('@fragment fn treeDepth')]
+helpers=src[src.index('@group(0) @binding(28)'):src.index('@vertex fn tree')]+src[src.index('fn curveOffset('):src.index('@fragment fn treeDepth')]
 code="""
 struct Eye{opts:vec4f}
 const C=Eye(vec4f(0.));

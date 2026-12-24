@@ -1,4 +1,4 @@
-# Mlaska 07 validation
+# Mlaska 08 validation
 
 The browser tests exercise the packed HTML. Chromium renders use software WebGPU. Dawn's null backend checks commands, binding layouts and transitions with and without timestamp queries. Its virtual clock does not measure frame rate. Use the built-in 20-second test to measure a physical GPU.
 
@@ -12,6 +12,30 @@ Start in **6** with Passing squall. Switch to **L** after the wave reaches the b
 4. Keep Broken cumulus and press **3**. Inspect the foreground in both sun and shade.
 5. Press **T** with Clear Adriatic. Use the hour slider at fixed weather to compare daytime haze and settling with evening clarity.
 6. Press **6** and **0**. Enable sound with **V** to check the wave, bubble film and rolling shingle together.
+
+## Fixed-camera canopy
+
+The Windward test holds the camera still for four seconds and takes 33 samples, 125 ms apart. Two independent tests isolate the causes of a whole crown flashing.
+
+**Visibility.** Render five pairs from the grove, each in a 128 × 128 crop at the scale of a 1280 × 720 view. Render each tree alone and both together, marking which tree wins the depth test. Count only pixels that both trees cover fully through the entire sequence. This excludes newly exposed gaps at moving edges. The pairs were chosen to reproduce the fault and are not a random sample of the forest.
+
+| Wind at 4× MSAA | [07](crown-depth-07.json) pixels that switched tree | [08](crown-depth.json) pixels that switched tree |
+|---|---:|---:|
+| 0 m/s | 0 of 26,043 | 0 of 26,046 |
+| 6.8 m/s | 5,707 of 25,777 | 0 of 25,810 |
+| 13 m/s | 5,683 of 25,270 | 0 of 25,320 |
+
+All five pairs still had moving edges in both wind tests. At 1× the same tests also produced zero switches in 08. Run `python restore_assets.py` on a clean checkout before `python qa/crown-depth.py`. Add `--source PATH` to test an older shader directory. A failed check exits with status 1 after printing the results.
+
+**Lighting.** Set Golden hour with wind overridden to 6.8 m/s. The packed renderer builds the scene shadow map, cloud transmittance and first probe atlas. Hold those fixed and draw only the crowns at 640 × 360 with 4× MSAA. In the top 128 rows, compare the mean of log₂(linear luminance + 0.004) in each 8 × 8 block with canopy coverage throughout. This measures coherent changes before colour grading. Occlusion by other objects, moving clouds and final post-processing are outside this test.
+
+| Change over one interval | [07](grove-light-07.json) | [08](grove-light.json) |
+|---|---:|---:|
+| 99th percentile | 0.0279 stops | 0.0171 stops |
+| Largest block change | 0.2082 stops | 0.0908 stops |
+| Changes above 0.1 stops | 46 of 40,896 | 0 of 40,896 |
+
+Run `node serve.cjs --pack`, then `node qa/grove-light.cjs`. An optional first argument selects another directory with a packed demo. A second argument saves the raw RGBA16F crop sequence. The lighting measurements are from software WebGPU and can vary with the driver.
 
 ## Motion regressions
 
@@ -33,7 +57,7 @@ Use **K** for the rock and **I** for the trees. The following measurements come 
 | Height intersection | The 95th-percentile difference between ray hit and independent height lookup was below 0.15 mm across all four test regions. See bed-check.txt. This checks numerical consistency at one viewing angle. |
 | Shadow striping | Under Broken cumulus the isolated ground-light diagnostic changed from 6.382 to 0.688 mean absolute vertical luma difference in a fixed crop. The test precedes the additional geometry and grass. See soil.md and soil-test.txt. |
 | Branches | All 578,560 intersection tests across 565 shared spine joints passed. Welding coincident fallback ring vertices left zero exposed edges. See wood-check.txt. |
-| Crowns | 1,048,576 test rays, 256 directions across four species. Mean silhouette overlap was 0.839–0.878. See trees5-check.txt. |
+| Crowns | 1,048,576 test rays, 256 directions across four species. Mean silhouette overlap was 0.815–0.858. Median front depth error ranged from 1.358 to 1.522 voxels. The test includes the crown bend helper used in the shipping shader. See trees5-check.txt. |
 | Water | At the old three-metre period, irradiance-field correlation dropped from nearly 1 on both axes to −0.0069 and 0.0085 over 32,768 points. See focus5.json. The four paired wave bands measured at most 0.037 absolute slope correlation on the original and rotated axes. See chop-check.json. |
 | Motion | The 60 s solver test ran 12,000 nominal ticks. Maximum sampled mass residual was 5.33 × 10⁻¹³. The mobile gravel trace matched build 04 exactly. See solver-check.json at the project root and gravel.json. |
 | Silt | Opposing currents carried the two test pulses in opposite directions. A 32 KiB RG8 field transfers at 20 Hz. The solver and browser reuse the same worker buffers. See silt-check.json. |
