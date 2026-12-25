@@ -32,6 +32,10 @@ Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-cl
 
 [Download the full menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html) for free drive, named rooms, photo studio and benchmarking. In free drive, **Ctrl** switches the base road and **Y** changes the covering. See the [driver guide](benchmarks/matter-lab/pikes-peak/crash-roulette/), [build instructions](benchmarks/matter-lab/pikes-peak/#run-or-rebuild-r15), [mountain comparisons](benchmarks/matter-lab/pikes-peak/#mountain-comparisons) and [resident grass measurements](benchmarks/matter-lab/pikes-peak/#resident-grass). The [surface relief lab](benchmarks/matter-lab/relief/) isolates the wheel and material response.
 
+### [Halb & Halv 3D · Pastry cutting](benchmarks/matter-lab/halb-und-halv/)
+
+[Download the standalone game](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/halb-und-halv/Halb-und-Halv-3D-v4.html) and open it locally in a WebGL 2 browser. Inspect one of eight pastries, choose your stance and saw along the blade to split it by weight. The cut exposes the same dough and filling used to weigh each piece.
+
 ### [Camp Mlaska 12 · Shoreline demo](benchmarks/matter-lab/mlaska/)
 
 Open [Start-Mlaska.cmd](benchmarks/matter-lab/mlaska/Start-Mlaska.cmd) on Windows or run `node benchmarks/matter-lab/mlaska/serve.cjs` from the repo root. Press **6** for a breaker, **L** for the bubble film, **K** for a rock wake and **I** for the wind in the distant grove. Switch between Golden hour and Passing squall. The same weather drives five FFT bands in the bay and the 200 Hz Counterflow inlet on shore.

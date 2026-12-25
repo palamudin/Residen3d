@@ -8,6 +8,12 @@ Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node se
 
 [Download the full menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html) for free drive, named rooms, photo studio and benchmarking. In free drive, **Ctrl** switches the base road and **Y** changes the covering. See the [driver guide](pikes-peak/crash-roulette/), [build instructions](pikes-peak/#run-or-rebuild-r15), [mountain comparisons](pikes-peak/#mountain-comparisons) and [resident grass measurements](pikes-peak/#resident-grass).
 
+## Halb & Halv 3D
+
+[Download the standalone game](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/halb-und-halv/Halb-und-Halv-3D-v4.html) and open it locally in a WebGL 2 browser. Inspect one of eight pastries, choose your stance and saw along the blade to split it by weight. The cut exposes the same dough and filling used to weigh each piece.
+
+Drag to position the knife and scroll to angle it. Press **V** to see through the blade, then **Space** to start cutting. See the [controls and build instructions](halb-und-halv/) and [pastry research](halb-und-halv/study/Baking.md).
+
 ## Camp Mlaska
 
 [Camp Mlaska 12](mlaska/) brings [Ground 01](ground-01/), [aerated water](aeration/) and the Residen3d renderer together on the coast of Hvar. Open [Start-Mlaska.cmd](mlaska/Start-Mlaska.cmd) on Windows or run `node mlaska/serve.cjs`. Use `node mlaska/serve.cjs --pack` to make a single offline HTML file. Press **6** for a breaker, **L** for the bubble film, **K** for a rock wake and **I** for the wind in the distant grove. Switch between Golden hour and Passing squall. The same weather drives five FFT bands in the bay and the 200 Hz Counterflow inlet on shore.

@@ -1,0 +1,4 @@
+*.woff binary
+*.webp binary
+*.html -text
+*.txt -text

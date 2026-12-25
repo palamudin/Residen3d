@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('fs'),path=require('path');
+const read=file=>fs.readFileSync(path.join(__dirname,file),'utf8');
+const embed=f=>'data:'+(f.endsWith('.woff')?'font/woff':'image/webp')+';base64,'+fs.readFileSync(path.join(__dirname,'assets',f)).toString('base64');
+const assets=Object.fromEntries(['hero','fill','under','bench','skin','butter','crumb','sugar'].map(f=>[f,embed(f+'.webp')]));
+const js=['vendor/matterlab','vendor/camera','vendor/effect-renderer','dough','volume','loaf','objects','stage','view','cutting','shaders','render','game','interaction'].map(f=>read(f+'.js')).join('\n');
+const css=read('style.css').replace(/@@(.*?)@@/g,(_,f)=>embed(f));
+const credits=['LICENSE-Residen3d','OFL-dm-mono','OFL-dm-sans','OFL-fraunces'].map(f=>read('vendor/'+f+'.txt')).join('\n');
+const out=read('template.html').replace('/*CSS*/',()=>css).replace('/*CODE*/',()=> 'const assets='+JSON.stringify(assets)+';\n'+js).replace('<!--CREDITS-->',()=>'<script type="text/plain" id="licenses">'+credits+'</script>');
+const name=path.join(__dirname,'Halb-und-Halv-3D-v4.html');
+if(process.argv.includes('--check'))require('node:assert/strict').ok(fs.readFileSync(name,'utf8')===out);
+else fs.writeFileSync(name,out);
+console.log(path.basename(name),Buffer.byteLength(out));
