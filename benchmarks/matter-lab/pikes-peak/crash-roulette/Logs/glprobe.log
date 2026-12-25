@@ -1,0 +1,6 @@
+OpenGL software adapter, headless
+Valid 275109 llvmpipe (LLVM 19.1.7, 256 bits)
+pipeline OK precipitationVS
+pipeline OK geo
+pipeline OK shadowGeo
+pipeline OK fineRoad

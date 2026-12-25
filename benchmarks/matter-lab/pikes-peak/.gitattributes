@@ -4,3 +4,5 @@ source/sky binary
 source/*.rgba binary
 source/*.wasm binary
 *.cmd text eol=crlf
+index.html -text
+crash-roulette/** -text

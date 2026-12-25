@@ -1,0 +1,13 @@
+PASS Pikes-Peak-Residen3d-R13.html (no query) chooser
+PASS Pikes-Peak-Residen3d-R13.html ?v=13&lite chooser
+PASS Pikes-Peak-Residen3d-R13.html ?menu home
+PASS Pikes-Peak-Residen3d.html ?v=13&src=bookmark home
+PASS Pikes-Peak-Residen3d.html ?lite home
+PASS Pikes-Peak-Residen3d.html ?menu&local legacy
+PASS Pikes-Peak-Residen3d.html ?roulette chooser
+PASS Pikes-Peak-Residen3d.html ?demo&roulette=watch watch
+PASS Pikes-Peak-Residen3d.html ?v=13#roulette=race race
+PASS Pikes-Peak-Residen3d.html ?demo#roulette=watch watch
+PASS Pikes-Peak-Residen3d.html ?roulette=watch&room=Test invite
+PASS Pikes-Peak-Residen3d.html ?demo stage
+PASS all 12 entry paths

@@ -1,0 +1,5 @@
+OpenGL software adapter, headless
+llvmpipe (LLVM 19.1.7, 256 bits)
+18000 J, load N 1238.0 solver gap mm 0 vertex gap mm -0.36
+32000 J, load N 0 solver gap mm 20.47 vertex gap mm 20.47
+37500 J, load N 0 solver gap mm 57.93 vertex gap mm 57.93

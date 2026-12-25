@@ -1,0 +1,6 @@
+OpenGL software adapter, headless
+Compute device llvmpipe (LLVM 19.1.7, 256 bits)
+sampleNodes OK
+reform OK
+moveParts OK
+OK. Released skin preserved its local pose and normal. Hidden peer skin collapsed.

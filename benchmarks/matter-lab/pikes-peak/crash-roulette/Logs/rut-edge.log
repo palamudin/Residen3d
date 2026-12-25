@@ -1,0 +1,12 @@
+Tests/Visual/road-deep-top-current.png edges 241 of 244, median 20–80 width px 5.7 P25/P75 [ 1.57 11.27] median contrast 43.55
+Tests/Visual/road-deep-top-previous.png edges 239 of 244, median 20–80 width px 10.24 P25/P75 [ 8.84 12.1 ] median contrast 43.92
+Tests/Visual/road-dirt-top-current.png edges 184 of 244, median 20–80 width px 2.18 P25/P75 [ 1.08 12.86] median contrast 23.18
+Tests/Visual/road-dirt-top-previous.png edges 239 of 244, median 20–80 width px 10.24 P25/P75 [ 7.66 13.88] median contrast 18.07
+Tests/Visual/road-mud-top-current.png edges 244 of 244, median 20–80 width px 6.17 P25/P75 [4.04 8.51] median contrast 60.08
+Tests/Visual/road-mud-top-previous.png edges 244 of 244, median 20–80 width px 15.26 P25/P75 [13.49 18.74] median contrast 59.16
+Tests/Visual/road-snow-top-current.png edges 243 of 244, median 20–80 width px 2.36 P25/P75 [1.07 9.27] median contrast 41.19
+Tests/Visual/road-snow-top-previous.png edges 242 of 244, median 20–80 width px 9.69 P25/P75 [ 8.33 11.6 ] median contrast 50.9
+road-deep-top paired edges 236 median before / after px 10.27 5.6
+road-dirt-top paired edges 183 median before / after px 10.74 2.22
+road-mud-top paired edges 244 median before / after px 15.26 6.17
+road-snow-top paired edges 241 median before / after px 9.7 1.94

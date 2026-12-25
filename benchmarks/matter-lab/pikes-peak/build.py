@@ -1,11 +1,42 @@
-"""Build the standalone browser test. Pass --full to embed pre-baked roads."""
+"""Build the current standalone games, or use --legacy or --full for Surface Shift 17."""
 from pathlib import Path
 import argparse, base64, gzip, hashlib, json, re, struct
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--full', action='store_true', help='Include the precomputed road textures and original body stream')
-compact = not parser.parse_args().full
+parser.add_argument('--legacy', action='store_true', help='Build Surface Shift 17 instead of Crash Roulette')
+parser.add_argument('--check', action='store_true', help='Require byte-for-byte R13 release outputs')
+args = parser.parse_args()
+if args.check and (args.full or args.legacy):
+    parser.error('--check applies only to the current release')
+compact = not args.full
 root = Path(__file__).resolve().parent
+if not (args.legacy or args.full):
+    import shutil, subprocess, sys, tempfile
+    kit = root/'crash-roulette'
+    hashes = {name: digest for digest, name in
+              (line.split() for line in (kit/'SHA256.txt').read_text('utf-8').splitlines())}
+    with tempfile.TemporaryDirectory() as work:
+        src_copy = Path(work)/'Source'
+        shutil.copytree(kit/'Source', src_copy, ignore=shutil.ignore_patterns('__pycache__', 'debug.js', 'Pikes-Peak-Residen3d*.html'))
+        subprocess.run([sys.executable, '-B', '-X', 'utf8', 'mp/assemble.py'], cwd=src_copy, check=True)
+        pages = {}
+        for name, target in [('Pikes-Peak-Residen3d.html', 'index.html'),
+                             ('Pikes-Peak-Residen3d-R13.html', 'Pikes-Peak-Residen3d-R13.html')]:
+            page = (src_copy/'mp'/name).read_bytes().replace(b'\r\n', b'\n')
+            digest = hashlib.sha256(page).hexdigest()
+            print(target, len(page), 'bytes', digest)
+            if len(page) >= 10_000_000:
+                raise SystemExit(f'{name} exceeds the browser size limit')
+            if args.check and (hashes[name] != digest or (kit/name).read_bytes() != page or
+                               (target == 'index.html' and (root/target).read_bytes() != page)):
+                raise SystemExit(f'{name} differs from the published release')
+            pages[target] = page
+    (root/'dist').mkdir(exist_ok=True)
+    for target, page in pages.items():
+        (root/'dist'/target).write_bytes(page)
+    sys.exit(0)
+
 src = root/'source'
 
 def text(name):

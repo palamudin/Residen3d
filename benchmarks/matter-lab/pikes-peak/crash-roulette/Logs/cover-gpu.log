@@ -1,0 +1,7 @@
+OpenGL software adapter, headless
+llvmpipe (LLVM 19.1.7, 256 bits)
+Ramp, centres and row wrap 15481 max pressure / gradient errors [2.02749658e-07 3.08278039e-06 2.23447019e-06]
+Bounded pressure, exact sites, distant bilinear and no stale pages 8000 samples
+Mode 3 max rebase change 0.0 tread std dev 0.33617917
+Mode 4 max rebase change 0.0 tread std dev 0.33617917
+PASS. Stationary tread follows recorded pressure and fades at distance and coarse pixel footprints.

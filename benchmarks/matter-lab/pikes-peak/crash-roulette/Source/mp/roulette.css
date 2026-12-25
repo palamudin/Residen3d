@@ -1,0 +1,82 @@
+#launchList #rrEntry span{color:#ff754a}
+#launchList #rrEntry:is(:focus,:hover) span{color:white}
+.rrBackdrop{position:fixed;inset:0;z-index:92;background:#020912bb;backdrop-filter:blur(14px);display:flex;overflow:auto;padding:3vh 3vw;color:white}
+.rrSheet{width:min(1080px,100%);margin:auto;background:linear-gradient(115deg,#162735f7,#081019fa 64%);padding:clamp(20px,3vw,48px);border-top:3px solid var(--fire);box-shadow:0 28px 90px #03080f88}
+.rrSheet header,.rrActions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.rrSheet header{border-bottom:1px solid #ffffff30;padding-bottom:15px;margin-bottom:24px}
+.rrSheet svg{vertical-align:middle;margin-right:10px}
+.rrSheet header span,.rrSheet h3,.rrSheet label,.rrSheet em,#rrHeat{text-transform:uppercase;font:normal 13px Bar,sans-serif;letter-spacing:.13em;color:#b9d1de}
+.rrSheet h1{font:normal clamp(44px,5.4vw,86px)/.94 Race,sans-serif;text-transform:uppercase;transform:skewX(-8deg);margin:0 0 12px .05em}
+.rrSheet i{display:block;color:#ff6437;font-style:normal}
+.rrSheet label{display:block;color:#fff;margin:28px 0 8px}
+.rrSheet input{box-sizing:border-box;color:#fff;width:100%;background:#040c15aa;padding:12px;border:1px solid #658090;font:18px Bar,sans-serif}
+.rrSheet p{color:#b8ccd8;font:16px/1.27 Bar,sans-serif;margin:8px 0 0}
+.rrSheet strong{color:#fff}
+.rrSheet button{border:1px solid #66818f88;border-radius:3px;background:#172938;color:white;padding:8px 16px;font:17px Bar,sans-serif;cursor:pointer}
+.rrSheet button:focus-visible,.rrSheet input:focus-visible{outline:2px solid white;outline-offset:3px}
+.rrSheet button:hover{background:#354857}
+.rrActions{margin:18px 0}
+.rrActions button{flex:1;padding:12px 6px;text-transform:uppercase;font:22px Race,sans-serif}
+.rrActions button:first-child{background:#f74c21}.rrActions button:first-child:hover{background:#ff703c}
+.rrGuide p{display:flex;align-items:center;gap:10px}.rrGuide strong{display:contents}
+.rrGuide b{font:22px Bar,sans-serif;text-align:center;min-width:22px;color:#ffb849}
+.rrGuide p:nth-child(2) b{color:#a3daff}.rrGuide p:last-child b{color:#63efbe}
+.rrCols{display:grid;grid-template-columns: .9fr 1.18fr;gap:6%}
+.rrSheet .rrFoot{font-size:15px;border-top:1px solid #ffffff23;padding-top:13px;margin-top:19px}
+#rrRoster{display:grid;gap:12px;margin-top:16px}
+#rrRoster article{padding-left:14px;border-left:3px solid var(--ink)}
+#rrRoster b{font:normal 20px Race,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+#rrRoster em{margin-left:10px;color:var(--ink);font-size:12px}
+#rrRoster p{margin-top:2px;font-size:15px}
+#rrPause .rrSheet{max-width:520px}
+#rrLive{pointer-events:none;position:fixed;inset:0;z-index:15;color:white;text-transform:uppercase;font:normal clamp(16px,1.45vw,26px)/1.15 Bar,sans-serif}
+#rrRun,#rrPickup,#rrOrder{position:absolute;top:4%;display:grid;gap:5px;background:linear-gradient(120deg,#071421ee,#071421ad);padding:12px 18px;white-space:pre-wrap}
+#rrRun,#rrOrder{left:2.5%;border-left:3px solid var(--fire)}
+#rrHeat{font-size:.72em}
+#rrPlace,#rrPower{font:normal 1.48em/1 Race,sans-serif;text-transform:uppercase;letter-spacing:.01em}
+#rrRoad{border-left:4px solid white;padding-left:7px;font-size:.84em}
+#rrPeers:empty,#rrNext:empty{display:none}
+#rrPeers{font-size:.68em;color:#b4c6d5}
+#rrPickup{right:2.5%;text-align:right}
+#rrPower{pointer-events:auto;color:white;border:none;background:transparent;opacity:1;text-align:right;padding:0;min-height:0;height:auto}
+#rrPower:enabled{cursor:pointer}
+#rrNext{font-size:.9em}
+#rrGo{position:absolute;left:50%;top:28%;transform:translateX(-50%) skewX(-8deg);font:12vh Race,sans-serif;text-shadow:0 2px 16px #10151d88}
+#rrOrder{top:32%;font-size:.88em;line-height:1.4}
+.rrWatch #hud,.rrWatch #touch>div,.rrClean #hud,.rrClean #touch>div{display:none!important}
+.rrBackdrop[hidden],#rrLive[hidden],#rrOrder[hidden]{display:none!important}
+@media(max-width:740px){.rrCols{grid-template-columns:1fr;gap:24px}.rrSheet i{display:inline}.rrSheet header span{font-size:11px}#rrLive{font-size:12px}#rrRun,#rrPickup{padding:7px;max-width:47%}}
+@media(max-height:540px) and (min-width:700px){#launchList button{min-height:11vh}}
+
+.rrSheet .rrNote{color:#a4b8ca;font-size:13px}
+#loader .rrBuild{display:block;text-transform:uppercase;letter-spacing:.17em;font:normal 15px Bar,sans-serif;margin-bottom:10px;white-space:nowrap;text-shadow:0 1px 4px #030b14,0 1px 12px #030b14}
+#panel .rrShortcut,.netPane .rrShortcut{border:1px solid #ff784a99;background:#48271e;color:#ffae8d;height:32px;padding:0 11px;font:normal 14px Bar,sans-serif;white-space:nowrap}
+#panel .rrShortcut:is(:hover,:focus-visible),.netPane .rrShortcut:is(:hover,:focus-visible){background:#ed5125;color:white}
+body.inRace #rrStage{display:none!important}
+#rrFast,#rrCall{font-size:.76em;letter-spacing:.025em}
+#rrCall{color:#afcbd8}#rrFast{background:#612ea3;color:white;padding:5px 8px;margin-top:4px}
+#rrFast:empty,#rrCall:empty{display:none}
+#rrDeck{border-block:1px solid #ffffff24;padding:14px 0;margin-block:15px}
+#rrDeck>div{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#rrDeck select{display:block;width:100%;background:#081119;color:white;font:19px Bar,sans-serif;padding:7px;border:1px solid #91adbb79;border-radius:3px;margin-top:5px}
+
+.rrTabs{min-width:0}
+.rrTabs nav{display:flex;gap:18px;border-bottom:1px solid #ffffff25}
+.rrTabs nav button{font:15px Bar,sans-serif;text-transform:uppercase;letter-spacing:.08em;padding:8px 0 10px;border:0;border-bottom:3px solid transparent;color:#b1c4ce;border-radius:0;background:none}
+.rrTabs nav button[aria-pressed=true]{color:white;border-color:#ff602e}
+.rrTabs nav button:hover{color:#ff9666}
+#rrRoster[hidden],#rrChart[hidden]{display:none}
+#rrChart h3{margin:18px 0 6px;color:white}
+#rrChart .rrKey{display:flex;gap:14px;margin:10px 0;font:14px Bar,sans-serif}
+#rrChart table{width:100%;border-spacing:3px;font:16px Bar,sans-serif}
+#rrChart td{text-align:center;padding:9px 1px;width:12%;font-variant-numeric:tabular-nums}
+#rrChart th{font:14px Bar,sans-serif;padding:6px 0}
+#rrChart tbody th{text-align:left;border-left:3px solid;padding-left:6px;white-space:nowrap}
+#rrChart b{font-weight:normal}
+#rrChart td[data-fit="2"]{color:#072b28;background:#73e4be}
+#rrChart td[data-fit="1"]{color:#efeacd;background:#75623c61}
+#rrChart td[data-fit="0"]{color:#f4a195;background:#a93f342b}
+#rrChart strong{font-weight:normal;color:white}
+#rrChart .rrBrief{padding:8px 0;border-top:1px solid #ffffff1e}
+#rrMatch{font-size:.79em;padding-left:7px;border-left:4px solid;line-height:1.18}
+@media(max-width:480px){#rrChart :is(td,th){font-size:12px}#rrChart table{border-spacing:2px}#rrChart td{padding:7px 1px}}

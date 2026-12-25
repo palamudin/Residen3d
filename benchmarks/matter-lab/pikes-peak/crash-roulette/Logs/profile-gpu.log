@@ -1,0 +1,4 @@
+OpenGL software adapter, headless
+llvmpipe (LLVM 19.1.7, 256 bits)
+Mode 0 max y, dx, ds errors [3.3612014e-06 1.3331883e-06 8.9622336e-07] patch max errors m,d,r,i [1.1920929e-07 9.7131729e-04 4.7683716e-07 0.0000000e+00]
+Mode 1 max y, dx, ds errors [5.0414819e-06 1.5010592e-06 3.1183299e-06] patch max errors m,d,r,i [1.1920929e-07 9.7131729e-04 4.7683716e-07 0.0000000e+00]

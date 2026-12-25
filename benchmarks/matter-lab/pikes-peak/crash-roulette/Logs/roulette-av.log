@@ -1,0 +1,20 @@
+OK precipitationVS precipitationFS
+OK geo shade
+OK fineRoad shade
+OK distantTree shadeCrown
+OK probeVS probeFS
+OK pineVS pineFS
+OK grassVS grassFS
+OK chipsVS chipsFS
+OK depth-tested Crash Roulette marker pipeline
+OK seven cached rival voices, motion pitch, cuts and cleanup
+OK dry, rain, mud, snow, ice and lost contact
+Isolated worklet with runtime failover passed. Graph, cold start, 28 combinations, gearbox isolation, switching, mute, pause, levels and recovery.
+OK seven cached rival voices, motion pitch, cuts and cleanup
+OK dry, rain, mud, snow, ice and lost contact
+Buffered fallback passed. Graph, cold start, 28 combinations, gearbox isolation, switching, mute, pause, levels and recovery.
+llvmpipe (LLVM 19.1.7, 256 bits)
+1 0.174 % coverage above 5% luma, 79 peak
+2 0.423 % coverage above 5% luma, 198 peak
+3 0.747 % coverage above 5% luma, 254 peak
+5 0.775 % coverage above 5% luma, 255 peak

@@ -1,0 +1,8 @@
+OpenGL software adapter, headless
+device llvmpipe (LLVM 19.1.7, 256 bits)
+new? False orbit max mm 11.9204645 finite? True
+new? True orbit max mm 0.0 finite? True
+tip mean gust motion mm 9.7607975
+tip mean standing/pressed mm 152.31323 8.422852
+minimum base projection mm 1.953125
+matched 613150 roots and 6825 cache hits

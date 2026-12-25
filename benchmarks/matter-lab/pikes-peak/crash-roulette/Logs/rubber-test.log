@@ -1,0 +1,10 @@
+Coast { n: 0, dose: 0, peak: 0 }
+Rolling { n: 0, dose: 0, peak: 0 }
+Gentle brake { n: 0, dose: 0, peak: 0 }
+Brake { n: 4014, dose: 319977, peak: 116 }
+Second pass { n: 4014, dose: 400721, peak: 126 }
+Lateral scrub { n: 3421, dose: 108025, peak: 73 }
+Handbrake { n: 3601, dose: 281698, peak: 106 }
+Brake and throttle { n: 119, dose: 3894, peak: 56 }
+Launch { n: 157, dose: 1075, peak: 20 }
+PASS. Stationary transfer, invalid contact rejection, material isolation, repeat passes and reset.

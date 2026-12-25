@@ -1,0 +1,32 @@
+<section id="rrMenu" class="rrBackdrop" hidden role="dialog" aria-modal="true" aria-label="Crash Roulette">
+ <div class="rrSheet">
+ <header><span><svg viewBox="0 0 64 36" width="39" height="25"><use href="#mount"/></svg> Pikes Peak &nbsp; / &nbsp; Multiplayer &nbsp; / &nbsp; R13</span><button type="button" id="rrBack">Back &nbsp; Esc</button></header>
+ <div class="rrCols">
+  <div><h1>Crash <i>Roulette</i></h1><h3>Uphill sprint &nbsp; / &nbsp; 1.26 km &nbsp; / &nbsp; 7 cars</h3>
+   <label for="rrRoom">Room name</label>
+   <input id="rrRoom" maxlength="36" placeholder="Leave blank for bots only" autocomplete="off" spellcheck="false">
+   <p>Use the same name to race together. New drivers take a bot’s seat in the running heat.</p>
+   <p class="rrNote">Anyone with the name can join. Named rooms use public discovery and STUN. Peers can see each other’s network addresses.</p>
+   <div class="rrActions"><button type="button" id="rrRace">Race</button><button type="button" id="rrWatch">Watch race</button></div>
+   <div class="rrGuide">
+    <p><b>◆</b>Bank a road change. Press B or D-pad left to switch it for everyone after a 1.5 s warning.</p>
+    <p><b>⬡</b>Change the whole car kit. Match its colour to the road for maximum grip. Damage stays.</p>
+    <p><b>+</b>Slow down through the green lane on the right. Three seconds of motion for a full repair.</p>
+   </div>
+   <p class="rrFoot">Watch starts with a clean feed. Press H for timing, Esc for cameras, [ ] to follow a driver or A for Director. Scroll to frame. Drag in Orbit.</p>
+  </div>
+  <div class="rrTabs"><nav aria-label="Race guide"><button type="button" id="rrPeople" aria-pressed="true">Meet the grid</button><button type="button" id="rrKits" aria-pressed="false">Kit matchups</button></nav><div id="rrRoster"></div><div id="rrChart" hidden></div></div>
+ </div></div>
+</section>
+<section id="rrLive" hidden>
+ <div id="rrRun"><small id="rrHeat"></small><strong id="rrPlace"></strong><span id="rrRoad"></span><span id="rrMatch"></span><small id="rrCall"></small><small id="rrFast"></small><small id="rrPeers"></small></div>
+ <div id="rrPickup"><button id="rrPower"></button><span id="rrNext"></span></div><div id="rrGo"></div><div id="rrOrder" hidden></div>
+</section>
+<section id="rrPause" hidden class="rrBackdrop"><div class="rrSheet"><h1 id="rrPauseTitle">Race paused</h1>
+ <p>Drive &nbsp; / &nbsp; B deploys your road change. R recovers the car with a distance penalty. M toggles sound.</p>
+ <div id="rrDeck" hidden>
+  <div><label>Camera<select id="rrLens"></select></label><label>Driver<select id="rrSubject"></select></label></div>
+  <p>1 Helicopter · 2 Drone chase · 3 Wide · 4 Pan · 5 Duel · 6 Lead · 7 Service · 8 Orbit · 9 Wheel · 0 Reverse</p>
+  <p>Scroll to zoom · Backspace resets the lens · Drag in Orbit</p>
+ </div><p>Watch &nbsp; / &nbsp; [ ] driver · C camera · A Director · H timing</p>
+ <div class="rrActions"><button id="rrResume">Resume</button><button id="rrQuit">Leave race</button></div></div></section>

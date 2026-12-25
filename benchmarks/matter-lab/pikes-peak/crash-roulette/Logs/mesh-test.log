@@ -1,0 +1,3 @@
+Shared asphalt braking cells 1615
+Relayed tarmac and gravel mud, distinct banks, late join and rain expiry passed
+PASS · three writers on same strip, repeated pass, rain expiry, duplicate and malformed frames, backpressure, late join, departure, bounded prediction { packets: 1600, bytes: 887438, max: 13018 }

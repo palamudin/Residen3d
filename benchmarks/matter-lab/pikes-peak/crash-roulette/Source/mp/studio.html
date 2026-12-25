@@ -1,0 +1,14 @@
+   <label>Layout<select id="photoCompare"><option value="live">Single surface</option><option value="road">Gravel / Tarmac</option><option value="four">Four surfaces</option><option value="mix">Four surfaces · Free mix</option><option value="grade">Original / Edited</option></select></label>
+   <label id="studioSingle">Surface<select id="shotSurface"><option value="-1">As driven</option></select></label>
+   <div id="studioPair" class="photoPair" hidden>
+    <label>Gravel<select id="leftWX"></select></label><label>Tarmac<select id="rightWX"></select></label>
+   </div>
+   <div id="studioGrid" class="photoPair" hidden>
+    <label>Gravel<select id="z0" aria-label="Top left · Gravel"></select></label>
+    <label>Tarmac<select id="z1" aria-label="Top right · Tarmac"></select></label>
+    <select id="z2" aria-label="Bottom left · Gravel"></select><select id="z3" aria-label="Bottom right · Tarmac"></select>
+   </div>
+   <div id="studioMix" hidden>
+    <label>Top left<select id="mix0"></select></label><label>Top right<select id="mix1"></select></label>
+    <label>Bottom left<select id="mix2"></select></label><label>Bottom right<select id="mix3"></select></label>
+   </div>

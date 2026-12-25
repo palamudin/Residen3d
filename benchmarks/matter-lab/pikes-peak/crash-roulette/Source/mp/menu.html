@@ -1,0 +1,22 @@
+<section id="netLobby" class="netPane" role="dialog" aria-modal="true" aria-labelledby="npHeading" hidden>
+ <div class="npTop"><span>PIKES PEAK &nbsp; / &nbsp; 01–08</span><button id="npBack">Back &nbsp; Esc</button></div>
+ <h1 id="npHeading">Multiplayer</h1>
+ <div class="npFields">
+  <label>Driver<input id="npName" maxlength="16" autocomplete="nickname" placeholder="Driver"></label>
+  <label>Connection<select id="npLink"><option>Race server</option><option>Same browser</option></select></label>
+ </div>
+ <p id="npTip"></p>
+ <div id="npModes">
+  <div><h2>Host a drive</h2>
+   <label>Start<select id="npStart"><option value="688">Forest · 0.69 km</option><option value="5930">Switchbacks · 5.93 km</option><option value="10700">Alpine · 10.70 km</option><option value="3">Base · Uphill</option><option value="19985">Summit · Downhill</option></select></label>
+   <label>Conditions<select id="npRoad"><option>Dry tarmac</option><option>Dry gravel</option><option>Rain on tarmac</option><option>Rain on gravel</option><option>Sleet on tarmac</option><option>Sleet on gravel</option><option>Snow on tarmac</option><option>Snow on gravel</option><option>Mud on tarmac</option><option>Mud on gravel</option><option>Deep snow on tarmac</option><option>Deep snow on gravel</option><option>Ice on tarmac</option><option>Ice on gravel</option></select></label>
+   <button class="npGo" id="npHost">Create room</button>
+  </div>
+  <div><h2>Join a drive</h2>
+   <label>Room code<input id="npCode" autocomplete="off" autocapitalize="characters" maxlength="8" placeholder="8 characters"></label>
+   <p>Get the code from the host. The host selects the start and road for everyone.</p>
+   <button id="npJoin">Join room</button>
+  </div>
+ </div>
+ <div id="npNote" role="status" aria-live="polite"></div>
+</section>

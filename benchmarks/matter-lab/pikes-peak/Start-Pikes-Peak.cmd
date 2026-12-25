@@ -1,7 +1,9 @@
 @echo off
 setlocal DisableDelayedExpansion
-title Pikes Peak - Surface Shift - Local
-set "MATTER_LAB_PAGE=%~dp0dist\index.html"
+title Pikes Peak - Residen3d - Local
+set "MATTER_LAB_PAGE=%~dp0index.html"
+if /i "%~1"=="--dist" set "MATTER_LAB_PAGE=%~dp0dist\index.html"
+if not exist "%MATTER_LAB_PAGE%" set "MATTER_LAB_PAGE=%~dp0dist\index.html"
 if not exist "%MATTER_LAB_PAGE%" (
   where py >nul 2>nul
   if errorlevel 1 (
@@ -11,7 +13,7 @@ if not exist "%MATTER_LAB_PAGE%" (
   )
 )
 if not exist "%MATTER_LAB_PAGE%" (
-  echo Install Python 3.9 or newer and run build.py before starting the drive.
+  echo Install Python 3.12 and Node 24, then run build.py before starting the drive.
   pause
   exit /b 1
 )
@@ -62,7 +64,7 @@ if not exist "%MATTER_LAB_PAGE%" (
   "  }" ^
   "} finally { $server.Stop() }"
 if errorlevel 1 (
-  echo If PowerShell is unavailable, open dist\index.html directly in Chrome or Edge.
+  echo If PowerShell is unavailable, open "%MATTER_LAB_PAGE%" directly in Chrome or Edge.
   pause
 )
 endlocal

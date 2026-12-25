@@ -1,0 +1,22 @@
+boot Setting the starting grid 1 0 1
+ControlLeft Mud · Gravel
+ControlRight Mud · Tarmac
+front 8 [
+  'hue-rotate(280deg)',
+  'saturate(0) brightness(1.85)',
+  'hue-rotate(133deg)',
+  'hue-rotate(40deg)',
+  'hue-rotate(280deg)',
+  'saturate(0) brightness(1.85)',
+  'hue-rotate(133deg)',
+  'hue-rotate(40deg)'
+]
+rear 6 [
+  'none',
+  'saturate(0) brightness(.64)',
+  'hue-rotate(181deg)',
+  'none',
+  'saturate(0) brightness(.64)',
+  'hue-rotate(181deg)'
+]
+PASS. Actual Lite projection. Mock Canvas.

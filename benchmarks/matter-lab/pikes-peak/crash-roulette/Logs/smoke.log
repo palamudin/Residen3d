@@ -1,0 +1,6 @@
+boot Setting the starting grid 1 2 479
+End Gravel 10803 4693238 78382
+CSV 9600 97 [ '1', '2', '3', '4' ] [ 'Dry' ] [ 'Tarmac', 'Gravel' ] [ '6' ] [ '0', '1' ]
+ticks 2400 jobs 122
+PASS. Simulated interval. No GPU timings.
+All selected checks passed

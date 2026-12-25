@@ -1,12 +1,34 @@
-# Pikes Peak · Surface Shift 17
+# Pikes Peak · Crash Roulette R13
 
-**[Download the standalone HTML](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** (9.90 MB) · [Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
+**[Race or watch](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R13.html)** · **[Full game menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** · [Driving and multiplayer guide](crash-roulette/) · [Test results](crash-roulette/RESULTS.md)
+
+Download either standalone HTML and open it in a WebGPU browser. Choose **Watch race** with the room blank for seven bots and an automatic broadcast. Choose **Race** to take the wheel. For a shared race, host the same file over HTTPS and enter the same room name on each device. The [network guide](crash-roulette/peerlink.md) covers peer discovery and connectivity.
+
+A diamond gives you a surface change to use against the whole field. A hexagon changes your own Virek on the spot. Try picking up the crawler and saving a mud switch for the climb. The **Kit matchups** panel shows all 36 combinations. After the finish, the director takes over. Your time is safe, but the cars behind can still hit you.
+
+[![All six Virek kits rendered from the game in three views each](crash-roulette/Research/Virek-R13.png)](crash-roulette/Research/Virek-R13.png)
+
+Use **Quick Drive** for a solo run. **Ctrl** changes the road between tarmac and gravel. **Y** cycles the covering. Press **O** for the photo studio.
+
+### Run or rebuild R13
+
+On Windows, **Start-Pikes-Peak.cmd** serves the checked-in game on loopback. You can also open **index.html** directly. The single file contains the game assets and audio.
+
+To rebuild both editions here, run `python build.py` with Python 3.12 and Node 24. The outputs are `dist/index.html` and `dist/Pikes-Peak-Residen3d-R13.html`. The build prints their hashes and checks the size limit. Use `python build.py --check` to verify the results against the published files. Pass `--dist` to the Windows launcher to serve a local build.
+
+From [crash-roulette/](crash-roulette/), run `node Tests/roulette.cjs` for the race suite and `node Tests/run.cjs --studio` for the driving and photo studio checks. See [studio rendering](crash-roulette/Tests/KitPreview/) for the six-kit comparison.
+
+## Surface Shift 17 archive
+
+The original road, camera and graphics comparisons below use Surface Shift 17. Its [source](source/) and test fixtures remain available. Run `python build.py --legacy` for that compact edition or `python build.py --full` for its full-size variant. Both replace the local dist output. The instructions in this archive refer to that version.
+
+[Compare the gravel mixes](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/Pikes-Peak-12-Gravel-AB.mp3)
 
 ![The Virek at the Ws, looking down the forested valley](views/valley-17.jpg)
 
 [Mountain comparisons](#mountain-comparisons) · [Full-size photographs](PHOTOGRAPHS.md) · [Fly the drone](#drone-camera) · [Compare bumper views](#bumper-comparisons) · [Check the grass cache](#resident-grass) · [Run matched benchmarks](#measuring-the-cost)
 
-Open the downloaded file in a WebGPU browser and select **Quick Drive**. To host it yourself, serve this one file over HTTPS. It includes the car, road, renderer and sound. Click or press a key to enable audio.
+Open the legacy build in a WebGPU browser and select **Quick Drive**. To host it yourself, serve this one file over HTTPS. It includes the car, road, renderer and sound. Click or press a key to enable audio.
 
 Drive the Virek 218 HT15 from the start line to the summit or from the summit down to the base. Turn back anywhere along the way. Tap **Ctrl** at any point. The road, grip, steering response, rolling resistance, suspension inputs, tyre sounds and debris change on the next update. The car keeps its speed, gear, steering, damage and position. Gravel tracks stay across surface changes, restarts, recovery and subsequent visits in the same browser. This edition uses an independent, inspectable JavaScript rigid-body model. No proprietary Tarmac drivechain or crash solver is included.
 
@@ -337,9 +359,9 @@ Select the starting surface or a fixed surface, starting station, direction, cam
 
 ## Build from source
 
-The [standalone page](index.html) is the compact release build. Rebuild the compact test with `python build.py` (Python 3.9+ with no external packages). It checks the output against 10,000,000 bytes. Use `python build.py --full` to embed the precomputed road and the original car stream for faster cold starts. Both commands write `dist/index.html`.
+Rebuild the archived compact test with `python build.py --legacy` (Python 3.9+ with no external packages). It checks the output against 10,000,000 bytes. Use `python build.py --full` to embed the precomputed road and the original car stream for faster cold starts. Both commands write `dist/index.html`.
 
-When upgrading a source checkout, rebuild once to replace any earlier distribution. The Windows launcher builds the game if the page is missing. From the project directory on Windows, run **Start-Pikes-Peak.cmd**. It serves only the built page over loopback on port 8769, with an available local port as backup. Keep its window open. The launcher holds a copy of the page, so restart it after a rebuild.
+When upgrading a source checkout, rebuild once to replace any earlier distribution. Build the archived game before starting the launcher. From the project directory on Windows, run **Start-Pikes-Peak.cmd --dist**. It serves only the built page over loopback on port 8769, with an available local port as backup. Keep its window open. The launcher holds a copy of the page, so restart it after a rebuild.
 
 You can also open **dist/index.html** directly in a current desktop browser, or serve the dist directory on localhost. For example, run `python -m http.server 8769 --bind 127.0.0.1 --directory dist` from this folder. All assets and audio are local. No runtime package install is required.
 
@@ -428,7 +450,7 @@ Run `node sky-test.cjs` to check the camera rays and four dome layouts. A tightl
 
 Run `node audio-test.cjs` with Playwright and its Chromium installed, or use `CHROME_BIN` to specify a Chrome executable. The offline render checks stereo balance, surface contrast, cockpit damping, glass, peak levels, pause and mute. The menu test runs both surface orders through the actual game clock with a stubbed renderer. It expects 2,400 intervals at simulated 120 Hz, 600 per leg. Hardware performance must be measured in the game.
 
-Run `python build.py` with Python 3.9+ in this directory. The precomputed assets include the full HT15 game mesh and bindings. Run `node structure-test.cjs` to check the panel bindings, impact zones, collision envelope, cutaways and repair. Run `node source/aggregate.cjs` before rebuilding to regenerate the road textures. The older materials script also writes the pavement file. If used to regenerate the load table, follow it with the aggregate script.
+Run `python build.py --legacy` with Python 3.9+ in this directory. The precomputed assets include the full HT15 game mesh and bindings. Run `node structure-test.cjs` to check the panel bindings, impact zones, collision envelope, cutaways and repair. Run `node source/aggregate.cjs` before rebuilding to regenerate the road textures. The older materials script also writes the pavement file. If used to regenerate the load table, follow it with the aggregate script.
 
 Run `node highland-test.cjs` to verify the baked slope, light and talus fields. Run `node mountain-test.cjs` to check ground contact, road clearance, geometry totals and the vertex buffer budget.
 

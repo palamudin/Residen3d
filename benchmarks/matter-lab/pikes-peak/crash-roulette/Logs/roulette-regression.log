@@ -1,0 +1,399 @@
+
+drive-test Tests/smoke.cjs
+boot Setting the starting grid 1 6 1832
+boot Setting the starting grid 1 6 1832
+Both clients reached the same named drive
+1 Wet 1 false
+2 Studs · slush 2 false
+3 Winter 3 false
+4 Mud terrain 4 false
+Peer received mud, bytes 14865
+5 Chains 5 false
+6 Studs · ice 6 false
+7 Semi-slick 0 false
+Escape Gravel
+PASS. Single-entry room, pad edges, all weather, base toggle, pause, shared road and solo restoration.
+
+options-test Tests/smoke.cjs
+boot Setting the starting grid 1 6 1832
+PASS. Keyboard, both Ctrl keys, repeat guard, two complete covering cycles, all 14 pairs and return to dry tarmac.
+PASS. Title, saved choices, independent auto and pinned hardware, weather, recovery, wheel uniform and orbit controls.
+
+projection-test 
+688 orbit 0 17878 pairs, p95 0.051 mm, above contact bias 0
+5200 orbit 1.25 14411 pairs, p95 0.117 mm, above contact bias 0
+13324 orbit 1.25 15019 pairs, p95 0.115 mm, above contact bias 0
+13324 orbit 1.251 15020 pairs, p95 0.116 mm, above contact bias 0
+17400 orbit -1.25 22489 pairs, p95 0.075 mm, above contact bias 0
+13324 drone 22560 pairs, p95 0.116 mm, above contact bias 0
+
+verge-test 
+Local generator passed on both sides of the start and upper road
+Terrain worker passed on both sides of the start and upper road
+PASS. Separate post and reflector heights, connected shoulders and 403-column fine mesh.
+
+rocks-test 
+19670 m, impact tick 19, lateral 5.89 m, final speed with / without rock 5.54 / 35.98 m/s
+19749.78 m, impact tick 32, lateral -6.46 m, final speed with / without rock 2.35 / 21.94 m/s
+19654.808 m, impact tick 61, lateral -11.16 m, final speed with / without rock 1.90 / 13.52 m/s
+19456.032 m, impact tick 63, lateral 11.52 m, final speed with / without rock 0.73 / 12.81 m/s
+19302.86624 m, mapped contact rise 456.3 mm
+19504.17773 m, mapped contact rise 386.2 mm
+PASS. Summit shoulder, two off-road impacts, clean controls and stock, damaged and detached wheel contacts.
+
+camera-test 
+Pikes-Peak-Residen3d.html | peak deg/s | total deg | peak vertical m/s | RMS aim jerk deg/s³
+0/120/688 6.13 | 1.85 | 6.95 | 594.60
+0/120/688/true 6.13 | 1.85 | 6.95 | 594.60
+0/60/688 5.94 | 1.85 | 6.86 | 111.59
+0/480/688 6.28 | 1.85 | 7.02 | 15603.15
+3/120/688 10.68 | 2.93 | 6.95 | 491.66
+4/120/688 4.14 | 1.06 | 6.95 | 888.01
+0/120/13324 6.21 | 1.88 | 9.00 | 603.12
+0/120/314 6.09 | 1.83 | 6.44 | 590.84
+Rigid body inversion frames 36 peak deg/s 6.14
+Recovery 60 Hz, peak deg/s 103.56 max speed step deg/s 10.19 angle error deg 0.0000
+Recovery 120 Hz, peak deg/s 103.56 max speed step deg/s 5.51 angle error deg 0.0000
+Recovery 480 Hz, peak deg/s 103.55 max speed step deg/s 1.45 angle error deg 0.0000
+PASS. Chase, high and front, interpolated poses, rollover, cockpit and fixed orbit.
+
+rollview-test 
+pitch peak energy gain % 0.00000 |L| drift 3.33e-15 peak yaw delta deg 179.95 physical step deg 7.596 skipped ticks 0 raw / endpoint / fractional error deg 0.01623 0.00000 0.01397
+off-axis pitch peak energy gain % 0.00000 |L| drift 2.44e-15 peak yaw delta deg 173.12 physical step deg 9.873 skipped ticks 0 raw / endpoint / fractional error deg 0.01638 0.00000 0.01621
+mixed peak energy gain % 0.00000 |L| drift 1.33e-15 peak yaw delta deg 25.82 physical step deg 14.084 skipped ticks 0 raw / endpoint / fractional error deg 0.01642 0.00000 0.00077
+roll peak energy gain % 0.00000 |L| drift 6.44e-15 peak yaw delta deg 0.01 physical step deg 27.973 skipped ticks 0 raw / endpoint / fractional error deg 0.00001 0.00000 0.00013
+PASS. Summit free spin, cockpit attachment, pitch inversion, roll and fractional poses.
+300 forward/reverse runs. Relative energy drift 2.1667112548584555e-12 basis error 5.613217783960923e-15 return error deg 1.2512482338782427e-8
+
+fall-test 
+Pikes-Peak-Residen3d.html
+12 s torque-free L 1300,1800,480 max |ΔT/T₀| 4.885e-15 max |ΔL|/|L₀| 0.000e+0 orthogonality 7.438e-15
+12 s torque-free L 13000,18000,4800 max |ΔT/T₀| 1.040e-12 max |ΔL|/|L₀| 0.000e+0 orthogonality 7.327e-15
+12 s torque-free L 26000,36000,9600 max |ΔT/T₀| 3.051e-13 max |ΔL|/|L₀| 0.000e+0 orthogonality 4.885e-15
+12 s torque-free L 45500,63000,16800 max |ΔT/T₀| 3.730e-13 max |ΔL|/|L₀| 0.000e+0 orthogonality 9.770e-15
+19622 m -85° 16 s, drop 345.9 m, longest flight 4.24 s, spin 12.66 turns, peak 20.06 rad/s, displacement 0.422 m/tick, excess 0.000 m at tick 9 angular excess 0.26°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19672 m 120° 16 s, drop 117.1 m, longest flight 2.45 s, spin 6.16 turns, peak 8.56 rad/s, displacement 0.388 m/tick, excess 0.079 m at tick 137 angular excess 0.74°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19970 m 120° 22 s, drop 47.3 m, longest flight 2.87 s, spin 1.55 turns, peak 6.95 rad/s, displacement 0.425 m/tick, excess 0.001 m at tick 20 angular excess 0.04°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19653 m 180° 16 s, drop 111.0 m, longest flight 5.12 s, spin 5.04 turns, peak 15.73 rad/s, displacement 0.480 m/tick, excess 0.105 m at tick 909 angular excess 0.19°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19564 m 0° 16 s, drop 188.4 m, longest flight 5.17 s, spin 14.91 turns, peak 16.00 rad/s, displacement 0.471 m/tick, excess 0.155 m at tick 88 angular excess 0.32°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19984 m 180° 22 s, drop 193.3 m, longest flight 4.99 s, spin 37.22 turns, peak 19.20 rad/s, displacement 0.458 m/tick, excess 0.014 m at tick 1167 angular excess 0.03°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+18842 m shoulder, lateral extent 18.85 m, tangent travel 0.42 m, max excess 0.0016 m, transition rotation 0.59°
+18840 m shoulder, lateral extent 18.26 m, tangent travel 0.36 m, max excess 0.0018 m, transition rotation 0.59°
+19395 m shoulder, lateral extent 17.65 m, tangent travel 0.33 m, max excess 0.0031 m, transition rotation 0.64°
+19895 m shoulder, lateral extent 42.70 m, tangent travel 87.32 m, max excess 0.0008 m, transition rotation 0.11°
+PASS. Torque-free spin, summit falls, road crossing and re-entry.
+
+folds-test 
+scratch frame 0.004 cabin 0.004 rails [ -0, -0, 0 ] [ -0, 0, -0 ] [ 0, 0, 0 ] torn 0
+nose frame 0.879 cabin 0.279 rails [ 0.012, 0.314, -0.782 ] [ -0.012, 0.314, -0.782 ] [ 0, 0, 0 ] torn 0
+L frame 0.994 cabin 0.349 rails [ 0.518, 0.161, -0.463 ] [ 0.78, 0.18, -0.589 ] [ 0, 0, 0 ] torn 0
+R frame 0.994 cabin 0.349 rails [ -0.78, 0.18, -0.589 ] [ -0.518, 0.161, -0.463 ] [ 0, 0, 0 ] torn 0
+side frame 0.429 cabin 0.429 rails [ 0.336, 0.029, -0.173 ] [ 0.34, -0.029, 0.081 ] [ 0.376, 0.028, 0.175 ] torn 5
+roof frame 0.810 cabin 0.759 rails [ 0.003, -0.076, 0.002 ] [ 0.003, -0.042, 0.003 ] [ 0.001, -0.61, 0.131 ] torn 1
+floor frame 0.904 cabin 0.640 rails [ 0, 0, 0 ] [ 0, 0, 0 ] [ -0.078, 0.823, 0.26 ] torn 1
+HT15 front underbody vertices moving over 90 mm 7472 max m 0.967
+PASS. Direction, mirrored rail loads, small dent, rollover, permanent weld failure, floor loading, repeated strikes, actual underbody and pristine mesh restoration.
+
+hubs-test 
+Corner 0 mid strain 0.531 mask 1 camber rad -0.590
+Corner 1 mid strain 0.531 mask 2 camber rad 0.590
+Corner 2 mid strain 0.587 mask 4 camber rad -0.590
+Corner 3 mid strain 0.587 mask 8 camber rad 0.590
+Stripped vs intact 1.5 s full throttle m/s 0.0000 12.5032 sill-supported COM m 0.350
+PASS. Isolated and paired wheel damage, roof immunity, throttle/sill support, resets, setup and wheel/panel flags.
+
+rims-test 
+PASS. Four corners, dent angle, camber, pose axes, direct/mirror packets, hidden wheel, isolated peers and reset. CPU packing + Lite, no GPU timing.
+
+contact-test 
+Chained FR, +210 mm tower. N, state, gap m, contact, bands, loaded wheels, speed [
+  '0.00',
+  'air',
+  '0.1038',
+  '0.000',
+  [ '0.00', '0.00', '0.00' ],
+  3,
+  '0.00387'
+]
+32 kJ side impact, down 0.8 m/s [
+  '0.00',
+  'air',
+  '0.0209',
+  '0.000',
+  [ '0.00', '0.00', '0.00' ],
+  3,
+  '0.00363'
+]
+18 kJ hit reduces usable tread [
+  '4676.78',
+  'edge',
+  '0.0000',
+  '0.520',
+  [ '0.00', '0.16', '1.00' ],
+  4,
+  '0.00462'
+]
+56 single-corner shaft isolation trials and 14 full-throttle four-corner lifts
+Rotating dent over 360 degrees 298 loaded 62 unloaded. Peak gap mm 45.11
+Inspection after one 120 Hz tick [
+  '0.00',
+  'air',
+  '0.0579',
+  '0.000',
+  [ '0.00', '0.00', '0.00' ],
+  3,
+  '-0.00063'
+]
+PASS. Bent contact, all surfaces and corners, shaft isolation, edge, rotation, sidewall, rim, re-contact, snow, separation and reset.
+
+contactart-test 
+PASS. Contact plane, free radius, dent, inclined patch, unloaded and detached wheels in packed uniforms and Lite.
+PASS. Mid-tick plane interpolation, release and first contact on landing.
+
+contactmap-test 
+PASS. Contact map, left/right tread orientation, partial grip, gap, unloaded and lost corners, sidewall and rim, no simulation writes.
+
+patchtrail-test 
+PASS. Loaded patch aligns six coatings, gravel, verge and spray. Narrow rim, no rubber smoke. No marks in air, lost, unloaded or across a gap.
+
+layers-test 
+Single pass, initial / swept mm 9.945508720557902 2.7678013412385436 banked % 85.94644597019743
+Film after repeated sweeps mm 0.450
+PASS. Load, film depth, edge pile, slip reversal, saturation, rain, persistence, dry base, reverse, repair isolation and live four-wheel drive.
+
+undulations-test 
+Tarmac 0 16769 m, RMS height mm 6.90 RMS grade % 0.101 max absolute mm 18.90
+Tarmac 17460 19613 m, RMS height mm 12.47 RMS grade % 0.341 max absolute mm 49.42
+Tarmac 19350 19613 m, RMS height mm 15.32 RMS grade % 0.471 max absolute mm 49.42
+Gravel 0 16769 m, RMS height mm 8.36 RMS grade % 0.219 max absolute mm 25.56
+Gravel 17460 19613 m, RMS height mm 11.51 RMS grade % 0.271 max absolute mm 34.44
+Tarmac 24 m/s start. Peak heave change with / without profile, mm 65.85 0.55 wheel load range, N 3291 552
+Tarmac 36 m/s start. Peak heave change with / without profile, mm 62.14 0.46 wheel load range, N 3972 532
+Tarmac 52 m/s start. Peak heave change with / without profile, mm 57.51 0.44 wheel load range, N 4761 458
+Gravel 24 m/s start. Peak heave change with / without profile, mm 46.21 2.40 wheel load range, N 1982 858
+Gravel 36 m/s start. Peak heave change with / without profile, mm 44.51 2.14 wheel load range, N 2121 810
+Gravel 52 m/s start. Peak heave change with / without profile, mm 40.51 1.96 wheel load range, N 2093 783
+PASS. Profile reaches actual contacts, continuous crossfall and grade, quiet apron and sustained support through the upper rough band.
+
+road-reaches 
+site anchor_m station_m offset_m altDelta_m reach_m survey% model% change_ft2
+044RX 4980 4979.5 16.3 -2.8 74.2 7.51 8.04 4.56
+047RX 5290 5289.5 9.2 -0.3 68.0 10.07 10.52 2.83
+050RX 5655 5654.4 27.5 -6.8 92.1 10.38 9.25 3.32
+056RX 5760 5759.4 10.7 -7.9 61.3 10.49 10.22 -4.78
+060RX 6590 6589.4 0.9 -2.5 60.5 10.06 10.64 1.23
+062RX 7010 7009.3 4.5 3.0 78.6 9.71 8.35 0.59
+072RX 7655 7654.3 18.0 0.4 66.7 9.66 9.81 1.54
+080DD 8185 8184.2 12.0 -32.1 - - - -
+082DD 8335 8334.2 6.9 -26.1 - - - -
+085DD 8575 8574.2 22.5 -12.5 - - - -
+154RX 12470 12468.8 30.9 102.7 70.0 10.32 10.29 -2.71
+160RX 14435 14433.6 13.6 -28.5 68.6 2.68 2.23 0.03
+156RX 15360 15358.5 8.4 27.4 58.8 10.22 9.79 21.05
+158RX 15755 15753.5 40.3 -3.6 65.3 4.83 3.94 -1.91
+RX only. Median XY offset (m) 13.6 median absolute grade difference (percentage points) 0.45
+
+parts-test 
+Elk Park rail frame set 0.837 m, parts mask 513 wheel mask 3
+group 0 distance from COM 0.810 m
+group 9 distance from COM 2.142 m
+group 10 distance from COM 3.110 m
+group 11 distance from COM 2.476 m
+PASS. Ten authored groups, scrape, corner strike, secondary hit, fixed released geometry, repair, real rail impact and four free bodies.
+
+manual-test 
+PASS 1400 fitments, stable caches, reset, independent changes, pressure retention and return to automatic.
+60 km/h brake to 0.5 m/s, metres {
+  dry: 12.862233176697686,
+  rain: 16.21077574916622,
+  slickRain: 22.1755710758943,
+  ice: 60.48969898359241,
+  slickIce: 167.83714223448592
+}
+
+tyre-test 
+Tarmac / Dry / Semi-slick 12.86 1.475 85.51 52.72 0.921 0
+Tarmac / Rain / Wet 16.01 1.85 75.92 51.75 0.681 1.24
+Tarmac / Sleet / Studs · slush 48.29 5.6 27.96 47.13 0.201 14.09
+Tarmac / Snow / Winter 37.29 4.35 35.4 43.46 0.272 39.15
+Tarmac / Mud / Mud terrain 26.32 3.208 49.1 44.8 0.241 9.59
+Tarmac / Deep snow / Chains 32.93 3.842 46.28 35.2 0.225 68.63
+Tarmac / Ice / Studs · ice 60.56 7.1 18.41 51.99 0.157 0.25
+Gravel / Dry / Gravel 17.76 2.067 76.21 51.06 0.601 7.05
+Gravel / Rain / Gravel · wet 21.71 2.492 57.7 49.84 0.405 7.58
+Gravel / Sleet / Studs · slush 48.29 5.6 27.94 46.7 0.2 14.09
+Gravel / Snow / Winter 37.29 4.35 35.39 42.89 0.272 39.27
+Gravel / Mud / Mud terrain 36.54 4.267 38.47 36.73 0.186 22.35
+Gravel / Deep snow / Chains 32.93 3.842 46.25 34.7 0.225 68.62
+Gravel / Ice / Studs · ice 60.56 7.1 18.4 51.5 0.157 0.26
+At-speed swap peak vertical speed 0.7393002360649624 m/s, airborne ticks 0
+PASS. All 14 combinations, relative braking, cornering, rolling, ruts, no momentum reset, ride trim and puncture persistence.
+
+rubber-test 
+Coast { n: 0, dose: 0, peak: 0 }
+Rolling { n: 0, dose: 0, peak: 0 }
+Gentle brake { n: 0, dose: 0, peak: 0 }
+Brake { n: 4014, dose: 319977, peak: 116 }
+Second pass { n: 4014, dose: 400721, peak: 126 }
+Lateral scrub { n: 3421, dose: 108025, peak: 73 }
+Handbrake { n: 3601, dose: 281698, peak: 106 }
+Brake and throttle { n: 119, dose: 3894, peak: 56 }
+Launch { n: 157, dose: 1075, peak: 20 }
+PASS. Stationary transfer, invalid contact rejection, material isolation, repeat passes and reset.
+
+motor-test 
+3000 rpm, 85% load. Preset | firing Hz | exhaust RMS | intake RMS
+I4 100 0.16666 0.03523
+I4 turbo 100 0.15881 0.03654
+I6 150 0.16900 0.03721
+I6 turbo 150 0.15914 0.03224
+V8 200 0.12346 0.03071
+V8 turbo 200 0.16068 0.02894
+V8 supercharged 200 0.15025 0.03014
+Smallest normalized spectral distance 0.0471 I6 / I6 turbo
+44100 Hz, peak raw bus so far 0.8052 largest exhaust step at a block seam 0.0899
+48000 Hz, peak raw bus so far 0.8052 largest exhaust step at a block seam 0.0842
+All three turbo models follow the supplied boost state within 0.4 percentage points after 13.3 ms.
+Render only, ms per second of signal. CPU 8.13 elapsed 7.92
+PASS. Seven distinct profiles, firing orders, live changes, rev sweep, lift, shifts and limiter inputs.
+
+motor-host 
+Isolated worklet with runtime failover passed. Graph, cold start, 28 combinations, gearbox isolation, switching, mute, pause, levels and recovery.
+Buffered fallback passed. Graph, cold start, 28 combinations, gearbox isolation, switching, mute, pause, levels and recovery.
+
+motor-pass 
+Station 688 m. Sport on tarmac with gearbox noise muted.
+0s I4 980 to 7356 rpm, limit 8050 shifts [ 6.225 ] s
+0s I4 -18.68 dB RMS. Peak spool and release 0.00 0.00
+8s I4 turbo 1040 to 6797 rpm, limit 7400 shifts [ 4.308, 6.425 ] s
+8s I4 turbo -18.02 dB RMS. Peak spool and release 0.95 0.65
+16s I6 870 to 7051 rpm, limit 7750 shifts [ 4.85 ] s
+16s I6 -18.10 dB RMS. Peak spool and release 0.00 0.00
+24s I6 turbo 950 to 6530 rpm, limit 7140 shifts [ 4.092, 5.742 ] s
+24s I6 turbo -18.70 dB RMS. Peak spool and release 0.97 0.83
+32s V8 840 to 6853 rpm, limit 7500 shifts [ 4.1, 5.75 ] s
+32s V8 -18.34 dB RMS. Peak spool and release 0.00 0.00
+40s V8 turbo 810 to 6254 rpm, limit 6850 shifts [ 3.95, 5.375 ] s
+40s V8 turbo -20.27 dB RMS. Peak spool and release 0.95 0.61
+48s V8 supercharged 890 to 6087 rpm, limit 6650 shifts [ 3.825, 5.183, 6.542 ] s
+48s V8 supercharged -18.97 dB RMS. Peak spool and release 0.00 0.00
+PASS. Separate drive for each engine, isolated exhaust and induction, one shared output scale.
+
+engine-ui 
+boot Setting the starting grid 1 6 1832
+KeyJ Tarmac
+KeyJ Tarmac
+KeyJ Tarmac
+KeyJ Tarmac
+KeyJ Tarmac
+KeyJ Tarmac
+KeyJ Tarmac
+KeyJ Tarmac
+KeyJ Tarmac
+Escape Tarmac
+KeyJ Tarmac
+Escape Tarmac
+KeyJ Tarmac
+PASS. 28 powertrains, torque curves, output figures, limiter speeds, boost display, independent mute, D-pad, editing, storage.
+
+box-sync 
+Hosted powertrains passed. Paired and redundant inputs, loss, old and invalid flags, simultaneous drivers, reconnect and hard sync.
+
+powertrain 
+2.0 I4 245 Nm 182 kW 8050 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 175/196/196/196
+2.0 I4 Turbo 425 Nm 248 kW 7400 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 206/342/417/421
+3.2 I6 354 Nm 232 kW 7750 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 269/326/327/327
+3.0 I6 Turbo 535 Nm 322 kW 7140 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 246/413/522/531
+5.0 V8 565 Nm 346 kW 7500 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 491/548/549/549
+4.4 V8 Turbo 760 Nm 416 kW 6850 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 366/634/750/753
+6.2 V8 Supercharged 740 Nm 429 kW 6650 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 648/731/732/732
+2.0 I4 flat gravel Rally launch 0–100 km/h 6.117 s. Shifts (s) 2.675/4.467 max wheel slip 0.180
+2.0 I4 Turbo flat gravel Rally launch 0–100 km/h 4.425 s. Shifts (s) 1.767/2.900/4.300 max wheel slip 0.321
+PASS. 56 mountain drives. Curves, rise times, slip, clutch, boost retention, redlines, coasting, reverse, swaps and reset.
+
+rally-exit 
+Rally I4T 2 0.325 m tyre. Start 3563 rpm, coast onto throttle at 38 km/h.
+0.20 s 3788 rpm 0.67 bar 292 Nm 8113 N requested 40.5 km/h
+0.50 s 4841 rpm 1.22 bar 383 Nm 10634 N requested 47.7 km/h
+1.00 s 6270 rpm 1.26 bar 370 Nm 10274 N requested 60.8 km/h
+1.50 s 6843 rpm 1.14 bar 340 Nm 9428 N requested 73.2 km/h
+Rally I4T 3 0.325 m tyre. Start 2613 rpm, coast onto throttle at 38 km/h.
+0.20 s 2684 rpm 0.24 bar 220 Nm 4804 N requested 39.5 km/h
+0.50 s 2974 rpm 0.63 bar 288 Nm 6298 N requested 43.7 km/h
+1.00 s 3751 rpm 1.22 bar 387 Nm 8470 N requested 53.2 km/h
+1.50 s 4617 rpm 1.40 bar 415 Nm 9075 N requested 64.7 km/h
+
+gearbox-test 
+City flat 234.0 km/h, 8 s climb tarmac/gravel 196.6/164.4 m
+Sport flat 266.4 km/h, 8 s climb tarmac/gravel 201.4/167.8 m
+Race flat 288.0 km/h, 8 s climb tarmac/gravel 201.6/169.9 m
+Rally flat 187.2 km/h, 8 s climb tarmac/gravel 202.6/167.4 m
+
+gear-audio 
+0s City shifts [ 2.708, 4.5, 6.758, 7.35 ] s. Isolated gearbox RMS at 100 km/h in fourth silent
+8s Sport shifts [ 2.575, 4.225 ] s. Isolated gearbox RMS at 100 km/h in fourth -64.14 dBFS
+16s Race shifts [ 3.35, 5.433 ] s. Isolated gearbox RMS at 100 km/h in fourth -42.28 dBFS
+24s Rally shifts [ 2.117, 3.108, 4.242, 5.617 ] s. Isolated gearbox RMS at 100 km/h in fourth -36.95 dBFS
+v7 ideal triangle at 80% throttle -42.54 dBFS Sport change -21.6 dB
+PASS. Four ratios and gear sounds, silent idle, mute and distinct shifts.
+
+mesh-test 
+Shared asphalt braking cells 1615
+Relayed tarmac and gravel mud, distinct banks, late join and rain expiry passed
+PASS · three writers on same strip, repeated pass, rain expiry, duplicate and malformed frames, backpressure, late join, departure, bounded prediction { packets: 1604, bytes: 900588, max: 13018 }
+
+peerlink-test 
+Simulated RTC, mock WSS broker, real Web Crypto and BroadcastChannel
+Local offline channel, queue bounds, ordered welcome and leave OK
+Three-way mesh, wrong-room isolation, signal corruption and duplication OK
+Leave, uninterrupted data channel through discovery loss, broker reconnect and late rejoin OK
+
+room-test 
+ready ms 3613.2028960000002
+lead 697.5500063827493 second 691.9281337339006 spares 2 predicted 0 data 113106
+8 cars, 420 ticks 343.8141889999997 ms, packets 475 tiles 708
+room simulation OK
+
+contacts-test 
+Head on 57.971 m/s closing, one event, both front structures crushed
+Rear contact, direction 1 lead velocity 16.67 m/s
+Rear contact, direction -1 lead velocity -16.665 m/s
+Reversing and glancing contacts passed, sideswipe damage 0.021
+Two clearances, off-centre yaw 9.35 rad/s, airborne side impact roll 3.141 rad
+Three-car pile-up identical in reverse array order, final car 7.254 m/s
+Opposite directions on the actual route 49.933 m/s closing
+Stationary overlap separates without damage. Eight-car queue transmitted contact to both leaders.
+160 seeded heading checks passed, 122 impact events, linear momentum conserved and no energy gains.
+
+impact 
+late driver 1 max absolute deformation error, m 0
+late driver 2 max absolute deformation error, m 0
+1 impacts, first closing speed 40.68154958546133 m/s. States [
+  [ 1, 0.40605276823043823, -1.05911123752594 ],
+  [ 2, 0.40722498297691345, -0.8042078614234924 ]
+]
+PASS. Shared damage packets and late-join structure replay.
+
+tiles-test 
+Late join, 58 m window, 4 KiB cap, bytes 42884
+{
+  calls: 240,
+  total: 290733,
+  samples: 5358202,
+  steadyBytesPerSecond: 115589
+}
+PASS. Late join, reverse, duplicate, out-of-order, truncation, lost bundle audit, raw fallback, rain clear, solo restore.
+
+server-test 
+HTTP, restricted routes, Origin, fragmented text, interleaved ping, bad mask and close passed
+Native WebSocket joins, broadcasts, large binary pages, rejected joins, leave, capacity and cleanup passed
+
+title-test Tests/smoke.cjs
+boot Setting the starting grid 1 6 1834
+PASS. Menu, 101 moves without recapture, split handoff, release, live studio and return.
+
+promo-test Tests/smoke.cjs
+boot Setting the starting grid 2 2 390
+pose [ 771, 0, 0, 0.049359990077701144, 2, true ] promo [ 252, 0.45, 0.27, 0.038345552063364055 ]
+PASS. All 14 surfaces, mud on both bases, single, grade, paired, quadrant and free mix, keyboard, touch, cache and restoration.
+All selected checks passed

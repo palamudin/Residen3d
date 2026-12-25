@@ -1,0 +1,21 @@
+#loader{--x:50%;--y:50%;background:#09121b}
+#loader:before{display:none}
+#loadShot{--mud:var(--oldRoad);--deep:var(--poster)}
+#loadShot,#loadShot i{position:absolute;inset:0;pointer-events:none}
+#loadShot{z-index:-2}
+#loadShot i{background:var(--plate) center/cover no-repeat}
+#loadShot i:nth-child(1){--plate:var(--mud);clip-path:inset(0 calc(100% - var(--x)) calc(100% - var(--y)) 0)}
+#loadShot i:nth-child(2){--plate:var(--deep);clip-path:inset(0 0 calc(100% - var(--y)) var(--x))}
+#loadShot i:nth-child(3){--plate:var(--oldRoad);clip-path:inset(var(--y) calc(100% - var(--x)) 0 0)}
+#loadShot i:nth-child(4){--plate:var(--poster);clip-path:inset(var(--y) 0 0 var(--x))}
+#loader .wordmark{position:absolute;top:18%;left:50%;transform:translate(-50%,-50%)}
+#loader .wordmark h1{font-size:min(12vw,14vh)}
+#loader:after{background:linear-gradient(#040e1b99,transparent 40%,transparent 63%,#040c19df)}
+#loader .surfaceQuad{--pad:clamp(12px,2.25vw,46px)}
+#loader .surfaceQuad:before{background:linear-gradient(transparent 26%,#fffd 35% 79%,transparent 88%)}
+#loader #loadDrag svg{height:28px;width:28px}
+#loader .loadState{pointer-events:none}
+.surfaceQuad b:nth-child(1){--chip:#df8957}
+@media(max-width:660px){#loader .wordmark{top:24%}#loader .loadState{bottom:14%}}
+#loader #loadDrag svg{stroke:currentColor;filter:none}
+#loader #loadDrag svg path{stroke:currentColor}

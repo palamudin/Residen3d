@@ -1,0 +1,16 @@
+Station 688 m. Rally on gravel with gearbox noise muted.
+0s I4 980 to 7426 rpm, limit 8050 shifts [ 4.783, 6.625 ] s
+0s I4 -18.53 dB RMS. Peak spool and release 0.00 0.00
+8s I4 turbo 1040 to 6831 rpm, limit 7400 shifts [ 4.192, 5.508 ] s
+8s I4 turbo -18.57 dB RMS. Peak spool and release 0.87 0.50
+16s I6 870 to 7145 rpm, limit 7750 shifts [ 4.333, 5.725 ] s
+16s I6 -18.39 dB RMS. Peak spool and release 0.00 0.00
+24s I6 turbo 950 to 6601 rpm, limit 7140 shifts [ 4.117, 5.383, 6.667 ] s
+24s I6 turbo -19.96 dB RMS. Peak spool and release 0.83 0.65
+32s V8 840 to 6929 rpm, limit 7500 shifts [ 4.075, 5.358, 6.675 ] s
+32s V8 -20.51 dB RMS. Peak spool and release 0.00 0.00
+40s V8 turbo 810 to 6316 rpm, limit 6850 shifts [ 3.992, 5.192, 6.408 ] s
+40s V8 turbo -22.01 dB RMS. Peak spool and release 0.71 0.38
+48s V8 supercharged 890 to 6126 rpm, limit 6650 shifts [ 3.808, 4.933, 6.075 ] s
+48s V8 supercharged -20.59 dB RMS. Peak spool and release 0.00 0.00
+PASS. Separate drive for each engine, isolated exhaust and induction, one shared output scale.

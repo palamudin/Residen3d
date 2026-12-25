@@ -1,0 +1,14 @@
+3000 rpm, 85% load. Preset | firing Hz | exhaust RMS | intake RMS
+I4 100 0.16666 0.03523
+I4 turbo 100 0.15881 0.03654
+I6 150 0.16900 0.03721
+I6 turbo 150 0.15914 0.03224
+V8 200 0.12346 0.03071
+V8 turbo 200 0.16068 0.02894
+V8 supercharged 200 0.15025 0.03014
+Smallest normalized spectral distance 0.0471 I6 / I6 turbo
+44100 Hz, peak raw bus so far 0.8052 largest exhaust step at a block seam 0.0899
+48000 Hz, peak raw bus so far 0.8052 largest exhaust step at a block seam 0.0842
+All three turbo models follow the supplied boost state within 0.4 percentage points after 13.3 ms.
+Render only, ms per second of signal. CPU 8.40 elapsed 7.89
+PASS. Seven distinct profiles, firing orders, live changes, rev sweep, lift, shifts and limiter inputs.

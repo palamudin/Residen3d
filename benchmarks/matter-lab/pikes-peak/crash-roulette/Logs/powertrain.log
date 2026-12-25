@@ -1,0 +1,10 @@
+2.0 I4 245 Nm 182 kW 8050 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 175/196/196/196
+2.0 I4 Turbo 425 Nm 248 kW 7400 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 206/342/417/421
+3.2 I6 354 Nm 232 kW 7750 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 269/326/327/327
+3.0 I6 Turbo 535 Nm 322 kW 7140 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 246/413/522/531
+5.0 V8 565 Nm 346 kW 7500 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 491/548/549/549
+4.4 V8 Turbo 760 Nm 416 kW 6850 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 366/634/750/753
+6.2 V8 Supercharged 740 Nm 429 kW 6650 rpm. Step at 4200 rpm, Nm at 100/300/1000/3000 ms 648/731/732/732
+2.0 I4 flat gravel Rally launch 0–100 km/h 6.117 s. Shifts (s) 2.675/4.467 max wheel slip 0.180
+2.0 I4 Turbo flat gravel Rally launch 0–100 km/h 4.425 s. Shifts (s) 1.767/2.900/4.300 max wheel slip 0.321
+PASS. 56 mountain drives. Curves, rise times, slip, clutch, boost retention, redlines, coasting, reverse, swaps and reset.

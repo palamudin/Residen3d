@@ -1,0 +1,4 @@
+Adapter llvmpipe (LLVM 19.1.7, 256 bits)
+PASS Surface scene 286365 WGSL bytes
+PASS Body deformation 3780 WGSL bytes
+PASS uncrushed position recovery, maximum error 0.1218 mm
