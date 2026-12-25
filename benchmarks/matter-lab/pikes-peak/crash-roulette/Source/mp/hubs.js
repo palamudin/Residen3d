@@ -5,21 +5,25 @@
   function strikeHubs(c,p,J,n){
     if(!n||J<=1350||p[1]>=.42)return;
     const [x,y,z]=p,[nx,ny,nz]=n;
-    const low=1-smooth(-.05,.42,y);
+    const low=1-smooth(-.05,.42,y),bias=railBias(x,nx,ny,nz,c.hitKind);
     const fore=smooth(-.67,.67,z),right=smooth(-.64,.64,x);
     const broad=1-smooth(.05,.73,abs(x));
+    // A narrow hit on the end of the crash box must travel through it
+    // before loading the upright. A wheel-opening hit bypasses that box.
+    const stem=c.hitKind==='tree'||c.hitKind==='post'||c.hitKind==='end';
+    const box=stem?1-.66*smooth(2.025,2.28,abs(z)):1;
     for(let i=0;i<4;i++){
       const w=c.wheels[i];if(w.lost)continue;
       const side=sign(w.x),end=sign(w.z);
       const span=(side>0?right:1-right)*(end>0?fore:1-fore);
       if(!span)continue;
       const dz=z-w.z,near=1-smooth(.21,1.19,abs(dz));
-      const axial=abs(nz)*smooth(1.40,2.04,abs(z));
+      const axial=box*abs(nz)*smooth(1.40,2.04,abs(z));
       // The impulse solver merges a flat wall strike at the sill centre.
       // Spread its share to both mounts along that same rocker panel.
       const rocker=.27*abs(nx)*(1-smooth(.56,1.18,abs(z)));
       const path=near*(1-.56*broad)+((.55+.17*broad)*axial+rocker)*(1-near);
-      const load=low*span*path*(.61+.58*abs(nx)+.32*abs(nz));
+      const load=low*span*path*(1-max(0,-side*bias))*(.61+.58*abs(nx)+.32*abs(nz));
       // Initial compliance leaves ordinary scrapes unchanged. The
       // remaining plastic strain accumulates across separate strikes.
       const excess=J*load-2050;

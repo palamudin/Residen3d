@@ -16,7 +16,7 @@ for(const energy of [18000,32000,37500]){
  const c=new Car();c.reset(1568);c.settle(false);
  const w=c.wheels[1];c.hitKind='rock';c.dent([w.x,-.28,w.z],energy,[-1,0,0]);
  c.step(1/120,{},road,false);
- const state=new Float32Array(408);
+ const state=new Float32Array(428);
  state[72]=state[77]=state[82]=1;
  state[104]=c.kit.id;state[173]=w.load;
  state.set([w.angle,w.steer,w.compression,w.set],88);
@@ -42,7 +42,7 @@ w+="""
 """
 m=d.create_shader_module(code=w)
 pipeline=d.create_compute_pipeline(layout="auto",compute={"module":m,"entry_point":"probeWorld"})
-ub=d.create_buffer(size=408*4,usage=wgpu.BufferUsage.UNIFORM|wgpu.BufferUsage.COPY_DST)
+ub=d.create_buffer(size=428*4,usage=wgpu.BufferUsage.UNIFORM|wgpu.BufferUsage.COPY_DST)
 out=d.create_buffer(size=7*360*16,usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_SRC)
 bind=d.create_bind_group(layout=pipeline.get_bind_group_layout(0),entries=[{'binding':0,'resource':{'buffer':ub}}, {'binding':120,'resource':{'buffer':out}}])
 print(a.info['device'])

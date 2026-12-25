@@ -1,0 +1,13 @@
+Post offset m, initial km/h, peak wings L/R mm, FR hub damage, FR drive fraction, lost wheel bits
+0.79 15 0 37 0.038 1 0
+0.55 35 26 345 0.325 1 0
+0.55 45 41 494 0.566 0.632 0
+0.55 55 56 629 0.864 0 0
+0.55 65 68 744 1 0 2
+-0.55 65 743 68 0 1 1
+0 65 676 691 0.494 0.823 0
+FL lost, four seconds under throttle, m 39.469
+FR lost, four seconds under throttle, m 39.52
+RL lost, four seconds under throttle, m 30.669
+RR lost, four seconds under throttle, m 30.63
+PASS. Progressive suspension failure, mirror, centered post, low-speed brush and four damaged launches.

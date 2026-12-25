@@ -2,15 +2,42 @@
 
 ## Crash Roulette
 
-### R13 entry checks
+### R15 surface and vehicle effects
+
+The release builds share one game. Only the opening destination differs. Both remain below 10,000,000 bytes.
+
+- `node Tests/fronts.cjs` uses the packed game, a simulated browser and a recording GPU. It changes snow to gravel from different drivers, cuts the director camera, swaps all seven kits, and checks the origin, burst, outgoing snow and cleanup.
+- `python Tests/Renderer/fronts-gpu.py Pikes-Peak-Residen3d.html` dispatches the actual weather and tree functions. All 24 samples passed on llvmpipe and SwiftShader. They cover both sides of each wave and the region where two changes overlap.
+- The release shader passed the precipitation, road and fine road pipeline checks on software Vulkan. The contact fixture verified gaps of 20.68 and 58.2 mm with zero tyre load. The mud fixture passed 32,256 samples. These checks do not measure graphics-card frame times.
+
+### R14 entry checks
 
 The [startup suite](Logs/roulette-start.log) exercises the actual HTML scripts with a simulated browser, clock and graphics commands. It covers both default destinations, the Lite renderer, cache and tracking parameters, both multiplayer menus, launch by URL fragment, direct Race and Watch, prefilled invitations and a switch from a paused demo into a race. The [HTTP test](Logs/roulette-http.log) fetches both files through the included local server. It compares the delivered bytes against the originals and checks that the two paths use independent cache validators. These tests do not include a physical browser or public host.
 
-The [race test log](Logs/roulette.log) and [main regression log](Logs/roulette-regression.log) cover R13. The [earlier graphics and audio log](Logs/roulette-av.log) documents the R11 effects. These are simulation and validation runs. They do not measure desktop GPU frame pacing, internet latency or real-world vehicle behaviour.
+The [race test log](Logs/roulette.log) and [main regression log](Logs/roulette-regression.log) cover R14. The [earlier graphics and audio log](Logs/roulette-av.log) documents the R11 effects. These are simulation and validation runs. They do not measure desktop GPU frame pacing, internet latency or real-world vehicle behaviour.
+
+### Impact localisation
+
+The [comparison sheet](Research/Virek-Impacts-R14.png) shows the game mesh and deformation shaders under fixed studio lights. Detached debris and scenery are hidden. Each run places the same tree on the road and begins at 120 km/h on dry tarmac. Distances are the magnitudes of permanent displacement at two corresponding front rail nodes in the car frame. The centre and corners use the same impact solver. The table counts wheels still attached, including any that lack drive.
+
+| Tree position | R13 left / right | R14 left / right | R14 wheels |
+| --- | --- | --- | --- |
+| Centre | 1,073 / 1,090 mm | 989 / 1,005 mm | 2 |
+| 760 mm left | 1,117 / 1,215 mm | 950 / 46 mm | 3 |
+| 760 mm right | 1,207 / 1,108 mm | 44 / 945 mm | 3 |
+| 1,020 mm left | 639 / 433 mm | 519 / 18 mm | 3 |
+
+The offset case loads the frame near the left rail. The opposite tyre retains pressure and the right mounts retain the shared panels. In the separate collision between two cars at a 1.30 m lateral offset, the front rails moved 911 and 67 mm. A full-width collision between those cars moved them 942 and 941 mm. See [the earlier baseline](Logs/impact-R13.log) and [current race checks](Logs/roulette.log).
+
+In two additional runs a sliding car clipped the tree, lost the front-left wheel and reached the service lane under its own power. The driver used steering, throttle and braking alone. The first approach covered 55.5 m to enter at 17.0 km/h. Lighter braking and earlier steering put the car into the lane after 35.9 m at 51.4 km/h. Both runs restored all four loaded wheels, the cage and the drivetrain. A hit can still strand the car if it leaves the road or the underbody catches an obstacle.
+
+**Reference check.** In the separate Virek R2 benchmark, the 65 km/h offset pole displaced the near and far wings by 545 and 113 mm at step 310. The square 64 km/h concrete strike moved both wings about 470 mm. That difference guided the split between corner and full-width loading. The [game pole test](Logs/pole-test.log) uses the same 115 mm pole radius and 550 mm offset. It measured 744 and 68 mm at 65 km/h, with the near wheel detached. R2 retained that wheel. The mass, time step, contact proxies and tuning differ. These are game tests, with no calibration against physical crash data.
+
+Repeat the [tree, car and rolling repair tests](Tests/local-impact.cjs) with `node Tests/local-impact.cjs`. Run `node Tests/pole-test.cjs` for the rigid post speed sweep and four starts from rest with one wheel missing. To reproduce the images, follow the [comparison instructions](Tests/KitPreview/README.md#compare-tree-impacts).
 
 ### Complete heat
 
-The packed game ran at 120 physics ticks per simulated second. The headless test sampled the director at 20 Hz with stub graphics calls. All seven drivers finished and posted all 21 sector times. Theo won in 58.34 s, followed by Vesna at 63.41 s and Aya at 66.97 s. Nina finished at 74.71 s. The observer saw all six surfaces, ten road deployments, ten kit changes, ten hits and eight camera angles. Simultaneous events can share a tick. The shortest observed automatic take was 1.65 s.
+The packed game ran at 120 physics ticks per simulated second. The headless test sampled the director at 20 Hz with stub graphics calls. All seven drivers finished and posted all 21 sector times. Theo won in 59.29 s, followed by Vesna at 63.50 s and Rafe at 67.19 s. Bo finished at 73.17 s. The observer saw all six surfaces, eight road deployments, ten kit changes, sixteen hits and nine camera angles. Simultaneous events can share a tick. The shortest observed automatic take was 1.65 s.
 
 ### Kit balance and bodywork
 
@@ -29,7 +56,7 @@ The equipment tests cover live changes, momentum, tyre pressure loss, damage, re
 
 ### Finish-line collisions
 
-A controlled two-car test held the accelerator through the line. The first car crossed at 16.01 m/s and came to rest 21.7 m beyond the line. The second car struck it 8.16 seconds after the first finish. Both recorded damage and the first car was moving at 11.13 m/s again. The original ranks and times stayed fixed. Both cars and the rest of the field remained present through the results. Reset returned control at the next grid.
+A controlled two-car test held the accelerator through the line. The first car crossed at 16.01 m/s and came to rest 21.7 m beyond the line. The second car struck it 8.16 seconds after the first finish. Both recorded damage and the first car was moving at 11.09 m/s again. The original ranks and times stayed fixed. Both cars and the rest of the field remained present through the results. Reset returned control at the next grid.
 
 ### Camera choices and impact checks
 
@@ -67,7 +94,7 @@ node Source/mp/cove-test.cjs Pikes-Peak-Residen3d.html
 python3 Source/mp/cove-snow-test.py Pikes-Peak-Residen3d.html
 ```
 
-The regular HTML is 9,988,596 bytes. The direct R13 edition is 9,988,600 bytes. The Lite atlas was repacked as lossless WebP. Both decoded 2048 × 3072 RGBA buffers have SHA-256 `9e3def4c4d6cdf18269b593b29241e13d2bfbd5d1e3507235b41b8b4a6ae9877`. The original title, engine, setup, free drive, benchmark and photo studio remain available.
+The R14 regular HTML is 9,991,092 bytes. The direct R14 edition is 9,991,096 bytes. The Lite atlas was repacked as lossless WebP. Both decoded 2048 × 3072 RGBA buffers have SHA-256 `9e3def4c4d6cdf18269b593b29241e13d2bfbd5d1e3507235b41b8b4a6ae9877`. The original title, engine, setup, free drive, benchmark and photo studio remain available.
 
 ### Remaining field checks
 
@@ -257,11 +284,11 @@ The solver integrates angular momentum in body axes and rotates the basis throug
 
 | Input | Observed in this build |
 | --- | --- |
-| 1.2 kJ scrape | 4 mm maximum frame movement, no detached parts |
+| 1.2 kJ scrape | 3 mm maximum frame movement, no detached parts |
 | 380 kJ frontal strike | Both front rail ends moved back 782 mm and up 314 mm |
-| 410 kJ side strike | Five weld links failed and stayed broken through a later hit |
-| 540 kJ roof strike | Maximum cabin displacement reached 759 mm |
-| Elk Park guardrail at 165.6 km/h | Front cover, right wing and both front wheels separated |
+| 410 kJ side strike | One weld link failed in shear and stayed broken through a later hit |
+| 540 kJ roof strike | Maximum cabin displacement reached 761 mm |
+| Elk Park guardrail at 165.6 km/h | Front cover and both front wheels separated. Both wings stayed attached |
 | 1.5 s full throttle from rest | 12.50 m/s with all four wheels, 0 m/s with all four absent |
 
 The parts test checks all ten attachment groups against the authored mesh. It checks that a second strike cannot stretch a released bumper and that repair restores the stock vertices. The wheel tests cover four corners, pressure and steering changes, severed drive, missing-wheel contacts, brake and suspension visuals and the wire format. The collision suite checks 160 seeded headings, momentum and energy at contact. The 13 existing calibration rows match the previous build byte for byte. The new row covers mud on tarmac.

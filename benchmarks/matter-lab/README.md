@@ -4,9 +4,9 @@ Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node se
 
 ## Pikes Peak
 
-[Download Crash Roulette R13](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R13.html) to race six rivals or watch seven bots with an automatic camera director. Pick up a new car kit or switch the road for everyone. Each kit handles dry tarmac, gravel, rain, mud, deep snow and ice differently. [Compare the kits](pikes-peak/crash-roulette/Research/Virek-R13.png) and see the [handling tests](pikes-peak/crash-roulette/RESULTS.md).
+[Download Crash Roulette R15](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R15.html) to race six rivals or watch seven bots with an automatic camera director. On WebGPU, watch the old livery peel away as kits change and weather spread out from the driver who triggers it. Each kit handles dry tarmac, gravel, rain, mud, deep snow and ice differently. [Compare the kits](pikes-peak/crash-roulette/Research/Virek-R13.png) and see the [handling tests](pikes-peak/crash-roulette/RESULTS.md).
 
-[Download the full menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html) for free drive, named rooms, photo studio and benchmarking. In free drive, **Ctrl** switches the base road and **Y** changes the covering. See the [driver guide](pikes-peak/crash-roulette/), [build instructions](pikes-peak/#run-or-rebuild-r13), [mountain comparisons](pikes-peak/#mountain-comparisons) and [resident grass measurements](pikes-peak/#resident-grass).
+[Download the full menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html) for free drive, named rooms, photo studio and benchmarking. In free drive, **Ctrl** switches the base road and **Y** changes the covering. See the [driver guide](pikes-peak/crash-roulette/), [build instructions](pikes-peak/#run-or-rebuild-r15), [mountain comparisons](pikes-peak/#mountain-comparisons) and [resident grass measurements](pikes-peak/#resident-grass).
 
 ## Camp Mlaska
 

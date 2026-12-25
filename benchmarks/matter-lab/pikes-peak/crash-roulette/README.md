@@ -1,8 +1,8 @@
 # Pikes Peak · Residen3d
 
-## Crash Roulette · R13
+## Crash Roulette · R15
 
-**Start here**. Open **Pikes-Peak-Residen3d-R13.html** at the top of the extracted kit. The first panel offers **Race** and **Watch race**. Press **Back** for the main menu. The loading screen and race panel both show **R13**. Either HTML works by itself and can be renamed for hosting.
+**Start here**. Open **Pikes-Peak-Residen3d-R15.html** at the top of the extracted kit. The first panel offers **Race** and **Watch race**. Press **Back** for the main menu. The loading screen and race panel both show **R15**. Either HTML works by itself and can be renamed for hosting.
 
 The regular **Pikes-Peak-Residen3d.html** opens the full title screen. The same race chooser is available from Home, Multiplayer and the Pause footer. The files differ only in where they start. The older Surface 06 HTML under Source is an assembly input.
 
@@ -12,6 +12,20 @@ If your host rewrites query strings, use `#roulette=watch` or `#roulette=race` a
 Open **Crash Roulette** from the title screen. Leave the room empty and choose **Watch race** to record seven bots with no HUD. For a direct start append `?roulette=watch` to the HTML URL. Press **M** if the browser is waiting for interaction before enabling audio. The heats repeat automatically with a new grid order and pickup timing. Keep the tab visible for recording.
 
 Choose **Race** to drive against six bots. The direct start for this is `?roulette=race`. Use `?roulette` to open the mode menu. The first course is an uphill sprint from 688 m to 1,950 m. The starting order rotates between heats. Crossing the line locks your time and place, releases the controls and hands the camera to the director. Your car coasts, then brakes where it is pointing. Even a stopped finisher can take a hit and cause a pileup. All cars stay in play through the results until the grid resets. The rest of the field gets up to 50 seconds to finish, followed by six seconds of results.
+
+### R15 surface and kit changes
+
+For a quick preview, leave the room blank and choose **Watch race**. Look for the edge of the new road moving past other cars. The front starts at the driver who triggered it, stays put during camera cuts and spreads across the verge and trees. Snow brings a burst of powder, then flakes and frost. In free drive try **Ctrl** for the road base and **Y** for its cover. Photo studio comparisons still show each selected surface fully settled.
+
+Drive close to the shoulder for the clearest view of loose stones casting small shadows. On mud, compare the tread in the exposed banks with the smooth, opaque water filling the low spots. On ice, look for differences between polished tracks and rough frost.
+
+A kit pickup strips the previous paint from nose to tail. The fragments follow the bent panels before scattering into embers. Recovery and a fresh starting grid skip the effect. The race still applies handling, grip and suspension together on the original simulation tick. The visual wave can reach a distant car after its grip changes. Lite keeps its simpler presentation. Use WebGPU to see the new effects.
+
+### R14 collision changes
+
+[Compare three tree impacts at 120 km/h](Research/Virek-Impacts-R14.png). A left or right hit now folds the struck rail first. A square hit still loads both. The bumper, bonnet and boot can stay attached at one side until a later strike pulls the remaining mounts free. A wheel can lose drive while it is still attached.
+
+If you lose one wheel, ease off the brakes and give yourself space to steer. A remaining tyre must carry load to provide grip. Try the green service strip on the right. See the [impact and recovery tests](RESULTS.md#impact-localisation) for the two three-wheel approaches.
 
 ### Race with friends
 
@@ -40,7 +54,7 @@ Look for the red race splitter and high wing, amber rally lamp pods and mud flap
 
 A diamond fills one slot. Deploy it deliberately. Everyone gets 1.5 seconds to react before the switch takes effect. A switch lasts eight seconds unless superseded. The room accepts a new switch five seconds after the previous one was armed. A hexagon installs a complete package immediately, including suspension and ride height. Momentum and damage carry through the swap. The weather controls from free drive are locked for the race.
 
-The two green service lanes are on the right at 1,048–1,116 m and 1,755–1,812 m. Roll through at 60 km/h or slower for at least three seconds of repair. Stay above 1 m/s. A partial pass retains completed work. The repair restores wheel function, winds back saved deformation states and clears the glass last. A fresh hit starts a new repair job. Recovery moves you at least 16 m back on the sprint, costs 1.2 seconds and clears your held switch. A tow can fit a rolling spare while keeping collision damage.
+The two green service lanes are on the right at 1,048–1,116 m and 1,755–1,812 m. Aim for 60 km/h or slower to give the crew time. Full repair needs three seconds in the strip. Keep moving forward above 1 m/s with at least one tyre on the road. A partial pass retains completed work. The repair restores wheel function, winds back saved deformation states and clears the glass last. A fresh hit starts a new repair job. Recovery moves you at least 16 m back on the sprint, costs 1.2 seconds and clears your held switch. A tow can fit a rolling spare while keeping collision damage.
 
 | Action | Keyboard | Standard gamepad |
 | --- | --- | --- |
@@ -210,7 +224,7 @@ Intact cars retain the original calibrated spring model. After a hit, seven band
 
 Append `?inspect&impact=tear` to the HTML address for a paused impact at Elk Park. The car starts at 165.6 km/h and the normal solver advances 58 ticks. Drag to orbit, scroll to zoom and switch between the outer body, chassis and cabin. **Original** switches to the undamaged car at the same pose. The comparison leaves the damage intact. Try `?inspect=chassis&impact=tear` for the exposed frame or `?inspect&impact=roll` for a roof strike.
 
-Light impacts leave local dents. Larger impacts bend the front and rear rails independently, twist the floor and strain the welds. Covers, doors, wings, bonnet and boot can move at their fasteners and separate. Damage at a wheel changes its toe, camber, drive and steering response. Losing a wheel removes its load, braking and traction. A setup change cannot restore a wheel. Recovery repairs the car and clears loose pieces.
+Light impacts leave local dents. Larger impacts load each of the four rail ends independently, twist the floor and strain the welds. Joints can open in tension or shear. Covers, doors, wings, bonnet and boot can move at their fasteners and separate. Damage at a wheel changes its toe, camber, drive and steering response. Losing a wheel removes its load, braking and traction. A setup change cannot restore a wheel. Recovery repairs the car and clears loose pieces.
 
 The car leaves the road coordinate system during a fall. World terrain supports the shell on either side of a switchback. Telemetry during a crash shows full speed, vertical velocity and spin. The driving speedometer continues to show speed across the ground.
 

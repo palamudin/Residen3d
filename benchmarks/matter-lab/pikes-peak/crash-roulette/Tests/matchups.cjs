@@ -10,9 +10,9 @@ const part=(a,b)=>{
 };
 const sim=html.slice(html.lastIndexOf('const ROUTE_NOTE ='),html.indexOf('// The demo only commands pedals'));
 const {Car,road,layer,r,equip,switchTo,clearRuts,imprint}=new Function('globalThis',sim+
-  ';const Car=globalThis.Car,car=new Car(),r={drivers:[]},renderer={dust:{clear(){}}};let gravel=false;function applyRoad(g){gravel=g;car.settle(g)};'+
+  ';const Car=globalThis.Car,car=new Car(),r={drivers:[],time:0,author:1},renderer={dust:{clear(){}}};let gravel=false;function applyRoad(g){gravel=g;car.settle(g)};'+
  part('const spec=[[0,0,4,2]','const timing=[762')+
- part(' function equip(d,k){',' function place(d,s,x){')+
+ part(' function equip(',' function place(')+
  ';return {Car,road,layer:coating,r,equip,switchTo,clearRuts,imprint}')({});
 const straight=Object.assign(s=>({...road(s),grade:0,bank:0,curvature:0}),{lengthMeters:road.lengthMeters,obstacles(){return []}});
 const dt=1/120;
@@ -80,13 +80,16 @@ for(let k=0;k<6;k++){
 // Swap at speed with a damaged car, then change the road independently.
 // Wheel displacement from physical damage must survive wider mud flares.
 switchTo(0);
-const c=spawn(0,688,true),d={c};r.drivers=[d];
+const c=spawn(0,688,true),d={c,id:r.author};r.drivers=[d];
 c.step(dt,{auto:true,steer:0,brake:0,throttle:.5},straight,r.base);
 c.damage=.25;c.wheels[1].set=-.012;c.wheels[0].pressure-=22;
 const pose=()=>[c.s,c.x,c.speed,...c.rigid.v,...c.rigid.L,c.damage,c.wheels[1].set,c.kit.kPa-c.wheels[0].pressure];
 const before=pose();
 for(const k of [3,4,5,1,2,0]){
+ const from=c.rrKit;
+ r.time+=.25;
  equip(d,k);
+ assert.deepEqual(c.vinyl,{at:r.time,from});
  assert.deepEqual(pose(),before);
  for(let i=0;i<6;i++){
   switchTo(i);

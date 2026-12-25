@@ -26,7 +26,7 @@ function pineRecipes(){}
 </script>`;
 fs.copyFileSync(path.join(__dirname,'../server.cjs'),path.join(tmp,'server.cjs'));
 fs.writeFileSync(path.join(tmp,'Pikes-Peak-Residen3d.html'),html);
-const direct='Pikes-Peak-Residen3d-R13.html';
+const direct='Pikes-Peak-Residen3d-R15.html';
 fs.writeFileSync(path.join(tmp,direct),html+'<!-- direct -->');
 const child=spawn(process.execPath,['server.cjs'],{cwd:tmp,env:{...process.env,PORT:'0',PUBLIC_ORIGIN:'https://demo.example',TLS_CERT:'',TLS_KEY:''}});
 child.stderr.pipe(process.stderr);
@@ -37,7 +37,7 @@ async function test(){
  const url=base.replace('http','ws')+'/race';
  const req=await fetch(base+'/?bench');assert.equal(await req.text(),html);
  assert.equal((await fetch(base+'/Pikes-Peak-Residen3d.html',{method:'HEAD'})).status,200);
- const panel=await fetch(base+'/'+direct+'?v=13',{headers:{'If-None-Match':req.headers.get('etag')}});
+ const panel=await fetch(base+'/'+direct+'?v=15',{headers:{'If-None-Match':req.headers.get('etag')}});
  assert.equal(await panel.text(),html+'<!-- direct -->');
  assert.notEqual(panel.headers.get('etag'),req.headers.get('etag'));
  assert.equal((await fetch(base+'/server.cjs')).status,404);

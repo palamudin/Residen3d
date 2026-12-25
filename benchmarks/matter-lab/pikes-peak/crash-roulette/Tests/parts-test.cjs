@@ -27,7 +27,14 @@ car.dent([-.74,-.16,1.91],1200,[1,0,0]);car.step(dt,{},road,false);
 assert.equal(car.partMask|car.hubMask,0);
 triage();
 car.dent([-.72,-.06,1.96],184000,[.58,.08,-.81]);car.step(dt,{},road,false);update();
-assert.equal(car.partMask,261);assert.equal(car.hubMask,1);
+// The left fender comes off first. The right fasteners still retain
+// the full-width panels until a second hit overloads those mounts.
+assert.equal(car.partMask,1<<8);assert.equal(car.hubMask,1);
+assert.equal(car.seams[10],1);assert(car.seams[11]<.6);
+assert.equal(car.seams[14],1);assert(car.seams[15]<.5);
+car.dent([.6,-.09,2.18],150000,[-.3,0,-.95]);car.step(dt,{},road,false);update();
+assert.equal(car.partMask&5,5);
+assert.equal(car.seams[11],1);assert.equal(car.seams[15],1);
 const a=corners[0][0],b=corners[0].find(j=>dist(vertex(j),vertex(a))>.6);
 assert(b!=null);const len=dist(vertex(a),vertex(b)),at=vertex(a);
 for(let k=0;k<35;k++){car.step(dt,{},road,false);update()}
@@ -45,8 +52,8 @@ car.course=car.yaw=-65*Math.PI/180;car.settle(false);
 for(let k=0;k<58;k++)car.step(dt,{},road,false);
 const pose=update();
 console.log('Elk Park',car.hitKind,'frame set',car.structure.maxFrame.toFixed(3),'m, parts mask',car.partMask,'wheel mask',car.hubMask);
-assert.equal(car.hubMask,3);assert.equal(car.partMask,513);
-for(const i of [0,9,10,11]){
+assert.equal(car.hubMask,3);assert.equal(car.partMask,1);
+for(const i of [0,10,11]){
  const q=loosePose(car,i);
  const s=dist(q.center,pose.center);
  assert(s>.5&&s<5);console.log('group',i,'distance from COM',s.toFixed(3),'m');
@@ -54,4 +61,4 @@ for(const i of [0,9,10,11]){
 }
 for(let n=0;n<360;n++)car.step(dt,{},road,false);
 for(const p of car.fragments.filter(Boolean))assert([...p.p,...p.v,...p.spin].every(Number.isFinite));
-console.log('PASS. Ten authored groups, scrape, corner strike, secondary hit, fixed released geometry, repair, real rail impact and four free bodies.');
+console.log('PASS. Ten authored groups, scrape, corner strike, secondary hit, fixed released geometry, repair, opposing fasteners, real rail impact and three free bodies.');

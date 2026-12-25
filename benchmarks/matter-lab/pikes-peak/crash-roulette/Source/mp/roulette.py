@@ -69,7 +69,7 @@ def apply(s):
         edit(key,'<button class="rrShortcut" id="'+new+'">Crash Roulette</button>'+key)
     key='<details><summary>Build &amp; course data</summary>'
     edit(key,'<button class="rrShortcut" id="rrStage">Crash Roulette</button>'+key)
-    edit('<div class="loadState"><div class="track">','<div class="loadState"><strong class="rrBuild">Crash Roulette &nbsp; / &nbsp; R13</strong><div class="track">')
+    edit('<div class="loadState"><div class="track">','<div class="loadState"><strong class="rrBuild">Crash Roulette &nbsp; / &nbsp; R15</strong><div class="track">')
     edit('async function makeRenderer(d,shader,assets,format,report,small=false){',
       use('-markers.js')+'\nasync function makeRenderer(d,shader,assets,format,report,small=false){\n let markers;')
     edit("  pass=begin(color.createView(),depth,'scene');\n  drawSet(pass);skyg.use(pass);pass.draw(3);",

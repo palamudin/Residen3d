@@ -43,7 +43,7 @@ function extract(start,end){
 }
 const source=extract('// PEAK WORLD BEGIN','// PEAK WORLD END')+'\n'+
   extract('function pineRecipes(){','// Build the needle field');
-const direct='Pikes-Peak-Residen3d-R13.html';
+const direct='Pikes-Peak-Residen3d-R15.html';
 function page(raw){
   return {raw,gzip:gzipSync(raw,{level:3}),tag:'W/"'+createHash('sha256').update(raw).digest('hex')+'"'}
 }

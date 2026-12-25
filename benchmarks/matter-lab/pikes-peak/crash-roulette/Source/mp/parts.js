@@ -19,7 +19,8 @@ function turnPiece(v,axis,r){
 const partVector=(m,v)=>Vadd(Vmul(m[0],v[0]),Vadd(Vmul(m[1],v[1]),Vmul(m[2],v[2])));
 function loadSeams(c,p,J,n){
  if(!n||J<1800)return;
- const loads=c.seams||(c.seams=new Float32Array(skins.length));
+ const loads=c.seams||(c.seams=new Float32Array(skins.length+8));
+ const bias=railBias(p[0],...n,c.hitKind);
  for(let i=0;i<skins.length;i++){
   const bit=1<<i;if(c.partMask&bit)continue;
   const [o,h,cost]=skins[i];
@@ -31,7 +32,17 @@ function loadSeams(c,p,J,n){
   const normal=Math.abs(n[i<2?2:i<4?1:0]);
   const work=J*reach*(.78+.22*normal)-1600;
   if(work<=0)continue;
-  loads[i]=Math.min(1,loads[i]+work/(1000*cost));
+  const q=work/(1000*cost);
+  if(i<4){
+   // Each full-width part has two mount banks. A single peeled corner
+   // travels with the cage until both banks let go. Later hits and the
+   // service-lane rewind use the same accumulated fastener loads.
+   const j=skins.length+2*i;
+   const cross=(i<2?.075:.036)*Math.abs(n[2]);
+   const l=loads[j]=Math.min(1,loads[j]+q*(1-(1-cross)*Math.max(0,bias)));
+   const r=loads[j+1]=Math.min(1,loads[j+1]+q*(1-(1-cross)*Math.max(0,-bias)));
+   loads[i]=Math.min(l,r)+.18*Math.abs(l-r)
+  }else loads[i]=Math.min(1,loads[i]+q*(1-Math.max(0,-Math.sign(o[0])*bias)));
   if(loads[i]>=1){
    c.partMask|=bit;
    (c.breakDir??=[])[i]=n.slice();

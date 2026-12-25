@@ -47,14 +47,18 @@ patch('   relax(d,buf,0,E,0,F,5);','''   if(this.beams){
     this.seams??=0;
     buf.set(d.subarray(0,3*F));this.warp(buf,3*F);
     // Test the unconstrained set before Jacobi relaxation. Only short
-    // inter-member ties under extension can peel. Rail shortening remains
+    // inter-member ties can peel in tension or fail in shear. Shortening remains
     // ductile, and intact links around the rupture carry later loads.
     for(let e=0;e<E;e++){
      const i=link[2*e],j=link[2*e+1],len=length[e];
      if(open[e]||id[i]===id[j]||len>.57||len<.022||i>=220||j>=220)continue;
      const a=3*i,b=3*j;
      const x=r[a]-r[b]+buf[a]-buf[b],y=r[a+1]-r[b+1]+buf[a+1]-buf[b+1],z=r[a+2]-r[b+2]+buf[a+2]-buf[b+2];
-     if(x*x+y*y+z*z>(len*1.19+.029)**2){open[e]=1;this.seams++}
+     // A compressed joint can still unzip sideways. Subtract its
+     // axial projection so pure compression cannot trigger shear.
+     const m2=x*x+y*y+z*z;
+     const axis=(x*(r[a]-r[b])+y*(r[a+1]-r[b+1])+z*(r[a+2]-r[b+2]))/len;
+     if(m2>(len*1.19+.029)**2||m2-axis*axis>(len*.42+.062)**2){open[e]=1;this.seams++}
     }
    }
    relax(d,buf,0,E,0,F,5,this.openWelds);''')

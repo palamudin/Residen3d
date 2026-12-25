@@ -5,7 +5,7 @@ import argparse, base64, gzip, hashlib, json, re, struct
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--full', action='store_true', help='Include the precomputed road textures and original body stream')
 parser.add_argument('--legacy', action='store_true', help='Build Surface Shift 17 instead of Crash Roulette')
-parser.add_argument('--check', action='store_true', help='Require byte-for-byte R13 release outputs')
+parser.add_argument('--check', action='store_true', help='Require byte-for-byte R15 release outputs')
 args = parser.parse_args()
 if args.check and (args.full or args.legacy):
     parser.error('--check applies only to the current release')
@@ -22,7 +22,7 @@ if not (args.legacy or args.full):
         subprocess.run([sys.executable, '-B', '-X', 'utf8', 'mp/assemble.py'], cwd=src_copy, check=True)
         pages = {}
         for name, target in [('Pikes-Peak-Residen3d.html', 'index.html'),
-                             ('Pikes-Peak-Residen3d-R13.html', 'Pikes-Peak-Residen3d-R13.html')]:
+                             ('Pikes-Peak-Residen3d-R15.html', 'Pikes-Peak-Residen3d-R15.html')]:
             page = (src_copy/'mp'/name).read_bytes().replace(b'\r\n', b'\n')
             digest = hashlib.sha256(page).hexdigest()
             print(target, len(page), 'bytes', digest)

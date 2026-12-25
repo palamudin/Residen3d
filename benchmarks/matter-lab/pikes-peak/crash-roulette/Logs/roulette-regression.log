@@ -7,7 +7,7 @@ Both clients reached the same named drive
 2 Studs · slush 2 false
 3 Winter 3 false
 4 Mud terrain 4 false
-Peer received mud, bytes 14865
+Peer received mud, bytes 14650
 5 Chains 5 false
 6 Studs · ice 6 false
 7 Semi-slick 0 false
@@ -33,10 +33,10 @@ Terrain worker passed on both sides of the start and upper road
 PASS. Separate post and reflector heights, connected shoulders and 403-column fine mesh.
 
 rocks-test 
-19670 m, impact tick 19, lateral 5.89 m, final speed with / without rock 5.54 / 35.98 m/s
+19670 m, impact tick 19, lateral 5.81 m, final speed with / without rock 5.87 / 35.72 m/s
 19749.78 m, impact tick 32, lateral -6.46 m, final speed with / without rock 2.35 / 21.94 m/s
-19654.808 m, impact tick 61, lateral -11.16 m, final speed with / without rock 1.90 / 13.52 m/s
-19456.032 m, impact tick 63, lateral 11.52 m, final speed with / without rock 0.73 / 12.81 m/s
+19654.808 m, impact tick 61, lateral -11.16 m, final speed with / without rock 2.20 / 13.52 m/s
+19456.032 m, impact tick 63, lateral 11.52 m, final speed with / without rock 0.77 / 12.81 m/s
 19302.86624 m, mapped contact rise 456.3 mm
 19504.17773 m, mapped contact rise 386.2 mm
 PASS. Summit shoulder, two off-road impacts, clean controls and stock, damaged and detached wheel contacts.
@@ -71,27 +71,27 @@ Pikes-Peak-Residen3d.html
 12 s torque-free L 13000,18000,4800 max |ΔT/T₀| 1.040e-12 max |ΔL|/|L₀| 0.000e+0 orthogonality 7.327e-15
 12 s torque-free L 26000,36000,9600 max |ΔT/T₀| 3.051e-13 max |ΔL|/|L₀| 0.000e+0 orthogonality 4.885e-15
 12 s torque-free L 45500,63000,16800 max |ΔT/T₀| 3.730e-13 max |ΔL|/|L₀| 0.000e+0 orthogonality 9.770e-15
-19622 m -85° 16 s, drop 345.9 m, longest flight 4.24 s, spin 12.66 turns, peak 20.06 rad/s, displacement 0.422 m/tick, excess 0.000 m at tick 9 angular excess 0.26°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
-19672 m 120° 16 s, drop 117.1 m, longest flight 2.45 s, spin 6.16 turns, peak 8.56 rad/s, displacement 0.388 m/tick, excess 0.079 m at tick 137 angular excess 0.74°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
-19970 m 120° 22 s, drop 47.3 m, longest flight 2.87 s, spin 1.55 turns, peak 6.95 rad/s, displacement 0.425 m/tick, excess 0.001 m at tick 20 angular excess 0.04°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
-19653 m 180° 16 s, drop 111.0 m, longest flight 5.12 s, spin 5.04 turns, peak 15.73 rad/s, displacement 0.480 m/tick, excess 0.105 m at tick 909 angular excess 0.19°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
-19564 m 0° 16 s, drop 188.4 m, longest flight 5.17 s, spin 14.91 turns, peak 16.00 rad/s, displacement 0.471 m/tick, excess 0.155 m at tick 88 angular excess 0.32°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
-19984 m 180° 22 s, drop 193.3 m, longest flight 4.99 s, spin 37.22 turns, peak 19.20 rad/s, displacement 0.458 m/tick, excess 0.014 m at tick 1167 angular excess 0.03°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19622 m -85° 16 s, drop 326.2 m, longest flight 4.23 s, spin 25.34 turns, peak 25.70 rad/s, displacement 0.421 m/tick, excess 0.000 m at tick 12 angular excess 0.08°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19672 m 120° 16 s, drop 163.4 m, longest flight 2.09 s, spin 10.40 turns, peak 9.29 rad/s, displacement 0.375 m/tick, excess 0.000 m at tick 1198 angular excess 0.02°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19970 m 120° 22 s, drop 47.4 m, longest flight 2.87 s, spin 1.49 turns, peak 6.81 rad/s, displacement 0.425 m/tick, excess 0.001 m at tick 20 angular excess 0.02°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19653 m 180° 16 s, drop 151.7 m, longest flight 4.80 s, spin 5.19 turns, peak 29.98 rad/s, displacement 0.508 m/tick, excess 0.009 m at tick 61 angular excess 0.19°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19564 m 0° 16 s, drop 350.7 m, longest flight 5.61 s, spin 25.70 turns, peak 32.46 rad/s, displacement 0.503 m/tick, excess 0.121 m at tick 85 angular excess 0.22°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
+19984 m 180° 22 s, drop 137.6 m, longest flight 5.67 s, spin 20.83 turns, peak 18.43 rad/s, displacement 0.458 m/tick, excess 0.097 m at tick 2135 angular excess 0.03°, ΔE/E₀ max 0.000 ground intrusion 0.00 m
 18842 m shoulder, lateral extent 18.85 m, tangent travel 0.42 m, max excess 0.0016 m, transition rotation 0.59°
 18840 m shoulder, lateral extent 18.26 m, tangent travel 0.36 m, max excess 0.0018 m, transition rotation 0.59°
-19395 m shoulder, lateral extent 17.65 m, tangent travel 0.33 m, max excess 0.0031 m, transition rotation 0.64°
-19895 m shoulder, lateral extent 42.70 m, tangent travel 87.32 m, max excess 0.0008 m, transition rotation 0.11°
+19395 m shoulder, lateral extent 17.66 m, tangent travel 0.33 m, max excess 0.0031 m, transition rotation 0.64°
+19895 m shoulder, lateral extent 42.71 m, tangent travel 87.32 m, max excess 0.0008 m, transition rotation 0.11°
 PASS. Torque-free spin, summit falls, road crossing and re-entry.
 
 folds-test 
-scratch frame 0.004 cabin 0.004 rails [ -0, -0, 0 ] [ -0, 0, -0 ] [ 0, 0, 0 ] torn 0
-nose frame 0.879 cabin 0.279 rails [ 0.012, 0.314, -0.782 ] [ -0.012, 0.314, -0.782 ] [ 0, 0, 0 ] torn 0
-L frame 0.994 cabin 0.349 rails [ 0.518, 0.161, -0.463 ] [ 0.78, 0.18, -0.589 ] [ 0, 0, 0 ] torn 0
-R frame 0.994 cabin 0.349 rails [ -0.78, 0.18, -0.589 ] [ -0.518, 0.161, -0.463 ] [ 0, 0, 0 ] torn 0
-side frame 0.429 cabin 0.429 rails [ 0.336, 0.029, -0.173 ] [ 0.34, -0.029, 0.081 ] [ 0.376, 0.028, 0.175 ] torn 5
-roof frame 0.810 cabin 0.759 rails [ 0.003, -0.076, 0.002 ] [ 0.003, -0.042, 0.003 ] [ 0.001, -0.61, 0.131 ] torn 1
-floor frame 0.904 cabin 0.640 rails [ 0, 0, 0 ] [ 0, 0, 0 ] [ -0.078, 0.823, 0.26 ] torn 1
-HT15 front underbody vertices moving over 90 mm 7472 max m 0.967
+scratch frame 0.003 cabin 0.003 rails [ -0, -0, 0 ] [ -0, 0, -0 ] [ 0, 0, 0 ] torn 0
+nose frame 0.879 cabin 0.279 rails [ 0.012, 0.314, -0.782 ] [ -0.012, 0.314, -0.782 ] [ 0, 0, 0 ] torn 2
+L frame 0.842 cabin 0.133 rails [ 0.026, 0.004, -0.022 ] [ 0.644, 0.105, -0.532 ] [ 0, 0, 0 ] torn 5
+R frame 0.842 cabin 0.133 rails [ -0.644, 0.105, -0.532 ] [ -0.026, 0.004, -0.022 ] [ 0, 0, 0 ] torn 5
+side frame 0.402 cabin 0.402 rails [ 0.049, 0.006, -0.019 ] [ 0.002, -0, 0.001 ] [ 0.055, 0.006, 0.019 ] torn 1
+roof frame 0.848 cabin 0.761 rails [ 0.003, -0.076, 0.002 ] [ 0.003, -0.042, 0.003 ] [ 0.001, -0.61, 0.131 ] torn 8
+floor frame 0.904 cabin 0.640 rails [ 0, 0, 0 ] [ 0, 0, 0 ] [ -0.078, 0.823, 0.26 ] torn 6
+HT15 front underbody vertices moving over 90 mm 4449 max m 0.819
 PASS. Direction, mirrored rail loads, small dent, rollover, permanent weld failure, floor loading, repeated strikes, actual underbody and pristine mesh restoration.
 
 hubs-test 
@@ -118,14 +118,14 @@ Chained FR, +210 mm tower. N, state, gap m, contact, bands, loaded wheels, speed
 32 kJ side impact, down 0.8 m/s [
   '0.00',
   'air',
-  '0.0209',
+  '0.0212',
   '0.000',
   [ '0.00', '0.00', '0.00' ],
   3,
   '0.00363'
 ]
 18 kJ hit reduces usable tread [
-  '4676.78',
+  '4676.46',
   'edge',
   '0.0000',
   '0.520',
@@ -138,11 +138,11 @@ Rotating dent over 360 degrees 298 loaded 62 unloaded. Peak gap mm 45.11
 Inspection after one 120 Hz tick [
   '0.00',
   'air',
-  '0.0579',
+  '0.0582',
   '0.000',
   [ '0.00', '0.00', '0.00' ],
   3,
-  '-0.00063'
+  '-0.00064'
 ]
 PASS. Bent contact, all surfaces and corners, shaft isolation, edge, rotation, sidewall, rim, re-contact, snow, separation and reset.
 
@@ -194,12 +194,11 @@ site anchor_m station_m offset_m altDelta_m reach_m survey% model% change_ft2
 RX only. Median XY offset (m) 13.6 median absolute grade difference (percentage points) 0.45
 
 parts-test 
-Elk Park rail frame set 0.837 m, parts mask 513 wheel mask 3
-group 0 distance from COM 0.810 m
-group 9 distance from COM 2.142 m
+Elk Park rail frame set 0.508 m, parts mask 1 wheel mask 3
+group 0 distance from COM 0.566 m
 group 10 distance from COM 3.110 m
-group 11 distance from COM 2.476 m
-PASS. Ten authored groups, scrape, corner strike, secondary hit, fixed released geometry, repair, real rail impact and four free bodies.
+group 11 distance from COM 2.424 m
+PASS. Ten authored groups, scrape, corner strike, secondary hit, fixed released geometry, repair, opposing fasteners, real rail impact and three free bodies.
 
 manual-test 
 PASS 1400 fitments, stable caches, reset, independent changes, pressure retention and return to automatic.
@@ -254,7 +253,7 @@ Smallest normalized spectral distance 0.0471 I6 / I6 turbo
 44100 Hz, peak raw bus so far 0.8052 largest exhaust step at a block seam 0.0899
 48000 Hz, peak raw bus so far 0.8052 largest exhaust step at a block seam 0.0842
 All three turbo models follow the supplied boost state within 0.4 percentage points after 13.3 ms.
-Render only, ms per second of signal. CPU 8.13 elapsed 7.92
+Render only, ms per second of signal. CPU 8.30 elapsed 8.17
 PASS. Seven distinct profiles, firing orders, live changes, rev sweep, lift, shifts and limiter inputs.
 
 motor-host 
@@ -349,18 +348,18 @@ Three-way mesh, wrong-room isolation, signal corruption and duplication OK
 Leave, uninterrupted data channel through discovery loss, broker reconnect and late rejoin OK
 
 room-test 
-ready ms 3613.2028960000002
+ready ms 3624.808576
 lead 697.5500063827493 second 691.9281337339006 spares 2 predicted 0 data 113106
-8 cars, 420 ticks 343.8141889999997 ms, packets 475 tiles 708
+8 cars, 420 ticks 439.772696 ms, packets 475 tiles 708
 room simulation OK
 
 contacts-test 
 Head on 57.971 m/s closing, one event, both front structures crushed
 Rear contact, direction 1 lead velocity 16.67 m/s
-Rear contact, direction -1 lead velocity -16.665 m/s
+Rear contact, direction -1 lead velocity -16.666 m/s
 Reversing and glancing contacts passed, sideswipe damage 0.021
-Two clearances, off-centre yaw 9.35 rad/s, airborne side impact roll 3.141 rad
-Three-car pile-up identical in reverse array order, final car 7.254 m/s
+Two clearances, off-centre yaw 9.352 rad/s, airborne side impact roll 3.141 rad
+Three-car pile-up identical in reverse array order, final car 7.253 m/s
 Opposite directions on the actual route 49.933 m/s closing
 Stationary overlap separates without damage. Eight-car queue transmitted contact to both leaders.
 160 seeded heading checks passed, 122 impact events, linear momentum conserved and no energy gains.
@@ -369,8 +368,8 @@ impact
 late driver 1 max absolute deformation error, m 0
 late driver 2 max absolute deformation error, m 0
 1 impacts, first closing speed 40.68154958546133 m/s. States [
-  [ 1, 0.40605276823043823, -1.05911123752594 ],
-  [ 2, 0.40722498297691345, -0.8042078614234924 ]
+  [ 1, 0.40605244040489197, -1.060631513595581 ],
+  [ 2, 0.40722501277923584, -0.8057202696800232 ]
 ]
 PASS. Shared damage packets and late-join structure replay.
 

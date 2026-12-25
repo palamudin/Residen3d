@@ -1,20 +1,20 @@
-# Pikes Peak · Crash Roulette R13
+# Pikes Peak · Crash Roulette R15
 
-**[Race or watch](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R13.html)** · **[Full game menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** · [Driving and multiplayer guide](crash-roulette/) · [Test results](crash-roulette/RESULTS.md)
+**[Race or watch](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R15.html)** · **[Full game menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** · [Driving and multiplayer guide](crash-roulette/) · [Test results](crash-roulette/RESULTS.md)
 
 Download either standalone HTML and open it in a WebGPU browser. Choose **Watch race** with the room blank for seven bots and an automatic broadcast. Choose **Race** to take the wheel. For a shared race, host the same file over HTTPS and enter the same room name on each device. The [network guide](crash-roulette/peerlink.md) covers peer discovery and connectivity.
 
-A diamond gives you a surface change to use against the whole field. A hexagon changes your own Virek on the spot. Try picking up the crawler and saving a mud switch for the climb. The **Kit matchups** panel shows all 36 combinations. After the finish, the director takes over. Your time is safe, but the cars behind can still hit you.
+On WebGPU, a diamond sends a visible wave out from the driver who deploys it. Watch the road, grass and tree cover change as it passes. A hexagon peels away the old livery and reveals the next kit. Grip and equipment still change on the race clock. Try picking up the crawler and saving a mud switch for the climb. The **Kit matchups** panel shows all 36 combinations. After the finish, the director takes over. Your time is safe, but the cars behind can still hit you.
 
 [![All six Virek kits rendered from the game in three views each](crash-roulette/Research/Virek-R13.png)](crash-roulette/Research/Virek-R13.png)
 
 Use **Quick Drive** for a solo run. **Ctrl** changes the road between tarmac and gravel. **Y** cycles the covering. Press **O** for the photo studio.
 
-### Run or rebuild R13
+### Run or rebuild R15
 
 On Windows, **Start-Pikes-Peak.cmd** serves the checked-in game on loopback. You can also open **index.html** directly. The single file contains the game assets and audio.
 
-To rebuild both editions here, run `python build.py` with Python 3.12 and Node 24. The outputs are `dist/index.html` and `dist/Pikes-Peak-Residen3d-R13.html`. The build prints their hashes and checks the size limit. Use `python build.py --check` to verify the results against the published files. Pass `--dist` to the Windows launcher to serve a local build.
+To rebuild both editions here, run `python build.py` with Python 3.12 and Node 24. The outputs are `dist/index.html` and `dist/Pikes-Peak-Residen3d-R15.html`. The build prints their hashes and checks the size limit. Use `python build.py --check` to verify the results against the published files. Pass `--dist` to the Windows launcher to serve a local build.
 
 From [crash-roulette/](crash-roulette/), run `node Tests/roulette.cjs` for the race suite and `node Tests/run.cjs --studio` for the driving and photo studio checks. See [studio rendering](crash-roulette/Tests/KitPreview/) for the six-kit comparison.
 

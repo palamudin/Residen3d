@@ -5,9 +5,9 @@ child.stderr.pipe(process.stderr);
 (async()=>{
  try{
   const base=String((await once(child.stdout,'data'))[0]).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
-  const files=['Pikes-Peak-Residen3d.html','Pikes-Peak-Residen3d-R13.html'];
+  const files=['Pikes-Peak-Residen3d.html','Pikes-Peak-Residen3d-R15.html'];
   let etag='';
-  for(const [route,name] of [['/',files[0]],['/'+files[1]+'?v=13',files[1]],['/'+files[0]+'?roulette=watch',files[0]]]){
+  for(const [route,name] of [['/',files[0]],['/'+files[1]+'?v=15',files[1]],['/'+files[0]+'?roulette=watch',files[0]]]){
    const a=await fetch(base+route,{headers:{'If-None-Match':etag}});
    assert.equal(a.status,200);
    etag=a.headers.get('etag');

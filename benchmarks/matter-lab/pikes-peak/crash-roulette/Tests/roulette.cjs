@@ -9,7 +9,7 @@ function run(test,args=[],env={}){
  if(cmd.error)throw cmd.error;if(cmd.status!==0)process.exit(cmd.status||1)
 }
 console.log('Crash Roulette',hash);
-run('matchups');run('aero');run('rollout');run('roulette-cues');
+run('fronts');run('matchups');run('aero');run('local-impact');run('rollout');run('roulette-cues');
 run('roulette-sectors');run('roulette-bots');run('roulette-director');run('../Source/mp/cove-repair-test');
 run('terminals');run('impacts');run('roulette-link');run('roulette-link',[],{LOCAL_RACE:'1'});
 run('roulette-renderer');run('roulette-renderer',['lite']);run('roulette-heat');run('roulette-room');

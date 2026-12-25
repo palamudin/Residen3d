@@ -1,4 +1,4 @@
-Crash Roulette 873773eb041a6e5e20bb16ac65efd2bda13ec9ebcc217b1464f55bae3ead7d3b
+Crash Roulette fff2a6b3c94e8464032bd4e6be47db37d9fb019742162265012b3976fe41c5b0
 
 matchups
 Columns by Virek package Dry | Gravel | Rain | Mud | Snow | Ice
@@ -34,9 +34,23 @@ WebGPU ranges with stock last. Triangles 14702, 18006, 15090, 13742, 15366, 1559
 Lite ranges with stock last. Triangles 12810, 16114, 13198, 13742, 13474, 13698, 11245
 PASS. Stock range counts, all kits, attached trim, lights, fronts, flaps, recovery hoops, damage, swaps, reset, peers and shadow commands.
 
+local-impact
+120 km/h initial speeds. Test / work kJ / rail L R mm / peak wing L R mm / lost wheel bits
+centre         706 989 1005 1046 1078 3
+left           384 950 46 1040 36 1
+right          385 44 945 35 1036 2
+brush          134 519 18 585 14 1
+angle          57 48 2 197 3 0
+clear          0 0 0 0 0 0
+full car       715 942 941 1041 1042 3
+offset car     402 911 67 994 57 1
+Rolling service, brake limit 1 front left lost, 55.5 m to pit entry at 1067.6 m, 17.0 km/h. Four loaded tyres and intact cage at 1091.8 m.
+Rolling service, brake limit 0.8 front left lost, 35.9 m to pit entry at 1048.1 m, 51.4 km/h. Four loaded tyres and intact cage at 1078.5 m.
+PASS. Partial overlap, mirror, glancing contact, full width, clearance and three-wheel recovery.
+
 rollout
 Finish locked at 20.0037 with speed 16.01 m/s. After 8 s 1971.70 m, -0.000 m/s.
-Late contact 8.16 s after first finish, damage energy 73374 73374 J. First car moving again 11.13 m/s.
+Late contact 8.16 s after first finish, damage energy 73374 73374 J. First car moving again 11.09 m/s.
 PASS. Controls cut, preserved momentum, camera follows through finish, no reverse, solid until reset and times locked.
 
 roulette-cues
@@ -141,7 +155,7 @@ roulette-director
 
 ../Source/mp/cove-repair-test
 Reverse repair passed, two corner impacts, rewind through first hit, seal, interruption, fresh hit, reset, driver swap
-Rolling pit test 1090.3875425077686 m 12.471995839896966 m/s
+Rolling pit test 1090.3369703590386 m 12.421223855543712 m/s
 
 terminals
 Worker geometry and motion anchors matched at all 126 heads
@@ -159,10 +173,10 @@ Worker geometry and motion anchors matched at all 126 heads
   station: 358,
   speed: 18,
   offset: 0,
-  frames: 95,
+  frames: 111,
   stroke: 3.41,
-  chassis: 50511,
-  damage: 0.397,
+  chassis: 50488,
+  damage: 0.396,
   exit: 0
 }
 {
@@ -170,28 +184,28 @@ Worker geometry and motion anchors matched at all 126 heads
   speed: 27.77777777777778,
   offset: 0,
   frames: 103,
-  stroke: 9.43,
-  chassis: 77429,
-  damage: 0.601,
+  stroke: 9.44,
+  chassis: 77329,
+  damage: 0.6,
   exit: 0
 }
 {
   station: 358,
   speed: 35,
   offset: 0,
-  frames: 102,
-  stroke: 14.88,
-  chassis: 105480,
-  damage: 0.873,
-  exit: 0.03
+  frames: 100,
+  stroke: 14.89,
+  chassis: 105274,
+  damage: 0.872,
+  exit: 0.02
 }
 {
   station: 1684,
   speed: 27.77777777777778,
   offset: 0,
-  frames: 107,
-  stroke: 9.37,
-  chassis: 77993,
+  frames: 109,
+  stroke: 9.38,
+  chassis: 77894,
   damage: 0.607,
   exit: 0
 }
@@ -201,9 +215,9 @@ Worker geometry and motion anchors matched at all 126 heads
   offset: 0.8,
   frames: 0,
   stroke: 0,
-  chassis: 14275,
-  damage: 0.155,
-  exit: 25.09
+  chassis: 14339,
+  damage: 0.156,
+  exit: 25.1
 }
 {
   station: 358,
@@ -219,14 +233,14 @@ PASS. Short and long strokes, bidirectional, glancing, clearance, monotone repla
 PASS. Roulette viewer, late joiner and next heat.
 
 impacts
-Free drive face to face 0 ticks delay [ 1, 1 ] damage [ 0.397, 0.397 ]
-Free drive rear impact 0 ticks delay [ 1, 1 ] damage [ 0.365, 0.364 ]
-Free drive face to face 4 ticks delay [ 1, 1 ] damage [ 0.399, 0.399 ]
-Free drive rear impact 4 ticks delay [ 1, 1 ] damage [ 0.365, 0.363 ]
-Free drive face to face 9 ticks delay [ 1, 1 ] damage [ 0.399, 0.399 ]
-Free drive rear impact 9 ticks delay [ 1, 1 ] damage [ 0.364, 0.36 ]
+Free drive face to face 0 ticks delay [ 1, 1 ] damage [ 0.402, 0.392 ]
+Free drive rear impact 0 ticks delay [ 1, 1 ] damage [ 0.36, 0.363 ]
+Free drive face to face 4 ticks delay [ 1, 1 ] damage [ 0.399, 0.393 ]
+Free drive rear impact 4 ticks delay [ 1, 1 ] damage [ 0.36, 0.363 ]
+Free drive face to face 9 ticks delay [ 1, 1 ] damage [ 0.399, 0.392 ]
+Free drive rear impact 9 ticks delay [ 1, 1 ] damage [ 0.36, 0.36 ]
 Free drive near miss 0 ticks delay [ 0, 0 ] damage [ 0, 0 ]
-1.1333333333333333 0.36 0.36 1 1 734.8223483741053 739.5371828591216
+1.1333333333333333 0.36 0.36 1 1 734.8223483643069 739.5371828446073
 1.125 0.36000001430511475 0.36000001430511475 1 1 734.7240600585938 739.4231567382812
 1.125 0.36000001430511475 0.36000001430511475 1 1 734.7240600585938 739.4231567382812
 Crash Roulette host, driver and spectator all received crushed cars and impact identities
@@ -234,7 +248,7 @@ Roulette player and finishing bot both crushed. Locked finish time preserved. 99
 Spectator overlap cleared without applying a duplicate impulse or damage
 
 roulette-link
-{ packets: 960, largest: 16371 }
+{ packets: 960, largest: 16373 }
 
 roulette-link LOCAL_RACE
 [ 'Host · 3 online', 'Driver 2 · 3 online', 'Watching · 3 online' ]
@@ -269,35 +283,34 @@ Record 2 2 22.229 39.48
 Take 40.09 2 Lead car Fastest S2 34
 Take 43.30 6 Duel Battle 43
 Take 45.96 5 Overhead Surface shift 43
-Take 48.67 3 Roadside pan Overtake 47
-Take 51.48 7 Helicopter Overtake 46
-Take 54.84 7 Helicopter Overtake 46
-Take 57.60 2 Overhead Surface shift 43
-Record 2 3 18.865 58.34
-Take 59.25 2 Lead car Finish 34
-Take 61.51 1 Roadside pan Corner 47
-Take 63.42 1 Lead car Finish 34
-Take 65.67 4 Duel Battle 43
-Take 67.33 3 Lead car Finish 34
-Take 68.98 4 Helicopter Finish 46
-Take 70.64 5 Lead car Finish 34
-Take 72.30 3 Impact Contact 45
-Take 73.95 6 Impact Contact 45
-Shortest take 1.6499999999999986 seconds. Timed sectors [
+Take 48.62 3 Roadside pan Overtake 47
+Take 51.42 7 Helicopter Overtake 46
+Take 56.14 7 Duel Battle 43
+Take 58.80 7 Service Repair 41
+Record 2 3 19.809 59.29
+Take 60.46 2 Lead car Finish 34
+Take 62.72 3 Roadside wide Battle 43
+Take 64.37 1 Lead car Finish 34
+Take 66.03 2 Impact Contact 45
+Take 67.68 3 Lead car Finish 34
+Take 69.33 7 Helicopter Finish 46
+Take 70.99 5 Lead car Finish 34
+Take 72.65 4 Impact Contact 45
+Shortest take 1.6499999999999915 seconds. Timed sectors [
   3, 3, 3, 3,
   3, 3, 3
 ]
-heat 74.75 sec 7 finishers 10 loadouts 10 switches 10 hits 43 pit samples 7 repair samples surfaces 0 4 3 2 5 1 shots Helicopter Roadside pan Drone chase Roadside wide Duel Lead car Overhead Impact max marker tris 564
+heat 73.25 sec 7 finishers 10 loadouts 8 switches 16 hits 42 pit samples 8 repair samples surfaces 0 4 3 2 5 1 shots Helicopter Roadside pan Drone chase Roadside wide Duel Lead car Overhead Impact Service max marker tris 564
 ┌─────────┬───────────────┬──────┬──────────┬─────────┬────────┐
 │ (index) │ driver        │ rank │ end      │ time    │ damage │
 ├─────────┼───────────────┼──────┼──────────┼─────────┼────────┤
-│ 0       │ 'Vesna Radic' │ 2    │ '1987.3' │ '63.41' │ '0.08' │
-│ 1       │ 'Theo Costa'  │ 1    │ '1983.8' │ '58.34' │ '0.23' │
-│ 2       │ 'Aya Bell'    │ 3    │ '1979.7' │ '66.97' │ '0.09' │
-│ 3       │ 'Rafe Kovac'  │ 4    │ '1972.5' │ '67.36' │ '0.05' │
-│ 4       │ 'Liv Strand'  │ 5    │ '1968.7' │ '69.27' │ '0.06' │
-│ 5       │ 'Bo Finch'    │ 6    │ '1953.6' │ '74.48' │ '0.04' │
-│ 6       │ 'Nina Volk'   │ 7    │ '1950.5' │ '74.71' │ '0.07' │
+│ 0       │ 'Vesna Radic' │ 2    │ '1985.6' │ '63.50' │ '0.09' │
+│ 1       │ 'Theo Costa'  │ 1    │ '1978.2' │ '59.29' │ '0.19' │
+│ 2       │ 'Aya Bell'    │ 4    │ '1977.7' │ '67.55' │ '0.26' │
+│ 3       │ 'Rafe Kovac'  │ 3    │ '1984.7' │ '67.19' │ '0.22' │
+│ 4       │ 'Liv Strand'  │ 6    │ '1980.5' │ '69.82' │ '0.11' │
+│ 5       │ 'Bo Finch'    │ 7    │ '1951.2' │ '73.17' │ '0.04' │
+│ 6       │ 'Nina Volk'   │ 5    │ '1977.9' │ '68.23' │ '0.09' │
 └─────────┴───────────────┴──────┴──────────┴─────────┴────────┘
 KeyB Tarmac
 KeyY Deep snow · Tarmac
@@ -309,6 +322,6 @@ boot Setting the starting grid 1 6 1832
 boot Setting the starting grid 1 6 1832
 Joined Host · 2 online Driver 2 · 2 online
 Remote pickup, warning and transition 2 false 1
-Second heat -116 -108
+Second heat 13 21
 PASS. BroadcastChannel room, remote throttle and card, heat rollover, host migration, watch and both exits.
 All Crash Roulette checks passed

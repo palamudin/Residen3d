@@ -1,0 +1,9 @@
+120 km/h initial speeds. Test / work kJ / rail L R mm / peak wing L R mm / lost wheel bits
+centre         706 1073 1090 1194 1224 3
+left           384 1117 1215 1223 1316 1
+right          385 1207 1108 1303 1215 2
+brush          134 639 433 715 447 1
+angle          58 129 98 227 101 0
+clear          0 0 0 0 0 0
+full car       715 942 941 1041 1042 3
+offset car     402 1043 1115 1137 1199 1

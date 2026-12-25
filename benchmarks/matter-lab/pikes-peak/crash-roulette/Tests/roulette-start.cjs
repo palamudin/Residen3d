@@ -3,15 +3,15 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
 const home=path.resolve(__dirname,'../Pikes-Peak-Residen3d.html');
-const direct=process.env.RR_DIRECT||path.resolve(__dirname,'../Pikes-Peak-Residen3d-R13.html');
+const direct=process.env.RR_DIRECT||path.resolve(__dirname,'../Pikes-Peak-Residen3d-R15.html');
 if(!process.env.RR_CASE){
  const raw=fs.readFileSync(home,'utf8');
  if(fs.readFileSync(direct,'utf8')!==raw.replace("const rrLanding='home';","const rrLanding='roulette';"))throw Error('Direct edition differs from standard mode beyond the initial destination');
  for(const [file,url,expected] of [
-  [direct,'','chooser'],[direct,'?v=13&lite','chooser'],[direct,'?menu','home'],
-  [home,'?v=13&src=bookmark','home'],[home,'?lite','home'],[home,'?menu&local','legacy'],
+  [direct,'','chooser'],[direct,'?v=15&lite','chooser'],[direct,'?menu','home'],
+  [home,'?v=15&src=bookmark','home'],[home,'?lite','home'],[home,'?menu&local','legacy'],
   [home,'?roulette','chooser'],[home,'?demo&roulette=watch','watch'],
-  [home,'?v=13#roulette=race','race'],[home,'?demo#roulette=watch','watch'],
+  [home,'?v=15#roulette=race','race'],[home,'?demo#roulette=watch','watch'],
   [home,'?roulette=watch&room=Test','invite'],[home,'?demo','stage']
  ]){
   const res=spawnSync(process.execPath,[__filename,file,url.split('#')[0]],{stdio:'inherit',env:{...process.env,RR_CASE:expected,RR_URL:url}});

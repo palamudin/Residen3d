@@ -9,11 +9,12 @@ from PIL import Image
 import wgpu
 import gallery
 
-def shader(html):
+def shader(html,impact=False):
     code=json.JSONDecoder().raw_decode(html.split('const shader=',1)[1])[0].replace('// LOOKUP',html.split('const roadLookupWGSL=`',1)[1].split('`;',1)[0])
     code=code.replace('reliefAt(track).w-C.roadY[w-1]','0.').replace('p.y-=tread(a.x,a.y)*edgeWeight(a.x);','p.y-=0.;')
     # No dynamic dome, terrain, damage map or tree textures in this fixture.
-    code=re.sub(r'textureSampleLevel\((?:canopy|fissures|incidentLight),[a-zA-Z]+,[^;]*?,0\.\)', 'vec4f(0.)',code)
+    exclude="canopy|incidentLight" if impact else "canopy|fissures|incidentLight"
+    code=re.sub(r'textureSampleLevel\((?:'+exclude+r'),[a-zA-Z]+,[^;]*?,0\.\)', 'vec4f(0.)',code)
     code=code.replace('let skyLight=skyCol(r)*','let skyLight=softbox(r)*')
     origin=code.index('fn sunVisibility(')
     start=code.index('let dp=p-C.body.xyz;',origin)
@@ -23,7 +24,7 @@ def shader(html):
  var sky=1.;let direct=1.;
  '''+code[start:]
     ink='v.a' if re.search(r'fn carPaint\([^)]*?(ink|srgb):vec4f',code) else 'v.a.xyz'
-    return code+"""
+    code+="""
 @fragment fn masthead(v:SkyV)->@location(0) vec4f{
  let ink=textureLoad(canopy,vec2i(v.clip.xy),0);
  let base=mix(vec3f(.028,.064,.099),vec3f(.084,.141,.191),sat(v.uv.x*.85+v.uv.y*.27));
@@ -79,16 +80,28 @@ fn softbox(ray:vec3f)->vec3f{
  return vec4f(c,1.);
 }
 """.replace("KIT_INK",ink)
+    if impact:
+        # No contact shadows under missing wheels.
+        code=code.replace('let tyre=length(abs(p.xz)-vec2f(.791+C.fill.w,1.365));',"""
+ var tyre=9.;
+ for(var k=0;k<4;k++){
+  if(C.corners[k].p.w<.5){
+   let hub=vec2f(select(-.791,.791,k%2==1)+C.wheels[k].w,select(1.365,-1.365,k>=2));
+   tyre=min(tyre,length(p.xz-hub-C.hubs[k].xz));
+  }
+ }
+ """)
+    return code
 
 def norm(x):return x/np.linalg.norm(x)
 def packet(settings,view,width,height):
     x,y,z=view[:3]
-    eye=np.array([x,y,z],dtype=np.float32);aim=norm(np.array([0.,.783 if len(view)>3 else .753,.01])-eye)
+    eye=np.array([x,y,z],dtype=np.float32);aim=norm(np.array(view[4] if len(view)>4 else [0.,.783 if len(view)>3 else .753,.01])-eye)
     right=norm(np.cross([0.,1.,0.],aim));up=np.cross(aim,right)
     aspect=width/height;angle=view[3] if len(view)>3 else .176
     mat=np.zeros((4,4));mat[0,:3]=right/(angle*aspect);mat[1,:3]=up/angle;mat[3,:3]=aim
-    if len(view)>3:mat[0,:3]+=.106*np.sign(z)*aim if abs(z)>1. else 0.
-    u=np.zeros(408,np.float32);u[:16]=mat.T.ravel()
+    if len(view)==4:mat[0,:3]+=.106*np.sign(z)*aim if abs(z)>1. else 0.
+    u=np.zeros(428,np.float32);u[:16]=mat.T.ravel()
     u[32:35]=eye;u[36:39]=aim;u[39]=angle;u[40:43]=right;u[43]=aspect;u[44:47]=up
     u[48:51]=norm(np.array([np.sign(x or 1)*.72,.98,np.sign(z or 1)*.56]));u[56:59]=[.96,.927,.914]
     sun=u[48:51];uSun=norm(np.cross([0.,1.,0.],-sun));vSun=np.cross(-sun,uSun)
@@ -105,16 +118,19 @@ def packet(settings,view,width,height):
     return u
 
 class Renderer:
-    def __init__(self,html,folder,width,height,samples):
-        self.samples=samples
+    def __init__(self,html,folder,width,height,samples,impact=False):
+        self.samples=samples;self.impact=impact
         adapter=wgpu.gpu.request_adapter_sync()
         print(adapter.info['device'])
         d=self.d=adapter.request_device_sync()
         self.width,self.height=width,height
-        self.module=d.create_shader_module(code=shader(html))
+        self.module=d.create_shader_module(code=shader(html,impact))
         U=wgpu.BufferUsage;T=wgpu.TextureUsage
         self.font=gallery.lettering(d,html)
-        self.vertices=d.create_buffer_with_data(data=(folder/'vertices').read_bytes(),usage=U.VERTEX)
+        if impact:
+            self.cracks=d.create_texture(size=(2048,2048,1),format='r8unorm',usage=T.COPY_DST|T.TEXTURE_BINDING)
+            self.clamp=d.create_sampler(mag_filter='linear',min_filter='linear')
+        self.vertices=d.create_buffer_with_data(data=(folder/'vertices').read_bytes(),usage=U.VERTEX|U.STORAGE)
         self.data=json.loads((folder/'geometry.json').read_text())
         common=(folder/'indices').read_bytes()
         self.main=d.create_buffer_with_data(data=common,usage=U.INDEX)
@@ -122,7 +138,7 @@ class Renderer:
         for k in range(7):
             chunk=(folder/f'extra{k}').read_bytes()
             self.extra.append(d.create_buffer_with_data(data=chunk,usage=U.INDEX) if chunk else None)
-        self.ub=d.create_buffer(size=408*4,usage=U.UNIFORM|U.COPY_DST)
+        self.ub=d.create_buffer(size=428*4,usage=U.UNIFORM|U.COPY_DST)
         size=(width,height,1)
         self.color=d.create_texture(size=size,format='rgba8unorm',usage=T.RENDER_ATTACHMENT|T.COPY_SRC)
         self.ms=d.create_texture(size=size,sample_count=samples,format='rgba8unorm',usage=T.RENDER_ATTACHMENT) if samples>1 else None
@@ -136,12 +152,14 @@ class Renderer:
     def pipe(self,v,f,b):
         m=self.module
         pipe=self.d.create_render_pipeline(layout='auto',vertex=dict(module=m,entry_point=v,buffers=b),multisample=dict(count=self.samples if f else 1),fragment=dict(module=m,entry_point=f,targets=[dict(format='rgba8unorm')]) if f else None,depth_stencil=dict(format='depth32float',depth_write_enabled=bool(b),depth_compare='less-equal'))
-        bg=self.d.create_bind_group(layout=pipe.get_bind_group_layout(0),entries=[dict(binding=0,resource=dict(buffer=self.ub))]+([dict(binding=28,resource=self.light.create_view()),dict(binding=7,resource=self.sampler)] if f else [])+([dict(binding=23,resource=self.font.create_view())] if f=='studio' else []))
+        bg=self.d.create_bind_group(layout=pipe.get_bind_group_layout(0),entries=[dict(binding=0,resource=dict(buffer=self.ub))]+([dict(binding=28,resource=self.light.create_view()),dict(binding=7,resource=self.sampler)] if f else [])+([dict(binding=23,resource=self.font.create_view())] if f=='studio' else [])+([dict(binding=22,resource=self.cracks.create_view()),dict(binding=2,resource=self.clamp)] if f=='kitFS' and self.impact else []))
         return pipe,bg
 
-    def draw(self,k,view,tile=None):
+    def draw(self,k,view,tile=None,params=None):
         w,h=self.width,self.height;d=self.d
         state=packet(self.data[k],view,w,h)
+        if params is not None:
+            for a,b in [(84,100),(116,132),(172,176),(344,408)]:state[a:b]=params[a:b]
         if tile is not None:state[52:55]=[1,tile,k]
         d.queue.write_buffer(self.ub,0,state)
         enc=d.create_command_encoder()

@@ -33,6 +33,7 @@ exec(use('air.py'))
 exec(use('folds.py'))
 exec(use('hubs.py'))
 exec(use('parts.py'))
+exec(use('intrusion.py'))
 exec(use('rims.py'))
 exec(use('contact.py'))
 exec(use('contactart.py'))
@@ -62,10 +63,13 @@ from mp import impacts,terminals
 s=terminals.apply(impacts.apply(s))
 from mp import matchups,aero,livery
 s=livery.apply(aero.apply(matchups.apply(s)))
+from mp import roadfx,kitfx,fronts
+s=fronts.apply(kitfx.apply(roadfx.apply(s)))
+assert len(s.encode())+4<10_000_000
 out=P('mp/Pikes-Peak-Residen3d.html')
 out.write_text(s)
 P('mp/debug.js').write_text(s.split('<script>')[1].split('</script>')[0])
 print(len(s.encode()),len(s[s.index('// PEAK WORLD BEGIN'):s.index('// PEAK WORLD END')]))
 # Direct edition has a fixed default. No server, redirect or URL suffix is required.
 assert s.count("const rrLanding='home';")==1
-P('mp/Pikes-Peak-Residen3d-R13.html').write_text(s.replace("const rrLanding='home';","const rrLanding='roulette';"))
+P('mp/Pikes-Peak-Residen3d-R15.html').write_text(s.replace("const rrLanding='home';","const rrLanding='roulette';"))

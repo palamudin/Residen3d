@@ -29,7 +29,7 @@ fn mudProbe(@builtin(global_invocation_id) id:vec3u){
 adapter=wgpu.gpu.request_adapter_sync()
 device=adapter.request_device_sync()
 pipeline=device.create_compute_pipeline(layout='auto',compute={'module':device.create_shader_module(code=shader),'entry_point':'mudProbe'})
-uniform=array.array('f',[0]*408)
+uniform=array.array('f',[0]*428)
 uniform[176]=4
 ub=device.create_buffer(size=len(uniform)*4,usage=wgpu.BufferUsage.UNIFORM|wgpu.BufferUsage.COPY_DST)
 out=device.create_buffer(size=128*21*16,usage=wgpu.BufferUsage.STORAGE|wgpu.BufferUsage.COPY_SRC)

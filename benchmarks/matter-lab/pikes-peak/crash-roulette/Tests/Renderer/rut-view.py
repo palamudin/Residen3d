@@ -52,7 +52,7 @@ def lookup(v):return txt(1,1,src=v*2,n=2).create_view(dimension='2d-array')
 def norm(v):return v/np.linalg.norm(v)
 def ask(c,aim=None):return np.array(c,dtype=float)
 def camera():
- C=np.zeros(408,'f');
+ C=np.zeros(428,'f');
  C[48:64]=[*norm(ask([.46,.52,-.74])),.759,.295,.395,.545,.11,1.35,1.134,.898,5.10,.16,9.,1.,0.]
  C[68:72]=[1000,0,0,0];C[72]=C[77]=C[82]=1.
  C[104:112]=[0,1,1728,448,1568,0,0,0]
