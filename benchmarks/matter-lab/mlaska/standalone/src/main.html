@@ -166,7 +166,7 @@ button:focus-visible,#solar:focus-visible{outline:2px solid #c5ffee;outline-offs
  <div class="glass"><span id="progress"></span><button id="more"><span id="fps">WebGPU</span> Settings &nbsp;☰</button></div></header>
 <footer><div><div class="caption"><span id="spot"></span><span id="droneInfo" hidden></span><span id="directions"></span></div><nav class="glass" id="shots" aria-label="Camera views"></nav></div><div class="glass row"><button id="audio" title="Toggle sound (V)" aria-pressed="false">Sound off</button><button id="pause">Pause</button><button id="full">Fullscreen</button></div></footer>
 <aside id="controls" hidden class="glass">
-<div class="row"><small>Residen3d &nbsp; / &nbsp; Mlaska 31</small><button id="close" aria-label="Close">×</button></div>
+<div class="row"><small>Residen3d &nbsp; / &nbsp; Mlaska 32</small><button id="close" aria-label="Close">×</button></div>
 <label>4× foliage and land MSAA<input type="checkbox" id="msaa" checked></label>
 <label>Lighting<select id="mode"><option value="0">Live · FFT bay</option><option value="1">Ray · SDF + screen</option><option value="2">Still · 4 bounces</option></select></label>
 <label>Diffuse GI<select id="rayGI"><option value="1">SDF probes · 3 levels</option><option value="0">Probes off</option></select></label>
@@ -1367,7 +1367,7 @@ async function prepareMlaska(assets,spawn,sendBed,cores=navigator.hardwareConcur
  function load(name){
    let asset=assets[name]
    if(typeof asset!=='string'){
-     if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-31.html works directly.')
+     if(location.protocol==='file:')throw Error('Open Start-Mlaska.cmd or run node serve.cjs for the repository edition. The portable Camp-Mlaska-32.html works directly.')
      // Blob workers have no document base URL.
      asset={src:new URL(asset.src,location.href).href}
    }
@@ -3108,7 +3108,8 @@ function makeShoreSampler(waveBytes,raftBytes){
      out[i+4]=blend(x[i+4],y[i+4],t)
      // Wet and drained stocks occupy independent bytes of one float.
      const a=x[i+5]|0,b=y[i+5]|0
-     out[i+5]=round(blend(a&255,b&255,gasTime))+256*round(blend(a>>8,b>>8,t))
+     out[i+5]=round(blend(a&255,b&255,gasTime))+256*round(blend((a>>8)&255,(b>>8)&255,t))+
+          65536*round(blend(a>>16,b>>16,t))
      out[i+6]=blend(x[i+6],y[i+6],t)
      out[i+7]=blend(x[i+7],y[i+7],gasTime)
     }
@@ -4662,7 +4663,13 @@ async function boot(){
  warmLayers()
  sim.onmessage=({data})=>grainPool.accept(data)
  sim.postMessage({wave:waveForcing(1,1,.91)})
- clock.fill()
+ // Aggregate the exact shingle height texture in shore-chart space.
+ // Use only once at boot; no per-frame GPU readback or individual
+ // stone contact work is added to the water solver.
+ model.then(m=>{
+   const bed=shorePacking(m.packing)
+   sim.postMessage({shingleBed:bed},[bed.buffer]);clock.fill()
+ },fatal)
  const prepared=prepareMlaska(assets,makeWorker,sand=>{relief=new Int16Array(sand);world.postMessage(sand)})
  const wavesReady=makeSpectrum(d,prepared.then(data=>data.bank))
  const [bootData,frustum,fft]=await Promise.all([prepared,createResidentTreeFrustum(decode(assets.sim)),wavesReady])
@@ -5193,7 +5200,8 @@ async function boot(){
  densitySlider.onchange=()=>setPebbles(true,densitySlider.value)
  densitySlider.onblur=reflectTier
  densitySlider.onpointercancel=reflectTier
- const layerSelect=by('foamView'),maskBox=by('foamMask'),foamTag=by('foamTag')
+ const layerSelect=by('foamView'),maskBox=by('foamMask'),foamTag=by('foamTag'),shingleFoam=by('shingleFoam')
+ shingleFoam.onchange=()=>sim.postMessage({shingleFoam:shingleFoam.checked})
  let foamLabel='',tagTick=-1
  function drawFoamTag(){
    const held=paused||mode===2
@@ -5443,7 +5451,7 @@ async function boot(){
      if(uneven(off.gpuMs.samples/off.frames,on.gpuMs.samples/on.frames))warnings.push('Uneven GPU timing coverage')
      if(on.gpuPassMs.flumeGather.samples<.9*on.gpuMs.samples)warnings.push('Missing gather timings')
    }
-   const report={label:'Mlaska 31 Local sea · paired spray',trigger:p.trigger,view:shots[selected][0],renderPixels:p.pixels,
+   const report={label:'Mlaska 32 Local sea · paired spray',trigger:p.trigger,view:shots[selected][0],renderPixels:p.pixels,
      adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',gpuTiming:timed,
      density,pebbles:pebbleCount(),workers:grainPool.size,scale,anti,mode,grade,ao,power,rayGI,solo,calendarMonth,tideSpeed,tideSize,murk,tint,tide:state.tide,hour,cover,rain,snow,wind,haze,bloom,exposure,trim,manualSwell,targetWave,entrainment,halfLife,
      method:'Counterbalanced adjacent live windows, requested 1× speed. OFF skips the extra Flume gather and two indirect draws. Both retain CPU launch generation, ring upload, atlas residency, original jets, foam and water. Frame intervals are between submitted draws. Missed slots estimate uses 120 Hz. Refused draws are observed queue skips.',
@@ -5469,7 +5477,7 @@ async function boot(){
   by('json').download='Mlaska-31-'+(selectedLevel()?selectedLevel()+'x':'standard')+'-timing.json'
   let span=(now-a.started)*.001
   const pace=a.audit.report(stat)
-  const report={label:'Mlaska 31 Local sea',flumeSpray:showFlume,foamLayer:foamView,foamMask:maskBox.checked,pebbleMode,pebbleDensity:selectedLevel(),grainWorkers:Math.min(grainCapacity,selectedLevel()||1),settledInView:visiblePebbles,startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:pebbleCount(),lastMoving:movingPebbles(),displacedAtRest:state.deposited,belowMinus2m:state.offshore,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,secondaryBirths:jets.secondary,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
+  const report={label:'Mlaska 32 Local sea',flumeSpray:showFlume,foamLayer:foamView,foamMask:maskBox.checked,shingleFoam:shingleFoam.checked,foamBirths:state.foamBirths,pebbleMode,pebbleDensity:selectedLevel(),grainWorkers:Math.min(grainCapacity,selectedLevel()||1),settledInView:visiblePebbles,startup:bootData.stats,adaptiveBay:{worker:bayGrid.threaded,refinedCells:bayGrid.refinedCells,extraVertices:bayGrid.vertexCount-m.sea.length/4},surfaceIntervals:[grid.columns,grid.rows],submittedTriangles:Object.fromEntries(Object.entries(sets.D.ranges).map(([k,v])=>[k,v.reduce((a,x)=>a+x.n/3,0)])),nearCrowns:sets.D.nearCount,farCrowns:sets.D.count-sets.D.nearCount,grassTufts:visibleGrass,nearTufts:grass.nearCount,shingle:m.shingle.length/8,mobile:pebbleCount(),lastMoving:movingPebbles(),displacedAtRest:state.deposited,belowMinus2m:state.offshore,visiblePebbles,reef:m.rawRocks,cycles,sound:sound.status(),snow,anti,mode,grade,ao,power,rayGI,solo,hour,cover,rain,wind,haze,wet,bloom,paused,adapter:adapter.info?.description||adapter.info?.architecture||'WebGPU',viewAtStart:a.view,seconds:span,renderPixels:a.resolution,simRate:a.speed,solverStepsPerSecond:(clock.solved-a.solved)/span,displayedTicksPerSecond:(state.tick-a.tick)/span,pacing:pace,skips:skip-a.startSkip,medianFrameMs:stat(a.interval,.5),p95FrameMs:stat(a.interval,.95),gpuP95Ms:stat(a.gpu,.95),gpuMedianMs:stat(a.gpu,.5),frames:pace.draws,volume:state.mass,roll:state.roll,splashJets:drops,secondaryBirths:jets.secondary,airLitres:state.air,rafts:state.rafts,inlet:state.inlet,targetWave,entrainment,halfLife,foamView,gpuPassMs:Object.fromEntries(Object.entries(a.parts).map(([key,arr])=>[key,{samples:arr.length,median:stat(arr,.5),p95:stat(arr,.95)}])),gpuSamples:a.gpu,intervalMs:a.interval}
   by('status').textContent='Frame p95 '+ms(report.p95FrameMs)+' · GPU p95 '+ms(report.gpuP95Ms)+' · '+pace.mirrorDraws+'/'+pace.aboveWater+' mirrors · '+pace.heldAnimationFrames+' holds · '+report.skips+' skipped'
   const link=by('json');if(link.href)URL.revokeObjectURL(link.href)
   link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));link.hidden=false

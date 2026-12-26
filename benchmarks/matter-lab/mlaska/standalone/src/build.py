@@ -60,7 +60,7 @@ def load(match):
 
 
 if __name__ == "__main__":
-    target = Path(sys.argv[1] if len(sys.argv) > 1 else "Camp-Mlaska-31.html")
+    target = Path(sys.argv[1] if len(sys.argv) > 1 else "Camp-Mlaska-32.html")
     page = re.sub(r"@@([A-Za-z0-9]+)@@", load, expand("main.html"))
     assert "<title>Camp Mlaska · Residen3d</title>" in page
     raw = page.encode("utf-8")

@@ -493,6 +493,19 @@ function makeFroth(h,bed,q,stride,opt,dye){
  const aeration=new Float32Array(NZ),opposition=new Float32Array(NZ)
  const softEdge=new Float32Array(NZ)
  const collisionAir=new Float32Array(NZ),washAir=new Float32Array(NZ)
+ // Static exposed stones reduced from the same packing map as the
+ // renderer. One relief height and one occupied fraction per water cell.
+ const shingleBed=vec(),shingleCover=vec(),shingleBirth=vec(),primaryBirth=vec()
+ const sourceTotals=new Float64Array(4) // shingle, soft toe, collision, captured roller
+ let hasShingle=false
+ function setShingle(data){
+   if(data?.length!==2*NX*NZ)return
+   for(let j=0;j<NZ;j++)for(let k=0;k<NX;k++){
+     const i=j*stride+k+1,p=2*(j*NX+k)
+     shingleBed[i]=data[p]/5000;shingleCover[i]=data[p+1]/255
+   }
+   hasShingle=true
+ }
  // Toe position in the solver chart, incoming velocity, work and donor.
  const toe=new Float32Array(NZ*4)
  const fronts=new Float32Array(FW*HIST*4),histDt=2*DT
@@ -626,6 +639,7 @@ function makeFroth(h,bed,q,stride,opt,dye){
        const gas=room*mix/(1+mix)
        wet[i]+=.46*gas;coarse[i]+=.37*gas;fine[i]+=.17*gas
        collisionAir[j]+=gas*h[i]*DX
+       sourceTotals[2]+=gas*h[i]*DX*DZ
      }
      react(i,du,opt.postImpact?0:amp,dt,pop,dryLife,wetLife)
      source[i]=amp
@@ -737,7 +751,7 @@ function makeFroth(h,bed,q,stride,opt,dye){
  const released=opt.postImpact?vec():source
  // Distribute a finite amount of air over a tongue of wet cells.
  // Any unaccepted share stays with the roller, including at a dry bank.
- function shed(a,b,x,radius,volume,drive,tail=0){
+ function shed(a,b,x,radius,volume,drive,tail=0,claim=false){
    const centre=min(b,max(a,a+(x-GATE)/DX))
    const rear=radius+1+tail,front=min(3,radius+1)
    const lo=max(a,Math.ceil(centre-rear)),hi=min(b,Math.floor(centre+front))
@@ -756,6 +770,7 @@ function makeFroth(h,bed,q,stride,opt,dye){
      const room=max(0,min(.31,.016/h[i])-fine[i]-coarse[i]-wet[i]-drained[i])
      const amount=min(room,volume*weight/(den*DX*h[i]))
      wet[i]+=.54*amount;coarse[i]+=.28*amount;fine[i]+=.18*amount
+     if(claim&&amount>0)primaryBirth[i]=max(primaryBirth[i],min(1,48*amount))
      used+=amount*DX*h[i]
    }
    return used
@@ -763,6 +778,7 @@ function makeFroth(h,bed,q,stride,opt,dye){
  function breakWave(tick,roll){
    const t=tick*DT,line=((tick>>1)%HIST)*FW*4
    released.fill(0)
+   primaryBirth.fill(0)
    if(opt.cove)for(let i=0;i<meeting.length;i++)if(meeting[i]>.0001)released[i]=.26*meeting[i]
    for(let j=0;j<NZ;j++){
      const lane=roll.lanes[j],r=line+4*j,a=j*stride+1,b=a+NX-1
@@ -776,7 +792,8 @@ function makeFroth(h,bed,q,stride,opt,dye){
        if(softEdge[j]>.002&&v>.11&&unloaded&&opt.entrainment>0){
          const intensity=softEdge[j]*smooth(.08,.58,v)
          const amount=DT*intensity*opt.entrainment*(.00014+.00071*min(1.8,v))
-         washAir[j]+=shed(a,b,edge-.058,3,amount,.29*intensity)
+         const minted=shed(a,b,edge-.058,3,amount,.29*intensity,0,true)
+         washAir[j]+=minted;sourceTotals[1]+=minted*DZ
        }
      }
      for(let n=0;n<2;n++){
@@ -815,7 +832,7 @@ function makeFroth(h,bed,q,stride,opt,dye){
        const capture=opt.entrainment*(fresh?1.85*crash:0)+
                      opt.entrainment*DT*drive*(10+9*speed)
        const born=max(0,cap-gas)*capture/(1+capture)
-       gas+=born
+       gas+=born;sourceTotals[3]+=born*DZ
        // Exchange is bounded by donor stock and by each receiving
        // column's free volume. Remaining gas rides on the moving face.
        const spill=min(gas,gas*DT*(5.4+3.6*drive)+(fresh?.31*born:0))
@@ -828,11 +845,53 @@ function makeFroth(h,bed,q,stride,opt,dye){
        // One continuous, skewed kernel. Two separate deposits at
        // x and x-shoulder used to paint another bright line in the wake.
        const tail=shoulder/DX*(.30+.44*crash)*smooth(.03,.24,shoulder)
-       gas-=shed(a,b,origin[id],radius,spill,drive,tail)
+       gas-=shed(a,b,origin[id],radius,spill,drive,tail,born>0)
        roller[id]=max(0,gas)/(1+DT*(live?.85:8))
      }
    }
+   shingleRunup()
  }
+ function shingleRunup(){
+   if(!hasShingle)return
+   const fade=.926 // ~65 ms diagnostic persistence, not gas lifetime
+   shingleBirth.forEach((v,i)=>{if(v>0)shingleBirth[i]=v*fade<.0002?0:v*fade})
+   if(opt.shingleFoam===false||opt.entrainment<=0)return
+   for(let j=0;j<NZ;j++){
+     const a=j*stride+1,b=a+NX-1
+     // Sample the advancing, sea-connected wet sheet. A stranded patch
+     // above the connected front cannot count as another impact.
+     const front=toe[j*4],end=min(b-1,Math.floor((front-GATE)/DX)+a)
+     for(let i=max(a+1,Math.floor((-2.75-GATE)/DX)+a);i<=end;i++){
+       const depth=h[i],flux=q[i],r=shingleBed[i],cover=shingleCover[i]
+       if(depth<.003||depth>.13||flux<.0014||r<.0018||cover<.035)continue
+       const speed=flux/depth
+       if(speed<.26)continue
+       // The hydraulic head must overcome air-water curvature and
+       // catch an exposed stone. A deep stream over a submerged bed is
+       // not a surface aerator. Alternate shallow throats and rises
+       // come from the surveyed procedural packing, not screen noise.
+       const head=speed*speed/(2*G),crest=max(r,shingleBed[i+1])
+       const exposure=1-smooth(.55,3.8,depth/max(.002,crest))
+       const relief=max(0,crest-.54*shingleBed[i-1])
+       const merge=smooth(.0015,.011,relief)*smooth(.26,.93,speed)
+       const gasDrive=smooth(.0014,.019,flux)*smooth(.0035,.042,head)*
+          exposure*smooth(.035,.53,cover)*(.28+.72*merge)
+       if(gasDrive<=0)continue
+       // Genuine counterflow and a depositing roller have first claim
+       // to the cell; don't issue an independent second sheet there.
+       const overlap=max(smooth(.004,.065,meeting[i]),smooth(.001,.078,primaryBirth[i]))
+       const drive=gasDrive*(1-overlap)
+       const room=max(0,min(.17,.0068/depth)-(fine[i]+coarse[i]+wet[i]+drained[i]))
+       const gain=DT*opt.entrainment*drive*(14+13*min(2.5,speed))
+       const gas=room*gain/(1+gain)
+       if(gas<=0)continue
+       wet[i]+=.49*gas;coarse[i]+=.32*gas;fine[i]+=.19*gas
+       sourceTotals[0]+=gas*depth*DX*DZ
+       shingleBirth[i]=max(shingleBirth[i],min(1,gas*depth*52000))
+     }
+   }
+ }
+ function births(){return {shingle:1000*sourceTotals[0],toe:1000*sourceTotals[1],collision:1000*sourceTotals[2],roller:1000*sourceTotals[3]}}
  function litres(){
    let f=0,c=0,w=0,d=0
    for(let j=0;j<NZ;j++)for(let i=j*stride+1;i<=j*stride+NX;i++){
@@ -843,10 +902,10 @@ function makeFroth(h,bed,q,stride,opt,dye){
    const scale=1000*DX*DZ
    return {fine:f*scale,coarse:c*scale,wet:w*scale,drained:d*scale}
  }
- const state=[fine,coarse,wet,drained,source,fronts,toe,roller,origin,onset,released,surfaceU,meeting,lineSpeed,softEdge,collisionAir,washAir,aeration,opposition]
- return {advect,inject,integrate,reset,fields,advanceEdge,breakWave,roller,released,surfaceU,meeting,collisionAir,washAir,aeration,opposition,onset,toe,litres,fronts,fine,coarse,wet,drained,source,
-         save:()=>({stocks:state.map(a=>a.slice()),entrainment:opt.entrainment,halfLife:opt.halfLife}),
-         load:b=>{state.forEach((a,i)=>a.set(b.stocks[i]));opt.entrainment=b.entrainment;opt.halfLife=b.halfLife}}
+ const state=[fine,coarse,wet,drained,source,fronts,toe,roller,origin,onset,released,surfaceU,meeting,lineSpeed,softEdge,collisionAir,washAir,aeration,opposition,shingleBirth,primaryBirth,sourceTotals]
+ return {advect,inject,integrate,reset,fields,advanceEdge,breakWave,setShingle,shingleBirth,births,roller,released,surfaceU,meeting,collisionAir,washAir,aeration,opposition,onset,toe,litres,fronts,fine,coarse,wet,drained,source,
+         save:()=>({stocks:state.map(a=>a.slice()),entrainment:opt.entrainment,halfLife:opt.halfLife,shingleFoam:opt.shingleFoam}),
+         load:b=>{state.forEach((a,i)=>a.set(b.stocks[i]));opt.entrainment=b.entrainment;opt.halfLife=b.halfLife;opt.shingleFoam=b.shingleFoam}}
 }
 // STING 15 • Two local breaker clocks. The incoming bore is measured on
 // the simulated field. No gate distance or absolute animation time triggers it.
@@ -1484,7 +1543,7 @@ function projectContacts(dst,j,folded){
    dst[k+3]=max(dst[k+3],min(1,max(bubbles,118*sheet))*envelope)
    const thickness=min(.016,max(min(.31,film)*h,min(.78*h,sheet)))*envelope
    const code=dst[k+5]|0
-   dst[k+5]=(code&65280)|max(code&255,Math.round(255*thickness/(thickness+.0015)))
+   dst[k+5]=(code&16776960)|max(code&255,Math.round(255*thickness/(thickness+.0015)))
    dst[k+6]+=intensity*max(0,sites[b+2]-dst[k+6])
   }
  }
@@ -1524,10 +1583,10 @@ function separateFace(dst,j,folded){
    dst[k+3]*=keep
    // Existing surface lace crosses the rising shoulder. During a fold
    // suppress fresh milk on the wrong sheet, never erase the old film.
-   const seam=(code>>8),skin=(code&255)
+   const seam=(code>>8)&255,skin=code&255,birth=code&16711680
    const contact=w.foam.meeting[j*w.stride+1+Math.max(0,Math.min(NX-1,Math.round((x-GATE)/DX)))]
    const remnant=Math.max(.23*contact,.44*seam/255)
-   dst[k+5]=Math.round(skin*Math.max(keep,remnant))+256*seam
+   dst[k+5]=Math.round(skin*Math.max(keep,remnant))+256*seam+birth
    dst[k+7]*=keep
  }
 }
@@ -1546,7 +1605,8 @@ function snapshot(dst){
    // The two bytes fit losslessly in the old wetness float. Ground
    // wetness already has a separate 288 x 40 upload.
    const film=left*wet[a]+right*wet[a+1],lace=left*drained[a]+right*drained[a+1]
-   const packed=Math.round(255*film/(film+.0015))+256*Math.round(255*lace/(lace+.00125))
+   const active=(1-f)*w.foam.shingleBirth[a]+f*w.foam.shingleBirth[a+1]
+   const packed=Math.round(255*film/(film+.0015))+256*Math.round(255*lace/(lace+.00125))+65536*Math.round(255*active)
    const gas=Math.min(1,(38*(left*fine[a]+right*fine[a+1])+12*(left*coarse[a]+right*coarse[a+1]))/Math.max(.001,h))
    const t=folded?section[k+3]:0
    let u=folded?section[k+1]:GATE+DX*col,Y=folded?section[k+2]:h+bed
@@ -1567,6 +1627,8 @@ if(typeof self!=='undefined'){
  let idle=[],running=false
  self.onmessage=({data})=>{
   if(data.buffer){idle.push(data.buffer);return}
+  if(data.shingleBed){w.foam.setShingle(data.shingleBed);return}
+  if(typeof data.shingleFoam==='boolean'){w.opt.shingleFoam=data.shingleFoam;if(!Number.isFinite(data.tick))return}
   if(data.sea){cycle.configure(data.sea);if(!Number.isFinite(data.tick))return}
   if('pebbles' in data){
     mobile.setLevel(Number.isInteger(data.pebbles)&&data.pebbles>=1&&data.pebbles<=20?data.pebbles:0)
@@ -1593,7 +1655,7 @@ if(typeof self!=='undefined'){
   const carriers=rafts.pack(buf,bytes+NX*NZ)
   new Uint8Array(buf,bytes+NX*NZ+rafts.byteLength,silt.out.byteLength).set(silt.out)
   self.postMessage({buffer:buf,tide:cycle.sample(),swell:w.swell.publish(w.t),...mobile.read(),onset:w.foam.onset,tick:w.tick,roll:roll.stats(),mass:w.budget(),
-                    inlet:w.opt.first,air:w.foam.litres(),rafts:carriers,sites},[buf])
+                    inlet:w.opt.first,air:w.foam.litres(),foamBirths:w.foam.births(),rafts:carriers,sites},[buf])
   running=false
  }
 }

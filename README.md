@@ -36,9 +36,9 @@ Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-cl
 
 [Download the standalone game](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/halb-und-halv/Halb-und-Halv-3D-v4.html) and open it locally in a WebGL 2 browser. Inspect one of eight pastries, choose your stance and saw along the blade to split it by weight. The cut exposes the same dough and filling used to weigh each piece.
 
-### [Camp Mlaska 31 · Shoreline demo](benchmarks/matter-lab/mlaska/standalone/)
+### [Camp Mlaska 32 · Shoreline foam review](benchmarks/matter-lab/mlaska/standalone/)
 
-The current standalone source includes ebb and flow, sediment transport, separate wind chop and swell, and the foam-layer inspector. Build with Python from the [standalone directory](benchmarks/matter-lab/mlaska/standalone/). The previous streamed demo remains available below.
+This review branch keeps the v31 ebb, flow and wave baseline and adds bounded foam birth in the advancing wash over mapped shingle. Build with Python from the [standalone directory](benchmarks/matter-lab/mlaska/standalone/). The previous streamed demo remains available below.
 
 #### [Previous Camp Mlaska · Streamed edition](benchmarks/matter-lab/mlaska/)
 

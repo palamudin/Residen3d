@@ -1,6 +1,6 @@
 # Camp Mlaska 18 · Hvar
 
-**Current release:** [Camp Mlaska 31 · standalone source and run instructions](standalone/). This page documents the previous streamed edition; its launcher remains unchanged.
+**Review build:** [Camp Mlaska 32 · standalone source and run instructions](standalone/). This page documents the previous streamed edition; its launcher remains unchanged.
 
 Select the icon beside **Camp Mlaska** to choose one of nine weather and light presets. The solar hour slider in the picker stays in sync with Settings. The icon responds to manual changes and the sun's position.
 

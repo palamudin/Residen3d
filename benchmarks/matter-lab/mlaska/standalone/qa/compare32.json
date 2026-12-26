@@ -1,0 +1,20 @@
+{
+  "breaker:5.2": {
+    "sha256": "c11cb261a8abd1ee02bc3ca7d47588cb203629140de405a9da7c8749527bf46e",
+    "tick": 1040,
+    "RGB MAE": 8.6132,
+    "pixels RGB max difference > 12": 32466,
+    "RGB peak": 149,
+    "cyan display pixels (colour heuristic, not real gas coverage)": 52652,
+    "orange display pixels (colour heuristic, includes non-wave orange scene objects)": 9889
+  },
+  "backwash:6.35": {
+    "sha256": "c11cb261a8abd1ee02bc3ca7d47588cb203629140de405a9da7c8749527bf46e",
+    "tick": 1270,
+    "RGB MAE": 22.5525,
+    "pixels RGB max difference > 12": 66288,
+    "RGB peak": 155,
+    "cyan display pixels (colour heuristic, not real gas coverage)": 101874,
+    "orange display pixels (colour heuristic, includes non-wave orange scene objects)": 326
+  }
+}

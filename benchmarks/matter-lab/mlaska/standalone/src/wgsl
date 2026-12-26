@@ -1720,7 +1720,7 @@ fn resolveBed(p:vec3f,V:vec3f,N:vec3f,L:vec3f,dx:vec2f,dy:vec2f,footprint:f32,ds
 // slices are elevation, gradient and |k| eta. The last five carry low-passed
 // geometric height, the two horizontal orbits and their negative divergence.
 @group(0) @binding(23) var windSea:texture_2d_array<f32>;
-struct W{@builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) wash:vec4f,@location(2) motion:vec2f,@location(3) film:f32,@location(4) hit:vec3f,@location(5) curve:vec3f,@location(6) chart:vec2f,@location(7) setHeight:f32,@location(8) correction:f32,@location(9) runLift:f32}
+struct W{@builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) wash:vec4f,@location(2) motion:vec2f,@location(3) film:f32,@location(4) hit:vec3f,@location(5) curve:vec3f,@location(6) chart:vec2f,@location(7) setHeight:f32,@location(8) correction:f32,@location(9) runLift:f32,@location(10) shingleBirth:f32,@location(11) shingleNeck:f32}
 struct SeaFields{a:vec4f,b:vec4f,c:vec4f,d:vec4f,e:vec4f,rough:f32}
 
 fn seaRotate(p:vec2f,r:vec2f)->vec2f{
@@ -2616,7 +2616,7 @@ fn rimElevation(field:vec4f)->f32{
    p=mix(p,vec3f(q.x,y+C.ocean.x,q.y),blend);
    rise=mix(arrival,y,blend);
  }
- return W(project(p),p,vec4f(p.y-a.y,0.,0.,0.),vec2f(0.),0.,vec3f(0.),vec3f(0.),q,rise,0.,0.);
+ return W(project(p),p,vec4f(p.y-a.y,0.,0.,0.),vec2f(0.),0.,vec3f(0.),vec3f(0.),q,rise,0.,0.,0.,0.);
 }
 
 // A single mix of connected drained walls and fine new bubbles. The
@@ -2696,8 +2696,8 @@ struct Strike {u:f32,y:f32,speed:f32,work:f32,width:f32,lateral:f32}
 @group(0) @binding(35) var<storage,read> shoreMesh:array<ShorePair>;
 @group(0) @binding(36) var<storage,read> strikes:array<Strike>;
 fn surfaceStock(s:f32)->vec2f{
- let code=u32(s+.5);
- return vec2f(f32(code&255u),f32(code>>8u))/255.;
+ let code=u32(s);
+ return vec2f(f32(code&255u),f32((code>>8u)&255u))/255.;
 }
 // Signed distance on the displaced surface. The high-energy edge stays
 // coherent while the region behind it opens into streaks and then film.
@@ -2742,17 +2742,20 @@ fn curve2(a:vec2f,b:vec2f,c:vec2f,d:vec2f,t:f32)->vec2f{
  let right=limited(slope,d-c);
  return mix(b,c,t)+t*(1.-t)*mix(left-slope,slope-right,t);
 }
-fn shoreRow(lane:u32,cell:u32,t:f32)->ShorePair{
+struct ShoreRow{a:vec4f,b:vec4f,birth:f32}
+fn shoreRow(lane:u32,cell:u32,t:f32)->ShoreRow{
  let k=513u*lane+cell;
  let l=shoreMesh[k];
- if(t==0.){return ShorePair(l.a,vec4f(l.b.x,surfaceStock(l.b.y).x,l.b.zw));}
+ let lBirth=f32(u32(l.b.y)>>16u)/255.;
+ if(t==0.){return ShoreRow(l.a,vec4f(l.b.x,surfaceStock(l.b.y).x,l.b.zw),lBirth);}
  let r=shoreMesh[k+1u];
  let prev=shoreMesh[513u*lane+max(1u,cell)-1u].a.yz;
  let next=shoreMesh[513u*lane+min(512u,cell+2u)].a.yz;
  let p=curve2(prev,l.a.yz,r.a.yz,next,t);
  let a=mix(l.a,r.a,t);
  let b=mix(l.b,r.b,t);
- return ShorePair(vec4f(a.x,p,a.w),vec4f(b.x,mix(surfaceStock(l.b.y).x,surfaceStock(r.b.y).x,t),b.zw));
+ let birth=mix(lBirth,f32(u32(r.b.y)>>16u)/255.,t);
+ return ShoreRow(vec4f(a.x,p,a.w),vec4f(b.x,mix(surfaceStock(l.b.y).x,surfaceStock(r.b.y).x,t),b.zw),birth);
 }
 fn rowLace(lane:u32,cell:u32,t:f32)->f32{
  let k=513u*lane+cell;
@@ -2907,7 +2910,14 @@ fn shoreTangent(j:u32,i:u32,t:f32)->vec2f{
    correction=matchBed*clamp(support-(a.y-b.x),-.061,.061);
  }
  let surface=p+vec3f(.0,correction+tongue,.0);
- return W(project(surface),surface,vec4f(h,a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y,vec3f(contact,touch.z),curveNormal,vec2f(p.x,arc),arrival,correction,tongue);
+ let birth=mix(l.birth,r.birth,f)*k;
+ var neck=0.;
+ if(birth>.014 && distance(C.eye.xyz,surface)<23.){
+   let grain=gravelHeight(surface.xz);
+   let lee=max(gravelHeight(surface.xz-vec2f(.007,.022)),gravelHeight(surface.xz+vec2f(.009,-.017)));
+   neck=smoothstep(.0006,.010,lee-.68*grain)*(1.-smoothstep(.012,.034,grain));
+ }
+ return W(project(surface),surface,vec4f(h,a.w*k,foam.x,b.w*k),vec2f(k,b.z),foam.y,vec3f(contact,touch.z),curveNormal,vec2f(p.x,arc),arrival,correction,tongue,birth,neck);
 }
 // Only the direct depth buffer ends at the viewport. The mirrored camera
 // sees past all four sides, so valid shore colours survive up to the edge.
@@ -3394,7 +3404,7 @@ fn differentialUnit(v:vec3f)->vec3f{
    }
  }
  // 0 is the composite. IDs 1–15 isolate contributions before union.
- // Bit 5 selects a mask. IDs 16–18 show hydrodynamic event signals.
+ // Bit 5 selects a mask. IDs 16–19 show hydrodynamic signals or transported stock.
  let mode=u32(C.surf.x)&31u;
  let mask=C.surf.x>=32.;
  let full=mode==0u;
@@ -3423,6 +3433,17 @@ fn differentialUnit(v:vec3f)->vec3f{
                       *(1.-smoothstep(.012,.036,foot)),residue,
           clamp(.87*rivulet.x+1.14*rivulet.y+.72*rivulet.z,-.82,1.),
           sat(.67*rivulet.z+.35*rivulet.y+.5*abs(rivulet.x))));
+ // A just-aerated shallow footprint pools on the lee of protruding
+ // pebbles. Redistribute only the existing film coverage, never add a
+ // white layer. Resolve this much finer than the 60 cm offshore lanes.
+ let shingleWet=smoothstep(.014,.32,in.shingleBirth)*(1.-smoothstep(.004,.034,foot));
+ if(shingleWet>.008&&(full||mode==2u||mode==3u||mode==19u)){
+   let mottled=.63+1.14*smoothstep(.08,.75,in.shingleNeck);
+   let reserve=sat(old.x*mix(1.,mottled,shingleWet*.85));
+   old.w*=reserve/max(.0001,old.x);
+   old.x=reserve;
+ }
+ let surfaceMask=old.x;
  // The solver defines one film. Partition the visible pixels by its
  // actual wet and drained optical shares, retaining the same shape.
  if(!full){
@@ -3486,6 +3507,15 @@ fn differentialUnit(v:vec3f)->vec3f{
    if(mode==18u){
      field=local*abs(flow)*.85;
      dye=select(vec3f(.09,.67,.99),vec3f(1.,.45,.115),flow>0.);
+   }
+   if(mode==19u){
+     // These channels distinguish *source rate* from stock; wet and
+     // drained gas are not replayed impacts or aggregate wind foam.
+     let retained=sat(.56*in.wash.z+.69*in.film);
+     let carried=.19*smoothstep(.06,.70,retained)+.70*sqrt(surfaceMask);
+     let minted=(log(1.+7.*sat(in.shingleBirth))/log(8.))*(.27+.73*sqrt(surfaceMask));
+     let under=mix(vec3f(.006,.014,.025)+.045*refraction,vec3f(.03,.63,.94),carried);
+     return vec4f(mix(under,vec3f(1.,.34,.035),minted),dist);
    }
    return vec4f(mix(vec3f(.002,.011,.018)+.052*refraction,dye,sqrt(sat(field))),dist);
  }

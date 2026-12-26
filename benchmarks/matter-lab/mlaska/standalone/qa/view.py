@@ -78,6 +78,7 @@ def main():
  p.add_argument('--click',nargs='*',default=[],help='click controls after setting values, e.g. --set tideRate=0 --click toLow')
  p.add_argument('--chromium',type=Path,default=HERE/'chromium')
  p.add_argument('--out',type=Path,default=HERE/'views')
+ p.add_argument('--inlet-at-boot',type=float,default=None,help='Test-only constant wave setting installed before the worker clock starts')
  a=p.parse_args()
  a.out.mkdir(exist_ok=True,parents=True)
  sha=hashlib.sha256(a.html.read_bytes()).hexdigest()
@@ -93,6 +94,16 @@ def main():
    page.on('crash',lambda x:log('PAGE CRASHED'))
    page.route('http**://**/*',lambda route:route.abort())
    page.add_init_script(INIT)
+   if a.inlet_at_boot is not None:
+    if not .25<=a.inlet_at_boot<=1.55:raise ValueError('inlet outside allowed range')
+    page.add_init_script("""
+      (()=>{ const send=Worker.prototype.postMessage;
+        Worker.prototype.postMessage=function(data,...rest){
+          if(data&&typeof data.wave==='number')data={...data,wave:FORCING};
+          return send.call(this,data,...rest);
+        };
+      })();
+    """.replace('FORCING',json.dumps(a.inlet_at_boot)))
    page.goto(a.html.resolve().as_uri()+'?'+a.query,wait_until='domcontentloaded',timeout=90000)
    msg=None
    for _ in range(240):
@@ -126,10 +137,11 @@ def main():
      raise RuntimeError(("Incomplete frame",record["passes"]))
     record.update(click=a.click,sea=page.evaluate("""()=>({
      gauge:document.getElementById('seaGauge')?.textContent,
+     inlet:window.testClock.lower.inlet,
      packet:window.testClock.lower.tide?Array.from(window.testClock.lower.tide):null,
      values:Object.fromEntries(['climate','hour','seaMonth','seaTint','tideRate','tideSize','murk'].map(id=>[id,document.getElementById(id)?.value]))
     })"""))
-    record.update(view=name,camera=CAMS[name],sha256=sha,query=a.query,controls=a.set,warm=a.warm)
+    record.update(view=name,camera=CAMS[name],sha256=sha,query=a.query,controls=a.set,warm=a.warm,inletAtBoot=a.inlet_at_boot)
     file=a.out/f'{a.tag}-{name}-{t}'
     log('finish',record)
     page.screenshot(path=str(file)+'.png',timeout=90000)
