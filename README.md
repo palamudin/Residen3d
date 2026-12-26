@@ -26,7 +26,9 @@ Select **Raster** to see how many cubes the GPU rejects using its depth pyramid.
 
 Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-click `benchmarks/matter-lab/Start-Matter-Lab.cmd` on Windows. Choose **Surface studio** for the mineral slab, lava and [PBR map exports](benchmarks/matter-lab/#bake-maps-for-another-renderer). Both views use Residen3d's staging ring and GPU timestamps with a SIMD WebAssembly fallback.
 
-### [Pikes Peak · Crash Roulette R32](benchmarks/matter-lab/pikes-peak/)
+### [Pikes Peak · Crash Roulette](benchmarks/matter-lab/pikes-peak/)
+
+[Download Crash Roulette Arcade R33](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R33.html) for a dedicated race menu, top-down driving and extra grip under power. Press **T** to switch between overhead and chase, or **C** to cycle cameras. Watch mode keeps the broadcast director.
 
 [Download Crash Roulette R32](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R32.html) to race six rivals or watch seven bots with an automatic camera director. On WebGPU, watch the old livery peel away as kits change and weather spread out from the driver who triggers it. Each kit handles dry tarmac, gravel, rain, mud, deep snow and ice differently. [Compare the kits](benchmarks/matter-lab/pikes-peak/crash-roulette/Research/Virek-R13.png) and see the [handling tests](benchmarks/matter-lab/pikes-peak/crash-roulette/RESULTS.md).
 

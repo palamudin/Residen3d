@@ -1,4 +1,16 @@
-# Pikes Peak · Crash Roulette R32
+# Pikes Peak · Crash Roulette
+
+[Download Crash Roulette Arcade R33](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R33.html) for a dedicated race menu, top-down driving and extra grip under power. Press **T** to switch between overhead and chase, or **C** to cycle cameras. Watch mode keeps the broadcast director.
+
+**Race** starts overhead. Scroll to frame the car, drag horizontally to rotate, and double-click to reset. D-pad right cycles views. Use **Graphics** at the start or during a pause. Road relief defaults to seven steps with base contact shading. R33 keeps its graphics choices separate from R32.
+
+**Grouped wake** has controls for density, shading, tint and overhead boost. These affect the WebGPU image. The renderer reconstructs the plume using scene depth, shades its interior and reduces the contribution of car-edge effects through dense smoke.
+
+**Benchmark / Tune your rig → Wake drones → Pack tour** uses 20 seconds per surface. It looks back from the leader for 7 seconds, follows one mid-pack driver from above for 6 seconds regardless of rank changes, then looks forward from behind the last car for 7 seconds. The old lead and wide shots remain available. The CSV reports each camera, driver ID and current rank.
+
+Live drivers and bots get more grip on driven tyres as throttle increases. Scripted comparisons use baseline handling for repeatability. Use F8 in a live race to capture arcade handling. For multiplayer, host the HTML over HTTPS and use R33 on every machine. Arcade rooms are separate from R32 rooms.
+
+### R32 and the full game
 
 **[Race or watch](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R32.html)** · **[Full game menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** · [Driving and multiplayer guide](crash-roulette/) · [Test results](crash-roulette/RESULTS.md)
 
@@ -20,11 +32,11 @@ On WebGPU, a diamond sends a visible wave out from the driver who deploys it. Wa
 
 Use **Quick Drive** for a solo run. **Ctrl** changes the road between tarmac and gravel. **Y** cycles the covering. Press **O** for the photo studio.
 
-### Run or rebuild R32
+### Run or rebuild
 
 On Windows, **Start-Pikes-Peak.cmd** serves the checked-in game on loopback. You can also open **index.html** directly. The single file contains the game assets and audio.
 
-To rebuild both editions here, run `python build.py` with Python 3.12 and Node 24. The outputs are `dist/index.html` and `dist/Pikes-Peak-Residen3d-R32.html`. The build prints their hashes and checks the size limit. Use `python build.py --check` to verify the results against the published files. Pass `--dist` to the Windows launcher to serve a local build.
+To rebuild all three editions here, run `python build.py` with Python 3.12 and Node 24. The outputs are `dist/index.html`, `dist/Pikes-Peak-Residen3d-R32.html` and `dist/Pikes-Peak-Residen3d-R33.html`. The build prints their hashes and checks the size limit. Use `python build.py --check` to verify the results against the published files. Pass `--dist` to the Windows launcher to serve a local build.
 
 From [crash-roulette/](crash-roulette/), run `node Tests/roulette.cjs` for the race suite and `node Tests/run.cjs --studio` for the driving and photo studio checks. See [studio rendering](crash-roulette/Tests/KitPreview/) for the six-kit comparison.
 

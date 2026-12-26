@@ -109,3 +109,12 @@ print(len(s.encode()),len(s[s.index('// PEAK WORLD BEGIN'):s.index('// PEAK WORL
 # Direct edition has a fixed default. No server, redirect or URL suffix is required.
 assert s.count("const rrLanding='home';")==1
 P('mp/Pikes-Peak-Residen3d-R32.html').write_text(s.replace("const rrLanding='home';","const rrLanding='roulette';"))
+
+# The standalone arcade edition starts from the R32 direct edition.
+from mp import camera33, grip33, smoke33, arcade33, plume33, lite33
+arcade=s.replace("const rrLanding='home';","const rrLanding='roulette';")
+for mod in (camera33,grip33,smoke33,arcade33,plume33,lite33):
+    arcade=mod.apply(arcade)
+assert len(arcade.encode())<10_000_000
+P('mp/Pikes-Peak-Residen3d-R33.html').write_bytes(arcade.encode())
+P('mp/debug33.js').write_text(arcade.split('<script>')[1].split('</script>')[0])

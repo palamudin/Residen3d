@@ -1,5 +1,29 @@
 # Pikes Peak · Residen3d
 
+## Crash Roulette Arcade · R33
+
+[Download Crash Roulette Arcade R33](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R33.html) for a dedicated race menu, top-down driving and extra grip under power. Press **T** to switch between overhead and chase, or **C** to cycle cameras. Watch mode keeps the broadcast director.
+
+**Race** starts overhead. Scroll to frame the car, drag horizontally to rotate, and double-click to reset. D-pad right cycles views. Use **Graphics** at the start or during a pause. Road relief defaults to seven steps with base contact shading. R33 keeps its graphics choices separate from R32.
+
+**Grouped wake** has controls for density, shading, tint and overhead boost. These affect the WebGPU image. The renderer reconstructs the plume using scene depth, shades its interior and reduces the contribution of car-edge effects through dense smoke.
+
+**Benchmark / Tune your rig → Wake drones → Pack tour** uses 20 seconds per surface. It looks back from the leader for 7 seconds, follows one mid-pack driver from above for 6 seconds regardless of rank changes, then looks forward from behind the last car for 7 seconds. The old lead and wide shots remain available. The CSV reports each camera, driver ID and current rank.
+
+Live drivers and bots get more grip on driven tyres as throttle increases. Scripted comparisons use baseline handling for repeatability. Use F8 in a live race to capture arcade handling. For multiplayer, host the HTML over HTTPS and use R33 on every machine. Arcade rooms are separate from R32 rooms.
+
+### Check the arcade release
+
+From this folder run the following with Node 24. The drone replay uses the actual simulation and a virtual clock. Its synthetic GPU timestamps exercise the exporter only.
+
+```sh
+node Tests/camera33.cjs Pikes-Peak-Residen3d-R33.html
+node Tests/grip33.cjs Pikes-Peak-Residen3d-R33.html Pikes-Peak-Residen3d-R32.html
+node Tests/bench33.cjs Pikes-Peak-Residen3d-R33.html probe 0 15
+```
+
+With Python, Playwright and Chromium, run `python Tests/depth33.py` to compile the shader and exercise 80 synthetic depth samples. For frame timings use the in-game benchmark on your GPU.
+
 ## Crash Roulette · R32
 
 Open **Pikes-Peak-Residen3d-R32.html** for **Race**, **Watch race** or **Benchmark / Tune your rig**. You can rename the single HTML for hosting. Use HTTPS for WebGPU. Press **Back** for the main menu.
