@@ -1720,7 +1720,7 @@ fn resolveBed(p:vec3f,V:vec3f,N:vec3f,L:vec3f,dx:vec2f,dy:vec2f,footprint:f32,ds
 // slices are elevation, gradient and |k| eta. The last five carry low-passed
 // geometric height, the two horizontal orbits and their negative divergence.
 @group(0) @binding(23) var windSea:texture_2d_array<f32>;
-struct W{@builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) wash:vec4f,@location(2) motion:vec2f,@location(3) film:f32,@location(4) hit:vec3f,@location(5) curve:vec3f,@location(6) chart:vec2f,@location(7) setHeight:f32,@location(8) correction:f32,@location(9) runLift:f32,@location(10) shingleBirth:f32,@location(11) shingleNeck:f32}
+struct W{@builtin(position) clip:vec4f,@location(0) p:vec3f,@location(1) wash:vec4f,@location(2) motion:vec2f,@location(3) film:f32,@location(4) hit:vec3f,@location(5) curve:vec3f,@location(6) chart:vec2f,@location(7) setHeight:f32,@location(8) correction:f32,@location(9) runLift:f32,@location(10) contactYoung:f32,@location(11) shingleNeck:f32}
 struct SeaFields{a:vec4f,b:vec4f,c:vec4f,d:vec4f,e:vec4f,rough:f32}
 
 fn seaRotate(p:vec2f,r:vec2f)->vec2f{
@@ -3444,7 +3444,7 @@ fn differentialUnit(v:vec3f)->vec3f{
  // A just-aerated shallow footprint pools on the lee of protruding
  // pebbles. Redistribute only the existing film coverage, never add a
  // white layer. Resolve this much finer than the 60 cm offshore lanes.
- let shingleWet=smoothstep(.014,.32,in.shingleBirth)*(1.-smoothstep(.004,.034,foot));
+ let shingleWet=smoothstep(.014,.32,in.contactYoung)*(1.-smoothstep(.004,.034,foot));
  if(shingleWet>.008&&(full||mode==2u||mode==3u||mode==19u)){
    let mottled=.63+1.14*smoothstep(.08,.75,in.shingleNeck);
    let reserve=sat(old.x*mix(1.,mottled,shingleWet*.85));
@@ -3460,18 +3460,23 @@ fn differentialUnit(v:vec3f)->vec3f{
    else{old=vec4f(0.);}
  }
  let filmPixel=max(foot,matPixel);
- let freshCap=whiteFront(matCoord,filmPixel,eye,in.hit,in.wash.y,wet);
+ // Birth stays in physical contact coordinates; the aged lattice uses
+ // the moving material chart above. No warm wet stock can fake a birth.
+ let birth=smoothstep(.006,.40,in.contactYoung)*stock;
+ let contour=smoothstep(.02,.64,in.contactYoung);
+ let capChart=vec2f(sourcePoint.x,sourcePoint.y+.008*sq(sourcePoint.x));
+ let freshCap=whiteFront(capChart,filmPixel,eye,vec3f(birth,contour,0.),0.,birth);
  var fresh=select(vec3f(0.),freshCap.xyz,full||mode==6u);
  // Intersect the bubbles in the local orthonormal frame on both the
  // forward and curled faces. No projection onto the seafloor or screen.
- let blanket=foamHead(wet,in.wash.y,in.hit.x)*smoothstep(.002,.018,h);
+ let blanket=foamHead(birth,0.,contour)*smoothstep(.002,.018,h);
  if((full||mode==7u) && blanket>.00014 && filmPixel<.009 && abs(baseArea)>1e-13){
    let dU=(dxSurf*qy.y-dySurf*qx.y)*sign(baseArea);
    let U=differentialUnit(dU-geom*dot(geom,dU));
    let Wt=safeN(cross(U,geom))*sign(dot(cross(U,geom),(dySurf*qx.x-dxSurf*qy.x)*sign(baseArea)));
    let viewRay=safeN(vec3f(-dot(U,eye),-dot(Wt,eye),max(.045,dot(geom,eye))));
    let sunRay=vec3f(dot(U,C.sun.xyz),dot(Wt,C.sun.xyz),-dot(geom,C.sun.xyz));
-   let chart=matCoord-vec2f(0.,.61*in.hit.z);
+   let chart=capChart;
    let bubbles=frothPath(chart,viewRay,sunRay,blanket,filmPixel);
    let weight=bubbles.x*smoothstep(.00014,.0038,blanket);
    if(full){
@@ -3489,15 +3494,15 @@ fn differentialUnit(v:vec3f)->vec3f{
  let capCover=select(0.,cap.x+cap.y,windView);
  let breakingFilm=select(shoreFilm,vec4f(capCover,cap.w,0.,cap.y),capCover>shoreFilm.x);
  let film=select(breakingFilm,bankFilm,rimView&&bankFilm.x>breakingFilm.x);
- let breaking=select(.0,sat(work*.88)*(1.-smoothstep(.0,.50,freshCap.x))*smoothstep(.018,.21,in.hit.x),full||mode==8u);
+ let breaking=select(.0,birth*.66*(1.-smoothstep(.0,.50,freshCap.x)),full||mode==8u);
  var crestCover=0.;
  var crestShade=0.;
  if(breaking>.008){
-   let f=crestWhite(matCoord+.24*slope,breaking,matPixel);
+   let f=crestWhite(capChart+.24*slope,breaking,matPixel);
    crestCover=sat(f.x*.85+.135*breaking);crestShade=f.y;
  }
  let splash=select(.0,showerHit.z*(1.-sat(wet+drained)),full||mode==15u);
- let aeration=sat(.69*gas+select(.0,.36*work,airView));
+ let aeration=sat(.69*gas+select(.0,.36*birth,airView));
  if(mode==4u){
   let dye=grains/(.39+grains);
   return vec4f(vec3f(.003,.009,.014)+dye.x*vec3f(.018,.57,.88)+dye.y*vec3f(.97,.43,.065),dist);
@@ -3517,11 +3522,11 @@ fn differentialUnit(v:vec3f)->vec3f{
      dye=select(vec3f(.09,.67,.99),vec3f(1.,.45,.115),flow>0.);
    }
    if(mode==19u){
-     // These channels distinguish *source rate* from stock; wet and
+     // These channels distinguish recently born contact film from stock; wet and
      // drained gas are not replayed impacts or aggregate wind foam.
      let retained=sat(.56*in.wash.z+.69*in.film);
      let carried=.19*smoothstep(.06,.70,retained)+.70*sqrt(surfaceMask);
-     let minted=(log(1.+7.*sat(in.shingleBirth))/log(8.))*(.27+.73*sqrt(surfaceMask));
+     let minted=(log(1.+7.*sat(in.contactYoung))/log(8.))*(.27+.73*sqrt(surfaceMask));
      let under=mix(vec3f(.006,.014,.025)+.045*refraction,vec3f(.03,.63,.94),carried);
      return vec4f(mix(under,vec3f(1.,.34,.035),minted),dist);
    }

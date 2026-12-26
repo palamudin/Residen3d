@@ -43,7 +43,7 @@ const foamNames=[
  'Orange marks active impact sites on the water mesh.',
  'Gold shows local contact drive. This is not a gas birth measurement.',
  'Orange flows inland. Blue flows back out to sea.',
- 'Orange is new air on wetted shingle. Cyan is total surface film (wet and drained), not an age marker.'
+ 'Orange is recently born contact foam. Cyan is carried surface foam.',
 ]
 function inspectFoam(layer,mask,flume){
  const spray=layer>=11&&layer<=14
