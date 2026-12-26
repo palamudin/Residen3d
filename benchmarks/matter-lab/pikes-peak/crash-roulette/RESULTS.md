@@ -2,6 +2,10 @@
 
 ## Crash Roulette
 
+### R32 pacing
+
+The wake drone comparison measures two separate quantities. Frame intervals follow browser callbacks. `queueInterval32` is elapsed time between WebGPU submissions and `queueJitter32` is the absolute change between successive submission intervals. Neither measures display scanout. Check `dsrLevel32` and `wakeLevel32` for actual use of each fallback. Level zero retains the original samples. Use the Full vs Auto comparison before attributing a change to adaptive resolution.
+
 ### R28 grouped wakes
 
 The controller runs seven bots in a fixed race. The warm-up ends at simulation tick 360, following a 1.5 second grid countdown. Each comparison uses the first draw of a shared tick and checks the selected mode, view, car pose hash, release count, release hash and cumulative input within 1e-8 kg. The report skips comparisons across incomplete or resized runs. GPU deltas compare the mean of legs 2 and 3 against the mean of legs 1 and 4. Whole-run CPU and pacing measurements use all frames.

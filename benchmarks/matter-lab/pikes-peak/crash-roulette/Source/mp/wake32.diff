@@ -1,0 +1,1477 @@
+--- R28.html
++++ R32.html
+@@ -1075,3 +1075,6 @@
+      <h3>01 &nbsp; / &nbsp; Workload</h3>
+-     <label>Test<select id="rpPlan"><option>Six surfaces · 30 seconds</option><option>Tune your rig · feature sweep</option><option>Contact Bed · A/B</option><option>Race · one full heat</option><option>Race · first 30 seconds</option><option>Timing overhead · Off / Standard / Detailed</option><option>Dust · R17 vs R18.1</option><option>Road cache · R19 vs R20</option><option>Residen3d · R20 vs R21</option><option>Road · R21 vs R22</option><option>Road · R22 vs R23</option><option>Shading · R23 vs R24</option><option>Shading · Pixel lab</option><option>Shading · Unsplit scene</option><option>Grass + water · R24 vs R25</option><option>Visibility · R25 vs R26</option><option>Grass · Ground cache only</option><option>Road · Vertex reuse only</option><option>Contact Bed · Depth rejection</option><option>Grass · Blade culling only</option><option>Visibility · Unsplit scene</option><option>Chase · R25 vs R27</option><option>Chase · GPU breakdown</option><option>Chase · Spatial index</option><option>Chase · Grass dispatch</option><option>Chase · Shader reads</option><option>Director · R25 vs R27</option><option>Wake A/B · R27 vs Grouped</option></select></label>
++     <label>Test<select id="rpPlan"><option>Six surfaces · 30 seconds</option><option>Tune your rig · feature sweep</option><option>Contact Bed · A/B</option><option>Race · one full heat</option><option>Race · first 30 seconds</option><option>Timing overhead · Off / Standard / Detailed</option><option>Dust · R17 vs R18.1</option><option>Road cache · R19 vs R20</option><option>Residen3d · R20 vs R21</option><option>Road · R21 vs R22</option><option>Road · R22 vs R23</option><option>Shading · R23 vs R24</option><option>Shading · Pixel lab</option><option>Shading · Unsplit scene</option><option>Grass + water · R24 vs R25</option><option>Visibility · R25 vs R26</option><option>Grass · Ground cache only</option><option>Road · Vertex reuse only</option><option>Contact Bed · Depth rejection</option><option>Grass · Blade culling only</option><option>Visibility · Unsplit scene</option><option>Chase · R25 vs R27</option><option>Chase · GPU breakdown</option><option>Chase · Spatial index</option><option>Chase · Grass dispatch</option><option>Chase · Shader reads</option><option>Director · R25 vs R27</option><option>Wake A/B · R27 vs Grouped</option><option>Wake drones · 20 s per surface</option></select></label>
++     <div class="rpPair" id="rpWake29" hidden><label>Surface<select id="rpMedium29"><option>All six</option><option>Gravel</option><option>Rain</option><option>Deep snow</option><option>Mud</option><option>Tarmac</option><option>Ice</option><option>R28 · original five</option></select></label>
++     <label>Camera<select id="rpLens29"><option>Lead + wide · 10 s each</option><option>Lead drone · 20 s</option><option>Plume wide · 20 s</option><option>Both · 20 s each</option></select></label>
++     <label>Emitter<select id="rpSource30"><option>R32 · Auto</option><option>R29 · Original</option><option>Compare · R29 then R32</option><option>R31 · Reference</option><option>Compare · R31 then R32</option><option>R32 · Full paced</option><option>R32 · Estimate test</option><option>Compare · Full then Auto</option></select></label></div>
+      <div class="rpPair" id="rpWake28" hidden><label>Surface<select id="rpMedium28"><option>Gravel</option><option>Rain</option><option>Deep snow</option><option>Mud</option><option>Tarmac</option><option>All five</option></select></label>
+@@ -1112,3 +1115,3 @@
+  <div class="rrSheet">
+- <header><span><svg viewBox="0 0 64 36" width="39" height="25"><use href="#mount"/></svg> Pikes Peak &nbsp; / &nbsp; Multiplayer &nbsp; / &nbsp; R28</span><button type="button" id="rrBack">Back &nbsp; Esc</button></header>
++ <header><span><svg viewBox="0 0 64 36" width="39" height="25"><use href="#mount"/></svg> Pikes Peak &nbsp; / &nbsp; Multiplayer &nbsp; / &nbsp; R32</span><button type="button" id="rrBack">Back &nbsp; Esc</button></header>
+  <div class="rrCols">
+@@ -1358,2 +1361,4 @@
+    <div id="gpuOptions" class="graphicsGrid">
++    <label>Dynamic Surface Resolution<select id="dsrOption"><option value="1" selected>Auto · paced</option><option value="2">Full detail · paced</option><option value="0">R31 reference</option><option value="3">Estimate · test</option></select></label>
++    <label>Surface budget<select id="dsrTarget"><option value="120">120 Hz</option><option value="60">60 Hz</option><option value="90">90 Hz</option><option value="117">117 Hz</option><option value="144">144 Hz</option><option value="165">165 Hz</option><option value="240">240 Hz</option><option value="360">360 Hz</option><option value="480">480 Hz</option><option value="500">500 Hz</option><option value="540">540 Hz</option></select></label>
+     <label>CPU visibility workers<select id="cpuLanes">
+@@ -1558,3 +1563,3 @@
+  <div class="wordmark"><h1>Pikes Peak</h1><div><i></i>Surface Shift<i></i></div></div>
+- <div class="loadState"><strong class="rrBuild">Crash Roulette &nbsp; / &nbsp; R28</strong><div class="track"><div id="progress"></div></div><span id="status" role="status">Preparing the stage</span></div>
++ <div class="loadState"><strong class="rrBuild">Crash Roulette &nbsp; / &nbsp; R32</strong><div class="track"><div id="progress"></div></div><span id="status" role="status">Preparing the stage</span></div>
+ </div>
+@@ -2044,3 +2049,3 @@
+ var footprint=max(.00024,C.tune.w*1.13);
+-if(C.apex.w>.5&&count>=9){
++if(C.apex.w>.5&&count>1&&C.quality.w>=9.){
+ let dims=vec2f(textureDimensions(shadows));
+@@ -2158,4 +2163,2 @@
+ }
+-// Shared by both road substrates. Each texture mip has its own wrapped
+-// dilations. Building a mip from averaged maxima could lose narrow peaks.
+ @group(0) @binding(73) var stoneSearch:texture_2d_array<f32>;
+@@ -2167,4 +2170,2 @@
+ 
+-// Each invocation imports four texels, including an eight-texel halo.
+-// The three successive neighbourhoods have support 1, 3 and 7.
+ @compute @workgroup_size(16,16)
+@@ -2205,4 +2206,2 @@
+ 
+-// Both scales of the triangular lattice use the same integer keys.
+-// Store just the diagonal strip that intersects the whole 20 km course.
+ @compute @workgroup_size(64)
+@@ -2244,8 +2243,2 @@
+ 
+-// The ray starts at height 1. For each enclosing square the maximum
+-// valid skip is limited by both lateral travel and descent. The three
+-// de-tiling rotations preserve length and their weights are nonnegative.
+-// Filtering the dilated mip bounds the filtered height at any translation
+-// within its radius. Reserve a texel fraction for UV rounding and a
+-// vertical allowance for normalised filtering and blended mip precision.
+ fn emptySteps(limits:vec3f,stepUv:vec2f,lod:f32,steps:i32)->i32{
+@@ -2261,3 +2254,2 @@
+ var pos=origin;
+-// Preserve the direct path's f32 addition order at grazing angles.
+ for(var i=0;i<skip;i++){pos+=stepUv;}
+@@ -2356,4 +2348,2 @@
+ }
+-// The same metres, integer hash, and catchment as roadWater.rest. Layer 16
+-// supplies the controlled depth setting without adding a sampled binding.
+ fn rainRest(x:f32,s:f32,g:f32)->f32{
+@@ -2546,3 +2536,2 @@
+ }
+-// Only the front that reached this road point owns its tyre imprints.
+ fn weatherBank(w:vec4f,g:f32)->i32{
+@@ -2692,8 +2681,4 @@
+ }
+-// The sign bit selects the paired path. Keep the tree tier in the magnitude.
+ fn useResident21()->bool {return C.quality.y<0.;}
+ 
+-// Original spine followed by the interpolated ribbon and both crossfall
+-// profiles. A single binding is sufficient for subsequent render passes.
+-// Each item writes disjoint rows. The first 20,200 source knots stay intact.
+ @group(0) @binding(77) var<storage,read_write> rows21:array<RoadFrame>;
+@@ -2712,4 +2697,2 @@
+ }
+-// All pressure, raised banks and weather fronts are sampled from the live
+-// fields. Only zero-weight texture reads can be omitted.
+ fn ribbonVertex21(i:u32,tile:u32,x:f32,s:f32,j:u32)->V{
+@@ -3174,4 +3157,2 @@
+ @group(0) @binding(55) var incidentLight:texture_2d<f32>;
+-// The angular kernel for these 32 x 4 receivers never moves. Prepare it once.
+-// Store weights by incoming direction to keep each group read contiguous.
+ struct SkyBasis {
+@@ -3826,3 +3807,24 @@
+ }
+-fn weatheredSoil(xz:vec2f,view:vec3f,up:vec3f,span:f32,depthM:f32)->vec4f{
++fn surface32(p:vec3f,d:f32,k:i32)->i32{
++let level=i32(fract(C.grid.y)*8.);
++if(level==0||k>1||d<select(12.,8.,level==2)){return 0;}
++let a=p-C.body.xyz;
++if(dot(a,a)<25.){return 0;}
++for(var j=1;j<i32(C.grid.y);j++){
++let b=p-C.convoy[j].p.xyz;
++if(dot(b,b)<25.){return 0;}
++}
++return level;
++}
++fn estimate32(p:vec2f,path:vec2f,cell:Seamless,layer:i32,lod:f32,tier:i32)->vec2f{
++let u=.52-mixStone(sm,p,cell,layer,lod).r;
++let q=p+path*u;
++if(tier==2){return q;}
++let v=.52-mixStone(sm,q,cell,layer,lod).r;
++return p+path*mix(u,v,.75);
++}
++fn bounded32(path:vec2f,lod:f32,tier:i32)->bool{
++return tier!=0&&length(path)*exp2(10.-lod)<=select(1.25,2.75,tier==2);
++}
++fn weatheredSoil(xz:vec2f,view:vec3f,up:vec3f,span:f32,depthM:f32,tier:i32)->vec4f{
+ let tile=xz*.588;
+@@ -3835,2 +3837,5 @@
+ let path=tangent*(depthM*.588*(1.-smoothstep(.004,.021,span))/max(.24,-angle));
++if(bounded32(path,lod,tier)){
++uv=estimate32(tile,path,cells,1,lod,tier);
++}else{
+ let start=tile-path*.48;
+@@ -3845,2 +3850,3 @@
+ uv=start+t*path;
++}
+ }
+@@ -4213,3 +4219,2 @@
+ struct BedLighting{rgb:vec3f,n:vec3f,levels:vec4f,bias:f32,press:f32}
+-// R24 gates only contributions outside their original support.
+ override residentShading24:bool=false;
+@@ -4289,4 +4294,2 @@
+ @fragment fn shade(v:V)->@location(0)vec4f{return shadeWorld(v,false);}
+-// Only the fine-road pipelines can select this override. Leave surface
+-// waves, pressure, Contact Bed, tyre marks and weather decisions per fragment.
+ override ribbonOnly22:bool=false;
+@@ -4299,9 +4302,5 @@
+ @fragment fn guardedBed26(v:V)->BedPixel{
+-// Evaluate all four gradients while helper invocations are still active.
+ let grad=Grad26(dpdx(v.p),dpdy(v.p),dpdx(v.a.xy),dpdy(v.a.xy));
+ let z=textureLoad(opaque26,vec2i(v.clip.xy),0);
+-// First hits are <=13.5 columns high. Even the fallback map is <22,
+-// so .0025*22/.21 < .262 metres of view-space advance.
+ if(z<1.&&v.clip.z>z&&linearDepth(v.clip.z)>linearDepth(z)+.30){
+-// The depth buffer can only have decreased since the snapshot.
+ return BedPixel(vec4f(0.),1.);
+@@ -4318,3 +4317,5 @@
+ let kind=select(i32(round(v.a.w)),1,ribbonOnly22);var n=normalize(v.n);let L=C.sun.xyz;
+-let flatVis=light(p,n);
++let tier32=surface32(p,dist,kind);
++let taps32=select(16,select(6,4,tier32==2),tier32!=0);
++let flatVis=sunVisibility(p,n,min(i32(C.quality.w),taps32));
+ if(kind>=10){
+@@ -4408,3 +4409,3 @@
+ let exposed=1.-duff*.77;
+-let mineral=weatheredSoil(p.xz,ray,geom,span,.006+.014*exposed);
++let mineral=weatheredSoil(p.xz,ray,geom,span,.006+.014*exposed,tier32);
+ let fragments=talusRelief(p.xz+vec2f(5.16,8.83),11.17,span,exposed);
+@@ -4436,4 +4437,2 @@
+ if(minerals){
+-// Zero stoneWeight implies both tree and slope are zero.
+-// Thus granite, fan, soilRock and the density-gated plates all vanish.
+ if(shade27&&stoneWeight==0.){n=normalize(n);}else{
+@@ -4543,2 +4542,5 @@
+ let shift=sight*scale*heightRange*(1.-smoothstep(.5*nearRange,nearRange,dist))*(1.-.52*cut);
++if(bounded32(shift,lod,tier32)){
++at=estimate32(at,shift,blocks,layer,lod,tier32);
++}else{
+ let steps=i32(detail);
+@@ -4557,2 +4559,3 @@
+ at=pos;
++}
+ }
+@@ -5390,4 +5393,2 @@
+ freeWater=smoothstep(.16,1.32,h-cracks);
+-// Sample the actual raised shoulders and returning capillary/gravity
+-// wake on both sides of the contact. No screen-space motion or replay.
+ if(dist<39.&&(!residentShading24||roadSpan<.18)){
+@@ -5402,4 +5403,2 @@
+ let fine=1.-smoothstep(.002,.029,roadSpan);
+-// Anchor erosion to the route, including when the renderer rebases
+-// its local road strip. The advected bubble field supplies all foam.
+ let uv0=vec2f(acrossRoad,station);
+@@ -5459,3 +5458,2 @@
+ pooled=mix(pooled,1.,cover);
+-// Clear water preserves aggregate and lane paint below a few mm.
+ if(mud){base=mix(base,sedimentTint,cover);}
+@@ -5494,4 +5492,2 @@
+ if(rainFilm){
+-// Sky access is low along the forested road. Keep a broad, dim
+-// overcast lobe, modulated by the actual wave gradient.
+ let skyWeight=smoothstep(-.16,.38,skyRay.y);
+@@ -7717,4 +7713,2 @@
+ }
+-// Disabled in the original sow pipelines. Reusing a draw list requires
+-// a bound valid for every time, tyre print, vehicle pose and weather front.
+ override clipGrass26:bool=false;
+@@ -7722,4 +7716,2 @@
+ if(!clipGrass26){return false;}
+-// A scheduling hint only. Interior plots keep the original bulk reserve.
+-// At an edge, decide independently for every actual root below.
+ let centre=vec2f(a.id)*.25+.125;
+@@ -7734,6 +7726,2 @@
+ if(all(out<=vec2f(0.))){return false;}
+-// |gust|<=1.53, weather fallout <=1, wake <=.89. Horizontal lean
+-// <= .17 + .72*a^2 + .185 + 1.13*(.175*1.53+.047+.89).
+-// Vertical rise in [-.32,1.32], including heads. Laid stems lie
+-// inside the same ball. The norm is below 2.20+.63*a^2 by convexity.
+ let t=unpack4x8unorm(blade.w);
+@@ -7741,8 +7729,4 @@
+ let reach=t.x*(2.20+.63*t.w*t.w);
+-// Width includes a rolled margin, rib, seed head and distance growth.
+-// 1.16*1.39*1.35*sqrt((1+.72)^2+(.72*.36)^2) < 3.8.
+ let width=3.81*(.009+min(.051,.00036*dot(abs(offset),vec3f(1.))));
+ let r=.012+radius*(reach+width);
+-// Use the actual rows used by relativeClip. A strict separation from
+-// one side plane excludes all seven vertices and hence all six faces.
+ let rows=transpose(C.vp);
+@@ -7893,5 +7877,2 @@
+ }
+-// Like the root nursery, the ring follows the eye in world space. Each
+-// workgroup owns one 2 m patch. No two patches inside an N by N dispatch
+-// share the same slot. Only immutable terrain samples live in this ring.
+ struct SoilRing25 {used:atomic<u32>,epoch:u32,table:array<u32>}
+@@ -7900,3 +7881,2 @@
+ let center=vec2f(base*2+1);
+-// Each centre is odd on both axes. Zero is reserved for a fresh slot.
+ let id2=base*2+1;
+@@ -7958,5 +7938,2 @@
+ 
+-// One compacted job per surviving patch. The job queue follows the
+-// 2 header + 64 sample words per tile, inside the same soil allocation.
+-// The separate indirect buffer is never bound as storage by sowWindow27.
+ @group(0) @binding(92) var<storage,read_write> launch27:array<atomic<u32>>;
+@@ -7973,4 +7950,2 @@
+ if(state==0u){return;}
+-// Even the full 288^2 grid fits in 41472 x 2 groups. Pad by at
+-// most one group. No readback, no cap and no truncation at 65535.
+ let job=atomicAdd(&launch27[3],1u);
+@@ -8120,6 +8095,3 @@
+ 
+-// 0 = original program, 1 = grass, 2 = flowers, shrubs and saplings.
+ override plantKind25:u32=0u;
+-// Wind needs the covering at the root but never the rim, detail or echo.
+-// Keep the same radius and inclusion test on a pair of crossing fronts.
+ fn plantWeather25(p:vec3f)->f32{
+@@ -8232,3 +8204,2 @@
+ let habitat=.52*sin(base.x*2.53+base.z*1.31)+.48*sin(base.z*4.43-base.x*.94);
+-// Three base vertices share zero wind weight and zero tip tilt.
+ var bent=vec2f(0.);
+@@ -8461,5 +8432,2 @@
+ 
+-// One advected point describes a compact support in space. In scaled
+-// coordinates the signed distance is length(q)-1. Project the whole chord
+-// analytically, even when the eye or the opaque scene cuts through it.
+ struct FieldKnot { o:vec4f, shape:vec4f, bounds:vec4f, life:vec4f, motion:vec4f }
+@@ -8469,5 +8437,2 @@
+ @group(0) @binding(68) var curls:texture_3d<f32>;
+-// Project the visible cloud once toward the sun. Each texel accumulates
+-// optical depth and two height moments along the light. Height is local to
+-// the car to preserve precision. This texture can light any number of grains.
+ @group(0) @binding(69) var airSun:texture_2d<f32>;
+@@ -8549,4 +8514,2 @@
+ }
+-// Antiderivative of (1 - u²)². It vanishes with zero slope at both
+-// boundaries, so there is no hard card edge at the camera or the road.
+ fn chordF(x:f32)->f32{
+@@ -8586,5 +8549,2 @@
+ var loft=clamp(1.+dot(fold.xyz,vec3f(1.43,.86,.7)),.19,1.94);
+-// Turbulence belongs to the intersected material, before summing the
+-// optical moments. An average of two depths is not a position in either
+-// cloud. It can sweep through many metres as their coverage changes.
+ var lightDetail=1.;
+@@ -8593,4 +8553,2 @@
+ loft=clamp(loft+dot(roll.xyz,vec3f(1.15,.88,.94)),.09,2.37);
+-// Use the actual chord footprint to band-limit the small eddies. Keep
+-// this sample stable even as a second layer crosses the same pixel.
+ let footprint=centre*(2.*C.aim.w/C.wakeDiag.w);
+@@ -8616,3 +8574,2 @@
+ let light=v.tint.x*clamp(.96+.45*facing+.47*fold.w,.29,1.22)*(.065+.935*sunThrough);
+-// Commutative accumulation. Last channel is the first depth moment.
+ return extinction*vec4f(1.,light*lightDetail,v.tint.y,centre);
+@@ -8646,4 +8603,2 @@
+ let variation=fwidth(z);
+-// Reuse the light projection at opaque receivers. A limited range avoids
+-// a distant shadow on the mountain when a wake crosses the horizon.
+ var shade=0.;
+@@ -8657,4 +8612,2 @@
+ let mass=select(m.x*driverWindow(v.uv,z),m.x,study);
+-// A quarter-pixel footprint may straddle the car's silhouette. Reject
+-// background light on the near face instead of letting it paint the car.
+ let clip=1.-smoothstep(.025,.11+stop*.037,z-stop);
+@@ -8662,4 +8615,2 @@
+ let dir=normalize(ray);
+-// R18.1 already accumulated colour, illumination and extinction per
+-// chord. Reserve the mixed depth for testing opaque visibility.
+ var reflectance=cloudTint(m.z/m.x);
+@@ -8668,3 +8619,2 @@
+ if(!study){
+-// Keep the R17 benchmark path unchanged.
+ let pos=C.eye.xyz+ray*z;
+@@ -8673,4 +8623,2 @@
+ let base=pos-vec3f(.59,.68,-.28)*C.wakeLo.w;
+-// Where many metres project onto one pixel a depth moment changes
+-// rapidly. Band-limit the fine flow there to prevent radial streaks.
+ let flowLOD=1.-smoothstep(.032,.38,variation);
+@@ -8686,7 +8634,3 @@
+ }
+-// Directional thickness change at a sunward offset in the same
+-// resolved field. Constant tap count, independent of plume length.
+ let toward=vec2f(dot(C.right.xyz,C.sun.xyz)/C.right.w,-dot(C.up.xyz,C.sun.xyz));
+-// A fixed angular sunward tap keeps the light gradient independent
+-// of how the depth weights of overlapping layers are distributed.
+ let du=toward*(.154/(C.aim.w*select(max(z,2.),13.,study)));
+@@ -8708,4 +8652,2 @@
+ }
+-// Near individual grains and wind-stretched fragments. Their offsets
+-// live in the source's 3-D frame, independent of draw order or camera.
+ struct FineOut {
+@@ -8776,4 +8718,2 @@
+ 
+-// A single colour coordinate is accumulated with extinction. This keeps
+-// old spray cool when the front behind it changes to mud or gravel.
+ fn mediumTint(id:f32)->f32{
+@@ -8787,8 +8727,2 @@
+ }
+-// The first eight samples of each nearby cell are advected fines. Remaining
+-// samples reconstruct tyre spray analytically from a compact launch record.
+-// No particle readback. All positions and directions remain world-anchored.
+-// Wet wheel packet. Twelve quads join successive times and launch angles on
+-// two sides of the patch. Forty samples follow eight breaking ligaments. Twelve are loose drops.
+-// The world space coordinate of emission travels with the thinning sheet.
+ fn liquidLight(p:vec3f,uv:vec2f,z:f32)->vec2f{
+@@ -8798,4 +8732,2 @@
+ let sun=mix(.84,sat(m.y/max(.0002,m.x)),smoothstep(.01,.2,m.x))/(1.+shade*.63);
+-// The near-wheel view masks dense fog to keep the road readable. Allow
+-// the thin contact sheets through while still fading at the lens.
+ let wheelCam=C.extra.z==5.||C.extra.z==6.;
+@@ -8805,4 +8737,2 @@
+ }
+-// Signed envelope at the instant this parcel left the wheel. Inputs
+-// interpolate over the 60 Hz sweep and stay frozen throughout its flight.
+ fn breakup(packedEdges:f32,side:f32,launch:f32)->f32{
+@@ -8810,6 +8740,4 @@
+ let ends=vec2f(f32(q&63u),f32((q>>12u)&63u));
+-return mix(ends.x,ends.y,sat(.5+60.*launch))*(2./63.)-1.;
+-}
+-// Integrals of linear drag and gravity. The relaxation time increases
+-// with drop size. Ground intersection is measured on the local bank.
++return mix(ends.x,ends.y,sat(.5+select(60.,120.,C.wakeLo.x>2.5)*launch))*(2./63.)-1.;
++}
+ fn liquidVS(a:FieldKnot,v:u32,id:u32)->FineOut{
+@@ -8822,3 +8750,4 @@
+ let center=axis*speed+right*lateral;
+-let mass=a.life.z;
++let live=C.wakeLo.x>2.5;
++let mass=a.life.z*select(1.,2.,live);
+ let halfWidth=a.motion.x;
+@@ -8829,3 +8758,3 @@
+ let volume=mass/(.019+mass);
+-let flight=a.life.y-1./120.;
++let flight=a.life.y-select(1./120.,0.,live);
+ let approach=length(center);
+@@ -8838,5 +8767,3 @@
+ let u=(f32(id%3u)+f32(v&1u))/3.;
+-let time=(f32((id%6u)/3u)+f32(v>>1u)-1.)/120.;
+-// Clip the leading edge at the displayed tyre, including interpolated
+-// frames between the 60 Hz launches and odd 120 Hz transport steps.
++let time=select(f32((id%6u)/3u)+f32(v>>1u)-1.,f32(v>>1u)-.5,live)/120.;
+ let launch=min(time,flight);
+@@ -8873,7 +8800,4 @@
+ let spin=cloudHash(key^19349663u);
+-// Sample the jet first. The head and four satellites share its side,
+-// birth interval and initial velocity, with small variations in breakup
+-// and drag. Independent outriders keep the gaps from becoming stripes.
+ let k=id-12u;
+-let linked=k<40u;
++let linked=k<select(40u,20u,live);
+ let head=linked&&k%5u==0u;
+@@ -8882,3 +8806,3 @@
+ let band=cloudHash(root^0xa24460cdu);
+-let launch=select(spin.x-.5,.86*(group.x-.5)+.14*(spin.x-.5),linked)/60.;
++let launch=select(spin.x-.5,.86*(group.x-.5)+.14*(spin.x-.5),linked)/select(60.,120.,live);
+ let age=flight-launch;
+@@ -8894,4 +8818,2 @@
+ let sn=sin(angle);
+-// In the wheel frame a tread blob leaves along the instantaneous tangent.
+-// Bulk pressure jets are driven by the advancing patch, even under lockup.
+ let treadSpeed=(speed-tip*cs)*(.38+.39*rnd.w);
+@@ -8918,4 +8840,2 @@
+ let pixel=2.*C.aim.w*z/C.wakeDiag.y;
+-// A sample represents a small packet. Preserve subpixel highlights by
+-// reducing opacity in proportion to the unresolved streak width.
+ let size=diam*(.82+1.27*volume)*select(1.15,1.,tread);
+@@ -8948,4 +8868,2 @@
+ if(contact<=0.){discard;}
+-// The lip thins into ligaments and then breaks up. Both the centimetre
+-// details and the holes follow the emitted patch rather than screen UVs.
+ let u=v.q.x;
+@@ -8968,11 +8886,13 @@
+ let grains=u32(C.wakeLo.z)*8u;
+-let start=grains+u32(C.wakeHi.x)*16u;
++let live=C.wakeLo.x>2.5;
++let start=grains+u32(C.wakeHi.x)*select(16u,8u,live);
+ if(i>=start){
+-let jet=knots[u32(C.wakeLo.y)+u32(C.wakeHi.x)+((i-start)>>6u)];
+-return liquidVS(jet,v,(i-start)&63u);
++let jet=knots[u32(C.wakeLo.y)+u32(C.wakeHi.x)+((i-start)>>select(6u,5u,live))];
++let m=(i-start)&31u;
++return liquidVS(jet,v,select((i-start)&63u,m+select(select(6u,3u,m<6u),0u,m<3u),live));
+ }
+ let flying=i>=grains;
+-let n=select(i>>3u,u32(C.wakeLo.y)+((i-grains)>>4u),flying);
++let n=select(i>>3u,u32(C.wakeLo.y)+((i-grains)>>select(4u,3u,live)),flying);
+ let a=knots[n];
+-let id=i&select(7u,15u,flying);
++let id=i&select(7u,15u,flying&&!live);
+ let key=bitcast<u32>(a.life.x)^(id*2654435761u+271u);
+@@ -8993,3 +8913,4 @@
+ if(flying){
+-age+=.01667*(spin.x-.5);
++let delta=select(.01667,1./120.,live)*(spin.x-.5);
++age+=delta;
+ if(age<=0.){return result;}
+@@ -9006,3 +8927,3 @@
+ let axis=.1*side*(.63+.49*rnd.z);
+-let foot=axle*axis-dir*(sign(speed)*rad*sx+speed*(.01667*(spin.x-.5)));
++let foot=axle*axis-dir*(sign(speed)*rad*sx+speed*delta)-axle*select(0.,a.motion.w*delta,live);
+ let drag=select(1.7,4.7,water);
+@@ -9020,3 +8941,3 @@
+ size=select(select(.0017,.0031,snow||mud)+.008*rnd.w*rnd.w,.013+.03*age+.014*rnd.w,sheet);
+-let energy=sat(a.life.z*select(153.,65.,snow||water||mud));
++let energy=sat(a.life.z*select(1.,2.,live)*select(153.,65.,snow||water||mud));
+ let life=select(.73,.49,water);
+@@ -9077,3 +8998,4 @@
+ @location(1) grid:vec3f,
+-@location(2) @interpolate(flat) axis:u32
++@location(2) @interpolate(flat) axis:u32,
++@location(3) @interpolate(flat) prior:vec4f
+ }
+@@ -9097,3 +9019,6 @@
+ if(t<b.life[d]||t>b.motion[d]){clip=vec4f(2.,2.,0.,1.);}
+-return Section28(clip,offset,grid,d);
++let old=u32(max(0.,b.shape.y));
++let delta=vec3f(f32(old&7u),f32((old>>3u)&7u),f32(old>>6u))*12.+local+2.-grid;
++let t0=select(C.wakeHi.y,1.,b.shape.x==b.shape.y);
++return Section28(clip,offset,grid,d,vec4f(delta,select(select(t0,-1.-t0,b.shape.y<0.),-3.,b.shape.y< -1.5)));
+ }
+@@ -9105,7 +9030,21 @@
+ }
+-fn voxel28(p:vec3f)->vec2f{
+-return textureSampleLevel(wakeGrid28,clampSam,p/vec3f(96.,96.,288.),0.).rg;
++fn voxel28(p:vec3f,prior:vec4f)->vec2f{
++let scale=vec3f(1./96.,1./96.,1./1152.);
++let now=textureSampleLevel(wakeGrid28,clampSam,p*scale,0.).rg;
++if(prior.w>=1.){return now;}
++if(prior.w< -2.5){return now*sqrt(C.wakeHi.z);}
++let t=select(prior.w,-prior.w-1.,prior.w<0.);
++var m=now*(now.x*t);
++if(prior.w>=0.){
++let prev=textureSampleLevel(wakeGrid28,clampSam,(p+prior.xyz)*scale,0.).rg;
++m+=prev*(prev.x*(1.-t));
++}
++if(p.z>576.){
++let mid=textureSampleLevel(wakeGrid28,clampSam,(p-vec3f(0.,0.,576.))*scale,0.).rg;
++m+=(mid*mid.x-now*now.x)*max(0.,t-C.wakeHi.z);
++}
++return m*inverseSqrt(max(m.x,1e-12));
+ }
+ @fragment fn sun28FS(v:Section28)->@location(0) vec4f{
+-let a=voxel28(v.grid).x;
++let a=voxel28(v.grid,v.prior).x;
+ let h=v.rel.y+C.eye.y-C.body.y;
+@@ -9125,3 +9064,3 @@
+ let off=clamp(.94*curl.xyz+.68*g.xyz,vec3f(-.87),vec3f(.87));
+-let a=voxel28(v.grid+off);
++let a=voxel28(v.grid+off,v.prior);
+ if(a.x<.002){discard;}
+@@ -9134,3 +9073,3 @@
+ if(extinction<.00003){discard;}
+-let blocker=voxel28(v.grid+off+.57*C.sun.xyz).x;
++let blocker=voxel28(v.grid+off+.57*C.sun.xyz,v.prior).x;
+ let surface=clamp(1.+1.76*(a.x-blocker)+.42*dot(curl.xyz,C.sun.xyz),.47,1.38);
+@@ -19648,3 +19587,3 @@
+       row.wakeMs=wakeMs;
+-      gpu.span=total;row.gpu=gpu;row.query='ok'
++      gpu.span=total;row.gpu=gpu;row.query='ok';dsr32.read(row,total)
+      }finally{b.unmap();slot.busy=false}
+@@ -19706,3 +19645,3 @@
+      settings.trees!==quality?.trees||settings.sky!==quality?.sky||settings.road!==quality?.road||
+-     settings.light!==quality?.light||settings.post!==quality?.post||settings.fog!==quality?.fog||settings.wake!==quality?.wake||settings.mirror!==quality?.mirror||
++     settings.light!==quality?.light||settings.post!==quality?.post||settings.fog!==quality?.fog||settings.dsr!==quality?.dsr||settings.dsrHz!==quality?.dsrHz||settings.wake!==quality?.wake||settings.mirror!==quality?.mirror||
+      settings.material!==quality?.material||settings.indirect!==quality?.indirect||settings.forest!==quality?.forest||
+@@ -20358,3 +20297,3 @@
+ function fieldBins(){
+- const near=new Float32Array(4096*20),far=new Float32Array(near.length);
++ const near=new Float32Array(5120*20),far=new Float32Array(near.length);
+  let mask,rect,width,height;
+@@ -20415,3 +20354,4 @@
+    if(grouped){
+-    out[n-16]=a.seed;
++    out[n-16]=spray.live30?a.now30:a.seed;
++    out[n-15]=spray.live30?a.prev30:out[n-16];
+     out[n-8]=Math.max(0,a.x0);out[n-7]=Math.max(0,a.y0);out[n-6]=Math.max(0,a.z0);
+@@ -20439,3 +20379,3 @@
+     const j=((spray.jetHead+cap-i)%cap)*20;
+-    const age=(spray.stepId+substep-b[j+13])/120;
++    const age=(spray.stepId+substep-b[j+13]-(spray.live30?.5:0))/120;
+     if(age>.76)break;
+@@ -20460,3 +20400,3 @@
+   jets+=hydro;
+-  result.jets=jets;result.debris=result.study?hydro*48+jets*16+result.close*8:result.close*16;
++  result.jets=jets;result.debris=result.study?(hydro*48+jets*16)/(grouped&&spray.live30?2:1)+result.close*8:result.close*16;
+   let runs=0,area=0,tiles=0;
+@@ -20509,3 +20449,3 @@
+  }
+- const page=d.createTexture({label:'Wake volume',size:[96,96,288],dimension:'3d',format:'rg8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
++ const page=d.createTexture({label:'Wake volume',size:[96,96,1152],dimension:'3d',format:'rg8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+  bindings[93]=page.createView();
+@@ -20525,3 +20465,6 @@
+   data.upload28=0;
+-  if(data.grouped&&data.sources&&dust.atlas28.staged){
++  if(data.grouped&&dust.live30){
++   const a=dust.atlas28;
++   if(data.sources&&a.staged){data.upload28=a.send(q,page);data.bytes+=data.upload28}
++  }else if(data.grouped&&data.sources&&dust.atlas28.staged){
+    const a=dust.atlas28;
+@@ -20530,4 +20473,4 @@
+   }
+-  f[132]=data.grouped?2:+data.study;f[133]=data.sources;f[134]=data.close;
+-  f[135]=dust.flow;f[136]=data.jets-data.hydro;f[139]=+free;
++  f[132]=data.grouped?(dust.live30?3:2):+data.study;f[133]=data.sources;f[134]=data.close;
++  f[135]=dust.flow+(dust.live30?(phase-1)/120:0);f[137]=data.grouped&&dust.live30?dust.atlas28.phase31(dust.stepId,phase):phase;f[138]=phase;f[136]=data.jets-data.hydro;f[139]=+free;
+   f[156]=w;f[157]=h;f[158]=Math.ceil(w/4);f[159]=Math.ceil(h/4);
+@@ -20565,2 +20508,19 @@
+ // A wheel owns its own stream and tread inventory even when the camera cuts.
++// Columns indexed by physical tyre id. Relative pickup of fines, water,
++// slush, powder, mud, deep snow and ice. Additional columns describe
++// groove carry, atomisation, shoulder release, vertical kick and tail.
++// These are visual response curves, not measured tyre coefficients.
++const shoes30=[
++ [ .53,.22,.19,.18,.15,.13,.09, .18,.64,1.18,.66,.20],
++ [ .65,1.0,.49,.31,.32,.24,.16, .94,1.14,.81,1.12,.93],
++ [1.00,.55,.57,.69,.64,.50,.27, .59,.82,1.04,1.02,.61],
++ [ .94,.85,.76,.67,.73,.52,.32, .82,.97,.91,1.06,.77],
++ [ .71,.62,.86,1.0,.49,.78,.46, .77,.94,.95,1.02,.69],
++ [ .62,.74,1.0,.83,.52,.67,.78, .81,.80,.94,.93,.74],
++ [ .48,.49,.78,.67,.38,.53,1.0, .62,.67,.92,.85,.68],
++ [ .83,.41,.69,.94,.76,1.0,.72, .55,.99,1.09,1.18,.54],
++ [ .91,.52,.73,.77,1.0,.75,.36, .75,.65,1.15,1.14,.63]
++];
++const release30=Float32Array.from({length:1025},(_,i)=>1-Math.exp(-i/128));
++const kernel30=Float32Array.from({length:1025},(_,i)=>(1-i/1024)**2);
+ class AirContacts {
+@@ -20629,3 +20589,3 @@
+    const carKey22=c.localKey22!=null&&c.localKey22>=0?c.localKey22:current;
+-   const kit=c.kit||fitment(!!(carKey22&1),carKey22>>1,c);
++   const live=this.live30,main=c.kit||fitment(!!(carKey22&1),carKey22>>1,c);
+    for(let i=0;i<4;i++){
+@@ -20633,4 +20593,6 @@
+     if(!w)continue;
++    const kit=live&&c.localKey22!=null&&w.waveTyre22||main;
+     const id=slot*4+i,a=this.slots[id],patch=w.contact?.active?w.contact:null;
+     if(a.wheel!==w){
++     a.heat30=0;a.last30=-1;a.priorWheel=null;
+      a.wheel=w;a.record=null;a.seq=a.held=a.heldRight=a.heldFine=a.gust=a.drift=0;
+@@ -20641,3 +20603,3 @@
+     if(c.grounded===0||trailOpen(w,patch)){
+-     a.held=a.heldRight=a.heldFine=0;continue
++     a.heat30=0;a.last30=-1;a.held=a.heldRight=a.heldFine=0;continue
+     }
+@@ -20654,3 +20616,3 @@
+     const act=roll+scrub;
+-    if(!(act>.22)&&a.held<1e-5)continue;
++    if(!(act>.22)&&a.held<1e-5){a.heat30=0;a.last30=-1;continue}
+     const sx=patch?patch.across:c.x+w.x*ca+w.z*sa,ss=patch?patch.s:c.s+w.z*ca-w.x*sa;
+@@ -20668,4 +20630,5 @@
+     const work=!mode&&!g&&!rim&&edge<.6?smooth(1.3,6.8,scrub)*smooth(1100,17500,w.watts||w.load*scrub):0;
++    if(live)a.heat30+=(work-a.heat30)*(work>a.heat30?.128:.042);
+     const mat=mode===4?3:mode===1?1:mode?2:work>dirt?4:0;
+-    if(a.material!==mat||local22&&a.bank22!==key){a.material=mat;a.stock=1;a.held=a.heldRight=a.heldFine=0}
++    if(a.material!==mat||local22&&a.bank22!==key){a.last30=-1;a.material=mat;a.stock=1;a.held=a.heldRight=a.heldFine=0}
+     a.bank22=key;
+@@ -20704,4 +20667,5 @@
+      // This is a visual path for that transfer, never a second subtraction.
+-     const moved=q.moved+(steps>1?q.prev:0),net=q.net+(steps>1?q.prevNet:0);
+-     const right=q.right+(steps>1?q.prevR:0),outR=q.outR+(steps>1?q.prevOutR:0);
++     const pair=!live&&steps>1;
++     const moved=q.moved+(pair?q.prev:0),net=q.net+(pair?q.prevNet:0);
++     const right=q.right+(pair?q.prevR:0),outR=q.outR+(pair?q.prevOutR:0);
+      // Coarse, unbanked stones mostly stay low. Powder has a much
+@@ -20717,2 +20681,4 @@
+     }else{
++     if(live&&!c.off&&!old&&q&&q.bank===key&&w.airAlong!=null)kg=0;
++     else
+      // The network transmits wheel state and signed pressure, not the
+@@ -20737,3 +20703,3 @@
+     a.seed=seed;
+-    if(!solved)kg*=lim(1+1.23*a.gust,.38,1.91)*smooth(.22,3,act);
++    if(!solved)kg*=(live?lim(1+.29*a.gust,.8,1.2):lim(1+1.23*a.gust,.38,1.91))*smooth(.22,3,act);
+     const tilt=lim((w.camberBias||0)+(c.roll||0),-.7,.7);
+@@ -20745,6 +20711,37 @@
+     const atom=solved?smooth(2,35,.62*advance+.38*wheel+.22*Math.abs(slip)):0;
+-    const fine=solved?(.006+atom*(.115-.044*deep))*
++    let fine=solved?(.006+atom*(.115-.044*deep))*
+      (1+.64*lerp(a.breakL,a.breakR,bias)):mat===4?1:lim(AirContacts.fines[mat]*(.3+.65*activity+.4*shear+.14*a.gust));
+-    const delay=rim?0:solved?wheel/(wheel+1.8)*(.81-.59*deep):wheel/(wheel+4)*AirContacts.tread[mat];
+-    const release=solved?1-Math.exp(-dt*(1.1+Math.abs(spin)/.78)):1-Math.exp(-dt*(1.3+wheel/(mat===3?.74:.42)));
++    let delay=rim?0:solved?wheel/(wheel+1.8)*(.81-.59*deep):wheel/(wheel+4)*AirContacts.tread[mat];
++    let release=live?0:solved?1-Math.exp(-dt*(1.1+Math.abs(spin)/.78)):1-Math.exp(-dt*(1.3+wheel/(mat===3?.74:.42)));
++    // A tire's tread redirects an existing supply. Hydraulic receipts are
++    // authoritative. Rolling water release cannot exceed swept + retained.
++    if(live){
++     const row=shoes30[kit.id]||shoes30[0],contact=rim||patch?.grip===false?0:1;
++     const f=contact*row[mode]*lim(.42+.58*(kit.rating??100)*.01)*
++      lim(.68+.32*(w.grip??1),.64,1.06);
++     const roll=contact*wheel/(wheel+2.2);
++     const pickup=f*roll,grain=mat===0?lim(dirt):1;
++     a.half=.5*(kit.width||.22)*trailSpan(patch);
++     a.tail30=row[11]*pickup;
++     a.fan30=lerp(1,row[9],roll)*(1+.24*(1-pickup));
++     a.up30=lerp(.65,row[10],roll)*(.68+.32*f);
++     if(mat===1){
++      delay=lim(roll*row[7]*(.91-.65*deep),0,.87);
++      fine=lim(fine*(.51+.58*pickup)*row[8],0,.29);
++     }else if(mat===4){
++      // Heat is local to the dragging patch. No stored thermal energy
++      // creates smoke at rest or after contact is broken.
++      kg*=.29+.71*a.heat30;fine=1;delay=0
++     }else{
++      const scrape=lim(.22+.55*shear+.22*activity);
++      kg*=lim(scrape+(1-scrape)*f)*(.78+.22*grain);
++      delay=lim(roll*row[7]*(mat===3?.91:mode===6?.16:mat===2?.51:.23));
++      fine*=mode===6?.18+.19*f:mat===3?.42+.22*shear:
++        mat===0?(.54+.49*grain)*(.70+.34*shear):.58+.36*pickup;
++      fine=lim(fine);
++      if(mode===6){a.up30*=.46;a.fan30*=.69}
++     }
++     const rate=mat===1?1.1+Math.abs(spin)/.78:1.3+wheel/(mat===3?.74:.42);
++     release=release30[Math.min(1024,Math.round(dt*rate*128))]
++    }
+     const dropped=a.held*release,dr=a.heldRight*release,df=a.heldFine*release,stored=kg*delay;
+@@ -21046,3 +21043,3 @@
+ // volume, camera-space injection, or distance gate on tyre releases.
+-const AIR_CELLS=2560,AIR_JETS=1536;
++const AIR_CELLS=2560,AIR_JETS=3456;
+ const airMedia=[
+@@ -21081,2 +21078,42 @@
+ }
++const dsr32=globalThis.dsr32={
++ serial:0,
++ reset(mode=1,hz=120){
++  this.mode=mode;this.ms=1000/hz;this.hz=hz;this.serial++;
++  this.level=this.wake=mode===3?2:0;
++  this.seq=this.readSeq=this.gpuMs=this.submit=this.interval=0;
++  this.cpuState=[0,0,0];this.gpuState=[0,0,0]
++ },
++ sample(key,a,ms){
++  if(this.mode!==1||!Number.isFinite(ms)||ms<0)return;
++  const x=ms/this.ms;
++  if(a[2]){a[2]--;return}
++  a[0]=x>.91?Math.min(4,a[0]+(x>1.08?2:1)):Math.max(0,a[0]-1);
++  a[1]=x<.74?a[1]+1:0;
++  if(a[0]>=4&&this[key]<2){this[key]++;a[2]=8}
++  else if(a[1]>=this.hz&&this[key]>0){this[key]--;a[2]=8}
++  else return;
++  a[0]=a[1]=0
++ },
++ tag(row){
++  if(this.seq-this.readSeq>16)this.sample('level',this.gpuState,this.ms*.70);
++  row.serial32=this.serial;row.seq32=++this.seq;row.tier32=this.level
++ },
++ read(row,total){
++  if(row.serial32!==this.serial||row.seq32<=this.readSeq||row.tier32!==this.level||this.seq-row.seq32>16||!(total>0))return;
++  this.readSeq=row.seq32;this.gpuMs=total;
++  this.sample('level',this.gpuState,total)
++ },
++ queued(){
++  const now=performance.now(),s=globalThis.wakeStats28;
++  if(this.submit){
++   const dt=now-this.submit;
++   s.queueInterval32=dt;
++   if(this.interval)s.queueJitter32=Math.abs(dt-this.interval);
++   this.interval=dt
++  }
++  this.submit=now
++ }
++};
++dsr32.reset();
+ class WakeBank28{
+@@ -21084,3 +21121,3 @@
+   this.n=0;this.cap=n;
+-  this.map=new Int32Array(65536);this.link=new Int32Array(n);
++  this.map=new Uint16Array(65536);this.link=new Uint16Array(n);
+   this.x=new Int32Array(n);this.y=new Int32Array(n);this.z=new Int32Array(n);
+@@ -21089,4 +21126,4 @@
+  reset(){this.n=0;this.map.fill(0)}
+- cell(x,y,z){
+-  const k=(Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791))&65535;
++ cell(x,y,z,stay=-1){
++  const k=(x+y*4961+z*191)&65535;
+   for(let h=this.map[k];h;h=this.link[h-1]){
+@@ -21095,2 +21132,3 @@
+   }
++  if(stay>=0)return stay;
+   const i=this.n;
+@@ -21105,4 +21143,10 @@
+ class Wake28{
+- constructor(){
+-  const n=32768;
++ constructor(live=false){
++  const n=live?49152:32768;
++  this.live30=live;this.version30=this.epoch30=0;
++  if(live){
++   this.buf30=new Float64Array(256);
++   this.tags30=new Uint32Array(n);this.changed30=new Uint16Array(n);
++   this.jets30=new Float32Array(n*3)
++  }
+   this.cur=new WakeBank28(n);this.out=new WakeBank28(n);
+@@ -21116,2 +21160,4 @@
+  clear(){
++  this.version30++;this.epoch30++;this.total30=this.birth30=this.touched30=0;
++  this.pending32=null;this.work32=null;this.reused32=this.estimated32=this.tier32=0;
+   this.cur.reset();this.out.reset();this.axis=0;
+@@ -21130,4 +21176,41 @@
+  }
++// One normalised swept capsule per shoulder. Work stays in the small
++// moving footprint. Density, velocity and optical mass enter a shared grid.
++ stamp30(x,y,z,dx,dz,gx,gz,m,ux,uy,uz,mat,optical){
++  const g=this.cur,a=g.a,b=airMedia[mat],tint=this.palette[mat];
++  const sx=x-.5*dx,sz=z-.5*dz,inv=1/Math.max(1e-10,dx*dx+dz*dz);
++  const h=this.width30||.11,r=.72+h*.6,R=1024/(r*r);
++  const x0=Math.ceil((x-.5*Math.abs(dx)-r)/.6-.5),x1=Math.floor((x+.5*Math.abs(dx)+r)/.6-.5);
++  const z0=Math.ceil((z-.5*Math.abs(dz)-r)/.6-.5),z1=Math.floor((z+.5*Math.abs(dz)+r)/.6-.5);
++  let total=0,k=0;const p=this.buf30;
++  for(let Z=z0;Z<=z1;Z++)for(let X=x0;X<=x1;X++){
++   const u=(X+.5)*.6-sx,v=(Z+.5)*.6-sz;
++   const t=lim((u*dx+v*dz)*inv),l=u-dx*t,q=v-dz*t;
++   const d=R*(l*l+q*q);
++   if(d>=1024)continue;
++   const w=kernel30[d|0];total+=w;p[k++]=X;p[k++]=Z;p[k++]=w
++  }
++  if(!total){this.lost+=m;return}
++  const scale=m/total;
++  for(let j=0;j<k;j+=3){
++   const X=p[j],Z=p[j+1],base=y+gx*((X+.5)*.6-x)+gz*((Z+.5)*.6-z);
++   const fy=(base+.235)/.6-.5,iy=Math.floor(fy),v=fy-iy;
++   for(let n=0;n<2;n++){
++    const q=scale*p[j+2]*(n?v:1-v);if(!(q>0))continue;
++    const i=g.cell(X,iy+n,Z);if(i<0){this.lost+=q;continue}
++    const l=i*10,e=q*optical;
++    a[l]+=q;a[l+1]+=ux*q;a[l+2]+=uy*q;a[l+3]+=uz*q;
++    a[l+5]+=base*q;a[l+6]+=e;a[l+7]+=tint*e;a[l+8]+=b[2]*q;a[l+9]+=b[5]*q;
++    this.total30+=q;
++    if(this.tags30[i]!==this.epoch30){
++     this.tags30[i]=this.epoch30;this.changed30[this.touched30++]=i
++    }
++    this.read(i)
++   }
++  }
++  this.count=g.n
++ }
+  add(x,base,z,vx,vy,vz,gx,gz,slot,mat,m,low,lift,row,wx=0,wy=0,wz=0,sx=0,sz=0,dx=0,dz=0){
+   if(!(m>0))return;
++  this.pending32=null;
+   const g=this.cur,a=g.a,b=airMedia[mat],tint=this.palette[mat];
+@@ -21137,2 +21220,3 @@
+   const ux=vx+.42*wx+.26*sx,uy=vy+.63*wy,uz=vz+.42*wz+.26*sz;
++  if(this.live30)return this.stamp30(x,base,z,dx,dz,gx,gz,m,ux,uy,uz,mat,optical);
+   for(let j=0;j<steps;j++){
+@@ -21162,3 +21246,3 @@
+  }
+- vehicles(car){
++ vehicles(car,advance=false){
+   const fleet=globalThis.peakRivals,b=this.hulls,mask=this.mask;
+@@ -21174,3 +21258,5 @@
+    if(v<.5)continue;
+-   const lane=c.off?fallLane(c):road(c.s),p=at(lane,c.x);
++   const ds=advance&&!c.off?c.s-c.prevS:0,dx=advance&&!c.off?c.x-c.prevX:0;
++   const moving=ds*ds+dx*dx<1.44;
++   const lane=c.off?fallLane(c):road(moving?c.s+ds:c.s),p=at(lane,moving?c.x+dx:c.x);
+    const ang=lane.heading+(c.course??c.yaw??0),j=id*6,d=c.speed<0?-1:1;
+@@ -21186,4 +21272,5 @@
+  }
+- transfer(x,y,z,w,j){
+-  const i=this.out.cell(x,y,z),a=this.cur.a,b=this.out.a;
++ transfer(x,y,z,w,j,src=-1){
++  const o=this.out,key=(x+y*4961+z*191)&65535,u=o.map[key]-1;
++  const i=u>=0&&o.x[u]===x&&o.y[u]===y&&o.z[u]===z?u:o.cell(x,y,z,w*this.rho[j/10]<this.min31?src:-1),a=this.cur.a,b=o.a;
+   if(i<0){this.lost+=w*a[j];return}
+@@ -21194,6 +21281,18 @@
+  }
+- step(dt,t,car){
+-  const g=this.cur,o=this.out,a=g.a,b=this.hulls,w=this.wave;
+-  const side=this.axis;this.axis=(side+1)%3;
+-  this.vehicles(car);o.reset();
++ step(dt,t,car,prepare=false){
++  const g=this.cur,o=this.out,b=this.hulls,w=this.wave,d=o.a,shift=this.shift,side=this.axis;
++  const f=this.pending32;this.pending32=null;
++  const resume=!prepare&&f&&f.g===g&&f.n===g.n&&f.t===t&&f.dt===dt&&f.serial===dsr32.serial&&dsr32.mode;
++  this.reused32=0;
++  let first=0,last=0,end=0;
++  if(resume){
++   first=f.p;last=end=f.n0;this.work32=this.copy32;
++   this.expired=f.expired;this.lost=f.lost;this.reused32=f.p
++  }else{
++  const a=prepare?(this.copy32??=new Float64Array(g.a.length)):g.a;
++  if(prepare)a.set(g.a.subarray(0,10*g.n));
++  this.work32=a;
++  const exp=this.expired,lost=this.lost;
++  if(!this.live30)this.axis=(side+1)%3;
++  this.vehicles(car,prepare);o.reset();
+   const wx=.63+.27*Math.sin(t*.63),wz=.19*Math.cos(t*.42)-.26;
+@@ -21201,3 +21300,4 @@
+   const cut=.0028*Math.max(1,(g.n-10240)*.00036);
+-  const d=o.a,shift=this.shift;
++  this.min31=cut*0.16;
++  const tier=this.live30?(dsr32.mode===3?2:dsr32.wake||0):0;this.tier32=tier;this.estimated32=0;
+   for(let i=0;i<g.n;i++){
+@@ -21218,2 +21318,3 @@
+    let cars=this.mask[((X>>3)&63)+(((Z>>3)&63)<<6)];
++   const approx=tier&&!cars&&h>.3;
+    while(cars){
+@@ -21241,8 +21342,19 @@
+    const n=o.n++,k=n*10;
+-   const key=(Math.imul(X,73856093)^Math.imul(Y,19349663)^Math.imul(Z,83492791))&65535;
++   const key=(X+Y*4961+Z*191)&65535;
+    o.link[n]=o.map[key];o.map[key]=n+1;
+    o.x[n]=X;o.y[n]=Y;o.z[n]=Z;
+-   const moved=Math.min(.985,Math.abs(vel)*dt*5);
+-   shift[n]=moved*dir;
+-   const keep=1-Math.abs(shift[n]);
++   let keep;
++   if(this.live30){
++    const c=Math.min(dt/.6,.985/(Math.abs(vx)+Math.abs(vy)+Math.abs(vz)+1e-9));
++    const jets=this.jets30,r=3*n;
++    jets[r]=vx*c;jets[r+1]=vy*c;jets[r+2]=vz*c;
++    if(approx){
++     const e=(tier===1?.08:.16)*cut/this.rho[i];
++     for(let j=r;j<r+3;j++)if(Math.abs(jets[j])<e){jets[j]=0;this.estimated32++}
++    }
++    keep=1-Math.abs(jets[r])-Math.abs(jets[r+1])-Math.abs(jets[r+2]);
++    shift[n]=2
++   }else{
++    shift[n]=Math.min(.985,Math.abs(vel)*dt*5)*dir;keep=1-Math.abs(shift[n])
++   }
+    d[k]=m*keep;d[k+1]=a[j+1]*keep;d[k+2]=a[j+2]*keep;d[k+3]=a[j+3]*keep;
+@@ -21252,5 +21364,37 @@
+   }
+-  for(let i=0,n=o.n;i<n;i++){
++  last=o.n;end=prepare?Math.floor(last*.50):last;
++  if(prepare)this.pending32={g,n:g.n,dt,t,p:end,n0:last,exp,lost0:lost,serial:dsr32.serial};
++  }
++  if(this.live30&&dsr32.mode){
++   const a=this.work32,b=d,t=this.jets30,from=this.from,rho=this.rho,cut=this.min31;
++   for(let n=first;n<end;n++){
++    const j=from[n],X=o.x[n],Y=o.y[n],Z=o.z[n],r=n*3;
++    for(let l=0;l<3;l++){
++     const jet=t[r+l];if(jet===0)continue;
++     const dir=jet>0?1:-1,w=Math.abs(jet);
++     const x=l===0?X+dir:X,y=l===1?Y+dir:Y,z=l===2?Z+dir:Z;
++     const key=(x+y*4961+z*191)&65535;
++     let i=o.map[key]-1;
++     if(i<0||o.x[i]!==x||o.y[i]!==y||o.z[i]!==z){
++      const stay=w*rho[j/10]<cut?n:-1;
++      i=i<0&&stay>=0?stay:o.cell(x,y,z,stay);
++      if(i<0){this.lost+=w*a[j];continue}
++     }
++     const k=i*10;
++     b[k]+=w*a[j];b[k+1]+=w*a[j+1];b[k+2]+=w*a[j+2];
++     b[k+3]+=w*a[j+3];b[k+4]+=w*a[j+4];b[k+5]+=w*a[j+5];
++     b[k+6]+=w*a[j+6];b[k+7]+=w*a[j+7];b[k+8]+=w*a[j+8];b[k+9]+=w*a[j+9]
++    }
++   }
++  }else  for(let i=first;i<end;i++){
+    const v=shift[i];
+    if(!v)continue;
++   if(v===2){
++    const t=this.jets30,j=this.from[i],X=o.x[i],Y=o.y[i],Z=o.z[i];
++    const u=t[3*i],r=t[3*i+1],w=t[3*i+2];
++    if(u)this.transfer(X+(u>0?1:-1),Y,Z,Math.abs(u),j,i);
++    if(r)this.transfer(X,Y+(r>0?1:-1),Z,Math.abs(r),j,i);
++    if(w)this.transfer(X,Y,Z+(w>0?1:-1),Math.abs(w),j,i);
++    continue
++   }
+    const dir=v>0?1:-1;
+@@ -21259,4 +21403,14 @@
+   }
++  this.work32=null;
++  if(prepare){
++   const p=this.pending32;p.expired=this.expired;p.lost=this.lost;
++   this.expired=p.exp;this.lost=p.lost0;return
++  }
+   this.cur=o;this.out=g;this.bind();
+-  for(let i=0;i<o.n;i++)this.read(i)
++  this.version30++;this.epoch30++;this.touched30=0;
++  let sum=0,moment=0;
++  for(let i=0;i<o.n;i++){
++   this.read(i);sum+=d[i*10];moment+=d[i*10+4]
++  }
++  this.total30=sum;this.birth30=moment
+  }
+@@ -21312,2 +21466,106 @@
+ 
++// Each 4^3 aligned group has the same set of 12^3 page destinations,
++// including all guard cells. Resolve its stencil once per transport.
++// Pack newly released regions first, clustering intervening writes.
++// Two 3D banks hold successive transport results, the last holds patches.
++class Atlas30 extends Atlas28 {
++ constructor(){
++  super();
++  this.head=new Uint32Array(16384);
++  this.dest=new Int32Array(32768*9);
++  this.bank=0;this.tick=-1;this.version=-1;this.staged=false;
++  this.uploaded=false;this.record=null;this.dirty=0
++ }
++ get30(x,y,z){
++  const key=(Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791))&4095;
++  for(let h=this.ids[key];h;h=this.links[h-1]){
++   const b=this.pool[h-1];
++   if(x===b.x&&y===b.y&&z===b.z)return b
++  }
++ }
++ stencil(x,y,z){
++  // A small direct cache may collide. Check all three coordinates before reuse.
++  const X=(x+2)>>2,Y=(y+2)>>2,Z=(z+2)>>2;
++  const key=(Math.imul(X,73856093)^Math.imul(Y,19349663)^Math.imul(Z,83492791))&16383;
++  const h=this.head[key],p=this.dest;
++  if(h&&p[h-3]===X&&p[h-2]===Y&&p[h-1]===Z)return h;
++  const i=this.used+3;
++  p[i-3]=X;p[i-2]=Y;p[i-1]=Z;
++  const x0=(X-1)>>1,y0=(Y-1)>>1,z0=(Z-1)>>1;
++  let n=i+1,mask=0;
++  for(let w=z0;w<=Z>>1;w++)for(let v=y0;v<=Y>>1;v++)for(let u=x0;u<=X>>1;u++){
++   const b=this.page(u,v,w);if(!b)continue;
++   const l=(X<<2)-(u<<3),a=(Y<<2)-(v<<3),k=(Z<<2)-(w<<3);
++   p[n++]=b.offset+l+96*(a+96*k);mask|=1<<(b.seed>>6);
++   b.x0=Math.min(b.x0,l-4);b.y0=Math.min(b.y0,a-4);b.z0=Math.min(b.z0,k-4);
++   b.x1=Math.max(b.x1,l+4);b.y1=Math.max(b.y1,a+4);b.z1=Math.max(b.z1,k+4)
++  }
++  p[i]=n;p[n++]=mask;this.used=n;
++  if(n+13<=p.length)this.head[key]=i;
++  else this.used=p.length-13;
++  return i
++ }
++ write(f,i){
++  const d=f.rho[i];if(d<.00012)return;
++  const x=f.x[i],y=f.y[i],z=f.z[i],r=Math.min(255,.5+255*Math.sqrt(d/12))|0;
++  const code=r|((.5+r*(f.tint[i]+1)*.5)<<8);
++  const k=((x+2)&3)+96*(((y+2)&3)+96*((z+2)&3));
++  const a=this.stencil(x,y,z),p=this.dest,end=p[a];
++  this.dirty|=p[end];
++  for(let j=a+1;j<end;j++)this.grid[p[j]+k]=code
++ }
++ stage(f,tick,old){
++  const patch=this.version===f.version30&&this.record===f&&this.uploaded&&tick===this.tick+1;
++  this.dirty=0;
++  const priorCount=this.list.length;
++  if(!patch){
++   this.ids.fill(0);this.head.fill(0);this.used=0;this.list.length=0;this.overflow=0;
++   this.grid.fill(0,0,this.last);
++   this.bank=old?1-old.bank:0;
++   for(let j=0;j<f.touched30;j++)this.write(f,f.changed30[j]);
++   for(let i=0;i<f.count;i++)if(f.tags30[i]!==f.epoch30)this.write(f,i)
++  }else{
++   for(let j=0;j<f.touched30;j++)this.write(f,f.changed30[j])
++  }
++  this.edits=patch?f.touched30:f.count;this.delta=+patch;
++  this.last=110592*Math.ceil(this.list.length/64);
++  this.kg=f.total30;this.age=this.kg?f.birth30/this.kg:0;
++  const start=tick-1+(tick&1);
++  const span=old?start-old.start31:0;
++  const linked=!patch&&old&&old.uploaded&&span>=2&&span<=4&&old.record===f;
++  if(!patch){this.start31=start;this.gap=linked?span:2}
++  for(let j=0;j<this.list.length;j++){
++   const b=this.list[j],id=b.seed,prev=linked?old.get30(b.x,b.y,b.z):null;
++   if(!patch||id>=priorCount){
++    b.left30=b.x0;b.floor30=b.y0;b.back30=b.z0;b.right30=b.x1;b.ceil30=b.y1;b.front30=b.z1
++   }
++   if(!patch&&prev){
++    b.x0=Math.min(b.x0,prev.left30);b.y0=Math.min(b.y0,prev.floor30);b.z0=Math.min(b.z0,prev.back30);
++    b.x1=Math.max(b.x1,prev.right30);b.y1=Math.max(b.y1,prev.ceil30);b.z1=Math.max(b.z1,prev.front30)
++   }
++   const dirty=patch&&(this.dirty&(1<<(id>>6)));
++   b.now30=id+1536*this.bank+(dirty?3072:0);
++   if(!patch)b.prev30=linked?(prev?prev.now30:-1):b.now30;
++   else if(id>=priorCount)b.prev30=-2
++  }
++  this.staged=!!this.dirty;this.uploaded=!this.staged;
++  this.tick=tick;this.record=f;this.version=f.version30
++ }
++ phase31(tick,p){return lim(1-(2-(tick-this.start31)-p)/this.gap)}
++ send(q,page){
++  let mask=this.dirty,n=0;
++  while(mask){
++   const first=31-Math.clz32(mask&-mask);
++   let end=first;
++   while(mask&(1<<end)){mask&=~(1<<end);end++}
++   const z=12*first,h=12*(end-first);
++   q.writeTexture({texture:page,origin:[0,0,z+this.bank*288+this.delta*576]},
++    this.grid.subarray(9216*z,9216*(z+h)),{bytesPerRow:192,rowsPerImage:96},[96,96,h]);
++   n+=18432*h
++  }
++  this.uploaded=true;this.staged=false;return n
++ }
++}
++
++globalThis.live30=new URLSearchParams(globalThis.location?.search||'').get('emitter')!=='r29';
+ globalThis.wakeMode28=+(new URLSearchParams(globalThis.location?.search||'').get('wake28')!=='r27');
+@@ -21336,2 +21594,7 @@
+   super.clear();
++  this.live30=!!(this.shared&&globalThis.live30);
++  if(this.inlet)this.inlet.live30=this.live30;
++  if(this.cloud28&&this.cloud28.live30!==this.live30)this.cloud28=null;
++  this.atlas28=null;this.old30=null;
++  this.active30=this.src30=this.loads30=this.liquid30=this.tread30=0;
+   this.inlet?.clear();this.burstState?.fill(0);
+@@ -21364,7 +21627,22 @@
+   const swept=Math.min(62,Math.hypot(speed,side));
+-  const out=wetJet?swept*(.143+.239*pond):(mat===1?.21:mat===2?.155:mat===3?.095:.12)*act;
+-  const kick=wetJet?Math.min(9,swept*(.041+.086*pond)+carried*.128*Math.min(57,Math.abs(spin)*radius)):Math.min(11,(mat===1?.053:mat===2?.098:mat===3?.052:.078)*act+.21*scrub+.12*Math.abs(spin)*radius*carried);
+-  const aft=wetJet?lim(.14*speed-.42*slip*carried,-12,12):lim(-.56*slip-.045*speed+.08*speed*carried,-16,16);
++  let out=wetJet?swept*(.143+.239*pond):(mat===1?.21:mat===2?.155:mat===3?.095:.12)*act;
++  let kick=wetJet?Math.min(9,swept*(.041+.086*pond)+carried*.128*Math.min(57,Math.abs(spin)*radius)):Math.min(11,(mat===1?.053:mat===2?.098:mat===3?.052:.078)*act+.21*scrub+.12*Math.abs(spin)*radius*carried);
++  let aft=wetJet?lim(.14*speed-.42*slip*carried,-12,12):lim(-.56*slip-.045*speed+.08*speed*carried,-16,16);
+   const off=.088+.13*carried;
+-  if(!wetJet){x-=tx*off+speed*dx/120;z-=tz*off+speed*dz/120;}
++  const live=this.live30;
++  if(live){
++   const a=source;
++   const ux=(speed*dx-side*dz)/120,uz=(speed*dz+side*dx)/120;
++   let aX=x-a.x30,aY=y-a.y30,aZ=z-a.z30;
++   const link=a.last30===this.stepId-1&&a.k30===a.bank22&&
++     aX*aX+aZ*aZ<4&&Math.abs(aY)<.8&&aX*ux+aZ*uz>=-.005;
++   a.x30=x;a.y30=y;a.z30=z;a.last30=this.stepId;a.k30=a.bank22;
++   if(!link){aX=lim(ux,-1.25,1.25);aZ=lim(uz,-1.25,1.25);aY=aX*gx+aZ*gz}
++   this.width30=a.half;this.dx28=aX;this.dz28=aZ;
++   x-=.5*aX;y-=.5*aY;z-=.5*aZ;
++   if(!wetJet){x-=tx*off;z-=tz*off;y-=off*(gx*tx+gz*tz)}
++   out*=a.fan30; kick*=a.up30;
++   aft-=speed*a.tail30*carried*(wetJet?.18:.09);
++   if(wetJet){this.liquid30+=kg;this.tread30+=kg*carried}
++  }else if(!wetJet){x-=tx*off+speed*dx/120;z-=tz*off+speed*dz/120;}
+   const amount=kg*fine;
+@@ -21381,4 +21659,4 @@
+     b[j+11]+=2;b[j+16]=source.half;b[j+17]=source.edges;
+-    x-=tx*off+speed*dx/120-dz*side/120;
+-    z-=tz*off+speed*dz/120+dx*side/120;
++    x-=tx*off+(live?0:(speed*dx-dz*side)/120);
++    z-=tz*off+(live?0:(speed*dz+dx*side)/120);
+     y-=gx*(b[j]-x)+gz*(b[j+2]-z)
+@@ -21388,3 +21666,3 @@
+   }
+-  this.dx28=(speed*dx-dz*side)/60;this.dz28=(speed*dz+dx*side)/60;
++  if(!live){this.dx28=(speed*dx-dz*side)/60;this.dz28=(speed*dz+dx*side)/60}
+   this.hydroInlet=wetJet;
+@@ -21397,3 +21675,3 @@
+    const shoulder=e?1:-1,j=id*6+e*3,fan=mat===1?.65:.49;
+-   for(let k=j;k<j+3;k++)b[k]=.79*b[k]+(this.rand()-.5)*.82;
++   for(let k=j;k<j+3;k++)b[k]=live?.90*b[k]+(this.rand()-.5)*.46:.79*b[k]+(this.rand()-.5)*.82;
+    const forward=aft*(1+fan*b[j])-.32*b[j+2];
+@@ -21402,3 +21680,3 @@
+    const up=Math.max(.02,kick*(1+.43*crest)*(1+fan*b[j+1]));
+-   const across=(wetJet?source.half:.104)*shoulder;
++   const across=(wetJet||live?source.half:.104)*shoulder;
+    const px=x-dz*across,pz=z+dx*across;
+@@ -21406,4 +21684,5 @@
+    // free. Pair alternate shoulders with low and high releases by mass.
+-   const low=this.rand()<(mat===1?.38:mat===2?.27:mat===3?.21:.31);
+-   this.addAir(px,y+gx*(px-x)+gz*(pz-z),pz,dx*forward-dz*lateral,low?up*.26:up,dz*forward+dx*lateral,
++   const low=live?false:this.rand()<(mat===1?.38:mat===2?.27:mat===3?.21:.31);
++   const lift30=live?lim((mat===1?.62+.39*carried:mat===3?.59:.79)+.12*b[j+2],.26,1.1):low?.26:1;
++   this.addAir(px,y+gx*(px-x)+gz*(pz-z),pz,dx*forward-dz*lateral,up*lift30,dz*forward+dx*lateral,
+      gx,gz,slot,mat,m,low,lim(act/34),row,
+@@ -21428,3 +21707,4 @@
+    this.rand();
+-   this.cloud28??=new Wake28();
++   this.cloud28??=new Wake28(this.live30);
++   this.cloud28.width30=this.width30;
+    this.cloud28.add(x,base,z,vx,vy,vz,gx,gz,slot,mat,m,low,lift,row,wx,wy,wz,sx,sz,this.dx28||0,this.dz28||0);
+@@ -21453,3 +21733,3 @@
+   if(this.mode!==2)return super.release(p,v,kind,load,lift,tyre);
+-  this.dx28=this.dz28=0;this.addAir(p[0],p[1]-.085,p[2],v[0],v[1],v[2],0,0,0,kind===2?4:0,.0027*load,false,lift)
++  this.dx28=this.dz28=this.width30=0;this.addAir(p[0],p[1]-.085,p[2],v[0],v[1],v[2],0,0,0,kind===2?4:0,.0027*load,false,lift)
+  }
+@@ -21527,2 +21807,3 @@
+   if(mode===0||mode===1){super.tick(car,gravel,dt,t);return}
++  if(this.live30&&this.cloud28){this.cloud28.epoch30++;this.cloud28.touched30=0}
+   this.verge?.tick(car,mode===2?this:null);
+@@ -21558,3 +21839,3 @@
+    }
+-   return
++   if(!this.live30)return
+   }
+@@ -21562,3 +21843,5 @@
+   this.deposits=this.grams=0;
+-  this.contacts=this.inlet.gather(car,gravel,dt*2,t,this.take);
++  this.contacts=this.inlet.gather(car,gravel,this.live30?dt:dt*2,t,this.take);
++  if(this.contacts)this.active30++;
++  this.src30++;this.loads30+=this.deposits;this.clipped=this.cloud28?.lost??this.clipped;
+ 
+@@ -21569,3 +21852,7 @@
+   }
+-  this.gatherMS+=performance.now()-mark;
++  const now32=performance.now();this.gatherMS+=now32-mark;
++  if(this.live30&&dsr32.mode&&!(this.stepId&1)&&this.cloud28?.count){
++   this.cloud28.step(dt*2,this.flow+dt,car,true);
++   this.flowMS+=performance.now()-now32
++  }
+  }
+@@ -23481,3 +23768,8 @@
+   if(joined28&&count&&dust.changed28){
+-   dust.atlas28??=new Atlas28();dust.atlas28.rebuild(dust.cloud28);
++   if(dust.live30){
++    const a=dust.atlas28,flow=dust.cloud28;
++    const delta=a&&a.uploaded&&a.version===flow.version30&&a.tick+1===dust.stepId;
++    if(!delta){dust.atlas28=dust.old30||new Atlas30();dust.old30=a}
++    dust.atlas28.stage(flow,dust.stepId,a)
++   }else{dust.atlas28??=new Atlas28();dust.atlas28.rebuild(dust.cloud28)}
+    dust.changed28=false
+@@ -23517,2 +23809,9 @@
+   globalThis.wakeStats28={
++   dsrMode32:dsr32.mode,dsrLevel32:0,wakeLevel32:dust.cloud28?.tier32||0,dsrBudget32:dsr32.ms,
++   prepared32:dust.cloud28?.pending32?.p??0,reused32:dust.stepId%2?dust.cloud28?.reused32||0:0,
++   estimated32:dust.cloud28?.estimated32??0,
++   blend31:vol28?.phase31?.(dust.stepId,car.presentPhase??1)??0,epoch31:vol28?.start31??0,
++   emitter30:+(joined28&&dust.live30),intakes30:dust.src30,emitting30:dust.active30,launches30:dust.loads30,
++   patch30:vol28?.tick===dust.stepId?vol28.delta:0,visits30:field?.upload28?(vol28?.edits??count):0,
++   waterKg30:dust.liquid30,treadKg30:dust.tread30,phase30:car.presentPhase??1,
+    grouped28:+joined28,wakeCells28:count,wakeVisible28:field?.sources||0,wakeBricks28:vol28?.list.length||0,
+@@ -23558,2 +23857,6 @@
+   stageGrid(car,rivals,rigCam,h);
++  if(record&&dt>0&&!cam.photo){
++   dsr32.tag(record);frame[181]+=dsr32.level*.125;
++   globalThis.wakeStats28.dsrLevel32=dsr32.level
++  }
+   const liveVinyl=peelState(car);
+@@ -23964,3 +24267,3 @@
+   const start=record?performance.now():0;
+-  q.submit([cmd]);busy++;readGrass?.();
++  q.submit([cmd]);if(record?.serial32)dsr32.queued();busy++;readGrass?.();
+   q.onSubmittedWorkDone().then(()=>{
+@@ -29755,2 +30058,3 @@
+     (stats.trees||0).toLocaleString('en-US')+' trees  ·  '+(hasGPU?(stats.nearTrees||0)+' SDF  ·  ':'')+(stats.calls||0)+(hasGPU?' draws':' items'),
++    ...(hasGPU?['Surface budget · '+dsr32.hz+' Hz  ·  Road '+dsr32.level+' / 2  ·  Wake '+dsr32.wake+' / 2']:[]),
+     ...(hasGPU&&Number.isFinite(stats.cpuLanes)?['Visibility · '+stats.cpuLanes+' workers · '+Math.round(100*stats.boundsSkipped/Math.max(1,stats.boundsTotal))+'% skipped']:[]),
+@@ -30052,2 +30356,3 @@
+    post:'postSamples',fog:'fogSteps',mirror:'mirrorSize',air:'airQuality',scale:'quality',cache:'shadowCache',rich:'richDetail'};
++ choices.dsr='dsrOption';choices.dsrHz='dsrTarget';
+  choices.wake='wakeMode';choices.bed='bedMode';choices.grade='colourGrade';choices.sss='leafLight';choices.resident='grassUpdate';choices.workers='cpuLanes';
+@@ -30056,2 +30361,3 @@
+  const tiers=[0,1,2,3],allowed={shadow:[1024,2048,4096,8192],air:[0,1,2],scale:[67,83,100,125,150,175,200],cache:[0,1],rich:[0,1],grade:[0,1,2],sss:[0,1],resident:[0,1]};
++ allowed.dsr=[0,1,2,3];allowed.dsrHz=[120, 60, 90, 117, 144, 165, 240, 360, 480, 500, 540];
+  allowed.wake=[0,1,2];allowed.bed=[0,1];allowed.workers=[-1,0,1,2,3,4,5,6];
+@@ -30075,3 +30381,3 @@
+     const options=allowed[key]||tiers;
+-    let n=options.includes(config?.[key])?config[key]:key==='wake'?2:key==='bed'?1:key==='workers'?-1:key==='scale'?100:key==='resident'?+(hasGPU&&!params.has('compare')&&(config?.light??2)>=2):modes[2].values[key];
++    let n=options.includes(config?.[key])?config[key]:key==='dsr'?1:key==='dsrHz'?120:key==='wake'?2:key==='bed'?1:key==='workers'?-1:key==='scale'?100:key==='resident'?+(hasGPU&&!params.has('compare')&&(config?.light??2)>=2):modes[2].values[key];
+     if(key==='shadow')n=options.filter(v=>v<=maxSize&&v<=n).at(-1)||1024;
+@@ -30088,2 +30394,3 @@
+    cam.preset=hasGPU?(active?.name||(grassOnly?'Ultra + grass':'Custom')):'Lite';
++   dsr32.reset(detail.dsr,detail.dsrHz);
+    cam.graphics=detail;cam.scale=percent;scale=percent*.01;cam.air=air;
+@@ -30101,3 +30408,3 @@
+     (detail.wake?'Dust resolution controls near particles and reconstruction. The SDF field uses a quarter of each dust target dimension. ':'R16 ray steps control the legacy volume renderer. ')+
+-    'Presets keep render scale, dust renderer and grass update mode. Resident reuses grass roots across frames. Rebuild generates them every frame. Enhanced lighting enables Horizon GI. Double bounces apply to Horizon GI and screen reflections.'+
++    'Auto adjusts distant surface sampling and faint wake transport independently. Output size stays fixed. Presets keep render scale, dust renderer and grass update mode. Resident reuses grass roots across frames. Rebuild generates them every frame. Enhanced lighting enables Horizon GI. Double bounces apply to Horizon GI and screen reflections.'+
+      (detail.shadow===8192?' The 8K shadow map uses 256 MiB.':''):
+@@ -30135,3 +30442,3 @@
+  }
+- for(const mode of modes)$('preset'+mode.name).onclick=()=>graphics({...mode.values,scale:cam.scale,wake:cam.graphics.wake,bed:cam.graphics.bed,resident:cam.graphics.resident,workers:cam.graphics.workers},true);
++ for(const mode of modes)$('preset'+mode.name).onclick=()=>graphics({...mode.values,dsr:cam.graphics.dsr,dsrHz:cam.graphics.dsrHz,scale:cam.scale,wake:cam.graphics.wake,bed:cam.graphics.bed,resident:cam.graphics.resident,workers:cam.graphics.workers},true);
+  $('graphics').ontoggle=()=>{if($('graphics').open)redraw=true};
+@@ -30314,5 +30621,5 @@
+      if(!race.active){coating.tick(dt);coating.mark(car,gravel)}
++     if(!race.active&&gravel&&(coating.mode===0||coating.mode===1)&&!car.wrecked&&car.grounded>0&&Math.abs(car.roll+car.tumbleRoll)<.3&&Math.abs(car.pitch+car.tumblePitch)<.3)imprint(car,dt);
+      renderer.dust.tick(rr.active?rr.focus:car,gravel,dt,elapsed,cam.air===0?-1:cam.graphics.wake);rr.probe?.mark('dust');rr.probe?.stepShot?.();
+      driven+=Math.abs(car.speed)*dt;
+-     if(!race.active&&gravel&&(coating.mode===0||coating.mode===1)&&!car.wrecked&&car.grounded>0&&Math.abs(car.roll+car.tumbleRoll)<.3&&Math.abs(car.pitch+car.tumblePitch)<.3)imprint(car,dt);
+      if(car.wrecked&&pilot)demo(false,true);
+@@ -30329,2 +30636,5 @@
+    const busy=renderer.busy;
++   const budget32=hasGPU&&(started||cam.drone)&&!paused&&!examining;
++   if(!budget32)dsr32.interval=dsr32.submit=0;
++   else if(busy)dsr32.sample('level',dsr32.gpuState,dsr32.ms*1.2);
+    const row=(started||cam.drone)&&!paused?rigLab.active?rigLab.next(now,ticks,busy):pace.next(now,performance.now()-frameBegin,ticks,busy):null;
+@@ -30354,2 +30664,3 @@
+     display(now);
++    if(budget32)dsr32.sample('wake',dsr32.cpuState,performance.now()-frameBegin);
+     if(row?.probe)rigLab.record(row,model,lens,hasGPU,w,h,stats,(globalThis.wakeStats28?.wakeCells28??renderer.dust.air.length));
+@@ -30381,4 +30692,164 @@
+  // contact intake. Validate the *history* of deposits, not just their total.
++ // Air cameras use the simulated field. The camera never changes the
++ // simulation's focus car, emission order, material inputs or weather.
++ const names29=['Lead drone','Plume wide'];
++ const fields29=['view29','leader29','focus29','plumeTiles29','plumeWeight29','findMs29','findScans29','eyeX29','eyeY29','eyeZ29','aimX29','aimY29','aimZ29','fov29','cut29'];
++ let clean29=false;
++ function label32(live,m){return (!live?'R29':['R31','R32 auto','R32 full','R32 estimate'][m])+' · '}
++ function plan29(push,jobs,c){
++  if(!hasGPU)return;
++  const m=idx('Medium29'),l=idx('Lens29'),ids=[1,2,4,3,0,5];
++  const group=m===0?ids:m===7?ids.slice(0,5):[ids[m-1]];
++  for(const surface of group)for(const lens29 of l===3?[1,2]:[l])for(const m32 of [[1],[-1],[-1,1],[0],[0,1],[2],[3],[2,1]][idx('Source30')]||[1]){
++   const live=+(m32>=0);
++   push('Drone · '+surfaces[surface],'wake29',label32(live,m32)+(lens29?names29[lens29-1]:'Lead + wide'),
++    {...c,shot:0,wake:2,air:2,surface,mode28:1,lens29,live,dsrHz:[120, 60, 90, 117, 144, 165, 240, 360, 480, 500, 540][idx('Target')],dsr:Math.max(0,m32),timing:1},20,'sweep');
++   jobs.at(-1).preRoll=1.5
++  }
++ }
++ // Every 20 ticks, bin optically active samples directly from the shared
++ // field. Filter halos do not participate. Flood fill six-connected volumes
++ // with a reusable hash table, without clipping to the previous camera.
++ function survey29(){
++  const ids=new Uint16Array(16384),bins=[],stack=new Uint16Array(49152);
++  const dirs=[1,-1,32768,-32768,1073741824,-1073741824];
++  const hash=k=>Math.imul(k^(Math.floor(k/1073741824)*38183),-1640531535)>>>18;
++  function lookup(k){
++   for(let j=ids[hash(k)];j;j=bins[j-1].next)if(bins[j-1].k===k)return j;
++   return 0
++  }
++  return f=>{
++   if(!f?.count)return null;
++   ids.fill(0);let n=0;
++   for(let i=0;i<f.count;i++){
++    const d=f.rho[i];if(d<(f.live30?.00042:.004))continue;
++    const x=f.x[i],y=f.y[i],z=f.z[i];
++    const k=(x>>2)*1073741824+(z>>2)*32768+(y>>2);
++    let j=lookup(k);
++    if(!j){
++     const h=hash(k),b=bins[n]??=( {k:0,next:0,w:0,x:0,y:0,z:0,seen:0} );
++     b.next=ids[h];b.k=k;b.w=b.x=b.y=b.z=b.seen=0;
++     ids[h]=j=++n
++    }
++    const b=bins[j-1];
++    b.w+=d;b.x+=d*x;b.y+=d*y;b.z+=d*z
++   }
++   let best=null;
++   for(let i=0;i<n;i++){
++    if(bins[i].seen)continue;
++    bins[i].seen=1;let end=1;stack[0]=i;
++    let w=0,x=0,y=0,z=0,tiles=0;
++    while(end){
++     const b=bins[stack[--end]],q=b.w/(3+b.w),scale=q/b.w;
++     tiles++;w+=q;x+=b.x*scale;y+=b.y*scale;z+=b.z*scale;
++     for(let h=0;h<6;h++){
++      const j=lookup(b.k+dirs[h]);
++      if(j&&!bins[j-1].seen){bins[j-1].seen=1;stack[end++]=j-1}
++     }
++    }
++    // A dense core saturates. A broad cloud should beat a single bright jet.
++    if(!best||w>best.w)best={w,tiles,p:[.6*x/w+.3,.6*y/w+.3,.6*z/w+.3]}
++   }
++   return best
++  }
++ }
++ function setup29(a){
++  const l=a.job.settings.lens29,scan=l===1?null:survey29();
++  let center=null,previous=-1,hold=0,weak=0,station=0,lateral=0,height=1;
++  a.findMs29=a.findScans29=a.cut29=0;
++  a.stepShot=()=>{
++   rr.sectors.show(rr.time);
++   const t=rr.tick,lead=rr.drivers.find(d=>d.rank===1)||rr.drivers[0];
++   const wide=+(l===2||l===0&&t>1560);
++   const change=wide!==previous;
++   a.leader29=lead.id;
++   let focus=lead;
++   if(wide&&(change||t%20===0)){
++    const begin=performance.now(),g=scan(renderer.dust.cloud28);
++    a.findMs29+=performance.now()-begin;a.findScans29++;
++    a.plumeTiles29=g?.tiles||0;a.plumeWeight29=g?.w||0;
++    if(g){
++     const p=nearest(g.p[0],g.p[2],true);
++     if(p[2]>=0){
++      center=p[2];lateral=lim(p[3],-4,4);height=lim(g.p[1]-p[1],.4,4);
++      weak=0
++     }
++    }else if(++weak>=3)center=null
++   }
++   let pos=lead.c.s,x=lim(lead.c.x,-4.3,4.3);
++   if(wide){
++    if(center!==null){
++     pos=center;
++     for(const d of rr.drivers)if(Math.abs(d.c.s-pos)<Math.abs(focus.c.s-pos))focus=d;
++     x=lateral
++    }else{
++     // A clean section with no haze keeps the lead group in frame.
++     pos-=10;x=0;height=1
++    }
++   }
++   const gap=Math.abs(station-pos);
++   const cut=change||gap>46&&t>=hold;
++   if(cut){
++    station=pos;a.x29=x;a.h29=height;hold=t+144;a.cut29++
++   }else{
++    station+=lim((pos-station)*(wide?.039:.16),-.55,.55);
++    a.x29+=(x-a.x29)*(wide?.026:.065);
++    a.h29+=(height-a.h29)*.04
++   }
++   // Use the longest axis of the frame for the wake. Keep the lens above
++   // the crowns, with a shallow lateral offset to see into the clearing.
++   const s=station,aim=wide?at(road(s),a.x29,a.h29):at(road(s-10),a.x29*.4,1.1);
++   const eye=wide?at(road(s),8.5,46):at(road(s+11.8),.43*a.x29,4.3);
++   const drone={eye,aim:Vnorm(Vsub(aim,eye)),fov:wide?61:45};
++   if(wide)drone.along=Vnorm(Vsub(road(s+22).p,road(s-22).p));
++   a.prev29=cut?drone:a.drone29;a.drone29=drone;
++   a.focus29=focus;a.view29=previous=wide;
++   if(a.clock!=null)a.mark('camera')
++  };
++  a.stepShot()
++ }
++ function lens29(a){
++  const d=a.focus29,m=rr.pose(d.c),prev=a.prev29,now=a.drone29;
++  const t=blendFrames?lim(carry/dt):1;
++  const blend=k=>prev[k].map((v,i)=>lerp(v,now[k][i],t));
++  const drone=a.frame29={eye:blend('eye'),aim:Vnorm(blend('aim')),fov:now.fov};
++  if(now.along)drone.right=Vnorm(cross3(drone.aim,cross3(blend('along'),drone.aim)));
++  return [m,{...cam,mode:0,orbit:0,raise:0,zoom:1,drone,rear:false,roulette:rr,
++   opponents:rr.drivers.filter(o=>o!==d).map(o=>rr.pose(o.c))}]
++ }
++ function row29(a,r){
++  const d=a.frame29;
++  r.camera=names29[a.view29];r.view29=a.view29;r.tick28=rr.tick;
++  r.leader29=a.leader29;r.focus29=a.focus29.id;r.cut29=a.cut29;
++  r.plumeTiles29=a.plumeTiles29||0;r.plumeWeight29=a.plumeWeight29||0;
++  r.findMs29=a.findMs29;r.findScans29=a.findScans29;a.findMs29=a.findScans29=0;
++  [r.eyeX29,r.eyeY29,r.eyeZ29]=d.eye;[r.aimX29,r.aimY29,r.aimZ29]=d.aim;r.fov29=d.fov
++ }
++ function summarize29(a){
++  const list=[];
++  for(const camera of names29){
++   const frames=a.rows.filter(r=>r.camera===camera);
++   if(!frames.length)continue;
++   const mean=k=>summary(frames.map(r=>r[k])).mean;
++   const pct32=k=>100*frames.filter(r=>r[k]>0).length/frames.length;
++   const high32=k=>summary(frames.map(r=>r[k])).p95;
++   const paced={surfacePct:pct32('dsrLevel32'),wakePct:pct32('wakeLevel32'),wakeP95:high32('wakeCpuMs'),
++    gapP95:high32('queueInterval32'),jitter:mean('queueJitter32'),gapMean:mean('queueInterval32')};
++   list.push({camera,...paced,frames:frames.length,cpu:mean('wakeCpuMs'),gpu:mean('wakeMs'),prep:summary(frames.map(r=>r.parts.wakePrep)).mean,
++    scan:mean('findMs29'),visible:mean('wakeVisible28'),peak:summary(frames.map(r=>r.wakeCells28)).max,
++    lost:summary(frames.map(r=>r.wakeLost28)).max,overflow:summary(frames.map(r=>r.wakeOverflow28)).max})
++  }
++  return list
++ }
++ function show29(runs){
++  const timing32=table(['Surface','View','Queue ms','P95 ms','Mean |Δ|','Air CPU P95','Road %','Wake %'],
++    runs.flatMap(r=>r.droneShots29.map(q=>[label32(r.settings.live,r.settings.dsr)+surfaces[r.settings.surface],q.camera,
++     fmt(q.gapMean),fmt(q.gapP95),fmt(q.jitter),fmt(q.wakeP95),fmt(q.surfacePct,1),fmt(q.wakePct,1)])));
++  return '<h3>Dynamic Surface Resolution · '+book.targetHz+' Hz</h3>'+timing32+
++    '<p>Queue measures time between WebGPU submissions. Mean |Δ| shows how much that interval changes from one frame to the next. Lower is smoother. Road and Wake show the share of frames using estimates.</p><h3>Wake drones · grouped</h3>'+table(['Surface','View','Frames','Air CPU','Prep','Air GPU','Search CPU','Visible bricks','Peak cells','Lost kg','Overflow'],
++    runs.flatMap(r=>r.droneShots29.map(q=>[label32(r.settings.live,r.settings.dsr)+surfaces[r.settings.surface],q.camera,q.frames,fmt(q.cpu,3),fmt(q.prep,3),fmt(q.gpu,3),fmt(q.scan,3),fmt(q.visible,0),q.peak,fmt(q.lost,4),q.overflow])))+
++    '<p>Mean milliseconds per frame. Prep is part of Air CPU. Search runs six times per second in the wide shot and counts toward camera work. Dashes indicate unavailable timings.</p>'
++ }
+  const names28=['Chase','Side','In wake'];
+- const fields28=['grouped28','wakeCells28','wakeVisible28','wakeKg28','wakeLost28','wakeInput28','wakeBricks28','wakeSlabs28','wakeAge28','wakeGridBytes28','wakeInputs28','wakeInputHash28','wakeStep28','wakeOverflow28'];
++ const fields28=['queueInterval32','queueJitter32','dsrMode32','dsrLevel32','wakeLevel32','dsrBudget32','prepared32','reused32','estimated32','blend31','epoch31','emitter30','intakes30','emitting30','launches30','patch30','visits30','waterKg30','treadKg30','phase30','grouped28','wakeCells28','wakeVisible28','wakeKg28','wakeLost28','wakeInput28','wakeBricks28','wakeSlabs28','wakeAge28','wakeGridBytes28','wakeInputs28','wakeInputHash28','wakeStep28','wakeOverflow28'];
+  let restore28=null,maps28=[];
+@@ -30626,3 +31097,3 @@
+   'flowCells25','flowPages25','fusedCells25','rainSteps25','rainMs25','path24','labCount24','labOrder24','ownership23','roadVisible23','roadDraws23','buriedTris23','fullDetail23','isolate22','resident21','roadTris21','roadFull21','grassBlocks21','grassFull21','terrainTris21','terrainFull21','earlyTerrain21'];
+- const counters=[...fields28,'tick28','pose28','draws','rivals','trees','nearTrees','pineParts','blades','blooms','shrubs','grassOverflow','grassReused','grassTilesBuilt','grassTilesHit','grassRootsBuilt','grassUncached',
++ const counters=[...fields29,...fields28,'tick28','pose28','draws','rivals','trees','nearTrees','pineParts','blades','blooms','shrubs','grassOverflow','grassReused','grassTilesBuilt','grassTilesHit','grassRootsBuilt','grassUncached',
+   'shadowUpdate','shadowArea','roadCache','weatherRow','skyLayer','skyGeneration','skyLayers','skyBakes','skyBytes','pressureWrites','air',...wakeMetrics,'grassDraws','fov','passes','bedTiles','bedBytes','bedCapacity','cacheBytes','cells','samples','sweeps','loads','stones','movedL','bankedL','collapsedL',
+@@ -30752,3 +31223,4 @@
+   const push=(name,key,value,settings,seconds,mode)=>jobs.push({name,key,value,settings,seconds,mode,repeat:1});
+-  if(plan===27)plan28(push,jobs,c);
++  if(plan===28)plan29(push,jobs,c);
++  else if(plan===27)plan28(push,jobs,c);
+   else if(plan>=15){
+@@ -30821,3 +31293,3 @@
+   const p=idx('Plan'),auto=p===1||p===2||p===5||p===6;
+-  $('rpWake28').hidden=p!==27;
++  $('rpWake28').hidden=p!==27;$('rpWake29').hidden=p!==28;
+   $('rpAuto').hidden=!auto;$('rpCameraBox').hidden=auto||p===7||p===8||p===9||p>=10;$('rpSingle').hidden=p!==1||idx('Group')!==7;
+@@ -30829,6 +31301,6 @@
+   label('rpDevice',(hasGPU?'WebGPU   /   '+(modes[idx('Preset')-1]?.name||cam.preset):'Lite')+'   /   Viewport '+innerWidth+' × '+innerHeight+'   /   '+(supports()?'GPU timestamps enabled':'CPU and pacing only'));
+-  label('rpAbout',p===27?'Seven bots at full dust resolution. R27 → Grouped → Grouped → R27 per surface. Fixed chase, side and in-wake shots.':p>=15?plans26[p-15][2]:p===14?'R24 → R25 → R25 → R24. Four 30 s Director replays with six surfaces. Same grass density, road, water grid and Contact Bed preference.':p===12?'One 30 s Director replay across six surfaces. Every twentieth rendered frame compares eight offscreen versions of the same visible road. Only the normal image is displayed.':p===11||p===13?'R23 → R24 → R24 → R23. Four 30 s runs across six surfaces. Same geometry, Water v2 and Contact Bed '+(cam.graphics.bed?'on.':'off.')+(p===13?' Original combined scene pass.':' Timed road and terrain passes.'):p===10?'Four Director runs in order R22, R23, R23, R22. Each covers six surfaces in 30 seconds after a 3 s warm-up. The same road shader and replay run throughout. Contact Bed stays '+(cam.graphics.bed?'on':'off')+'. Change it in Graphics.':p===9?'Three Director runs on six surfaces with R21 driving conditions for repeatable camera cuts. R21 goes first. R22 changes the livery peel order, then adds the dedicated road shader. Each run warms up for three seconds and measures 30 seconds. Contact Bed stays '+(cam.graphics.bed?'on':'off')+'. Change it in Graphics.':p===8?'R20 baseline, then R21. Both runs use the same seven cars, six surfaces and Director cuts. Each has a three-second warm-up and 30 seconds of measurement. Contact Bed stays '+(cam.graphics.bed?'on':'off')+' for both runs. Change it in Graphics.':p===7?'Two 30-second Director runs on six surfaces. Both start with the same seven cars and a three-second warm-up. The first uses direct road shading and the second uses the road cache.':jobs[0]?.key==='wake'?'Seven cars · Chase · full-resolution dust. Each run repeats the same five-second tarmac approach after warm-up. Timing starts on gravel.':auto?'Each test restarts the same seven cars. Warm-up takes three seconds, plus a five-second approach for the dust comparison. Conditions and cameras are matched within each feature.':'Seven bots on a fresh grid. '+(p===0?'Five seconds on each road, with a kit change midway through each leg.':'Natural pickups, collisions and pit stops.'));
++  label('rpAbout',p===28?['A rear-facing drone follows the race leader for 10 seconds. Then a wide shot follows the largest active plume for 10 seconds.','Fly ahead of the leader and look back at the entire field for 20 seconds.','Watch the largest connected plume from above for 20 seconds.','Replay the same surface twice. Watch the leader for 20 seconds, then the largest plume for 20 seconds.'][idx('Lens29')]:p===27?'Seven bots at full dust resolution. R27 → Grouped → Grouped → R27 per surface. Fixed chase, side and in-wake shots.':p>=15?plans26[p-15][2]:p===14?'R24 → R25 → R25 → R24. Four 30 s Director replays with six surfaces. Same grass density, road, water grid and Contact Bed preference.':p===12?'One 30 s Director replay across six surfaces. Every twentieth rendered frame compares eight offscreen versions of the same visible road. Only the normal image is displayed.':p===11||p===13?'R23 → R24 → R24 → R23. Four 30 s runs across six surfaces. Same geometry, Water v2 and Contact Bed '+(cam.graphics.bed?'on.':'off.')+(p===13?' Original combined scene pass.':' Timed road and terrain passes.'):p===10?'Four Director runs in order R22, R23, R23, R22. Each covers six surfaces in 30 seconds after a 3 s warm-up. The same road shader and replay run throughout. Contact Bed stays '+(cam.graphics.bed?'on':'off')+'. Change it in Graphics.':p===9?'Three Director runs on six surfaces with R21 driving conditions for repeatable camera cuts. R21 goes first. R22 changes the livery peel order, then adds the dedicated road shader. Each run warms up for three seconds and measures 30 seconds. Contact Bed stays '+(cam.graphics.bed?'on':'off')+'. Change it in Graphics.':p===8?'R20 baseline, then R21. Both runs use the same seven cars, six surfaces and Director cuts. Each has a three-second warm-up and 30 seconds of measurement. Contact Bed stays '+(cam.graphics.bed?'on':'off')+' for both runs. Change it in Graphics.':p===7?'Two 30-second Director runs on six surfaces. Both start with the same seven cars and a three-second warm-up. The first uses direct road shading and the second uses the road cache.':jobs[0]?.key==='wake'?'Seven cars · Chase · full-resolution dust. Each run repeats the same five-second tarmac approach after warm-up. Timing starts on gravel.':auto?'Each test restarts the same seven cars. Warm-up takes three seconds, plus a five-second approach for the dust comparison. Conditions and cameras are matched within each feature.':'Seven bots on a fresh grid. '+(p===0?'Five seconds on each road, with a kit change midway through each leg.':'Natural pickups, collisions and pit stops.'));
+   label('rpCaution',!n?p===5||p===12?'This test needs WebGPU timestamps.':'This group needs WebGPU.':auto?'Runs locally. Stop with F8 to keep completed samples.':'Keep this tab visible. F8 ends the capture.');
+   $('rpStart').disabled=!n;
+-  label('rpMethod',p===27?(supports()?'Standard timing. ':'CPU and pacing only. ')+'Each leg warms up for 4.5 s. Only one transport runs at a time. Scaling checks shared views and tyre input.':p>=15?(supports()?([20,21,26].includes(p)?'Standard timing. ':'Detailed timing. '):'CPU and pacing only. ')+'Four 30 s '+(p>=21&&p<=25?'chase':'Director')+' runs across six surfaces in A → B → B → A order. Same water and grass density throughout.':p===14?(supports()?'GPU timings use matched views. ':'No GPU timestamps. ')+'Rain CPU time is per physics tick. The grass cache stays enabled for both versions. Use the same window size throughout.':p===12?'Offscreen tests add GPU time. Compare the dedicated sample table. This run is unsuitable for FPS comparisons.':p===11||p===13?(supports()?(p===13?'Standard timing. ':'Detailed timing. '):'CPU and pacing only. ')+'Scaling compares shared views. Use the same render resolution for all four runs.':p===10?(supports()?'Detailed GPU timing. ':'CPU and pacing only. ')+'For 1440p use Apex at 100%. Scaling compares matching views and lists the work submitted for each run.':p===9?(supports()?'Detailed GPU timing. ':'CPU and pacing only. ')+'Choose Apex at 100% for the 1440p test. Scaling shows the full race and car 7 in deep snow and ice.':p===7||p===8?(supports()?'Detailed GPU timing. ':'CPU and frame pacing only. ')+'Choose Apex to match the 1440p test. The report isolates car 2 in the Impact shot from 14.750 to 17.375 seconds, including the rain to mud transition.':p===5?'Same race and settings, three capture modes. Check how much measuring each pass changes the frame cost.':!supports()?'GPU pass timing is unavailable on this device. Missing readings stay blank.':[
++  label('rpMethod',p===28?(supports()?'Standard timing. ':'CPU and pacing only. ')+'Auto targets the frame budget. Full keeps pacing and all surface samples. Estimate forces both fallbacks. Seven bots and fixed lenses. Each run warms up for 4.5 seconds. H hides the meter for recording.':p===27?(supports()?'Standard timing. ':'CPU and pacing only. ')+'Each leg warms up for 4.5 s. Only one transport runs at a time. Scaling checks shared views and tyre input.':p>=15?(supports()?([20,21,26].includes(p)?'Standard timing. ':'Detailed timing. '):'CPU and pacing only. ')+'Four 30 s '+(p>=21&&p<=25?'chase':'Director')+' runs across six surfaces in A → B → B → A order. Same water and grass density throughout.':p===14?(supports()?'GPU timings use matched views. ':'No GPU timestamps. ')+'Rain CPU time is per physics tick. The grass cache stays enabled for both versions. Use the same window size throughout.':p===12?'Offscreen tests add GPU time. Compare the dedicated sample table. This run is unsuitable for FPS comparisons.':p===11||p===13?(supports()?(p===13?'Standard timing. ':'Detailed timing. '):'CPU and pacing only. ')+'Scaling compares shared views. Use the same render resolution for all four runs.':p===10?(supports()?'Detailed GPU timing. ':'CPU and pacing only. ')+'For 1440p use Apex at 100%. Scaling compares matching views and lists the work submitted for each run.':p===9?(supports()?'Detailed GPU timing. ':'CPU and pacing only. ')+'Choose Apex at 100% for the 1440p test. Scaling shows the full race and car 7 in deep snow and ice.':p===7||p===8?(supports()?'Detailed GPU timing. ':'CPU and frame pacing only. ')+'Choose Apex to match the 1440p test. The report isolates car 2 in the Impact shot from 14.750 to 17.375 seconds, including the rain to mud transition.':p===5?'Same race and settings, three capture modes. Check how much measuring each pass changes the frame cost.':!supports()?'GPU pass timing is unavailable on this device. Missing readings stay blank.':[
+    'Extra pass boundaries separate the cars, pines, grass, road and weather. Compare with Standard to check profiling overhead.',
+@@ -30840,3 +31312,3 @@
+   if(active||finishing)return;
+-  if(!hasGPU&&!params.has('test')&&idx('Plan')===27)$('rpPlan').selectedIndex=0;
++  if(!hasGPU&&idx('Plan')>=27)$('rpPlan').selectedIndex=0;
+   back=from;$('rpConfig').hidden=false;$('rpResult').hidden=true;$('rpPanel').hidden=false;
+@@ -30865,9 +31337,9 @@
+   if(live&&!rr.active)return;
+-  const hz=[120,60,90,117,144,165,240,360,480,500,540][idx('Target')];budget=1000/hz;
++  const hz=live?dsr32.hz:[120,60,90,117,144,165,240,360,480,500,540][idx('Target')];budget=1000/hz;
+   const adapter=device?.adapterInfo;
+-  book={build:'R28',created:new Date().toISOString(),targetHz:hz,budgetMs:budget,renderer:hasGPU?'WebGPU':'Lite',timestampQuery:supports(),
++  book={build:'R32',created:new Date().toISOString(),targetHz:hz,budgetMs:budget,renderer:hasGPU?'WebGPU':'Lite',timestampQuery:supports(),
+    device:adapter?[adapter.vendor,adapter.architecture,adapter.device,adapter.description].filter(Boolean).join(' '):'',threads:navigator.hardwareConcurrency,
+-   dpr:devicePixelRatio,viewport:[innerWidth,innerHeight],timing:!supports()?'CPU only':!live&&idx('Plan')===5?'Overhead':!live&&[13,20,21,26,27].includes(idx('Plan'))?'Standard':!live&&[7,8,9,10,11,12,14,15,16,17,18,19,22,23,24,25].includes(idx('Plan'))?'Detailed':['Detailed','Standard','Off'][idx('Detail')],
++   dpr:devicePixelRatio,viewport:[innerWidth,innerHeight],timing:!supports()?'CPU only':!live&&idx('Plan')===5?'Overhead':!live&&[13,20,21,26,27,28].includes(idx('Plan'))?'Standard':!live&&[7,8,9,10,11,12,14,15,16,17,18,19,22,23,24,25].includes(idx('Plan'))?'Detailed':['Detailed','Standard','Off'][idx('Detail')],
+    /* Timings for each path are in each run, even without timestamps. */
+-   notes:['Wake A/B starts at tick 360. Per surface the first submission for each shared tick must match car poses, camera, air input hash, cumulative additions and total input within 1e-8 kg across four completed runs. Shot 0 chase, 1 side, 2 in wake. Wake time includes sun, field, particles and resolve. CPU times use whole runs.',
++   notes:['R32 pacing runs in normal driving, F8 and the selected wake drone comparisons. Other controlled plans retain R31 timing.','R32 queueInterval32 measures ms between WebGPU submissions. queueJitter32 is the absolute change in successive intervals. Surface and wake levels 0 / 1 / 2 mean full / mild / stronger. prepared32 and reused32 count split transfers. estimated32 counts retained weak contributions in the latest solve.','R31 advances XYZ together at 60 Hz. blend31 is transport phase. epoch31 is the transport start tick. Intake uses every physics tick. intakes30, emitting30 and launches30 are cumulative sample ticks, active ticks and wheel events. visits30 counts packed cells. waterKg30 and treadKg30 are cumulative hydraulic discharge and its tread subset.','Wake drones use 20 seconds per surface. view29 is 0 for lead and 1 for wide. leader29 and focus29 are driver IDs. findMs29 counts plume search inside camera CPU time. plumeWeight29 is a relative optical score.','Wake A/B starts at tick 360. Per surface the first submission for each shared tick must match car poses, camera, air input hash, cumulative additions and total input within 1e-8 kg across four completed runs. Shot 0 chase, 1 side, 2 in wake. Wake time includes sun, field, particles and resolve. CPU times use whole runs.',
+     'R27 group counts separate foreground tests and page builds. Worker work is charged on receipt, including discarded pages. spaceSelectMs27 times list selection only. Legacy exact tests run outside selection. Compare total CPU. Sparse grass samples count the shortlist separately.',
+@@ -30895,4 +31367,6 @@
+   if(!live){
+-   if(job.key==='wake28'){
+-    restore28??={mode:globalThis.wakeMode28};
++   c.dsrHz=book.targetHz;if(job.key!=='wake29')c.dsr=0;
++   if(job.key==='wake28'||job.key==='wake29'){
++    restore28??={mode:globalThis.wakeMode28,live:globalThis.live30};
++    globalThis.live30=job.key==='wake29'&&!!c.live;
+     globalThis.wakeMode28=c.mode28??0;globalThis.wakeReset28?.()
+@@ -30939,5 +31413,5 @@
+   a.script=script;rr.probe=a;rr.frontFX=c.front!==0;rr.skinFX=c.peel!==0;
+-  if(job.key==='wake28'){
++  if(job.key==='wake28'||job.key==='wake29'){
+    roadWater.replay28();rr.switchTo(c.surface);
+-   a.stepShot=()=>{rr.sectors.show(rr.time);a.mark('camera')}
++   if(job.key==='wake29')setup29(a);else a.stepShot=()=>{rr.sectors.show(rr.time);a.mark('camera')}
+   }
+@@ -30945,3 +31419,3 @@
+   if(!live&&c.shot!==1&&c.shot!==4)rr.director.target(-rr.drivers.indexOf(rr.director.driver));
+-  $('rpMeter').hidden=false;label('rpLine',a.id+' / '+book.planned+'   '+job.name+'   ·   '+job.value);
++  $('rpMeter').hidden=job.key==='wake29'&&clean29;label('rpLine',a.id+' / '+book.planned+'   '+job.name+'   ·   '+job.value);
+   $('rpBar').style.width='0%';label('rpCount','Warm-up');label('rpLive','Seven cars  /  120 Hz simulation');redraw=true
+@@ -30951,3 +31425,3 @@
+   const a=active;if(!a?.planned)return;
+-  if(a.job.key==='wake28')return;
++  if(a.job.key==='wake28'||a.job.key==='wake29')return;
+   const tick=r.tick-180;
+@@ -30968,2 +31442,3 @@
+   if(!active||active.live)return [model,lens];
++  if(active.job.key==='wake29')return lens29(active);
+   if(active.job.key==='wake28')return lens28(active);
+@@ -30999,2 +31474,3 @@
+   if(m28)for(const k of fields28)if(m28[k]!=null)row[k]=+m28[k];
++  if(a.job.key==='wake29')row29(a,row);
+   if(a.job.key==='wake28'){
+@@ -31050,3 +31526,3 @@
+    const t=a.start===null?0:a.planned?rr.time-a.startRace:(now-a.start)/1000,frames=a.rows.length;
+-   label('rpCount',a.start===null?(a.job.preRoll&&rr.time>=1.5?(a.job.key==='wake28'?'Building wake':'Tarmac approach'):'Warm-up'):a.job.mode==='heat'?fmt(t,1)+' s':fmt(t,1)+' / '+a.job.seconds+' s');
++   label('rpCount',a.start===null?(a.job.preRoll&&rr.time>=1.5?(a.job.key==='wake28'||a.job.key==='wake29'?'Building wake':'Tarmac approach'):'Warm-up'):a.job.mode==='heat'?fmt(t,1)+' s':fmt(t,1)+' / '+a.job.seconds+' s');
+    $('rpBar').style.width=(a.job.mode==='heat'?lim((Math.max(...rr.drivers.map(d=>d.c.s))-rr.start)/(rr.finish-rr.start)):t/a.job.seconds)*100+'%';
+@@ -31085,2 +31561,3 @@
+      endTime:a.rows.at(-1).time,split:a.split, ...data};
++    if(a.job.key==='wake29')rec.droneShots29=summarize29(a);
+     if(a.job.key==='wake28')pair28(a,rec);
+@@ -31101,3 +31578,3 @@
+   if(restore28){
+-   globalThis.wakeMode28=restore28.mode;restore28=null;globalThis.wakeReset28?.()
++   globalThis.wakeMode28=restore28.mode;globalThis.live30=restore28.live;restore28=null;globalThis.wakeReset28?.()
+   }
+@@ -31141,2 +31618,3 @@
+   }
++  if(e.code==='KeyH'&&active?.job.key==='wake29'){if(!e.repeat)$('rpMeter').hidden=clean29=!clean29;return true}
+   if(e.code==='F8'&&(active||rr.active||finishing)){e.preventDefault();if(!e.repeat)f8();return true}
+@@ -31156,3 +31634,3 @@
+  function result(){
+-  index=0;tab=book.runs.length>1||book.runs[0]?.pixels24?0:1;$('rpPicker').hidden=false;
++  index=0;tab=book.runs.length>1||book.runs[0]?.droneShots29||book.runs[0]?.pixels24?0:1;$('rpPicker').hidden=false;
+   $('rpPanel').hidden=false;$('rpConfig').hidden=true;$('rpResult').hidden=false;
+@@ -31186,3 +31664,4 @@
+      return ['<button data-run="'+i+'">'+v.id+' · '+describe(v)+'</button>'+(v.status!=='Complete'||v.resized?' *':''),fmt(v.fps,1),fmt(v.low,1),fmt(v.intervals.p99),fmt(v.cpu.p95),signed(b?v.cpu.p95-b.cpu.p95:null),fmt(v.gpu.p95),signed(v.gpu.n&&b?.gpu.n?v.gpu.p95-b.gpu.p95:null),...(compareDust?[fmt(v.wakeCpu.p95,3),fmt(v.wake.mean,3),fmt(v.wake.p95,3)]:[]),v.skipped]
+-    }))+'<p>Times in ms. * Partial or resized run. '+(a.road22||a.field25?'All runs use the same Director script.':a.impact?'Both runs follow the same Director sequence.':a.wake28?'Shot changes follow simulation ticks.':'Camera and surface stay fixed within a graphics feature. AI changes can alter the racing line.')+'</p>'
++    }))+'<p>Times in ms. * Partial or resized run. '+(a.road22||a.field25?'All runs use the same Director script.':a.impact?'Both runs follow the same Director sequence.':a.droneShots29?'Fixed lenses follow the leader and active wake.':a.wake28?'Shot changes follow simulation ticks.':'Camera and surface stay fixed within a graphics feature. AI changes can alter the racing line.')+'</p>'
++   if(a.droneShots29)s=show29(rows)+s;
+    if(a.wake28)s=report28(rows)+s;
+@@ -31351,2 +31830,5 @@
+    }
++   if(r.droneShots29)for(const q of r.droneShots29)for(const [k,v] of Object.entries(q))
++    if(k!=='camera')o[(q.camera===names29[0]?'lead29_':'wide29_')+k]=v;
++   o.emitter30=r.settings.live;
+    o.setting_mode28=r.settings.mode28;
+@@ -31372,3 +31854,5 @@
+  $('rpJSON').onclick=()=>download('.json','application/json',[JSON.stringify(book)]);
+- if(params.get('test')==='wake28'||!params.has('test'))$('rpPlan').selectedIndex=27;
++ if(params.get('test')==='wake28')$('rpPlan').selectedIndex=27;
++ if(!globalThis.live30)$('rpSource30').selectedIndex=1;
++ if(['wake29','wake30','wake31','wake32'].includes(params.get('test'))||!params.has('test'))$('rpPlan').selectedIndex=28;
+  if(params.get('test')==='dust')$('rpPlan').selectedIndex=6;
+@@ -31385,3 +31869,3 @@
+  $('rpFeature').innerHTML=features.map(f=>'<option>'+f[1]+'</option>').join('');
+- for(const id of ['Plan','Group','Feature','Steps','Time','Repeat','Detail','Preset','Scale','Target','Medium28','Duration28'])$('rp'+id).onchange=estimate;
++ for(const id of ['Plan','Group','Feature','Steps','Time','Repeat','Detail','Preset','Scale','Target','Medium28','Duration28','Medium29','Lens29','Source30'])$('rp'+id).onchange=estimate;
+  $('rpStart').onclick=()=>start();$('rpNew').onclick=()=>open(back);$('rpExit').onclick=close;

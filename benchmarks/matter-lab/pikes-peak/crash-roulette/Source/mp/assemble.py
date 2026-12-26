@@ -99,6 +99,8 @@ s=bench27.apply(space27.apply(shade27.apply(grass27.apply(s))))
 from mp import bench28,group28
 s=group28.apply(bench28.apply(s))
 patch(' / &nbsp; R22<',' / &nbsp; R28<',2)
+from mp import upgrade32
+s=upgrade32.apply(s)
 assert len(s.encode())+4<10_000_000
 out=P('mp/Pikes-Peak-Residen3d.html')
 out.write_text(s)
@@ -106,4 +108,4 @@ P('mp/debug.js').write_text(s.split('<script>')[1].split('</script>')[0])
 print(len(s.encode()),len(s[s.index('// PEAK WORLD BEGIN'):s.index('// PEAK WORLD END')]))
 # Direct edition has a fixed default. No server, redirect or URL suffix is required.
 assert s.count("const rrLanding='home';")==1
-P('mp/Pikes-Peak-Residen3d-R28.html').write_text(s.replace("const rrLanding='home';","const rrLanding='roulette';"))
+P('mp/Pikes-Peak-Residen3d-R32.html').write_text(s.replace("const rrLanding='home';","const rrLanding='roulette';"))

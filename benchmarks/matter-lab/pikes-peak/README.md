@@ -1,10 +1,16 @@
-# Pikes Peak · Crash Roulette R28
+# Pikes Peak · Crash Roulette R32
 
-**[Race or watch](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R28.html)** · **[Full game menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** · [Driving and multiplayer guide](crash-roulette/) · [Test results](crash-roulette/RESULTS.md)
+**[Race or watch](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R32.html)** · **[Full game menu](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/index.html)** · [Driving and multiplayer guide](crash-roulette/) · [Test results](crash-roulette/RESULTS.md)
 
 Download either standalone HTML and open it in a WebGPU browser. Choose **Watch race** with the room blank for seven bots and an automatic broadcast. Choose **Race** to take the wheel. For a shared race, host the same file over HTTPS and enter the same room name on each device. The [network guide](crash-roulette/peerlink.md) covers peer discovery and connectivity.
 
 Grouped wakes are the WebGPU default for solo driving, racing and spectating. Passing cars disturb the same field of suspended material. The wake keeps moving and fading after the tyres leave the road. Individual stones and large droplets still follow their own paths.
+
+### R32 pacing and Dynamic Surface Resolution
+
+Choose **Benchmark / Tune your rig → Wake drones → Compare · R31 then R32** to replay the same seven-car heat. The lead drone looks back for ten seconds and the wide camera follows the largest plume for ten seconds. Choose **Compare · Full then Auto** to isolate adaptive sampling. Set the frame budget to match the target display rate. Export both CSVs for the per-camera and per-frame measurements.
+
+R32 distributes wake transport across adjacent physics ticks. Auto can reduce distant surface sampling and retain weak transfers in their nearest cell independently. Both adaptations leave output resolution fixed. A target of 120 Hz gives each frame 8.33 ms. Hardware and browser limits still apply.
 
 For the seven-car test, choose **Benchmark / Tune your rig → Wake A/B · R27 vs Grouped** or append `?roulette=bench&test=wake28` to the game URL. Choose one surface or **All five**, set **5 seconds** or **10 seconds** per run and select **Run benchmark**. Keep the tab visible at one size. Open **Scaling** to see matched results. Export **Summary CSV** and **Frames CSV** to inspect individual runs and spikes.
 
@@ -14,11 +20,11 @@ On WebGPU, a diamond sends a visible wave out from the driver who deploys it. Wa
 
 Use **Quick Drive** for a solo run. **Ctrl** changes the road between tarmac and gravel. **Y** cycles the covering. Press **O** for the photo studio.
 
-### Run or rebuild R28
+### Run or rebuild R32
 
 On Windows, **Start-Pikes-Peak.cmd** serves the checked-in game on loopback. You can also open **index.html** directly. The single file contains the game assets and audio.
 
-To rebuild both editions here, run `python build.py` with Python 3.12 and Node 24. The outputs are `dist/index.html` and `dist/Pikes-Peak-Residen3d-R28.html`. The build prints their hashes and checks the size limit. Use `python build.py --check` to verify the results against the published files. Pass `--dist` to the Windows launcher to serve a local build.
+To rebuild both editions here, run `python build.py` with Python 3.12 and Node 24. The outputs are `dist/index.html` and `dist/Pikes-Peak-Residen3d-R32.html`. The build prints their hashes and checks the size limit. Use `python build.py --check` to verify the results against the published files. Pass `--dist` to the Windows launcher to serve a local build.
 
 From [crash-roulette/](crash-roulette/), run `node Tests/roulette.cjs` for the race suite and `node Tests/run.cjs --studio` for the driving and photo studio checks. See [studio rendering](crash-roulette/Tests/KitPreview/) for the six-kit comparison.
 

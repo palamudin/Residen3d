@@ -1,8 +1,8 @@
 # Pikes Peak · Residen3d
 
-## Crash Roulette · R28
+## Crash Roulette · R32
 
-Open **Pikes-Peak-Residen3d-R28.html** for **Race**, **Watch race** or **Benchmark / Tune your rig**. You can rename the single HTML for hosting. Use HTTPS for WebGPU. Press **Back** for the main menu.
+Open **Pikes-Peak-Residen3d-R32.html** for **Race**, **Watch race** or **Benchmark / Tune your rig**. You can rename the single HTML for hosting. Use HTTPS for WebGPU. Press **Back** for the main menu.
 
 The regular **Pikes-Peak-Residen3d.html** opens the full title screen. The same race chooser is available from Home, Multiplayer and the Pause footer. The files differ only in where they start. The older Surface 06 HTML under Source is an assembly input.
 
@@ -16,6 +16,12 @@ Choose **Race** to drive against six bots. The direct start for this is `?roulet
 ### R28 grouped wakes
 
 Grouped wakes are the WebGPU default for solo driving, racing and spectating. Passing cars disturb the same field of suspended material. The wake keeps moving and fading after the tyres leave the road. Individual stones and large droplets still follow their own paths.
+
+### R32 pacing and Dynamic Surface Resolution
+
+Choose **Benchmark / Tune your rig → Wake drones → Compare · R31 then R32** to replay the same seven-car heat. The lead drone looks back for ten seconds and the wide camera follows the largest plume for ten seconds. Choose **Compare · Full then Auto** to isolate adaptive sampling. Set the frame budget to match the target display rate. Export both CSVs for the per-camera and per-frame measurements.
+
+R32 distributes wake transport across adjacent physics ticks. Auto can reduce distant surface sampling and retain weak transfers in their nearest cell independently. Both adaptations leave output resolution fixed. A target of 120 Hz gives each frame 8.33 ms. Hardware and browser limits still apply.
 
 For the seven-car test, choose **Benchmark / Tune your rig → Wake A/B · R27 vs Grouped** or append `?roulette=bench&test=wake28` to the game URL. Choose one surface or **All five**, set **5 seconds** or **10 seconds** per run and select **Run benchmark**. Keep the tab visible at one size. Open **Scaling** to see matched results. Export **Summary CSV** and **Frames CSV** to inspect individual runs and spikes.
 
