@@ -1,0 +1,182 @@
+const DX=.04,DZ=.375,NX=288,NZ=40,G=9.81,GATE=-4.8,DT=1/200,DEEP=.38,HEIGHT=.33,TG=Math.sqrt(HEIGHT/G),START=1.22,OFFSET=5.2
+// 96k stones per population. IDs remain stable across density changes.
+// Rest coordinates are x along the shore and u following the curved berm.
+// A signed pair encodes departure from rest, in 6 and 31 micrometre steps.
+function gravel(layer,stride=1){
+ const total=96000,n=Math.ceil(total/stride)
+ const form=new Float32Array(4*n),dyn=new Float32Array(14*n)
+ const {min,max,abs,floor,sin}=Math
+ let seed=(1779813+layer*168947)|0
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296
+ const fade=x=>(x=min(1,max(0,x)),x*x*(3-2*x))
+ const mat=new Float32Array(12),sound=new Float32Array(12)
+ // Jittered courses with independent phases and up-beach lenses of
+ // coarser clasts. The first population carries the conspicuous cobbles.
+ for(let i=0,k=0;i<total;i++){
+  const base=layer===0&&i<28672, j=base||layer?i:i-28672
+  const cols=base?512:layer?800:704,rows=base?56:layer?120:96
+  const x=((j%cols+.05+.90*rand())/cols-.5)*31.08
+  const t=(floor(j/cols)+.06+.88*rand())/rows
+  const warp=.16*sin(1.2*x)+.087*sin(3.47*x)+.05*sin(7*x+.55*layer)
+  const u= -2.27+5.01*t+1.96*t**11+warp
+  const bank=fade(.47+.24*u+.22*sin(1.7*x+.35*u))
+  const exposed=rand(),range=rand()
+  let d
+  if(base)d=.022+(.043+.018*bank)*range**1.13+.023*fade((exposed-.78)/.22)
+  else if(!layer)d=.012+(.027+.016*bank)*range**1.22
+  else if(layer===1)d=.010+(.018+.014*bank)*range**1.43
+  else if(layer<4)d=.008+(.015+.009*bank)*range**1.61
+  else d=.0065+(.011+.007*bank)*range**1.78
+  // Keep a visible tail of larger exposed clasts at *every* level.
+  // Coarse lenses favor the upper swash rather than a uniform carpet.
+  if(layer>0 && exposed<.033+.049*bank)
+   d=.032+(.019+.028*bank)*range**1.6
+  const tone=rand(),lock=.75+.52*rand(),skew=(rand()-.5)*.61,seat=rand()
+  if(i%stride)continue
+  const r=d*.5
+  form.set([x,u,r,tone],4*k)
+  // No abrupt cutoff in translation. The heaviest surface cobbles
+  // creep by a few mm while smaller shingle travels several diameters.
+  const size=d/.033,z=size*size
+  const mobility=1/(1+.88*z*z)
+  const reach=.003+(.197+.146*seat)/(1+.82*z*z)
+  const fine=1-fade((d-.016)/.021)
+  const driftBudget=min(fine*(.055+.414*seat*seat),max(0,u+4.95-reach-.008*(abs(x)+.48*reach)**2))
+  // Threshold in squared flow speed after accounting for immersed weight.
+  const threshold=1.65*G*d*lock*(.020+.010*fade((d-.02)/.066))/.022
+  const margin=fade((abs(x)-12.25)/(16.2-12.25))
+  // Last lanes also receive the bay swell where the breaker feathers out.
+  const edge=1-.51*margin
+  dyn.set([0,0,0,0,0,mobility,reach,driftBudget,threshold,skew,edge,
+    .043*1.65*G*d/.022,1/(r*1.42),fade((d-.022)/.048)],k*14)
+  k++
+ }
+ const S=NX+2,dt=5*DT,cells=NZ*S
+ const state={active:0,baseActive:0,offshore:0,deposited:0,stones:0,surge:0,sound}
+ function step(flow,start,dense){
+  const count=dense?n:Math.ceil(28672/stride)
+  let active=0,baseActive=0,offshore=0,deposited=0,pulse=0,spent=0
+  const p=dyn,baseN=Math.ceil(28672/stride)
+  mat.fill(0)
+  for(let i=0,k=0,l=0;i<count;i++,k+=4,l+=14){
+   const mx=p[l],mz=p[l+1],drift=p[l+4],x=form[k]+mx,u=form[k+1]+mz-drift
+   // Same periodic chart as the breaker shader, including both shoulders.
+   let lane=20+x/.6
+   if(lane<0)lane+=NZ
+   else if(lane>=NZ)lane-=NZ
+   const row=lane|0,f=lane-row,col=(u-GATE)/DX,c=col|0,t=col-c
+   const a=start+row*S+c+1,b=a+(row===NZ-1?S-cells:S)
+   const A=(1-f)*(1-t),B=(1-f)*t,C=f*(1-t),D=f*t
+   const h=A*flow[a]+B*flow[a+1]+C*flow[b]+D*flow[b+1]
+   const r=form[k+2],free=p[l+5],reach=p[l+6],sideLimit=reach*.48
+   let vx=p[l+2],v=p[l+3],target=0,along=0,shift=0
+   // A newly uncovered pocket cannot drive a dry roll. Keep the final
+   // position, including all permanent drift. Zero both momentum axes.
+   if(h<=.0015){
+    if(vx!==0||v!==0)p[l+2]=p[l+3]=0
+    vx=0;v=0
+   }
+   else{
+    const inv=p[l+10]/max(.005,h),aa=a+cells,bb=b+cells,ac=aa+cells,bc=bb+cells
+    const vel=min(2.85,max(-2.85,(A*flow[aa]+B*flow[aa+1]+C*flow[bb]+D*flow[bb+1])*inv))
+    const lateral=min(1.22,max(-1.22,(A*flow[ac]+B*flow[ac+1]+C*flow[bc]+D*flow[bc+1])*inv*(.60/DZ)))
+    const wet=min(1,h*p[l+12])
+    const excess=(vel*vel+.78*lateral*lateral)*wet-p[l+8]*(vel<0?.91:1.06)*(abs(v)+abs(vx)>.002?.76:1)
+    if(excess>0){
+     const slip=excess/(excess+p[l+11]),scale=slip*free
+     target=scale*(.39*vel-.009)
+     along=scale*.34*lateral+p[l+9]*target
+     target*=1-max(0,target>0?mz:-mz)/reach
+     along*=1-max(0,along>0?mx:-mx)/sideLimit
+     // Fine deposits rework under uprush and return. No respawn or
+     // arbitrary spring to pull a dry pebble back into its old pocket.
+     const limit=p[l+7]
+     if(limit>0){
+      const back=max(0,-vel-.94),push=max(0,vel-.85),fill=drift/limit
+      shift=dt*.00042*(back*back*(1-fill)-.47*push*push*fill)*wet*slip
+     }
+    }
+    if(i<baseN)pulse+=min(1.4,abs(vel))*(vel>0?1:.27)*min(1,h*24)
+   }
+   if(target===0&&along===0&&v===0&&vx===0){
+    if(abs(mz-drift)+abs(mx)>2*r)deposited++
+    if(u< -2)offshore++
+    continue
+   }
+   const old=v,response=.26+.31*free
+   vx+=response*(along-vx);v+=response*(target-v)
+   // Flow in the pore space alone cannot carry a stone through several
+   // dry pockets. Taper the inherited impulse as the seat emerges and
+   // bound translation to 1.1 free-water depths per 25 ms sample. Scale
+   // both directions together to keep deflection and backwash aligned.
+   if(h<.036){
+    const film=h-.0015,limit=44*film
+    const speed=abs(v)+abs(vx)+abs(shift)*40
+    let grip=film<.001+.18*r?fade(film/(.001+.18*r)):1
+    if(speed>limit)grip*=limit/speed
+    vx*=grip;v*=grip;shift*=grip
+   }
+   if(abs(v)<.00025&&target===0)v=0
+   if(abs(vx)<.00025&&along===0)vx=0
+   const dx=max(-sideLimit,min(sideLimit,mx+vx*dt)),dz=max(-reach,min(reach,mz+v*dt))
+   if(abs(dx)>=sideLimit)vx=0
+   if(abs(dz)>=reach)v=0
+   const dl=min(p[l+7],max(0,drift+shift))
+   p[l]=dx;p[l+1]=dz;p[l+2]=vx;p[l+3]=v;p[l+4]=dl
+   const du=dz-mz-(dl-drift),moved=abs(dx-mx)+abs(du)
+   if(moved>.00012){active++;if(i<baseN)baseActive++}
+   else if(abs(dz-dl)+abs(dx)>2*r)deposited++
+   if(form[k+1]+dz-dl< -2)offshore++
+   spent+=moved
+   // Four shoreline sectors. Reversals and deceleration produce
+   // distinct knocks, while sustained travel feeds the rolling sound.
+   if(moved>.00001){
+    const zone=3*((x+15.8)/7.9|0),heavy=p[l+13]
+    const contact=moved*(.36+min(1,r*53))
+    mat[zone+(du<0?1:0)]+=contact
+    mat[zone+2]+=heavy*(moved+min(.01,abs(old-v)*dt)*1.52)
+   }
+  }
+  state.active=active;state.baseActive=baseActive;state.deposited=deposited;state.offshore=offshore
+  state.surge+=.28*(-Math.expm1(-3.4*pulse/baseN)-state.surge)
+  state.stones+=.39*(-Math.expm1(-650*spent/count)-state.stones)
+  for(let j=0;j<12;j++)sound[j]+=.53*(mat[j]/count-sound[j])
+ }
+ function pack(buffer){
+  const out=new Int16Array(buffer)
+  for(let i=0,l=0;i<2*n;i+=2,l+=14){
+   out[i]=Math.round(dyn[l]*(32767/.18))
+   out[i+1]=Math.round((dyn[l+1]-dyn[l+4])*32767)
+  }
+ }
+ return {form,dyn,step,state,pack,n}
+}
+
+// Deterministic independent populations. A worker may own more than
+// one on a machine with fewer logical cores. Inactive courses hold still.
+const courses=[],idle=[]
+self.onmessage=({data})=>{
+ if(data.init!==undefined){
+  const layer=data.init
+  if(!courses[layer]){
+   const g=courses[layer]=gravel(layer)
+   self.postMessage({layer,form:g.form})
+  }
+  return
+ }
+ if(data.recycle){idle.push(...data.recycle);return}
+ const {tick,level,flow,layers,samples}=data,parts=[],send=[]
+ const size=(NX+2)*NZ*3
+ if(samples<1||samples>2||flow.length!==size*samples)throw Error('Invalid shingle input at '+tick)
+ for(const layer of layers){
+  const m=courses[layer]
+  for(let i=0;i<samples;i++)m.step(flow,i*size,level>0)
+  const pose=idle.pop()||new ArrayBuffer(m.n*4)
+  m.pack(pose)
+  parts.push({layer,pose,...m.state})
+  send.push(pose)
+ }
+ // Return the compact input for the next physics packet.
+ send.push(flow.buffer)
+ self.postMessage({tick,parts,back:flow.buffer},send)
+}

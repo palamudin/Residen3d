@@ -1,0 +1,33 @@
+<section id="foamInspect" aria-label="Foam inspection">
+<label>Foam layers<select id="foamView" aria-describedby="foamDesc">
+<option value="0">All layers</option>
+<option value="5">Water only</option>
+<optgroup label="Beach">
+<option value="6">Impact front</option>
+<option value="7">Bubble volume</option>
+<option value="8">Crest streaks</option>
+<option value="1">Suspended air</option>
+<option value="2">Wet froth</option>
+<option value="3">Drained lattice</option>
+</optgroup>
+<optgroup label="Bay">
+<option value="9">Wind caps</option>
+<option value="10">Rock fringe</option>
+<option value="15">Rain splash</option>
+</optgroup>
+<optgroup label="Spray">
+<option value="11">Beach jets</option>
+<option value="12">Rock jets</option>
+<option value="13">Flume · near</option>
+<option value="14">Flume · distant</option>
+</optgroup>
+<optgroup label="Solver fields">
+<option value="16">Contact</option>
+<option value="17">Air release</option>
+<option value="18">Flow direction</option>
+<option value="4">Silt &amp; sand</option>
+</optgroup>
+</select></label>
+<label id="foamToggle">Show mask<input id="foamMask" type="checkbox"></label>
+<p id="foamDesc" aria-live="polite"></p>
+</section>

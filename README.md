@@ -36,7 +36,11 @@ Run `node benchmarks/matter-lab/serve.cjs` from the repository root or double-cl
 
 [Download the standalone game](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/halb-und-halv/Halb-und-Halv-3D-v4.html) and open it locally in a WebGL 2 browser. Inspect one of eight pastries, choose your stance and saw along the blade to split it by weight. The cut exposes the same dough and filling used to weigh each piece.
 
-### [Camp Mlaska 12 · Shoreline demo](benchmarks/matter-lab/mlaska/)
+### [Camp Mlaska 31 · Shoreline demo](benchmarks/matter-lab/mlaska/standalone/)
+
+The current standalone source includes ebb and flow, sediment transport, separate wind chop and swell, and the foam-layer inspector. Build with Python from the [standalone directory](benchmarks/matter-lab/mlaska/standalone/). The previous streamed demo remains available below.
+
+#### [Previous Camp Mlaska · Streamed edition](benchmarks/matter-lab/mlaska/)
 
 Open [Start-Mlaska.cmd](benchmarks/matter-lab/mlaska/Start-Mlaska.cmd) on Windows or run `node benchmarks/matter-lab/mlaska/serve.cjs` from the repo root. Press **6** for a breaker, **L** for the bubble film, **K** for a rock wake and **I** for the wind in the distant grove. Switch between Golden hour and Passing squall. The same weather drives five FFT bands in the bay and the 200 Hz Counterflow inlet on shore.
 

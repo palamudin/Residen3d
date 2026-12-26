@@ -1,5 +1,7 @@
 # Camp Mlaska 18 · Hvar
 
+**Current release:** [Camp Mlaska 31 · standalone source and run instructions](standalone/). This page documents the previous streamed edition; its launcher remains unchanged.
+
 Select the icon beside **Camp Mlaska** to choose one of nine weather and light presets. The solar hour slider in the picker stays in sync with Settings. The icon responds to manual changes and the sun's position.
 
 **Drone · 7** replaces Overhead. Drag to orbit, right-drag or Shift-drag to pan, and scroll to approach the point of interest. Double-click a new patch of ground or sea to center it. Press **Z** for a vertical inspection and **Home** to reset. WASD moves across the scene, Q/E lowers or raises the eye, and Alt + wheel adjusts the lens. Touch controls include two-finger pan, pinch and double-tap. Focus uses terrain and mean water level, so the camera stays steady while waves pass. It does not lock onto moving boats or vegetation.
