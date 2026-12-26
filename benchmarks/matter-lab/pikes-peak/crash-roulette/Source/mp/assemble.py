@@ -118,3 +118,12 @@ for mod in (camera33,grip33,smoke33,arcade33,plume33,lite33):
 assert len(arcade.encode())<10_000_000
 P('mp/Pikes-Peak-Residen3d-R33.html').write_bytes(arcade.encode())
 P('mp/debug33.js').write_text(arcade.split('<script>')[1].split('</script>')[0])
+
+# Standalone arcade channel. Preserve R33 for comparisons.
+from mp import sound34, arcade34, drive34, link34, rules34
+player=arcade
+for mod in (sound34,arcade34,drive34,link34,rules34):
+    player=mod.apply(player)
+assert len(player.encode())<10_000_000
+P('mp/Crash-Roulette.html').write_bytes(player.encode())
+P('mp/debug34.js').write_text(player.split('<script>')[1].split('</script>')[0])

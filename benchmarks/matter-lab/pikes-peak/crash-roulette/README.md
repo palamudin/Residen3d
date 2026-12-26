@@ -1,6 +1,41 @@
 # Pikes Peak · Residen3d
 
-## Crash Roulette Arcade · R33
+## Crash Roulette Arcade · R34
+
+[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R34** is the standalone arcade game. The overhead camera holds its heading as the road bends. Press **Q** to deploy a stored road, **E** to fit a stored car kit, or **N** to compare the race with and without rival engines.
+
+**Race** follows your car from above with the start running left to right. Scroll to zoom, drag to rotate, double-click to reset. **T** toggles overhead, **C** cycles views. **Watch** keeps the broadcast director.
+
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Spend the diamond to change the road | Q or B | D-pad left or Y |
+| Spend the hexagon to change your car kit | E | D-pad up |
+| Toggle rival engines | N | |
+| Toggle all audio | M | |
+
+You can also click either slot. Each holds one pickup. Everyone, bots included, needs a banked pickup to make a change. A new road stays until another driver replaces it or the next heat starts. The timing beam cuts that driver's controls, clears both slots and cancels their pending road warning. Cars still roll and collide. Other drivers keep racing and can change the road until the heat ends.
+
+For multiplayer, host the HTML over HTTPS. Use R34 on all machines. Its rooms carry both slots and are separate from older builds.
+
+**Graphics & sound** offers four rival engine levels. Balanced is the default. Each nearby car has its own revs, load, shift, panning and distance response. Use **F8** during a race to capture the actual driving workload. The CSV includes `rivalVoices34`, `rivalMix34`, `audioRunning34` and `featuredID34`. The audio CPU timing measures main-thread updates only. Scripted surface and kit comparisons can still force changes on a fixed schedule for repeatable benchmarks.
+
+### Test R34
+
+Run these from the crash-roulette folder. The browser tests require Python, Playwright and Chromium. Set `CHROMIUM` to select a local executable. The network test uses three in-memory peers.
+
+```sh
+node Tests/link34.cjs Crash-Roulette.html
+node Tests/camera33.cjs Crash-Roulette.html
+node Tests/grip33.cjs Crash-Roulette.html Pikes-Peak-Residen3d-R32.html
+node Tests/bench33.cjs Crash-Roulette.html probe 1 15
+python Tests/controls34.py Crash-Roulette.html
+python Tests/end34.py Crash-Roulette.html
+python Tests/scene34.py Crash-Roulette.html
+```
+
+The browser checks step the simulation without drawing by default. The drone test uses synthetic GPU timestamps to check the CSV export. Use the in-game benchmark for hardware timings.
+
+## Archived Crash Roulette Arcade · R33
 
 [Download Crash Roulette Arcade R33](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R33.html) for a dedicated race menu, top-down driving and extra grip under power. Press **T** to switch between overhead and chase, or **C** to cycle cameras. Watch mode keeps the broadcast director.
 

@@ -1,5 +1,24 @@
 # Pikes Peak · Crash Roulette
 
+[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R34** is the standalone arcade game. The overhead camera holds its heading as the road bends. Press **Q** to deploy a stored road, **E** to fit a stored car kit, or **N** to compare the race with and without rival engines.
+
+**Race** follows your car from above with the start running left to right. Scroll to zoom, drag to rotate, double-click to reset. **T** toggles overhead, **C** cycles views. **Watch** keeps the broadcast director.
+
+| Action | Keyboard | Gamepad |
+| --- | --- | --- |
+| Spend the diamond to change the road | Q or B | D-pad left or Y |
+| Spend the hexagon to change your car kit | E | D-pad up |
+| Toggle rival engines | N | |
+| Toggle all audio | M | |
+
+You can also click either slot. Each holds one pickup. Everyone, bots included, needs a banked pickup to make a change. A new road stays until another driver replaces it or the next heat starts. The timing beam cuts that driver's controls, clears both slots and cancels their pending road warning. Cars still roll and collide. Other drivers keep racing and can change the road until the heat ends.
+
+For multiplayer, host the HTML over HTTPS. Use R34 on all machines. Its rooms carry both slots and are separate from older builds.
+
+**Graphics & sound** offers four rival engine levels. Balanced is the default. Each nearby car has its own revs, load, shift, panning and distance response. Use **F8** during a race to capture the actual driving workload. The CSV includes `rivalVoices34`, `rivalMix34`, `audioRunning34` and `featuredID34`. The audio CPU timing measures main-thread updates only. Scripted surface and kit comparisons can still force changes on a fixed schedule for repeatable benchmarks.
+
+### Archived R33
+
 [Download Crash Roulette Arcade R33](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R33.html) for a dedicated race menu, top-down driving and extra grip under power. Press **T** to switch between overhead and chase, or **C** to cycle cameras. Watch mode keeps the broadcast director.
 
 **Race** starts overhead. Scroll to frame the car, drag horizontally to rotate, and double-click to reset. D-pad right cycles views. Use **Graphics** at the start or during a pause. Road relief defaults to seven steps with base contact shading. R33 keeps its graphics choices separate from R32.
@@ -36,7 +55,7 @@ Use **Quick Drive** for a solo run. **Ctrl** changes the road between tarmac and
 
 On Windows, **Start-Pikes-Peak.cmd** serves the checked-in game on loopback. You can also open **index.html** directly. The single file contains the game assets and audio.
 
-To rebuild all three editions here, run `python build.py` with Python 3.12 and Node 24. The outputs are `dist/index.html`, `dist/Pikes-Peak-Residen3d-R32.html` and `dist/Pikes-Peak-Residen3d-R33.html`. The build prints their hashes and checks the size limit. Use `python build.py --check` to verify the results against the published files. Pass `--dist` to the Windows launcher to serve a local build.
+To rebuild all four editions here, run `python build.py` with Python 3.12 and Node 24. The outputs are `dist/index.html`, `dist/Pikes-Peak-Residen3d-R32.html`, `dist/Pikes-Peak-Residen3d-R33.html` and `dist/Crash-Roulette.html`. The build prints their hashes and checks the size limit. Use `python build.py --check` to verify the results against the published files. Pass `--dist` to the Windows launcher to serve a local build.
 
 From [crash-roulette/](crash-roulette/), run `node Tests/roulette.cjs` for the race suite and `node Tests/run.cjs --studio` for the driving and photo studio checks. See [studio rendering](crash-roulette/Tests/KitPreview/) for the six-kit comparison.
 

@@ -4,6 +4,8 @@ Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node se
 
 ## Pikes Peak
 
+[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R34** is the standalone arcade game. The overhead camera holds its heading as the road bends. Press **Q** to deploy a stored road, **E** to fit a stored car kit, or **N** to compare the race with and without rival engines.
+
 [Download Crash Roulette Arcade R33](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R33.html) for a dedicated race menu, top-down driving and extra grip under power. Press **T** to switch between overhead and chase, or **C** to cycle cameras. Watch mode keeps the broadcast director.
 
 [Download Crash Roulette R32](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R32.html) to race six rivals or watch seven bots with an automatic camera director. On WebGPU, watch the old livery peel away as kits change and weather spread out from the driver who triggers it. Each kit handles dry tarmac, gravel, rain, mud, deep snow and ice differently. [Compare the kits](pikes-peak/crash-roulette/Research/Virek-R13.png) and see the [handling tests](pikes-peak/crash-roulette/RESULTS.md).
