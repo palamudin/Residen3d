@@ -1,10 +1,10 @@
 # Pikes Peak · Crash Roulette
 
-## HT23 Virek cockpit review
+## HT24 Virek cockpit review
 
-[Main standalone](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/index.html) · [Direct Crash Roulette](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html). Both are R43 with the same HT23 fit. Use **Quick Drive → Z** or **Race → Z**, respectively. See [HT23 fit and UV checks](crash-roulette/HT23.md).
+[Main standalone](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/index.html) · [Direct Crash Roulette](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html). Both are R43 with the same HT24 cockpit trim. Use **Quick Drive → Z** or **Race → Z**, respectively. See [HT24 cockpit checks](crash-roulette/HT24.md).
 
-[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R37** is the standalone arcade game. Each wheel responds to local road relief and compaction. Press **Z** for the cockpit or **J** to set the driver’s eye position and lens. Drag the loading screen splitter to compare mud, deep snow, dry gravel and wet tarmac in the same WebGPU shot. Listen for a rising sweep when you collect a road change and a double clack for a car kit. **Q** sends the wave out from your car. **E** fits the kit. Add throttle to pull through a slide.
+[Download archived R37 Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R37** is the standalone arcade game. Each wheel responds to local road relief and compaction. Press **Z** for the cockpit or **J** to set the driver’s eye position and lens. Drag the loading screen splitter to compare mud, deep snow, dry gravel and wet tarmac in the same WebGPU shot. Listen for a rising sweep when you collect a road change and a double clack for a car kit. **Q** sends the wave out from your car. **E** fits the kit. Add throttle to pull through a slide.
 
 **Race** follows your car from above with the start running left to right. Scroll to zoom, drag to rotate, double-click to reset. **T** toggles overhead, **C** cycles views. **Watch** keeps the broadcast director.
 
