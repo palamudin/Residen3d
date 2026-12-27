@@ -1,6 +1,6 @@
 # Pikes Peak · Crash Roulette
 
-[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R34** is the standalone arcade game. The overhead camera holds its heading as the road bends. Press **Q** to deploy a stored road, **E** to fit a stored car kit, or **N** to compare the race with and without rival engines.
+[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R35** is the standalone arcade game. Listen for a rising sweep when you collect a road change and a double clack for a car kit. **Q** sends the wave out from your car. **E** fits the kit. Add throttle to pull through a slide.
 
 **Race** follows your car from above with the start running left to right. Scroll to zoom, drag to rotate, double-click to reset. **T** toggles overhead, **C** cycles views. **Watch** keeps the broadcast director.
 
@@ -11,9 +11,13 @@
 | Toggle rival engines | N | |
 | Toggle all audio | M | |
 
-You can also click either slot. Each holds one pickup. Everyone, bots included, needs a banked pickup to make a change. A new road stays until another driver replaces it or the next heat starts. The timing beam cuts that driver's controls, clears both slots and cancels their pending road warning. Cars still roll and collide. Other drivers keep racing and can change the road until the heat ends.
+You can also click either slot. Each holds one pickup. Everyone, bots included, needs a banked pickup to make a change. A new road stays until another driver replaces it or the next heat starts. The timing beam cuts that driver's controls and clears both slots. Cars still roll and collide. Other drivers keep racing and can change the road until the heat ends.
 
-For multiplayer, host the HTML over HTTPS. Use R34 on all machines. Its rooms carry both slots and are separate from older builds.
+Both buttons work on the next simulation tick with no warning or cooldown. The road reaches other cars as the visible front passes. The renderer tracks two fronts at a time. A third deployment replaces the oldest. Remote drivers still have network latency.
+
+During a slide, steering and throttle turn the direction of travel toward the nose. Matching the kit to the surface makes this stronger. Throttle assistance needs at least two driven contact patches and disengages when you brake, pull the handbrake or disconnect the clutch. Controlled benchmark replays retain the baseline handling.
+
+For multiplayer, host the HTML over HTTPS. Use R35 on all machines. Its rooms carry both slots and are separate from older builds.
 
 **Graphics & sound** offers four rival engine levels. Balanced is the default. Each nearby car has its own revs, load, shift, panning and distance response. Use **F8** during a race to capture the actual driving workload. The CSV includes `rivalVoices34`, `rivalMix34`, `audioRunning34` and `featuredID34`. The audio CPU timing measures main-thread updates only. Scripted surface and kit comparisons can still force changes on a fixed schedule for repeatable benchmarks.
 

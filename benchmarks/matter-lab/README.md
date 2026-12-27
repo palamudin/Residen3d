@@ -4,7 +4,7 @@ Double-click **Start-Matter-Lab.cmd** on Windows. On other systems, run `node se
 
 ## Pikes Peak
 
-[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R34** is the standalone arcade game. The overhead camera holds its heading as the road bends. Press **Q** to deploy a stored road, **E** to fit a stored car kit, or **N** to compare the race with and without rival engines.
+[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R35** is the standalone arcade game. Listen for a rising sweep when you collect a road change and a double clack for a car kit. **Q** sends the wave out from your car. **E** fits the kit. Add throttle to pull through a slide.
 
 [Download Crash Roulette Arcade R33](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Pikes-Peak-Residen3d-R33.html) for a dedicated race menu, top-down driving and extra grip under power. Press **T** to switch between overhead and chase, or **C** to cycle cameras. Watch mode keeps the broadcast director.
 

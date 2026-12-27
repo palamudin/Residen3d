@@ -1142,7 +1142,7 @@ body.inRace #rrStage{display:none!important}
 
 <section id="rrMenu" class="rrBackdrop" hidden role="dialog" aria-modal="true" aria-label="Crash Roulette">
  <div class="rrSheet">
- <header><span><svg viewBox="0 0 64 36" width="39" height="25"><use href="#mount"/></svg> Pikes Peak &nbsp; / &nbsp; Arcade &nbsp; / &nbsp; R34</span><button type="button" id="rrBack">Graphics &amp; sound</button></header>
+ <header><span><svg viewBox="0 0 64 36" width="39" height="25"><use href="#mount"/></svg> Pikes Peak &nbsp; / &nbsp; Arcade &nbsp; / &nbsp; R35</span><button type="button" id="rrBack">Graphics &amp; sound</button></header>
  <div class="rrCols">
   <div><h1>Crash <i>Roulette</i></h1><h3>Uphill sprint &nbsp; / &nbsp; 1.26 km &nbsp; / &nbsp; 7 cars</h3>
    <label for="rrRoom">Room name</label>
@@ -1151,11 +1151,11 @@ body.inRace #rrStage{display:none!important}
    <p class="rrNote">Anyone with the name can join. Named rooms use public discovery and STUN. Peers can see each other’s network addresses.</p>
    <div class="rrActions"><button type="button" id="rrRace">Race</button><button type="button" id="rrWatch">Watch race</button></div>
    <button id="rrProfileOpen">Benchmark &nbsp; / &nbsp; Tune your rig &nbsp; →</button><div class="rrGuide">
-    <p><b>◆</b>Q or D-pad left deploys your stored road change. Cross the finish during the 1.5 s warning and it cancels.</p>
+    <p><b>◆</b>Q or D-pad left sends your stored road change out from your car instantly.</p>
     <p><b>⬡</b>E or D-pad up fits your stored car kit. Match it to the road for grip. Damage stays.</p>
     <p><b>+</b>Slow down through the green lane on the right. Three seconds of motion for a full repair.</p>
    </div>
-   <p class="rrFoot">Drive with WASD or arrows. More throttle gives you more grip. T toggles the fixed overhead view. C cycles views. Scroll to zoom, drag to rotate and double-click to reset. In Watch, H shows timing and Esc opens cameras.</p>
+   <p class="rrFoot">Drive with WASD or arrows. Steer into the corner and add throttle to pull out of a slide. T toggles the fixed overhead view. C cycles views. Scroll to zoom, drag to rotate and double-click to reset. In Watch, H shows timing and Esc opens cameras.</p>
   </div>
   <div class="rrTabs"><nav aria-label="Race guide"><button type="button" id="rrPeople" aria-pressed="true">Meet the grid</button><button type="button" id="rrKits" aria-pressed="false">Kit matchups</button></nav><div id="rrRoster"></div><div id="rrChart" hidden></div></div>
  </div></div>
@@ -1601,7 +1601,7 @@ body.inRace #rrStage{display:none!important}
     </button>
    </div>
  <div class="wordmark"><h1>Pikes Peak</h1><div><i></i>Crash Roulette<i></i></div></div>
- <div class="loadState"><strong class="rrBuild">Crash Roulette &nbsp; / &nbsp; R34</strong><div class="track"><div id="progress"></div></div><span id="status" role="status">Preparing the stage</span></div>
+ <div class="loadState"><strong class="rrBuild">Crash Roulette &nbsp; / &nbsp; R35</strong><div class="track"><div id="progress"></div></div><span id="status" role="status">Preparing the stage</span></div>
 </div>
 <section id="photo" aria-label="Photo mode" hidden>
  <div id="darkroom">
@@ -2721,7 +2721,10 @@ const rrShoes=[0,2,1,8,7,6],rrEnvelopes=rrMatch.map((row,n)=>{
  return row.map((rating,k)=>{
   const a=tyreKits[rrShoes[k]],q=rating/100,bite=lat*q,deg=angle*(1+.22*(1-q));
   const spin=drop+.20*(1-q);
-  return {...a,rating,drive:drive*q,brake:brake*(.18+.82*q),lat:bite,
+  // Cache powered turn authority per kit and surface. Dry asphalt
+  // already has substantial lateral bite, so it needs less assistance.
+  const pull35=(.24+.76*q*q)*(n===0?0.54:1);
+  return {...a,rating,pull35,drive:drive*q,brake:brake*(.18+.82*q),lat:bite,
    deg,rad:deg*Math.PI/180,drop:spin,loss:spin,
    grip:b.grip.map(f=>f*bite/b.lat),peak:b.peak.map(v=>v*deg/b.deg),
    curve:b.curve.map((v,i)=>i<=32?v:1-(1-v)*spin/b.drop),
@@ -3729,7 +3732,7 @@ const coating=(()=>{
  const radius22=t=>Math.fround(1.1+54*t+19*t*t+69*Math.max(0,t-1.4)**4);
  function advance22(w,t){
   if(!w)return null;
-  w.radius=radius22(Math.max(0,t-w.start));
+  w.radius=radius22(Math.max(0,t-w.start))+(w.live35?1.5:0);
   return w.radius>26000?null:w
  }
  function setWave22(w,t){
@@ -8710,7 +8713,7 @@ const Structure=(()=>{
       const parked=speed<.12&&abs(pullN)<80&&!c.parking&&abs(omega[1])<.1;
       const slopeX=9.81*(lane.bank||0),slopeZ=9.81*(lane.grade||0);
       let fx=-mass*(v[0]*drag+slopeX),fy=-mass*(9.81+(c.off?v[1]*drag:0)),fz=-mass*(v[2]*drag+slopeZ);
-      let tx=0,ty=0,tz=0,slip=0,n=0;
+      let tx=0,ty=0,tz=0,slip=0,n=0,pull35=0,live35=0,side35=0;
       c.frontSlip=c.rearSlip=0;
       for(let i=0;i<4;i++){
         const w=c.wheels[i],r=this.arms[i];
@@ -8771,6 +8774,9 @@ const Structure=(()=>{
         const request=drive-cap(along*mass/(dt*6),-resistance,resistance);
         const braking=request*along<0;
         const gas33=c.power33&&request>0&&along>=0&&w.shaft>0?c.power33*w.shaft:0;
+        if(gas33&&base33>0&&(!map||map.grip)){
+          pull35+=gas33*base33*(rubber22.pull35??0);live35++
+        }
         const available=base33*(1+.36*gas33);
         const envelope33=available*(braking?rubber22.brake:rubber22.drive)/rubber22.lat;
         const corner33=gas33?.90*response:0;
@@ -8806,6 +8812,7 @@ const Structure=(()=>{
         const support=grad?load/Math.hypot(1,...grad):load;
         const bankLoad=grad?grad[0]:edge>0?cap((outside(c.s+r[2],c.x+r[0]+.05)-outside(c.s+r[2],c.x+r[0]-.05))*10,-.72,.72):w.slope*.22;
         const x=sn*fl+cs*fs-bankLoad*support,y=support,z=cs*fl-sn*fs-(grad?grad[1]*support:0);
+        if(gas33&&!scraping)side35+=gas33*(x*right[0]+z*right[2]);
         fx+=x;fy+=y;fz+=z;
         tx+=r[1]*z-r[2]*y;ty+=r[2]*x-r[0]*z;tz+=r[0]*y-r[1]*x;
         const effective=map?map.radius:tires.radius;
@@ -8817,6 +8824,23 @@ const Structure=(()=>{
         w.spin=spin;w.angle=(w.angle+spin*dt)%tau;
         const skid=locked?1:cap((abs(alpha)/peak-.46)*.87+max(0,abs(w.kappa)/peakX-.79));
         w.slip=chase(w.slip,skid,dt,.042);slip=max(slip,w.slip)
+      }
+      // A powered drift turns velocity toward the car, never the road.
+      // Limit authority with real loaded, driven contacts and local kit match.
+      if(live35>=2&&speed>5&&!c.crashing&&!c.off&&up[1]>.87){
+        const a=v[0]/speed,b=v[2]/speed;
+        const ahead=f[0]*a+f[2]*b;
+        const authority=smooth(5,15,speed)*smooth(.18,.67,ahead)*(1-c.impact);
+        const sideG=abs(side35)*inv;
+        // At high lateral load, shorten the effective roll arm of the
+        // powered tyres only. External hits still use their real lever arms.
+        const roll35=0.16*side35*authority*smooth(7,13,sideG);
+        tx-=f[0]*roll35;tz-=f[2]*roll35;
+        const t=min(pull35,14*mass)*authority;
+        const turn=cap(4*(f[0]*b-f[2]*a+0.07*c.stick),-1,1);
+        const push=0.7*t*turn;
+        fx+=push*b;fz-=push*a;
+        ty-=0.42*t*cap(omega[1]-c.stick*11*tires.lat/speed,-1,1)*smooth(.15,.58,abs(c.slide));
       }
       // Equal/opposite axle forces above also provide yaw damping. There
       // is no angular alignment with the road, even after a collision.
@@ -10587,6 +10611,23 @@ async function peakConnect(host,ctx,destination){
       guard.curve=Float32Array.from({length:4097},(_,i)=>.954*Math.tanh((i-2048)/1660));
       compressor.connect(guard);guard.connect(ctx.destination);
       this.master=gain(compressor);
+      // Rising road sweep and a two-stage metal latch. No idle audio nodes.
+      this.cues35=[0,1].map(kit=>{
+       const b=ctx.createBuffer(1,6000,24000),a=b.getChannelData(0);
+       const sin=x=>Math.sin(6.2831853*x),dec=x=>Math.exp(-x);
+       let seed=218,lo=0;
+       const hit=(x,n)=>Math.min(1,x*900)*(.49*dec(x*41)*sin(177*x+3*(1-dec(163*x)))+.23*dec(x*37)*sin(1285*x)+.42*dec(x*96)*n);
+       for(let i=0;i<a.length;i++){
+        const t=i/24000,u=Math.max(0,t-.067);
+        seed=Math.imul(seed,1664525)+1013904223|0;
+        const n=seed/2147483648;lo+=.26*(n-lo);
+        const p=506*t+3620*t*t;
+        a[i]=Math.min(1,200*(.25-t))*(kit?
+         .69*hit(t,n)+hit(u,n)+.18*sin(718*u)*dec(19*u):
+         Math.min(1,t*235)*dec(10*t)*(.44*sin(p)+.16*sin(2.03*p)+.37*lo)+.13*sin(2294*u)*dec(17*u))
+       }
+       return b
+      });
       const cabin=this.cabin=filter(this.master,'lowpass',15000,.65);
       const bus=this.bus=filter(cabin,'highpass',29,.63);
       // Opposite-side first reflections just behind the direct mix.
@@ -15684,7 +15725,7 @@ function packUnderlay23(list,spine){
  let kitClock;
  function peelState(c){
   if(!c.vinyl||c.rrKit==null||kitClock===undefined)return 0;
-  const dt=kitClock-c.vinyl.at;
+  const dt=(kitClock-c.vinyl.at)*(c.vinyl.live35?2.3:1)+(c.vinyl.live35?.1:0);
   return dt>=0&&dt<1.92?(c.vinyl.from+1+dt*.5)*.125:0
  }
  function peelTrim(c,v){return v&&v*8%1<.148?c.vinyl.from:c.rrKit}
@@ -20889,9 +20930,9 @@ function rrLink(r,room,watch,tiles){
  const events=['','hit','repair','road','car','finish','load'];
  const idle={throttle:0,steer:0,brake:.5,auto:true};
  let closed=false,note='',clock=0,serial=0,shift=0,sample,stamp,round=0;
- const link=peakLink('crash-roulette-arcade34:'+room,{up,down,receive,status:s=>note=s,error:s=>note=s});
- const me={id:link.key,born,watch,seat:watch?0:1},hello=JSON.stringify(['rr',born,!!watch,Number(!!r.sectors),22,34]);
- let owner=me,pending34=0;
+ const link=peakLink('crash-roulette-arcade35:'+room,{up,down,receive,status:s=>note=s,error:s=>note=s});
+ const me={id:link.key,born,watch,seat:watch?0:1},hello=JSON.stringify(['rr',born,!!watch,Number(!!r.sectors),22,35]);
+ let owner=me,pending34=0,pending35=0;
  // Snapshot ack packs both banks and the issue tick or remaining bot delay.
  // Retries refer to one pickup, never to a replacement of the same kind.
  function inventory34(d){
@@ -20919,8 +20960,8 @@ function rrLink(r,room,watch,tiles){
     .sort((a,b)=>a.born-b.born||(a.id<b.id?-1:1));
   const changed=owner!==list[0];owner=list[0];
   if(changed){
-   sample=null;pending34=shift=0;age=0;
-   for(const p of peers.values()){p.known.clear();p.mark22=null;p.cages=[];p.input=null;p.last=-999}
+   sample=null;pending35=pending34=shift=0;age=0;
+   for(const p of peers.values()){p.known.clear();p.mark22=null;p.cages=[];p.input=null;p.last=-999;p.road35=-1}
    if(!host()){
     // Solver contacts belong to the previous authority. The display
     // extrapolator has pose data, but no new patch coordinates.
@@ -20958,18 +20999,20 @@ function rrLink(r,room,watch,tiles){
  function controls(cmd){
   const d=r.local;
   if(!d||d.done||r.again){
-   pending34=shift=0;
+   pending35=pending34=shift=0;
    if(d)d.useKit=d.use=d.recover=false;
    return
   }
   if(cmd.shift)shift=Math.sign(cmd.shift);
   const pressed=d.useKit;d.useKit=false;
+  if(d.held<0||stamp-pending35>120)pending35=0;
+  if(d.use&&d.held>=0)pending35=stamp+1;
   if(pressed)pending34=d.token34||0;
   if(pending34!==d.token34)pending34=0;
   if(clock%2&&!shift&&!pressed&&!d.use&&!d.recover)return;
-  const f=+!!cmd.handbrake+2*!!cmd.clutch+4*!!cmd.auto+8*!!cmd.analog+16*!!d.use+32*!!d.recover;
+  const f=+!!cmd.handbrake+2*!!cmd.clutch+4*!!cmd.auto+8*!!cmd.analog+16*!!pending35+32*!!d.recover;
   const msg=[++serial,cmd.steer||0,cmd.throttle||0,cmd.brake||0,f,shift,8*r.round+d.id];
-  if(pending34)msg.push(pending34);
+  if(pending35||pending34)msg.push(pending34,pending35);
   if(link.send(owner.id,JSON.stringify(msg))){
    d.use=d.recover=false;shift=0
   }
@@ -20984,18 +21027,21 @@ function rrLink(r,room,watch,tiles){
    let m;try{m=JSON.parse(a)}catch{return}
    if(!Array.isArray(m))return;
    if(m[0]==='rr'){
-    if(m[5]===34&&p.born===undefined&&Number.isSafeInteger(m[1])&&m[1]>0&&typeof m[2]==='boolean'){
+    if(m[5]===35&&p.born===undefined&&Number.isSafeInteger(m[1])&&m[1]>0&&typeof m[2]==='boolean'){
      p.born=m[1];p.watch=m[2];p.timed=m[3]===1&&!!r.sectors;p.fronts22=m[4]===22;elect()
     }
     return
    }
-   if(!host()||!p.seat||r.again||grid[p.seat-1].done||m[6]!==8*r.round+p.seat||(m.length!==7&&m.length!==8)||!m.every(Number.isFinite))return;
+   if(!host()||!p.seat||r.again||grid[p.seat-1].done||m[6]!==8*r.round+p.seat||(m.length!==7&&m.length!==9)||!m.every(Number.isFinite))return;
    const [seq,x,t,b,f,s]=m;
    if(!Number.isSafeInteger(seq)||seq<=p.seq||!Number.isInteger(f)||f<0||f>63)return;
    p.seq=seq;p.last=clock;
    p.input={steer:lim(x,-1,1),throttle:lim(t),brake:lim(b),analog:!!(f&8),auto:!!(f&4),handbrake:!!(f&1),clutch:!!(f&2),shift:Math.sign(s)||p.input?.shift||0};
    const d=grid[p.seat-1];
-   if(f&16)d.use=true;if(f&32)d.recover=true;
+   if(f&16&&d.held>=0&&Number.isInteger(m[8])&&m[8]>(p.road35??-1)&&m[8]>(d.picked35||0)&&m[8]<=r.tick+1){
+    p.road35=m[8];d.use=true
+   }
+   if(f&32)d.recover=true;
    if(m[7]===d.token34&&d.token34&&d.heldKit===(d.token34&7)-1){
     d.useKit=true;d.token34=0
    }
@@ -21041,7 +21087,7 @@ function rrLink(r,room,watch,tiles){
  function getFront22(a,i,until){
   const key=a[i],old=a[i+1],start=a[i+2],p=[a[i+3],a[i+4],a[i+5]];
   if(!keys22.includes(key)||!keys22.includes(old)||!valid(start,0,until)||p.some(x=>Math.abs(x)>50000))return null;
-  return {key,old,start:start/120,p}
+  return {key,old,start:start/120,p,live35:true}
  }
  function frame(timed=false,wave=null){
   const list=[me,...peers.values()],a=new Float32Array((timed?extended:size)+(wave?extra22:0)),e=r.event;
@@ -21113,7 +21159,7 @@ function rrLink(r,room,watch,tiles){
   const slot=grid[(me.seat||1)-1],prev=grid.find(d=>d.c===home);
   if(slot!==prev){prev.c=slot.c;slot.c=home;sample=null}
   r.local=me.seat?slot:null;
-  if(old!==me.seat||n!==round||r.again||next[me.seat-1]?.park)pending34=shift=0;
+  if(old!==me.seat||n!==round||r.again||next[me.seat-1]?.park)pending35=pending34=shift=0;
   r.tick=stamp=tick;r.time=tick/120;r.round=round=n;
   if(surface!==r.surface)r.switchTo(surface,true);
   // A later snapshot can describe an entirely new front with the same
@@ -21124,6 +21170,11 @@ function rrLink(r,room,watch,tiles){
   for(const d of grid)if(!sample||d.id===event.id)d.flash=d.id===event.id?r.event:null;
   for(const item of r.items){const f=a[i++];item.active=!!(f&8);item.value=f&7;item.wake=a[i++]}
   for(const b of next)restore(grid[b.id-1],b,sample?.[b.id-1]);
+  if(r.local&&sample&&old===me.seat&&!r.again&&!r.local.done){
+   const prev=sample[old-1].ack,now=next[old-1].ack;
+   if((now&7)&&(now&7)!==(prev&7))r.pickup35?.(false);
+   if((now>>3)&&(now>>3)!==(prev>>3))r.pickup35?.(true)
+  }
   if(timed)r.sectors?.read(a,size);
   else if(!sample)r.sectors?.reset();
   sample=next;age=0;follow(false)
@@ -21199,7 +21250,7 @@ function rrLink(r,room,watch,tiles){
   for(const p of peers.values())if(!p.sent)p.sent=link.send(p.id,hello);
   if(!host()){controls(cmd);follow();return false}
   if(round!==r.round){
-   round=r.round;for(const p of peers.values()){p.known.clear();p.mark22=null;p.cages=[];p.input=null;p.last=-999}
+   round=r.round;for(const p of peers.values()){p.known.clear();p.mark22=null;p.cages=[];p.input=null;p.last=-999;p.road35=-1}
    elect()
   }
   let railPacket;
@@ -21289,6 +21340,11 @@ const rr=(()=>{
  const items=timing.flatMap((s,i)=>['car','road'].map((kind,j)=>({s,kind,x:(i+j)%2?1.96:-1.96,value:0,active:true})));
  const listen=Object.assign(s=>road(s),road,{stepObstacles:null});
  const r={active:false,drivers:[],start:688,finish:1950,items,pit,colors,round:1,
+  pickup35(kit){
+   if(paused||menuPause||muted||motor.ctx?.state!=='running'||!motor.cues35)return;
+   const src=motor.ctx.createBufferSource();
+   src.buffer=motor.cues35[+kit];src.connect(motor.master);src.start()
+  },
   step,show,draw,stop,key,open,run,capture,pose,sound,paint:paintHUD,change:()=>true,pause(){},recover(){if(!r.view)r.local.recover=true},
   switchTo,equip,reset:rescue,get view(){return !r.local||r.local.done||!!r.again},get menu(){return !$('rrMenu').hidden},
   get director(){return director},get net(){return net},get focus(){return r.view&&director?.driver?.c||car}};
@@ -21339,7 +21395,7 @@ const rr=(()=>{
  const hudRoot=$('rrLive'),rivals=globalThis.peakRivals??=[];
  function equip(d,k,animate=true){
   const c=d.c,[tyre,susp,m,b]=spec[k];if(animate&&c.rrKit!==k)r.probe?.count('kitSwaps');if(!animate)c.vinyl=null;
-  else if(c.rrKit!=null&&c.rrKit!==k&&r.time>=0)c.vinyl={at:r.time,from:c.rrKit};
+  else if(c.rrKit!=null&&c.rrKit!==k&&r.time>=0)c.vinyl={at:r.time,from:c.rrKit,live35:!r.probe?.planned};
   d.kit=c.rrKit=k;
   for(const w of c.wheels)w.x=Math.sign(w.x)*(k===3?.85:.791);
   if(c.rigid)c.rigid.hull=Car.fittedShell(c);
@@ -21354,10 +21410,10 @@ const rr=(()=>{
   const hold=r.waveSync22&&r.time>=0;
   if(hold&&!remote22){
    if(!driver||r.frontFX===false)r.wave22=null;
-   else if(n!==r.surface){
+   else if(n!==r.surface||!r.probe?.planned){
     const prev=r.wave22;if(prev)prev.prev=null;
     const p=at(road(driver.s),driver.x).map(Math.fround);
-    r.wave22={key:keys22[n],old:keys22[r.surface],p,start:r.time,prev}
+    r.wave22={key:keys22[n],old:keys22[r.surface],p,start:r.time,prev,live35:!r.probe?.planned}
    }
   }
   r.surface=n;r.base=b;r.cover=m;
@@ -21397,12 +21453,12 @@ const rr=(()=>{
   for(const d of r.drivers)if(!d.boundCar){d.boundCar=d.c;d.release=rrRemember(d)}
  }
  function grid(){
-  Object.assign(r,{time:-3,tick:-360,lockUntil:0,warning:-1,pendingAt:0,expiry:0,event:null,first:0,again:0});
+  Object.assign(r,{time:-3,tick:-360,author:0,lockUntil:0,warning:-1,pendingAt:0,expiry:0,event:null,first:0,again:0});
   clear22();r.waveSync22=true;road.resetObstacles?.();tiles.reset();switchTo(0);
   // Rotate grid position between heats. The same driver keeps their speciality.
   for(const d of r.drivers){
    const i=(d.id-1+3*(r.round-1))%r.drivers.length;
-   Object.assign(d,{kit:d.bot<0?0:rrCast[d.bot].kit,held:-1,heldKit:-1,useKit:false,token34:0,kitReady34:0,done:false,rank:i+1,result:0,
+   Object.assign(d,{kit:d.bot<0?0:rrCast[d.bot].kit,held:-1,picked35:0,heldKit:-1,useKit:false,token34:0,kitReady34:0,done:false,rank:i+1,result:0,
     grudge:0,hitTime:-99,pitting:false,use:false,recover:false,until:0,flash:null});
    place(d,r.start-6.2*Math.floor(i/2)-(i%2)*.86,i%2?1.67:-1.67)
   }
@@ -21410,6 +21466,7 @@ const rr=(()=>{
   r.sectors.reset();sync22();director??=rrDirector(r);motionView.clear();lastMeter=-1;ever=r.round
  }
  function signal(d,kind){
+  if(kind==='load'||kind==='road'||kind==='car')r.contactTick=r.tick;
   const e={time:r.time,id:d.id,kind};
   d.flash=e;r.event=e
  }
@@ -21427,9 +21484,6 @@ const rr=(()=>{
   d.held=d.heldKit=-1;d.token34=0;d.kitReady34=0;d.remote=null;
   d.pitting=d.useKit=d.use=d.recover=false;d.c.throttle=0;
   if(d===r.local)controlsOff();
-  if(r.warning>=0&&r.author===d.id){
-   r.warning=-1;r.author=r.pendingAt=r.lockUntil=0
-  }
   r.contactTick=r.tick
  }
  function collect(d,from){
@@ -21445,12 +21499,13 @@ const rr=(()=>{
    if(!o.active||from>o.s+.48||c.s<o.s-.48||Math.abs(c.x-o.x)>1.12)continue;
    if(o.kind==='road'){
     if(d.held>=0)continue;
-    d.held=o.value;signal(d,'load')
+    d.held=o.value;d.picked35=r.tick;signal(d,'load')
    }else{
     if(d.heldKit>=0)continue;
     d.heldKit=o.value;d.token34=0;d.kitReady34=r.tick+34+7*(d.id%5);signal(d,'load')
    }
    o.active=false;o.wake=r.time+2.35
+   if(d===r.local)r.pickup35(o.kind==='car')
   }
  }
  function step(cmd){
@@ -21465,15 +21520,7 @@ const rr=(()=>{
   if(t<0)return;
   if(r.again&&meter?.job.mode==='heat')return;
   if(r.again&&t>=r.again){r.round++;grid();return}
-  // A deployed road lasts until another live racer replaces it.
-  if(!r.again){
-   if(meter?.planned)meter.script(r);
-   else if(r.warning>=0&&t>=r.pendingAt){
-    const author=r.drivers.find(d=>d.id===r.author);
-    if(author&&!author.done){switchTo(r.warning);signal(author,'road')}
-    r.warning=-1;r.pendingAt=0
-   }
-  }
+  if(!r.again&&meter?.planned)meter.script(r);
   sync22();
   if(!r.again)for(const [j,o] of items.entries()){
    if(!o.active&&t<o.wake)continue;o.active=true;
@@ -21499,13 +21546,14 @@ const rr=(()=>{
    meter?.mark('rules');
    const input=d.bot>=0?rrBot(d,r,h):d===r.local?cmd:d.remote||{brake:1,auto:true};
    if(meter&&d.bot>=0){meter.count('botCalls');meter.mark('bots')}
-   if(!meter?.planned&&d.use&&d.held>=0&&r.warning<0&&t>=r.lockUntil&&t>=d.until){
-    r.warning=d.held;r.pendingAt=t+1.5;r.lockUntil=t+5;r.author=d.id;d.held=-1
+   if(!meter?.planned&&d.use&&d.held>=0&&d.held<roadSet.length&&t>=d.until){
+    const road35=d.held;d.held=-1;r.author=d.id;
+    switchTo(road35);signal(d,'road')
    }
    if(!meter?.planned&&d.heldKit>=0&&d.heldKit<spec.length&&t>=d.until){
     const kit=d.heldKit;
     if(d.bot>=0&&r.tick>=d.kitReady34){
-     const target=r.warning>=0?r.warning:(d.surface22??r.surface);
+     const target=d.surface22??r.surface;
      d.useKit=Car.affinity(kit,target)>=Car.affinity(d.kit,target)
     }
     if(d.useKit){d.heldKit=-1;d.token34=0;equip(d,kit);signal(d,'car')}
@@ -21694,19 +21742,19 @@ const rr=(()=>{
   $('rrMatch').style.color=fitInk[fit];
   $('rrRoad').style.borderColor=colors[here22];
   const load=d.held;
-  const wait=r.lockUntil-t,bank=d.heldKit??-1;
-  const status=r.warning>=0?roads[r.warning]+' in '+Math.max(0,r.pendingAt-t).toFixed(1)+' s':d.pitting?(d.c.damage>0||d.repaired>0&&d.repaired<1?'Repair   '+Math.round(100*d.repaired)+'%':'Pit   /   Clear'):
-    t<0?'Starting grid':d.until>t?'Rejoining':wait>0&&load>=0?'Road ready in '+wait.toFixed(1)+' s':'';
-  label('rrAlert34',status);$('rrAlert34').style.color=colors[r.warning]||'#ffc777';
+  const bank=d.heldKit??-1;
+  const status=d.pitting?(d.c.damage>0||d.repaired>0&&d.repaired<1?'Repair   '+Math.round(100*d.repaired)+'%':'Pit   /   Clear'):
+    t<0?'Starting grid':d.until>t?'Rejoining':'';
+  label('rrAlert34',status);$('rrAlert34').style.color='#ffc777';
   label('rrPower',load<0?'◇   Road empty':'◆   '+roads[load]);
   label('rrKit34',bank<0?'⬡   Car empty':'⬢   '+packs[bank]);
   $('rrPower').style.color=colors[load]||'#b6c6d1';
   $('rrKit34').style.color=colors[bank]||'#b6c6d1';
-  $('rrPower').disabled=r.view||load<0||r.warning>=0||wait>0||d.until>t;
+  $('rrPower').disabled=r.view||load<0||d.until>t;
   $('rrKit34').disabled=r.view||bank<0||d.until>t;
   const soon=items.filter(o=>o.active&&o.s>d.c.s&&o.s<d.c.s+95).sort((a,b)=>a.s-b.s||a.x-b.x);
   const fitHint=o=>{
-   const score=o.kind==='road'?Car.affinity(d.kit,o.value):Car.affinity(o.value,r.warning>=0?r.warning:here22);
+   const score=o.kind==='road'?Car.affinity(d.kit,o.value):Car.affinity(o.value,here22);
    return ['−','•','★'][fitLevel(score)]
   };
   const next=soon.filter(o=>o.s===soon[0]?.s).map(o=>(o.x<0?'L  ':'R  ')+(o.kind==='road'?'◆ '+roads[o.value]:'⬡ '+packs[o.value])+' '+fitHint(o));
@@ -21811,7 +21859,7 @@ const rr=(()=>{
    ['Dry','Gravel','Rain','Mud','Snow','Ice'].map((road,i)=>'<th scope="col" style="color:'+colors[i]+'">'+road+'</th>').join('')+
    '</tr></thead><tbody>'+row+'</tbody></table><div class="rrKey">'+fitNames.map((word,i)=>'<b style="color:'+fitInk[i]+'">'+['−','•','★'][i]+' '+word+'</b>').reverse().join('')+'</div>'+
    '<p class="rrBrief"><strong>◆ Road</strong> &nbsp; Read across. Bank a surface where your kit has an edge over the car ahead.</p>'+
-   '<p class="rrBrief"><strong>⬡ Car</strong> &nbsp; Read down. A hexagon stores a kit. Press E to fit it. If a switch is coming, the pickup hint rates it for the next surface.</p>'+
+   '<p class="rrBrief"><strong>⬡ Car</strong> &nbsp; Read down. A hexagon stores a kit. Press E to fit it. The pickup hint rates it for the surface under your wheels.</p>'+
    '<p class="rrBrief">Ratings compare setups on each surface. Camber, speed, damage and the line you take still count.</p>';
  }
  $('rrPeople').onclick=()=>guide(false);$('rrKits').onclick=()=>guide(true);
@@ -23905,7 +23953,7 @@ const rigLab=(()=>{
   if(live&&!rr.active)return;
   const hz=live?dsr32.hz:[120,60,90,117,144,165,240,360,480,500,540][idx('Target')];budget=1000/hz;
   const adapter=device?.adapterInfo;
-  book={build:'R34',created:new Date().toISOString(),targetHz:hz,budgetMs:budget,renderer:hasGPU?'WebGPU':'Lite',timestampQuery:supports(),
+  book={build:'R35',created:new Date().toISOString(),targetHz:hz,budgetMs:budget,renderer:hasGPU?'WebGPU':'Lite',timestampQuery:supports(),
    device:adapter?[adapter.vendor,adapter.architecture,adapter.device,adapter.description].filter(Boolean).join(' '):'',threads:navigator.hardwareConcurrency,
    dpr:devicePixelRatio,viewport:[innerWidth,innerHeight],timing:!supports()?'CPU only':!live&&idx('Plan')===5?'Overhead':!live&&[13,20,21,26,27,28].includes(idx('Plan'))?'Standard':!live&&[7,8,9,10,11,12,14,15,16,17,18,19,22,23,24,25].includes(idx('Plan'))?'Detailed':['Detailed','Standard','Off'][idx('Detail')],
    /* Timings for each path are in each run, even without timestamps. */
@@ -24077,7 +24125,7 @@ const rigLab=(()=>{
   for(const o of rr.drivers){
    if(o.pitting)row.pitting++;
    if(o.c.crashing||o.c.wrecked)row.wrecks++;
-   if(rr.skinFX&&o.c.vinyl&&rr.time-o.c.vinyl.at<1.92)row.activePeels++
+   if(rr.skinFX&&o.c.vinyl&&rr.time-o.c.vinyl.at<(o.c.vinyl.live35?1.82/2.3:1.92))row.activePeels++
   }
   const ev=rr.event;row.event=ev&&ev!==a.event?ev.kind+' #'+ev.id:'';a.event=ev;
   if(a.start===null&&!a.live)a.warm.push(row);

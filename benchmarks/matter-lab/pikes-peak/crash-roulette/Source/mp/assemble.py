@@ -124,6 +124,13 @@ from mp import sound34, arcade34, drive34, link34, rules34
 player=arcade
 for mod in (sound34,arcade34,drive34,link34,rules34):
     player=mod.apply(player)
+
+from mp import sound35, instant35, pull35
+for mod in (sound35,instant35,pull35):
+    player=mod.apply(player)
+assert player.count('/ &nbsp; R34<')==2 and player.count("book={build:'R34'")==1
+player=player.replace('/ &nbsp; R34<','/ &nbsp; R35<').replace("book={build:'R34'","book={build:'R35'")
+player=player.replace('More throttle gives you more grip.', 'Steer into the corner and add throttle to pull out of a slide.')
 assert len(player.encode())<10_000_000
 P('mp/Crash-Roulette.html').write_bytes(player.encode())
-P('mp/debug34.js').write_text(player.split('<script>')[1].split('</script>')[0])
+P('mp/debug35.js').write_text(player.split('<script>')[1].split('</script>')[0])
