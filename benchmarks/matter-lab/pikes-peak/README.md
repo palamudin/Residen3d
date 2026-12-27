@@ -1,8 +1,8 @@
 # Pikes Peak · Crash Roulette
 
-## HT24 Virek cockpit review
+## HT24 Virek cockpit review + keyboard turn-in
 
-[Main standalone](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/index.html) · [Direct Crash Roulette](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html). Both are R43 with the same HT24 cockpit trim. Use **Quick Drive → Z** or **Race → Z**, respectively. See [HT24 cockpit checks](crash-roulette/HT24.md).
+[Main standalone](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/index.html) · [Direct Crash Roulette](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html). Both are R43 with HT24 cockpit trim. **Car setup → Keyboard turn-in** adjusts Arcade keyboard steering from 50% to 150% (90% default; 100% restores the previous Balanced rate). Crash Roulette exposes the same preference beside Starting camera. Use **Quick Drive → Z** or **Race → Z**, respectively. See [HT24 cockpit checks](crash-roulette/HT24.md).
 
 [Download archived R37 Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R37** is the standalone arcade game. Each wheel responds to local road relief and compaction. Press **Z** for the cockpit or **J** to set the driver’s eye position and lens. Drag the loading screen splitter to compare mud, deep snow, dry gravel and wet tarmac in the same WebGPU shot. Listen for a rising sweep when you collect a road change and a double clack for a car kit. **Q** sends the wave out from your car. **E** fits the kit. Add throttle to pull through a slide.
 

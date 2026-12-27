@@ -1226,7 +1226,7 @@ body.inRace #rrStage{display:none!important}
    <input id="rrRoom" maxlength="36" placeholder="Leave blank for bots only" autocomplete="off" spellcheck="false">
    <p>Use the same name to race together. New drivers take a bot’s seat in the running heat.</p>
    <p class="rrNote">Anyone with the name can join. Named rooms use public discovery and STUN. Peers can see each other’s network addresses.</p>
-   <div class="start41"><label>Starting camera<select id="startCam41"><option value="-1">Overhead</option><option value="2">Bumper</option><option value="0">Chase</option><option value="1">Hood</option><option value="7">Cockpit</option></select></label><label>Keyboard turn-in<select id="rrTurn43"><option value="0">Original</option><option value="150">Quick</option><option value="200" selected>Balanced</option><option value="280">Smooth</option></select></label></div>
+   <div class="start41"><label>Starting camera<select id="startCam41"><option value="-1">Overhead</option><option value="2">Bumper</option><option value="0">Chase</option><option value="1">Hood</option><option value="7">Cockpit</option></select></label><label for="rrTurn43">Keyboard turn-in <output id="rrRateValue" for="rrTurn43">90%</output><input type="range" id="rrTurn43" min="50" max="150" step="1" value="90"></label></div>
    <div class="rrActions"><button type="button" id="rrRace">Race</button><button type="button" id="rrWatch">Watch race</button></div>
    <button id="rrProfileOpen">Benchmark &nbsp; / &nbsp; Tune your rig &nbsp; →</button><div class="rrGuide">
     <p><b>◆</b>Q or D-pad left sends your stored road change out from your car instantly.</p>
@@ -1391,7 +1391,7 @@ body.inRace #rrStage{display:none!important}
      <div id="handling"><h2 class="kicker">Steering assist <span id="setupName">Balance</span></h2>
          <div id="presets" class="row"><button data-tune="Grip">Grip</button><button data-tune="Balance">Balance</button><button data-tune="Drift">Drift</button></div>
    <label>Handling<select id="arcade39"><option value="1" selected>Arcade</option><option value="0">Classic</option></select></label>
-   <label>Keyboard turn-in<select id="keyRamp40"><option value="0">Original</option><option value="150">Quick</option><option value="200" selected>Balanced</option><option value="280">Smooth</option></select></label>
+   <label for="keyRamp40" title="Arcade keyboard only. 100% is the old Balanced turn-in rate. Steering lock and gamepad are unchanged.">Keyboard turn-in <output id="keyRateValue" for="keyRamp40">90%</output><input type="range" id="keyRamp40" min="50" max="150" step="1" value="90"></label>
    <label>Auto countersteer <output for="assist"></output><input type="range" id="assist" min="0" max="100" step="5" value="85"></label>
    <label>Rear breakaway <output for="flair"></output><input type="range" id="flair" min="45" max="155" step="5" value="100"></label>
    <label>Target front slip <output for="targetSlip"></output><input type="range" id="targetSlip" min="70" max="120" step="5" value="95"></label>
@@ -10142,7 +10142,7 @@ function peakRoom(send){
    const [a,b,c,d]=m.a;
    p.c.assist=clamp(a,0,1,.85);p.c.flair=clamp(b,.45,1.55,1);
    p.c.targetSlip=clamp(c,.7,1.2,.95);p.c.coast=clamp(d,0,1.5,1);p.c.arcade39=m.a[4]!==0;
-   const t=m.a[5];p.c.keyRamp40=t===0||t===150||t===280?t:200
+   const t=m.a[5];p.c.keyRamp40=t===0||Number.isFinite(t)&&t>=20000/150&&t<=400?t:200
   }
  }
  function drop(key){
@@ -21808,7 +21808,7 @@ function rrLink(r,room,watch,tiles){
    if(!Array.isArray(m))return;
    if(m[0]==='rr'){
     if(m[5]===35&&p.born===undefined&&Number.isSafeInteger(m[1])&&m[1]>0&&typeof m[2]==='boolean'){
-     const u=m[6];p.keyRamp40=u===0||u===150||u===280?u:200;
+     const u=m[6];p.keyRamp40=u===0||Number.isFinite(u)&&u>=20000/150&&u<=400?u:200;
      p.born=m[1];p.watch=m[2];p.timed=m[3]===1&&!!r.sectors;p.fronts22=m[4]===22;elect()
     }
     return
@@ -22382,13 +22382,11 @@ const rr=(()=>{
   }
  }
  const startCam41=$('startCam41'),keys41=$('rrTurn43');
- for(const [el,k] of [[startCam41,'rr-start-view'],[keys41,'peak-key-turn']]){
-  try{const t=localStorage.getItem(k);if([...el.options].some(o=>o.value===t))el.value=t}catch{}
-  el.onchange=()=>{
-   if(el===keys41){$('keyRamp40').value=el.value;car.keyRamp40=+el.value}
-   try{localStorage.setItem(k,el.value)}catch{}
-  }
- }
+ try{const t=localStorage.getItem('rr-start-view');if([...startCam41.options].some(o=>o.value===t))startCam41.value=t}catch{}
+ startCam41.onchange=()=>{try{localStorage.setItem('rr-start-view',startCam41.value)}catch{}};
+ keys41.oninput=()=>{
+  const rate=$('keyRamp40');rate.value=keys41.value;rate.dispatchEvent(new Event('input'));
+ };
  function run(view,name=''){
   if(r.active)return;
   $('overlay').inert=false;wake();name=name.trim().normalize('NFKC').toLowerCase().replace(/\s+/g,' ').slice(0,36);$('rrMenu').hidden=true;watch=view;clean=view;
@@ -22399,7 +22397,7 @@ const rr=(()=>{
   auto=true;shift=0;
   const lens=+startCam41.value;
   Object.assign(sky33,{on:!view&&lens<0,angle:null,turn:0,fov:56});
-  if(!view){car.keyRamp40=+keys41.value;lensMode(Math.max(0,lens),true)}
+  if(!view)lensMode(Math.max(0,lens),true)
   r.drivers=rrCast.map((p,i)=>({id:i+1,bot:!i&&!watch?-1:i,name:!i&&!watch?'You':p.name,c:i?new Car():car}));
   r.local=watch?null:r.drivers[0];r.framing=null;remember();grid();
   $('rrLens').innerHTML=['Director',...director.names].map(n=>'<option>'+n+'</option>').join('');
@@ -22569,7 +22567,6 @@ const rr=(()=>{
  }
  function open(){
   if(pilot)demo(false,true);
-  keys41.value=$('keyRamp40').value;
   $('overlay').inert=true;$('rrMenu').hidden=false;$('rrRace').focus()
  }
  let prior43;
@@ -23533,12 +23530,21 @@ const rr=(()=>{
    ].join('\n'))
  }
  const handling39=$('arcade39'),turn40=$('keyRamp40');
- try{const t=localStorage.getItem('peak-key-turn');if(['0','150','200','280'].includes(t))turn40.value=t}catch{}
- car.keyRamp40=+turn40.value;
- turn40.onchange=()=>{
-   car.keyRamp40=+turn40.value;
-   try{localStorage.setItem('peak-key-turn',turn40.value)}catch{}
- };
+ function setKeyboardRate(save=false){
+   const value=Math.max(50,Math.min(150,Math.round(+turn40.value)||90));
+   turn40.value=$('rrTurn43').value=value;
+   $('keyRateValue').value=$('rrRateValue').value=value+'%';
+   car.keyRamp40=20000/value;
+   if(save)try{localStorage.setItem('peak-key-rate',String(value))}catch{}
+ }
+ try{
+   const stored=localStorage.getItem('peak-key-rate');
+   const old=localStorage.getItem('peak-key-turn');
+   if(stored!==null&&/^\d+$/.test(stored)&&+stored>=50&&+stored<=150)turn40.value=stored;
+   else if(['150','200','280'].includes(old))turn40.value=Math.round(18000/+old);
+ }catch{}
+ setKeyboardRate();
+ turn40.oninput=()=>setKeyboardRate(true);
  try{if(localStorage.getItem('peak-handling')==='0')handling39.value='0'}catch{}
  car.arcade39=handling39.value==='1';turn40.disabled=!car.arcade39;
  handling39.onchange=()=>{
