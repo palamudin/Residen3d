@@ -1,8 +1,8 @@
 # Pikes Peak · Residen3d
 
-## Crash Roulette Arcade · R36
+## Crash Roulette Arcade · R37
 
-[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R36** is the standalone arcade game. Drag the loading screen splitter to compare mud, deep snow, dry gravel and wet tarmac in the same WebGPU shot. Listen for a rising sweep when you collect a road change and a double clack for a car kit. **Q** sends the wave out from your car. **E** fits the kit. Add throttle to pull through a slide.
+[Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R37** is the standalone arcade game. Each wheel responds to local road relief and compaction. Press **Z** for the cockpit or **J** to set the driver’s eye position and lens. Drag the loading screen splitter to compare mud, deep snow, dry gravel and wet tarmac in the same WebGPU shot. Listen for a rising sweep when you collect a road change and a double clack for a car kit. **Q** sends the wave out from your car. **E** fits the kit. Add throttle to pull through a slide.
 
 **Race** follows your car from above with the start running left to right. Scroll to zoom, drag to rotate, double-click to reset. **T** toggles overhead, **C** cycles views. **Watch** keeps the broadcast director.
 
@@ -10,6 +10,8 @@
 | --- | --- | --- |
 | Spend the diamond to change the road | Q or B | D-pad left or Y |
 | Spend the hexagon to change your car kit | E | D-pad up |
+| Toggle the cockpit | Z | |
+| Adjust the driver view | J | |
 | Toggle rival engines | N | |
 | Toggle all audio | M | |
 
@@ -19,9 +21,30 @@ Both buttons work on the next simulation tick with no warning or cooldown. The r
 
 During a slide, steering and throttle turn the direction of travel toward the nose. Matching the kit to the surface makes this stronger. Throttle assistance needs at least two driven contact patches and disengages when you brake, pull the handbrake or disconnect the clutch. Controlled benchmark replays retain the baseline handling.
 
-For multiplayer, host the HTML over HTTPS. R36 keeps the R35 room protocol and shares both pickup slots with peers.
+For multiplayer, host the HTML over HTTPS. R37 keeps the R35 room protocol. Use the same build on all peers for consistent handling when the host changes.
 
 **Graphics & sound** offers four rival engine levels. Balanced is the default. Each nearby car has its own revs, load, shift, panning and distance response. Use **F8** during a race to capture the actual driving workload. The CSV includes `rivalVoices34`, `rivalMix34`, `audioRunning34` and `featuredID34`. The audio CPU timing measures main-thread updates only. Scripted surface and kit comparisons can still force changes on a fixed schedule for repeatable benchmarks.
+
+### R37 driver view and suspension
+
+Press **J** during a race to enter the cockpit and open the controls. Scroll over a dial, drag it or click a direction label. Each step moves the eye 1 cm or changes the vertical field of view by 1°. Scroll over the road to adjust the lens independently. **J**, **Done** or **Esc** closes the panel. **Reset** restores all four defaults. The browser saves the settings on this origin when storage is available.
+
+The default eye moved 19 cm forward, 8 cm inboard and 2.3 cm up. The vertical field of view is 54°. The steering wheel and pillar geometry are unchanged. On a level 16:9 view the left edge of the windscreen at mid-height moves from 37.5% to 24.2% of the frame. Lite uses a separate dashboard overlay.
+
+The dampers now see relative motion between the wheel support and the body. Corrugations on gravel, snow depth, displaced clay and the local tyre track all affect the ride. Loose clay can take the wheel below the visible waterline. The cockpit responds to the motion of the car at the physics rate and interpolates between steps. The overhead camera keeps its fixed heading.
+
+On the 1,268–1,310 m section, the Rally setup entered at 104 km/h and coasted with the clutch open. The first 10 m are excluded. These are gameplay measurements in the local road frame.
+
+| Surface | R36 vertical RMS acceleration (m/s²) | R37 vertical RMS acceleration (m/s²) | R37 eye height standard deviation (mm) |
+| --- | ---: | ---: | ---: |
+| Dry tarmac | 0.159 | 0.268 | 1.80 |
+| Wet tarmac | 0.193 | 0.338 | 2.27 |
+| Gravel | 0.381 | 1.088 | 5.53 |
+| Mud on gravel | 0.351 | 0.776 | 5.48 |
+| Snow | 0.161 | 0.816 | 7.27 |
+| Deep snow | 0.211 | 1.260 | 12.83 |
+
+A second pass over compacted deep snow measured 0.792 m/s². Reproduce with `test37.cjs` below. Its full material sweep includes conditions outside the six pickup presets.
 
 ### R36 startup
 
@@ -33,16 +56,21 @@ Changing road detail above the default now creates the road cache on the GPU dev
 
 For a road-detail comparison, append `?road=2&bed=1&material=0&dsr=2` to the hosted player URL. This selects the R26–28 default road relief and contact bed with fixed sampling. For maximum detail use `?road=3&bed=1&material=1&dsr=2`. Use the same surface, tyres and view when comparing. Mud on gravel is driven by tyre pressure history. Contact Bed applies to dry gravel, snow and ice. The standalone keeps medium relief and base shading by default for overhead racing.
 
-### Test R36
+### Test R37
 
 Run these from the crash-roulette folder. The browser tests require Python, Playwright and Chromium. Set `CHROMIUM` to select a local executable. The network test uses three in-memory peers.
 
 ```sh
+node Tests/test37.cjs Crash-Roulette.html --kit=1
+node Tests/seat37.cjs Crash-Roulette.html
+node Tests/glass37.cjs Crash-Roulette.html
+python Tests/jog37_check.py Crash-Roulette.html
+python Tests/mud37_check.py Crash-Roulette.html
 node Tests/configure36.cjs Crash-Roulette.html
 python Tests/loader36.py Crash-Roulette.html
 node Tests/link35.cjs Crash-Roulette.html
 node Tests/camera33.cjs Crash-Roulette.html
-node Tests/grip33.cjs Crash-Roulette.html Pikes-Peak-Residen3d-R32.html
+node Tests/grip33.cjs Crash-Roulette.html
 node Tests/bench33.cjs Crash-Roulette.html probe 1 15
 python Tests/controls35.py Crash-Roulette.html
 python Tests/end35.py Crash-Roulette.html
@@ -51,6 +79,8 @@ python Tests/pickup35.py Crash-Roulette.html
 python Tests/heat35.py Crash-Roulette.html
 node Tests/corner35.cjs Crash-Roulette.html --hard --all
 ```
+
+The grip test compares throttle assistance on and off within R37. R32 uses different road support and no longer yields identical unassisted trajectories. To compare two versions numerically, supply both files to `test37.cjs`. Use `--kit=0` through `--kit=5` to hold a single vehicle setup across surfaces. Add `--json` for machine-readable results. The clay check requires WebGPU and compares the shader with a double-precision reference.
 
 The hard corner check starts at 112 km/h and 20° of sideways slip. It holds 82% steering at full throttle for 80 simulation steps, then releases steering for 40. It tests left and right bends, the best and worst kit on each surface, and reports angles in degrees, offsets in metres and exit speed in km/h. Omit `--hard` for the 100 km/h check. Pass a second HTML file to compare builds.
 

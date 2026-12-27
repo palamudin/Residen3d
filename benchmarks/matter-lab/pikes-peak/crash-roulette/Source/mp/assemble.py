@@ -133,6 +133,11 @@ player=player.replace('/ &nbsp; R34<','/ &nbsp; R35<').replace("book={build:'R34
 player=player.replace('More throttle gives you more grip.', 'Steer into the corner and add throttle to pull out of a slide.')
 from mp import loader36patch
 player=loader36patch.apply(player)
+from mp import mud37, ride37, seat37, jog37
+for mod in (mud37,ride37,seat37,jog37):
+    player=mod.apply(player)
+assert player.count('/ &nbsp; R36<')==1 and player.count("book={build:'R36'")==1
+player=player.replace('/ &nbsp; R36<','/ &nbsp; R37<').replace("book={build:'R36'","book={build:'R37'")
 assert len(player.encode())<10_000_000
 P('mp/Crash-Roulette.html').write_bytes(player.encode())
-P('mp/debug36.js').write_text(player.split('<script>')[1].split('</script>')[0])
+P('mp/debug37.js').write_text(player.split('<script>')[1].split('</script>')[0])
