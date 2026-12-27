@@ -5,6 +5,7 @@ from pathlib import Path
 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('input',type=Path);p.add_argument('output',type=Path)
+p.add_argument('--landing', choices=('home','roulette'), default='roulette')
 a=p.parse_args()
 if a.input.resolve()==a.output.resolve():p.error('Use a new output path')
 s=a.input.read_text()
@@ -98,7 +99,8 @@ edit('const wx=800,wy=914,diameter=1.15,tilt=.934;',
      'const wx=800,wy=937,diameter=1.22,tilt=.910;')
 edit('const dx37=63+6*jog37[1],dy37=41+5*jog37[2];',
      'const dx37=6*jog37[1],dy37=41+5*jog37[2];')
-if "const rrLanding='home';" in s:edit("const rrLanding='home';","const rrLanding='roulette';")
+if "const rrLanding='home';" in s:edit("const rrLanding='home';",f"const rrLanding='{a.landing}';")
+else:edit("const rrLanding='roulette';",f"const rrLanding='{a.landing}';")
 # Update the visible edition, not the R43 network or physics version.
 s=s.replace('Virek 218 HT15','Virek 218 HT22')
 a.output.parent.mkdir(parents=True,exist_ok=True)
