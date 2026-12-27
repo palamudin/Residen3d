@@ -5,7 +5,7 @@ import argparse, base64, gzip, hashlib, json, re, struct
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--full', action='store_true', help='Include the precomputed road textures and original body stream')
 parser.add_argument('--legacy', action='store_true', help='Build Surface Shift 17 instead of Crash Roulette')
-parser.add_argument('--check', action='store_true', help='Require byte-for-byte release outputs through R35')
+parser.add_argument('--check', action='store_true', help='Require byte-for-byte release outputs through R36')
 args = parser.parse_args()
 if args.check and (args.full or args.legacy):
     parser.error('--check applies only to the current release')
@@ -18,7 +18,7 @@ if not (args.legacy or args.full):
               (line.split() for line in (kit/'SHA256.txt').read_text('utf-8').splitlines())}
     with tempfile.TemporaryDirectory() as work:
         src_copy = Path(work)/'Source'
-        shutil.copytree(kit/'Source', src_copy, ignore=shutil.ignore_patterns('__pycache__', 'debug.js', 'debug33.js', 'debug34.js', 'debug35.js', 'Crash-Roulette.html', 'Pikes-Peak-Residen3d*.html'))
+        shutil.copytree(kit/'Source', src_copy, ignore=shutil.ignore_patterns('__pycache__', 'debug.js', 'debug33.js', 'debug34.js', 'debug35.js', 'debug36.js', 'Crash-Roulette.html', 'Pikes-Peak-Residen3d*.html'))
         subprocess.run([sys.executable, '-B', '-X', 'utf8', 'mp/assemble.py'], cwd=src_copy, check=True)
         pages = {}
         for name, target in [('Pikes-Peak-Residen3d.html', 'index.html'),
