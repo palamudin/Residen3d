@@ -1,0 +1,98 @@
+[
+  {
+    "distance": 5,
+    "readablePaleSamples": 90,
+    "patchSamples": 1849,
+    "meanPale": 0.0232398150335847,
+    "meanPatch": 0.1760523699779739,
+    "seam": 0
+  },
+  {
+    "distance": 10,
+    "readablePaleSamples": 175,
+    "patchSamples": 1854,
+    "meanPale": 0.02596878761870049,
+    "meanPatch": 0.17772705284005497,
+    "seam": 0
+  },
+  {
+    "distance": 14,
+    "readablePaleSamples": 1009,
+    "patchSamples": 1854,
+    "meanPale": 0.042785138790822914,
+    "meanPatch": 0.17772705284005497,
+    "seam": 0
+  },
+  {
+    "distance": 18,
+    "readablePaleSamples": 1240,
+    "patchSamples": 1854,
+    "meanPale": 0.06385378550292806,
+    "meanPatch": 0.17772705284005497,
+    "seam": 0
+  },
+  {
+    "distance": 25,
+    "readablePaleSamples": 1073,
+    "patchSamples": 1851,
+    "meanPale": 0.07064013290070059,
+    "meanPatch": 0.17679278242528085,
+    "seam": 0
+  },
+  {
+    "distance": 35,
+    "readablePaleSamples": 1059,
+    "patchSamples": 1833,
+    "meanPale": 0.06298361571438739,
+    "meanPatch": 0.15763062663813798,
+    "seam": 0
+  },
+  {
+    "distance": 44,
+    "readablePaleSamples": 1003,
+    "patchSamples": 1753,
+    "meanPale": 0.04530061747188993,
+    "meanPatch": 0.11337495692425037,
+    "seam": 0
+  },
+  {
+    "distance": 55,
+    "readablePaleSamples": 680,
+    "patchSamples": 1042,
+    "meanPale": 0.012014397989426308,
+    "meanPatch": 0.03006872616117029,
+    "seam": 0
+  },
+  {
+    "distance": 65,
+    "readablePaleSamples": 0,
+    "patchSamples": 0,
+    "meanPale": 0,
+    "meanPatch": 0,
+    "seam": 0
+  },
+  {
+    "distance": 75,
+    "readablePaleSamples": 0,
+    "patchSamples": 0,
+    "meanPale": 0,
+    "meanPatch": 0,
+    "seam": 0
+  },
+  {
+    "distance": 86,
+    "readablePaleSamples": 0,
+    "patchSamples": 0,
+    "meanPale": 0,
+    "meanPatch": 0,
+    "seam": 0
+  },
+  {
+    "distance": 95,
+    "readablePaleSamples": 0,
+    "patchSamples": 0,
+    "meanPale": 0,
+    "meanPatch": 0,
+    "seam": 0
+  }
+]
