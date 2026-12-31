@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+import {create,globals} from '../validator/node_modules/webgpu/index.js';
+Object.assign(globalThis,globals);
+globalThis.gpu=create(['backend=vulkan']);
+const adapter=await gpu.requestAdapter(),device=await adapter.requestDevice();
+device.addEventListener('uncapturederror',e=>console.error(e.error.message));
+const vertices=fs.readFileSync('tyre-vertices.bin'),poses=fs.readFileSync('poses-'+process.argv[2]+'.bin'),n=vertices.length/32,m=poses.length/32,bytes=n*m*16;
+const make=(size,usage,data)=>{const b=device.createBuffer({size,usage,mappedAtCreation:!!data});if(data){new Uint8Array(b.getMappedRange()).set(data);b.unmap()}return b};
+const a=make(vertices.length,GPUBufferUsage.STORAGE,vertices),p=make(poses.length,GPUBufferUsage.STORAGE,poses),o=make(bytes,GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC),r=make(bytes,GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ);
+const module=device.createShaderModule({code:fs.readFileSync('wheel-eval.wgsl','utf8')});
+const info=await module.getCompilationInfo(); console.log(info.messages.map(x=>[x.type,x.lineNum,x.message]));
+if(info.messages.some(x=>x.type==='error'))process.exit(1);
+const pipeline=await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'eval'}});
+const bind=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[a,p,o].map((buffer,binding)=>({binding,resource:{buffer}}))});
+const cmd=device.createCommandEncoder(),pass=cmd.beginComputePass();pass.setPipeline(pipeline);pass.setBindGroup(0,bind);pass.dispatchWorkgroups(Math.ceil(n/64),m);pass.end();cmd.copyBufferToBuffer(o,0,r,0,bytes);device.queue.submit([cmd.finish()]);
+await r.mapAsync(GPUMapMode.READ);
+fs.writeFileSync('tyre-poses-'+process.argv[2]+'.bin',Buffer.from(r.getMappedRange()));
+console.log({n,m,bytes});r.unmap();device.destroy();

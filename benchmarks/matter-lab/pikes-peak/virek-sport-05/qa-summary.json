@@ -1,0 +1,314 @@
+{
+  "packet": {
+    "chunks": 1511,
+    "triangles": 417388,
+    "paintFaces": 106918,
+    "unalteredWheelFaces": 10071,
+    "unchangedChunks": 1493,
+    "changedChunks": 18,
+    "addedChunks": 0,
+    "removedChunks": 0,
+    "materialCounts": {
+      "2": 6131,
+      "6": 173203,
+      "1": 106918,
+      "3": 101106,
+      "65": 193,
+      "64": 8996,
+      "69": 3329,
+      "72": 332,
+      "73": 56,
+      "70": 888,
+      "66": 1248,
+      "71": 888,
+      "67": 860,
+      "5": 633,
+      "68": 840,
+      "4": 1696,
+      "9": 2513,
+      "17": 2526,
+      "25": 2482,
+      "33": 2550
+    },
+    "identicalAtlas": true,
+    "packetSHA256": "e0efc88230bb134e4f5d5683e29ea117f72c64ff78cbb89912eb72ffafd0b0e3"
+  },
+  "mountsIdentical": true,
+  "seams": {
+    "previous": {
+      "pairs": 16,
+      "crossingPairs": 0
+    },
+    "revised": {
+      "pairs": 16,
+      "crossingPairs": 0
+    }
+  },
+  "hood": {
+    "paintedCrossings": {
+      "previous": {
+        "Exterior.Hood.Skin / Exterior.FrontFenderL.Skin": 0,
+        "Exterior.Hood.Skin / Exterior.FrontFenderR.Skin": 0,
+        "Exterior.Hood.Skin / Exterior.Nose.Skin": 0,
+        "Exterior.Hood.Hem / Exterior.FrontFenderL.Skin": 0,
+        "Exterior.Hood.Hem / Exterior.FrontFenderR.Skin": 0,
+        "Exterior.Hood.Hem / Exterior.Nose.Skin": 0
+      },
+      "revised": {
+        "Exterior.Hood.Skin / Exterior.FrontFenderL.Skin": 0,
+        "Exterior.Hood.Skin / Exterior.FrontFenderR.Skin": 0,
+        "Exterior.Hood.Skin / Exterior.Nose.Skin": 0,
+        "Exterior.Hood.Hem / Exterior.FrontFenderL.Skin": 0,
+        "Exterior.Hood.Hem / Exterior.FrontFenderR.Skin": 0,
+        "Exterior.Hood.Hem / Exterior.Nose.Skin": 0
+      }
+    },
+    "contactPairCounts": [
+      58,
+      55
+    ],
+    "newContactPairs": {},
+    "removedContactPairs": {
+      "Exterior.Hood.Inner / Shell.Hood.HingeL": 2,
+      "Exterior.Hood.Inner / Shell.Hood.HingeR": 2,
+      "Exterior.Cowl.CheekL / Exterior.Cowl.Gutter": 1
+    }
+  },
+  "binding": {
+    "bonnetObjects": 17,
+    "fixedCowlObjects": 16,
+    "changedComponents": 18,
+    "hoodHullHalfBefore": [
+      0.7249999642372131,
+      0.16064998507499695,
+      0.5796499848365784
+    ],
+    "hoodHullHalfAfter": [
+      0.7249999642372131,
+      0.14755001664161682,
+      0.5796499848365784
+    ],
+    "otherNineUnchanged": true,
+    "hoodHullPoints": 80
+  },
+  "hoodImpacts": {
+    "lite": [
+      {
+        "site": "hood-center",
+        "hoodVertices": 6534,
+        "moved": 6534,
+        "max": 0.050624757797603524,
+        "near": 124,
+        "meanNearDY": -0.050347360872453256
+      },
+      {
+        "site": "hood-left",
+        "hoodVertices": 6534,
+        "moved": 6534,
+        "max": 0.051061319966994416,
+        "near": 191,
+        "meanNearDY": -0.04958900450411891
+      },
+      {
+        "site": "hood-right",
+        "hoodVertices": 6534,
+        "moved": 6534,
+        "max": 0.05102157050525201,
+        "near": 185,
+        "meanNearDY": -0.04955317716340761
+      }
+    ],
+    "highDetail": [
+      {
+        "site": "hood-center",
+        "hoodVertices": 6534,
+        "moved": 6534,
+        "max": 0.050624757797603524,
+        "near": 124,
+        "meanNearDY": -0.050347360872453256
+      },
+      {
+        "site": "hood-left",
+        "hoodVertices": 6534,
+        "moved": 6534,
+        "max": 0.051061319966994416,
+        "near": 191,
+        "meanNearDY": -0.04958900450411891
+      },
+      {
+        "site": "hood-right",
+        "hoodVertices": 6534,
+        "moved": 6534,
+        "max": 0.05102157050525201,
+        "near": 185,
+        "meanNearDY": -0.04955317716340761
+      }
+    ]
+  },
+  "sweep": {
+    "cornerPoses": 784,
+    "generatedPairs": 0,
+    "clearCornerPoses": 529,
+    "nominalStraight": 28,
+    "moderateSeatHalfBump": 168,
+    "stressContactCornerPoses": 255,
+    "changedPoseContactCounts": 0,
+    "exactTyreInputsUnchanged": true
+  },
+  "paint": {
+    "default": {
+      "pixels": 7395,
+      "medianRGB": [
+        0.177734375,
+        0.01500701904296875,
+        0.0137481689453125
+      ],
+      "meanRGB": [
+        0.2163248360157013,
+        0.049635469913482666,
+        0.059150878340005875
+      ]
+    },
+    "race": {
+      "pixels": 7395,
+      "medianRGB": [
+        0.1925048828125,
+        0.0170440673828125,
+        0.0198211669921875
+      ],
+      "meanRGB": [
+        0.23459622263908386,
+        0.06766147166490555,
+        0.08785219490528107
+      ]
+    },
+    "rally": {
+      "pixels": 7395,
+      "medianRGB": [
+        0.3271484375,
+        0.1517333984375,
+        0.046844482421875
+      ],
+      "meanRGB": [
+        0.38556480407714844,
+        0.189306378364563,
+        0.09084111452102661
+      ]
+    },
+    "wet": {
+      "pixels": 7395,
+      "medianRGB": [
+        0.014434814453125,
+        0.03887939453125,
+        0.22412109375
+      ],
+      "meanRGB": [
+        0.041225433349609375,
+        0.07537136971950531,
+        0.2847222089767456
+      ]
+    },
+    "mud": {
+      "pixels": 7395,
+      "medianRGB": [
+        0.11199951171875,
+        0.171875,
+        0.01922607421875
+      ],
+      "meanRGB": [
+        0.1468367874622345,
+        0.2420862764120102,
+        0.06571118533611298
+      ]
+    },
+    "chains": {
+      "pixels": 7395,
+      "medianRGB": [
+        0.36669921875,
+        0.2890625,
+        0.33154296875
+      ],
+      "meanRGB": [
+        0.42665937542915344,
+        0.3531482517719269,
+        0.40925416350364685
+      ]
+    },
+    "studs": {
+      "pixels": 7395,
+      "medianRGB": [
+        0.09942626953125,
+        0.0298919677734375,
+        0.243896484375
+      ],
+      "meanRGB": [
+        0.12848475575447083,
+        0.06734542548656464,
+        0.3030518591403961
+      ]
+    }
+  },
+  "builds": {
+    "Pikes-Peak-Sport-05.html": {
+      "bytes": 16371695,
+      "sha256": "1004c3b19d41104346ae99320810540fed3ffa8ab162a1f5aebb3b41169f5f1d",
+      "gameplayAndShaderIdenticalExceptModelAtlasIslandsProtocol": true,
+      "imported": 417388,
+      "syntheticStrikes": 10,
+      "detachTests": 20
+    },
+    "Crash-Roulette-Sport-05.html": {
+      "bytes": 16371699,
+      "sha256": "ffcd41432bb40258c6dd914a8362b06c3656203017c2647516bbf3338ccda7ae",
+      "gameplayAndShaderIdenticalExceptModelAtlasIslandsProtocol": true,
+      "imported": 417388,
+      "syntheticStrikes": 10,
+      "detachTests": 20
+    }
+  },
+  "courseDispatch": [
+    {
+      "labels": [
+        "Default",
+        "V8 / Race",
+        "Turbo / Rally",
+        "I6T / Wet",
+        "Blower / Mud",
+        "I6 / Chains",
+        "I4T / Studs"
+      ],
+      "homeCycle": true,
+      "courseFreeAllSix": true,
+      "courseTimedStart": true,
+      "stageReset": true,
+      "midTimedRosterBlocked": true,
+      "freeDriveCancelAndLive": true,
+      "coursePadEdges": true,
+      "namedRaceGuard": true,
+      "rouletteInputIsolation": true,
+      "restoredDefault": true
+    },
+    {
+      "labels": [
+        "Default",
+        "V8 / Race",
+        "Turbo / Rally",
+        "I6T / Wet",
+        "Blower / Mud",
+        "I6 / Chains",
+        "I4T / Studs"
+      ],
+      "homeCycle": true,
+      "courseFreeAllSix": true,
+      "courseTimedStart": true,
+      "stageReset": true,
+      "midTimedRosterBlocked": true,
+      "freeDriveCancelAndLive": true,
+      "coursePadEdges": true,
+      "namedRaceGuard": true,
+      "rouletteInputIsolation": true,
+      "restoredDefault": true
+    }
+  ],
+  "limitations": "Isolated synthetic tests and actual software WebGPU renders; native track driving, remote room, and hosted version unverified."
+}
