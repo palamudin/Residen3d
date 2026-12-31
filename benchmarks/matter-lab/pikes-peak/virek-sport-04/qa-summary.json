@@ -1,0 +1,233 @@
+{
+  "packet": {
+    "chunks": 1511,
+    "triangles": 417386,
+    "paintFaces": 106918,
+    "unalteredWheelFaces": 10071,
+    "unchangedChunks": 1252,
+    "changedChunks": 198,
+    "addedChunks": 61,
+    "removedChunks": 0,
+    "materialCounts": {
+      "2": 6131,
+      "6": 173202,
+      "1": 106918,
+      "3": 101105,
+      "65": 193,
+      "64": 8996,
+      "69": 3329,
+      "72": 332,
+      "73": 56,
+      "70": 888,
+      "66": 1248,
+      "71": 888,
+      "67": 860,
+      "5": 633,
+      "68": 840,
+      "4": 1696,
+      "9": 2513,
+      "17": 2526,
+      "25": 2482,
+      "33": 2550
+    },
+    "identicalAtlas": true,
+    "packetSHA256": "61aceba09c1e81c5ecbe62ff1fdae16e75fae3f2d260a87ec63b73c3621fdce0"
+  },
+  "mountProbes": {
+    "checked": [
+      "13 contact shell stations",
+      "front lamp attachment rows",
+      "lampbar stations",
+      "wing deck stations",
+      "roof station",
+      "12 bar points"
+    ],
+    "maxDeltaMm": 1
+  },
+  "seamCheck": {
+    "previous": {
+      "pairs": 16,
+      "intersectingPairs": 0,
+      "trianglePairs": 0
+    },
+    "revised": {
+      "pairs": 16,
+      "intersectingPairs": 0,
+      "trianglePairs": 0
+    }
+  },
+  "sweep": {
+    "variants": [
+      "Default",
+      "V8 / Race",
+      "Turbo / Rally",
+      "I6T / Wet",
+      "Blower / Mud",
+      "I6 / Chains",
+      "I4T / Studs"
+    ],
+    "cornerPoses": 784,
+    "generatedBeforePairs": 11432,
+    "generatedAfterPairs": 0,
+    "cleanCornerPoses": 529,
+    "nominalStraight": 28,
+    "moderateSeatHalfBump": 168,
+    "stressContactCornerPoses": 255
+  },
+  "paint": {
+    "default": {
+      "pixels": 7395,
+      "medianRGB": [
+        0.1785999983549118,
+        0.015300000086426735,
+        0.014299999922513962
+      ],
+      "meanRGB": [
+        0.21809999644756317,
+        0.05000000074505806,
+        0.05959999933838844
+      ]
+    },
+    "race": {
+      "pixels": 7384,
+      "medianRGB": [
+        0.19349999725818634,
+        0.018200000748038292,
+        0.021299999207258224
+      ],
+      "meanRGB": [
+        0.23729999363422394,
+        0.06870000064373016,
+        0.08919999748468399
+      ]
+    },
+    "rally": {
+      "pixels": 7387,
+      "medianRGB": [
+        0.3310999870300293,
+        0.15230000019073486,
+        0.05400000140070915
+      ],
+      "meanRGB": [
+        0.3887999951839447,
+        0.1907999962568283,
+        0.09130000323057175
+      ]
+    },
+    "wet": {
+      "pixels": 7386,
+      "medianRGB": [
+        0.014800000004470348,
+        0.041099999099969864,
+        0.2257000058889389
+      ],
+      "meanRGB": [
+        0.04149999842047691,
+        0.07620000094175339,
+        0.28769999742507935
+      ]
+    },
+    "mud": {
+      "pixels": 7379,
+      "medianRGB": [
+        0.11299999803304672,
+        0.1746000051498413,
+        0.01979999989271164
+      ],
+      "meanRGB": [
+        0.1477999985218048,
+        0.24379999935626984,
+        0.06629999727010727
+      ]
+    },
+    "chains": {
+      "pixels": 7219,
+      "medianRGB": [
+        0.38260000944137573,
+        0.29440000653266907,
+        0.3375999927520752
+      ],
+      "meanRGB": [
+        0.44020000100135803,
+        0.3637000024318695,
+        0.4212999939918518
+      ]
+    },
+    "studs": {
+      "pixels": 7385,
+      "medianRGB": [
+        0.10119999945163727,
+        0.034699998795986176,
+        0.2451000064611435
+      ],
+      "meanRGB": [
+        0.12950000166893005,
+        0.06790000200271606,
+        0.30570000410079956
+      ]
+    }
+  },
+  "finalGeometryEqualsSweptGeometry": true,
+  "bothBuilds": {
+    "Pikes-Peak-Sport-04.html": {
+      "bytes": 16369918,
+      "sha256": "6452cbf265230251b9596893a726ab28e590a79c0f5e54ea08acee8345c1cd24",
+      "shaderUnchanged": true,
+      "imported": 417386,
+      "syntheticStrikes": 10,
+      "detachTests": 20
+    },
+    "Crash-Roulette-Sport-04.html": {
+      "bytes": 16369922,
+      "sha256": "7292ddab56ef3c77b46abcfe94588918d1e2bae6a29140aeb3a52c80fe33074d",
+      "shaderUnchanged": true,
+      "imported": 417386,
+      "syntheticStrikes": 10,
+      "detachTests": 20
+    }
+  },
+  "courseDispatch": [
+    {
+      "labels": [
+        "Default",
+        "V8 / Race",
+        "Turbo / Rally",
+        "I6T / Wet",
+        "Blower / Mud",
+        "I6 / Chains",
+        "I4T / Studs"
+      ],
+      "homeCycle": true,
+      "courseFreeAllSix": true,
+      "courseTimedStart": true,
+      "stageReset": true,
+      "midTimedRosterBlocked": true,
+      "freeDriveCancelAndLive": true,
+      "coursePadEdges": true,
+      "namedRaceGuard": true,
+      "rouletteInputIsolation": true,
+      "restoredDefault": true
+    },
+    {
+      "labels": [
+        "Default",
+        "V8 / Race",
+        "Turbo / Rally",
+        "I6T / Wet",
+        "Blower / Mud",
+        "I6 / Chains",
+        "I4T / Studs"
+      ],
+      "homeCycle": true,
+      "courseFreeAllSix": true,
+      "courseTimedStart": true,
+      "stageReset": true,
+      "midTimedRosterBlocked": true,
+      "freeDriveCancelAndLive": true,
+      "coursePadEdges": true,
+      "namedRaceGuard": true,
+      "rouletteInputIsolation": true,
+      "restoredDefault": true
+    }
+  ]
+}
