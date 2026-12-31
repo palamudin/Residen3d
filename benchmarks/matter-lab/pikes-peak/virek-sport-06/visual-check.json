@@ -1,0 +1,24 @@
+{
+  "Pikes-Peak-Sport-06.html": {
+    "model": "e0efc88230bb134e4f5d5683e29ea117f72c64ff78cbb89912eb72ffafd0b0e3",
+    "atlas": "7b6af27b38315fe4005e5da5f8f449e3ce45b63cc576e98f01d6d7fa6b73aafc",
+    "all32AtlasAngles": true,
+    "oldPlatesAbsent": true,
+    "hoodMesh": true,
+    "nearWheelMesh": true,
+    "packetGuardPassed": true,
+    "bytes": 15925727,
+    "sha256": "38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc"
+  },
+  "Crash-Roulette-Sport-06.html": {
+    "model": "e0efc88230bb134e4f5d5683e29ea117f72c64ff78cbb89912eb72ffafd0b0e3",
+    "atlas": "7b6af27b38315fe4005e5da5f8f449e3ce45b63cc576e98f01d6d7fa6b73aafc",
+    "all32AtlasAngles": true,
+    "oldPlatesAbsent": true,
+    "hoodMesh": true,
+    "nearWheelMesh": true,
+    "packetGuardPassed": true,
+    "bytes": 15925735,
+    "sha256": "e29d15c6bb8b55f4cd4da915dd3ec9c1cb479896d9ce8becc49b1d03121e4718"
+  }
+}

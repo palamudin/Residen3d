@@ -1,5 +1,9 @@
 # Pikes Peak · Residen3d
 
+## Current review build: Sport 06
+
+Open this checkout's `Crash-Roulette.html` or run `python ../build.py` and open `../dist/Crash-Roulette.html` for the exact offline standalone. The parent payload has the corrected Sport model. In solo Quick Drive K/Shift+K cycle the tunes. In Crash Roulette E/K still require an earned kit pickup. The sections below document previous releases and their archived links.
+
 ## Crash Roulette Arcade · R37
 
 [Download Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R37** is the standalone arcade game. Each wheel responds to local road relief and compaction. Press **Z** for the cockpit or **J** to set the driver’s eye position and lens. Drag the loading screen splitter to compare mud, deep snow, dry gravel and wet tarmac in the same WebGPU shot. Listen for a rising sweep when you collect a road change and a double clack for a car kit. **Q** sends the wave out from your car. **E** fits the kit. Add throttle to pull through a slide.

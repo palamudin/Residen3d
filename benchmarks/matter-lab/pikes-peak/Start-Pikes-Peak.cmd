@@ -1,19 +1,20 @@
 @echo off
 setlocal DisableDelayedExpansion
 title Pikes Peak - Residen3d - Local
-set "MATTER_LAB_PAGE=%~dp0index.html"
-if /i "%~1"=="--dist" set "MATTER_LAB_PAGE=%~dp0dist\index.html"
-if not exist "%MATTER_LAB_PAGE%" set "MATTER_LAB_PAGE=%~dp0dist\index.html"
-if not exist "%MATTER_LAB_PAGE%" (
-  where py >nul 2>nul
-  if errorlevel 1 (
-    python "%~dp0build.py"
-  ) else (
-    py -3 "%~dp0build.py"
-  )
+set "MATTER_LAB_PAGE=%~dp0dist\index.html"
+where py >nul 2>nul
+if errorlevel 1 (
+  python "%~dp0build.py"
+) else (
+  py -3 "%~dp0build.py"
+)
+if errorlevel 1 (
+  echo Sport 06 standalone assembly failed. Verify the sport06-payload folder and Python 3.
+  pause
+  exit /b 1
 )
 if not exist "%MATTER_LAB_PAGE%" (
-  echo Install Python 3.12 and Node 24, then run build.py before starting the drive.
+  echo Sport 06 standalone was not produced.
   pause
   exit /b 1
 )

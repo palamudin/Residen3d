@@ -34,7 +34,8 @@ const origins=new Set(PUBLIC_ORIGIN.split(',').map(v=>v.trim()).filter(Boolean).
     throw Error('Use full HTTP or HTTPS origins without paths in PUBLIC_ORIGIN');
   return u.origin
 }));
-const file='Pikes-Peak-Residen3d.html',html=fs.readFileSync(path.join(__dirname,file),'utf8');
+const release=require('../sport06-payload/decoder.cjs');
+const file='Pikes-Peak-Residen3d.html',html=release.pp.toString('utf8');
 const js=html.split('<script>')[1]?.split('</script>')[0]||'';
 function extract(start,end){
   const i=js.indexOf(start),j=js.indexOf(end);
@@ -47,7 +48,7 @@ const direct='Pikes-Peak-Residen3d-R15.html';
 function page(raw){
   return {raw,gzip:gzipSync(raw,{level:3}),tag:'W/"'+createHash('sha256').update(raw).digest('hex')+'"'}
 }
-const main=page(Buffer.from(html)),entry=path.join(__dirname,direct);
+const main=page(release.pp),currentRoulette=page(release.cr),entry=path.join(__dirname,direct);
 const roulette=fs.existsSync(entry)?page(fs.readFileSync(entry)):null;
 const options={headersTimeout:10000,requestTimeout:15000,maxHeaderSize:16384,keepAliveTimeout:5000};
 if(TLS_KEY)Object.assign(options,{key:fs.readFileSync(TLS_KEY),cert:fs.readFileSync(TLS_CERT)});
@@ -55,7 +56,7 @@ const server=require('node:'+scheme).createServer(options,(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   const uri=req.url.split('?')[0];
-  const target=uri==='/'||uri==='/'+file?main:uri==='/'+direct?roulette:null;
+  const target=uri==='/'||uri==='/'+file?main:uri==='/Crash-Roulette.html'?currentRoulette:uri==='/'+direct?roulette:null;
   if(!target)return res.writeHead(404).end();
   const {raw,gzip,tag}=target;
   if(req.method!=='HEAD'&&req.method!=='GET')return res.writeHead(405,{Allow:'GET, HEAD'}).end();

@@ -1,8 +1,12 @@
 # Pikes Peak · Crash Roulette
 
-## HT24 Virek cockpit review + keyboard turn-in
+## Current review build: Virek Sport 06
 
-[Main standalone](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/index.html) · [Direct Crash Roulette](https://raw.githubusercontent.com/palamudin/Residen3d/review/pikes-virek-ht22/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html). Both are R43 with HT24 cockpit trim. **Car setup → Keyboard turn-in** adjusts Arcade keyboard steering from 50% to 150% (90% default; 100% restores the previous Balanced rate). Crash Roulette exposes the same preference beside Starting camera. Use **Quick Drive → Z** or **Race → Z**, respectively. See [HT24 cockpit checks](crash-roulette/HT24.md).
+Open `index.html` (Pikes Peak) or `crash-roulette/Crash-Roulette.html` (Crash Roulette) from a checkout of this branch. The entry pages load the checked-in Sport 06 payload locally; they never use the old HT24/R37 car or poster. For the two exact self-contained HTMLs, run `python build.py` in this directory, then open `dist/index.html` or `dist/Crash-Roulette.html`. `Start-Pikes-Peak.cmd` assembles and verifies the current standalone before starting localhost. No network or Python packages are needed for assembly.
+
+Solo Quick Drive: K cycles the seven car tunes, Shift+K reverses; Q/E surface and engine, Ctrl gravel/tarmac, F Course. Crash Roulette retains earned Q/B road and E/K kit pickups. The source model is Virek 218 - Sport(2).blend, the corrected bonnet packet from Sport 05. All old intact-car sprites and old-car loading photographs are replaced; hood and wheel views use the actual mesh. See [Sport 06 verification](virek-sport-06/README.md).
+
+### Historical releases (not the current build)
 
 [Download archived R37 Crash Roulette](https://github.com/palamudin/Residen3d/raw/refs/heads/main/benchmarks/matter-lab/pikes-peak/crash-roulette/Crash-Roulette.html) · **R37** is the standalone arcade game. Each wheel responds to local road relief and compaction. Press **Z** for the cockpit or **J** to set the driver’s eye position and lens. Drag the loading screen splitter to compare mud, deep snow, dry gravel and wet tarmac in the same WebGPU shot. Listen for a rising sweep when you collect a road change and a double clack for a car kit. **Q** sends the wave out from your car. **E** fits the kit. Add throttle to pull through a slide.
 

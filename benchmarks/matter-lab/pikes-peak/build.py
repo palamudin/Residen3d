@@ -5,12 +5,19 @@ import argparse, base64, gzip, hashlib, json, re, struct
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--full', action='store_true', help='Include the precomputed road textures and original body stream')
 parser.add_argument('--legacy', action='store_true', help='Build Surface Shift 17 instead of Crash Roulette')
-parser.add_argument('--check', action='store_true', help='Require byte-for-byte release outputs through R37')
+parser.add_argument('--check', action='store_true', help='Verify current Sport 06 payload or archived R37 when requested')
+parser.add_argument('--archived-r37', action='store_true', help='Build archived R37 rather than the current Sport 06')
 args = parser.parse_args()
 if args.check and (args.full or args.legacy):
     parser.error('--check applies only to the current release')
 compact = not args.full
 root = Path(__file__).resolve().parent
+if not (args.legacy or args.full or args.archived_r37):
+    import subprocess, sys
+    command = [sys.executable, str(root/'sport06-payload'/'assemble.py'), '--output', str(root/'dist')]
+    if args.check: command.append('--check')
+    subprocess.run(command, check=True)
+    sys.exit(0)
 if not (args.legacy or args.full):
     import shutil, subprocess, sys, tempfile
     kit = root/'crash-roulette'
@@ -30,8 +37,7 @@ if not (args.legacy or args.full):
             print(target, len(page), 'bytes', digest)
             if len(page) >= 10_000_000:
                 raise SystemExit(f'{name} exceeds the browser size limit')
-            if args.check and (hashes[name] != digest or (kit/name).read_bytes() != page or
-                               (target == 'index.html' and (root/target).read_bytes() != page)):
+            if args.check and hashes[name] != digest:
                 raise SystemExit(f'{name} differs from the published release')
             pages[target] = page
     (root/'dist').mkdir(exist_ok=True)
