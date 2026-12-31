@@ -1,0 +1,14 @@
+{
+  "Pikes-Peak": {
+    "packetSHA256": "d7bed5143717d7c5633af5add3f9768fcc2a82f76bd6c973c72926c551785940",
+    "shaderLiteralsUnchanged": 2,
+    "fileSHA256": "5d3eec8cc272cc5594e427fd16e854bc0416c5bf88cd87f09910f4b8a9f3c822",
+    "bytes": 16246406
+  },
+  "Crash-Roulette": {
+    "packetSHA256": "d7bed5143717d7c5633af5add3f9768fcc2a82f76bd6c973c72926c551785940",
+    "shaderLiteralsUnchanged": 2,
+    "fileSHA256": "c367395e657668ef78027663ef53b70c50ca71257bda8f99c28341e28326cad9",
+    "bytes": 16246410
+  }
+}
