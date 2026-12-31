@@ -1,0 +1,26 @@
+{
+  "Pikes-Peak-Sport-07.html": {
+    "modelSha": "e0efc88230bb134e4f5d5683e29ea117f72c64ff78cbb89912eb72ffafd0b0e3",
+    "atlasCells": 480,
+    "selection": {
+      "combos": 98,
+      "banks": 15,
+      "cacheBound": true,
+      "defaultRaceWetDefault": true,
+      "transitionMesh": true
+    },
+    "sha256": "ee2e46bd4c6ac938f4d62d1dbe6cf8433eb06e0a58d5db65acf09c0798bd5704"
+  },
+  "Crash-Roulette-Sport-07.html": {
+    "modelSha": "e0efc88230bb134e4f5d5683e29ea117f72c64ff78cbb89912eb72ffafd0b0e3",
+    "atlasCells": 480,
+    "selection": {
+      "combos": 98,
+      "banks": 15,
+      "cacheBound": true,
+      "defaultRaceWetDefault": true,
+      "transitionMesh": true
+    },
+    "sha256": "e96fc3eacbef4be89346df14ac01191afcf3a625cf736bf500e7b9418afda548"
+  }
+}

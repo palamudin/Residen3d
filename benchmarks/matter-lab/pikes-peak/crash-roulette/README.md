@@ -1,8 +1,8 @@
 # Pikes Peak · Residen3d
 
-## Current review build: Sport 06
+## Current review build: Sport 07
 
-Open this checkout's `Crash-Roulette.html` or run `python ../build.py` and open `../dist/Crash-Roulette.html` for the exact offline standalone. The parent payload has the corrected Sport model. In solo Quick Drive K/Shift+K cycle the tunes. In Crash Roulette E/K still require an earned kit pickup. The sections below document previous releases and their archived links.
+Open this checkout's `Crash-Roulette.html` or run `python ../build.py` and open `../dist/Crash-Roulette.html`. Sport 07 uses the corrected Sport(2) mesh, measured tyre and rim dimensions, lower road stance, and current per-fitment Lite atlases. [Verification](../virek-sport-07/README.md). Quick Drive K/Shift+K cycles tunes; Crash Roulette E/K still require an earned kit pickup. The sections below document previous releases and their archived links.
 
 ## Crash Roulette Arcade · R37
 

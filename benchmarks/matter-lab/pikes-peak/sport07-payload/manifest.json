@@ -1,0 +1,15 @@
+{
+  "gzipSHA256": "120fec94700fd3243542481974c3d32961566fb1a6d4731e22c7155cb464d8d6",
+  "gzipBytes": 3976015,
+  "chunks": 10,
+  "basePP": "38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc",
+  "ppSHA256": "ee2e46bd4c6ac938f4d62d1dbe6cf8433eb06e0a58d5db65acf09c0798bd5704",
+  "crSHA256": "e96fc3eacbef4be89346df14ac01191afcf3a625cf736bf500e7b9418afda548",
+  "base": {
+    "gzipSHA256": "3ba926614f3bc2e7db35b4df2be768edb602796719fdac49c5b19c15c6070042",
+    "gzipBytes": 11289371,
+    "chunks": 27,
+    "ppSHA256": "38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc",
+    "crSHA256": "e29d15c6bb8b55f4cd4da915dd3ec9c1cb479896d9ce8becc49b1d03121e4718"
+  }
+}

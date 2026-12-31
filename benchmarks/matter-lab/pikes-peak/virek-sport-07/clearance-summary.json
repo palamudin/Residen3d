@@ -1,0 +1,53 @@
+{
+  "poses": 1232,
+  "wholeBodyClear": 1002,
+  "moderateNonnegativePoses": 396,
+  "moderateClear": 396,
+  "generatedKitContacts": 0,
+  "variants": {
+    "chains": {
+      "poses": 112,
+      "clear": 88
+    },
+    "default": {
+      "poses": 112,
+      "clear": 88
+    },
+    "defaultwet": {
+      "poses": 112,
+      "clear": 88
+    },
+    "gravelwet": {
+      "poses": 112,
+      "clear": 93
+    },
+    "mud": {
+      "poses": 112,
+      "clear": 99
+    },
+    "race": {
+      "poses": 112,
+      "clear": 88
+    },
+    "rally": {
+      "poses": 112,
+      "clear": 93
+    },
+    "slush": {
+      "poses": 112,
+      "clear": 93
+    },
+    "studs": {
+      "poses": 112,
+      "clear": 93
+    },
+    "wet": {
+      "poses": 112,
+      "clear": 88
+    },
+    "winter": {
+      "poses": 112,
+      "clear": 91
+    }
+  }
+}

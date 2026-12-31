@@ -1,10 +1,12 @@
 # Pikes Peak · Crash Roulette
 
-## Current review build: Virek Sport 06
+## Current review build: Virek Sport 07
 
-Open `index.html` (Pikes Peak) or `crash-roulette/Crash-Roulette.html` (Crash Roulette) from a checkout of this branch. The entry pages load the checked-in Sport 06 payload locally; they never use the old HT24/R37 car or poster. For the two exact self-contained HTMLs, run `python build.py` in this directory, then open `dist/index.html` or `dist/Crash-Roulette.html`. `Start-Pikes-Peak.cmd` assembles and verifies the current standalone before starting localhost. No network or Python packages are needed for assembly.
+Open `index.html` or `crash-roulette/Crash-Roulette.html` from this checkout. The launchers assemble the verified Sport 07 delta over the retained Sport 06 base. Run `python build.py` to generate the exact two offline standalones in `dist`; `Start-Pikes-Peak.cmd` builds and serves the current version. Neither needs a network connection for assembly.
 
-Solo Quick Drive: K cycles the seven car tunes, Shift+K reverses; Q/E surface and engine, Ctrl gravel/tarmac, F Course. Crash Roulette retains earned Q/B road and E/K kit pickups. The source model is Virek 218 - Sport(2).blend, the corrected bonnet packet from Sport 05. All old intact-car sprites and old-car loading photographs are replaced; hood and wheel views use the actual mesh. See [Sport 06 verification](virek-sport-06/README.md).
+Corrected Sport(2) body retained. Dry 265/30 R20 and wet 245/35 R20 have lower stance and thinner sidewalls. Gravel, snow, studs, chains and mud have separate dimensions and suspension travel, shared by the tyre solver and renderer. All 15 Lite atlas banks are current. [Sport 07 fitment and verification](virek-sport-07/README.md).
+
+Solo Quick Drive: K cycles seven tunes, Shift+K reverses; Q/E surface and engine, Ctrl gravel/tarmac, F Course. Crash Roulette retains earned Q/B road and E/K kit pickups. Use matching Sport 07 versions for multiplayer.
 
 ### Historical releases (not the current build)
 

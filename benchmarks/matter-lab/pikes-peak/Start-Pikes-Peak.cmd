@@ -9,12 +9,12 @@ if errorlevel 1 (
   py -3 "%~dp0build.py"
 )
 if errorlevel 1 (
-  echo Sport 06 standalone assembly failed. Verify the sport06-payload folder and Python 3.
+  echo Sport 07 standalone assembly failed. Verify the sport07-payload folder and Python 3.
   pause
   exit /b 1
 )
 if not exist "%MATTER_LAB_PAGE%" (
-  echo Sport 06 standalone was not produced.
+  echo Sport 07 standalone was not produced.
   pause
   exit /b 1
 )

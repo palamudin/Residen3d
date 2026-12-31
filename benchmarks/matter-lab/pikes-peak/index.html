@@ -1,28 +1,34 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pikes Peak · Sport 06</title>
+<title>Pikes Peak · Sport 07</title>
 <style>html,body{height:100%;margin:0;background:#101822;color:#e5eff7;font:16px system-ui}main{height:100%;display:grid;place-content:center;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:clamp(24px,5vw,46px);margin:0 0 18px}p{max-width:550px;color:#a6bfce}small{color:#7592a0}</style></head><body>
-<main><h1>Pikes Peak · Sport 06</h1><p id="status">Preparing the updated Virek...</p><small>Repository checkout launcher · the standalone can be assembled offline with python build.py</small></main>
+<main><h1>Pikes Peak · Sport 07</h1><p id="status">Preparing the updated Virek...</p><small>Repository checkout launcher · python build.py assembles a standalone offline</small></main>
 <script>
 (async ()=>{
- const m={"gzipSHA256":"3ba926614f3bc2e7db35b4df2be768edb602796719fdac49c5b19c15c6070042","gzipBytes":11289371,"chunks":27,"ppSHA256":"38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc","crSHA256":"e29d15c6bb8b55f4cd4da915dd3ec9c1cb479896d9ce8becc49b1d03121e4718"},base='sport06-payload/';
- function fail(e){document.getElementById('status').textContent='Sport 06 could not load. Keep the sport06-payload folder beside the repository launcher, or run python build.py to create the standalone. '+e.message}
- try{
-  globalThis.__sport06Parts=Array(m.chunks);
+ const m={"gzipSHA256":"120fec94700fd3243542481974c3d32961566fb1a6d4731e22c7155cb464d8d6","gzipBytes":3976015,"chunks":10,"basePP":"38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc","ppSHA256":"ee2e46bd4c6ac938f4d62d1dbe6cf8433eb06e0a58d5db65acf09c0798bd5704","crSHA256":"e96fc3eacbef4be89346df14ac01191afcf3a625cf736bf500e7b9418afda548","base":{"gzipSHA256":"3ba926614f3bc2e7db35b4df2be768edb602796719fdac49c5b19c15c6070042","gzipBytes":11289371,"chunks":27,"ppSHA256":"38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc","crSHA256":"e29d15c6bb8b55f4cd4da915dd3ec9c1cb479896d9ce8becc49b1d03121e4718"}},base='';
+ const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+ async function check(data,want){if(globalThis.crypto?.subtle&&hex(await crypto.subtle.digest('SHA-256',data))!==want)throw Error('Payload integrity check failed')}
+ async function read(version,desc){
+  const key='__sport'+version+'Parts';globalThis[key]=Array(desc.chunks);
   const load=i=>new Promise((ok,no)=>{
-   const t=document.createElement('script');t.src=base+'part'+String(i).padStart(2,'0')+'.js';t.onload=()=>{t.remove();ok()};t.onerror=()=>{t.remove();no(Error('Payload chunk '+i+' missing'))};document.head.append(t);
+   const t=document.createElement('script');t.src=base+'sport'+version+'-payload/part'+String(i).padStart(2,'0')+'.js';
+   t.onload=()=>{t.remove();ok()};t.onerror=()=>{t.remove();no(Error('Missing Sport '+version+' chunk '+i))};document.head.append(t);
   });
-  for(let j=0;j<m.chunks;j+=4)await Promise.all(Array.from({length:Math.min(4,m.chunks-j)},(_,k)=>load(j+k)));
-  const bytes=globalThis.__sport06Parts.map(p=>Uint8Array.from(atob(p),c=>c.charCodeAt(0)));delete globalThis.__sport06Parts;
-  if(bytes.reduce((s,b)=>s+b.length,0)!==m.gzipBytes)throw Error('Payload length mismatch');
-  const blob=new Blob(bytes);
-  const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
-  if(globalThis.crypto?.subtle&&hex(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))!==m.gzipSHA256)throw Error('Payload integrity check failed');
-  let html=await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  for(let j=0;j<desc.chunks;j+=4)await Promise.all(Array.from({length:Math.min(4,desc.chunks-j)},(_,k)=>load(j+k)));
+  const bytes=globalThis[key].map(p=>Uint8Array.from(atob(p),c=>c.charCodeAt(0)));delete globalThis[key];
+  if(bytes.reduce((s,b)=>s+b.length,0)!==desc.gzipBytes)throw Error('Payload length mismatch');
+  const blob=new Blob(bytes);await check(await blob.arrayBuffer(),desc.gzipSHA256);
+  return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+ }
+ try{
+  const prev=await read('06',m.base);await check(new TextEncoder().encode(prev),m.basePP);
+  const lines=prev.split('\n'),patch=JSON.parse(await read('07',m));
+  for(const [i,j,newLines] of patch.reverse())lines.splice(i,j-i,...newLines);
+  let html=lines.join('\n');
   const cr=false;
   if(cr)html=html.replace('<title>Pikes Peak','<title>Crash Roulette').replace("const rrLanding='home';","const rrLanding='roulette';");
-  if(globalThis.crypto?.subtle&&hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(html)))!==(cr?m.crSHA256:m.ppSHA256))throw Error('Standalone integrity check failed');
+  await check(new TextEncoder().encode(html),cr?m.crSHA256:m.ppSHA256);
   document.open();document.write(html);document.close();
- }catch(e){fail(e)}
+ }catch(e){document.getElementById('status').textContent='Sport 07 could not load. Keep sport06-payload and sport07-payload in the checkout or run python build.py. '+e.message}
 })();
 </script></body></html>
