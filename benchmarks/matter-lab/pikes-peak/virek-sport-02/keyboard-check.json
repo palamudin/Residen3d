@@ -1,0 +1,35 @@
+{
+  "results": [
+    {
+      "file": "Pikes-Peak-Sport-02.html",
+      "dir": -1,
+      "firstKeyboardStickOld": -0.0375,
+      "firstKeyboardStickNew": -0.030000000000000002,
+      "ratio": 0.8
+    },
+    {
+      "file": "Pikes-Peak-Sport-02.html",
+      "dir": 1,
+      "firstKeyboardStickOld": 0.0375,
+      "firstKeyboardStickNew": 0.030000000000000002,
+      "ratio": 0.8
+    },
+    {
+      "file": "Crash-Roulette-Sport-02.html",
+      "dir": -1,
+      "firstKeyboardStickOld": -0.0375,
+      "firstKeyboardStickNew": -0.030000000000000002,
+      "ratio": 0.8
+    },
+    {
+      "file": "Crash-Roulette-Sport-02.html",
+      "dir": 1,
+      "firstKeyboardStickOld": 0.0375,
+      "firstKeyboardStickNew": 0.030000000000000002,
+      "ratio": 0.8
+    }
+  ],
+  "gamepadParity": true,
+  "aiParity": true,
+  "savedRateMigration": true
+}

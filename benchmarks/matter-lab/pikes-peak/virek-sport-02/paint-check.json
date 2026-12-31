@@ -1,0 +1,20 @@
+{
+  "scope": "Isolated Vulkan shader fixture, identical artificial light/camera; material-only stage before targeted cockpit LOD restoration; no scene timing.",
+  "bonnetMedianLinearRGB": {
+    "old-paint": [
+      0.95264,
+      0.99658,
+      1.05664
+    ],
+    "new-paint": [
+      0.38086,
+      0.06464,
+      0.07617
+    ],
+    "new-race": [
+      0.29138,
+      0.51392,
+      0.08347
+    ]
+  }
+}

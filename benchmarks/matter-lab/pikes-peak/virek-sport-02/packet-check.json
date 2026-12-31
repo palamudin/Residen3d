@@ -1,0 +1,229 @@
+{
+  "chunks": 1450,
+  "triangles": 412442,
+  "changedFaceMaterials": 155367,
+  "paintFaces": 106921,
+  "unalteredWheelFaces": 10071,
+  "materialCounts": {
+    "2": 6130,
+    "6": 168253,
+    "1": 106921,
+    "3": 101108,
+    "65": 193,
+    "64": 8996,
+    "69": 3329,
+    "72": 332,
+    "73": 56,
+    "70": 888,
+    "66": 1248,
+    "71": 888,
+    "67": 860,
+    "5": 633,
+    "68": 840,
+    "4": 1696,
+    "9": 2513,
+    "17": 2526,
+    "25": 2482,
+    "33": 2550
+  },
+  "unchangedGeometryAndWeights": 1411,
+  "restoredCockpitDetails": [
+    {
+      "object": "Cabin.Navigation.Shell",
+      "oldFaces": 60,
+      "newFaces": 380
+    },
+    {
+      "object": "Cabin.Navigation.Edge",
+      "oldFaces": 60,
+      "newFaces": 380
+    },
+    {
+      "object": "Cabin.Navigation.Mask",
+      "oldFaces": 60,
+      "newFaces": 380
+    },
+    {
+      "object": "Cabin.Navigation.Glass",
+      "oldFaces": 60,
+      "newFaces": 380
+    },
+    {
+      "object": "Cabin.Navigation.Contours",
+      "oldFaces": 272,
+      "newFaces": 1700
+    },
+    {
+      "object": "Cabin.Navigation.Heading",
+      "oldFaces": 86,
+      "newFaces": 538
+    },
+    {
+      "object": "Cabin.Navigation.Info",
+      "oldFaces": 83,
+      "newFaces": 524
+    },
+    {
+      "object": "Cabin.Binnacle.Enclosure",
+      "oldFaces": 52,
+      "newFaces": 332
+    },
+    {
+      "object": "Cabin.Binnacle.Surround",
+      "oldFaces": 53,
+      "newFaces": 332
+    },
+    {
+      "object": "Cabin.Binnacle.TripDisplay",
+      "oldFaces": 77,
+      "newFaces": 486
+    },
+    {
+      "object": "Cabin.Tachometer.Bezel",
+      "oldFaces": 468,
+      "newFaces": 2936
+    },
+    {
+      "object": "Cabin.Tachometer.Face",
+      "oldFaces": 55,
+      "newFaces": 348
+    },
+    {
+      "object": "Cabin.Tachometer.Chapter",
+      "oldFaces": 120,
+      "newFaces": 752
+    },
+    {
+      "object": "Cabin.Tachometer.Needle",
+      "oldFaces": 141,
+      "newFaces": 888
+    },
+    {
+      "object": "Cabin.Tachometer.Cover",
+      "oldFaces": 111,
+      "newFaces": 624
+    },
+    {
+      "object": "Cabin.Speedometer.Bezel",
+      "oldFaces": 468,
+      "newFaces": 2936
+    },
+    {
+      "object": "Cabin.Speedometer.Face",
+      "oldFaces": 55,
+      "newFaces": 348
+    },
+    {
+      "object": "Cabin.Speedometer.Chapter",
+      "oldFaces": 120,
+      "newFaces": 752
+    },
+    {
+      "object": "Cabin.Speedometer.Numerals",
+      "oldFaces": 90,
+      "newFaces": 568
+    },
+    {
+      "object": "Cabin.Speedometer.Needle",
+      "oldFaces": 142,
+      "newFaces": 888
+    },
+    {
+      "object": "Cabin.Speedometer.Cover",
+      "oldFaces": 111,
+      "newFaces": 624
+    },
+    {
+      "object": "Cabin.Climate.Console",
+      "oldFaces": 329,
+      "newFaces": 2060
+    },
+    {
+      "object": "Cabin.Climate.Readout",
+      "oldFaces": 67,
+      "newFaces": 424
+    },
+    {
+      "object": "Cabin.Climate.Fan",
+      "oldFaces": 206,
+      "newFaces": 803
+    },
+    {
+      "object": "Cabin.Climate.Key1",
+      "oldFaces": 56,
+      "newFaces": 346
+    },
+    {
+      "object": "Cabin.Climate.Indicator",
+      "oldFaces": 52,
+      "newFaces": 316
+    },
+    {
+      "object": "Cabin.Climate.Key2",
+      "oldFaces": 56,
+      "newFaces": 344
+    },
+    {
+      "object": "Cabin.Climate.Key3",
+      "oldFaces": 56,
+      "newFaces": 352
+    },
+    {
+      "object": "Cabin.Climate.Key4",
+      "oldFaces": 56,
+      "newFaces": 339
+    },
+    {
+      "object": "Cabin.Climate.Left.Socket",
+      "oldFaces": 122,
+      "newFaces": 768
+    },
+    {
+      "object": "Cabin.Climate.Left.Rotary",
+      "oldFaces": 488,
+      "newFaces": 3052
+    },
+    {
+      "object": "Cabin.Climate.Left.Face",
+      "oldFaces": 76,
+      "newFaces": 476
+    },
+    {
+      "object": "Cabin.Climate.Left.Knurl",
+      "oldFaces": 276,
+      "newFaces": 1728
+    },
+    {
+      "object": "Cabin.Climate.Left.Index",
+      "oldFaces": 52,
+      "newFaces": 301
+    },
+    {
+      "object": "Cabin.Climate.Right.Socket",
+      "oldFaces": 122,
+      "newFaces": 768
+    },
+    {
+      "object": "Cabin.Climate.Right.Rotary",
+      "oldFaces": 487,
+      "newFaces": 3052
+    },
+    {
+      "object": "Cabin.Climate.Right.Face",
+      "oldFaces": 76,
+      "newFaces": 476
+    },
+    {
+      "object": "Cabin.Climate.Right.Knurl",
+      "oldFaces": 276,
+      "newFaces": 1728
+    },
+    {
+      "object": "Cabin.Climate.Right.Index",
+      "oldFaces": 52,
+      "newFaces": 302
+    }
+  ],
+  "atlasIdentical": true,
+  "islandsIdentical": true
+}

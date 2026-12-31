@@ -1,0 +1,82 @@
+[
+  {
+    "file": "../sport-shader.wgsl",
+    "v": "cabinVS",
+    "f": "cabinFS",
+    "shade27": false,
+    "bindings": 15,
+    "passed": true
+  },
+  {
+    "file": "../sport-shader.wgsl",
+    "v": "cabinVS",
+    "f": "crackFS",
+    "shade27": false,
+    "bindings": 6,
+    "passed": true
+  },
+  {
+    "file": "../sport-shader.wgsl",
+    "v": "shadowCar",
+    "f": null,
+    "shade27": false,
+    "bindings": 5,
+    "passed": true
+  },
+  {
+    "file": "../sport-shader.wgsl",
+    "v": "geo",
+    "f": "shade",
+    "shade27": false,
+    "bindings": 25,
+    "passed": true
+  },
+  {
+    "file": "../sport-shader.wgsl",
+    "v": "geo",
+    "f": "shade",
+    "shade27": true,
+    "bindings": 25,
+    "passed": true
+  },
+  {
+    "file": "shader.wgsl",
+    "v": "cabinVS",
+    "f": "cabinFS",
+    "shade27": false,
+    "bindings": 14,
+    "passed": true
+  },
+  {
+    "file": "shader.wgsl",
+    "v": "cabinVS",
+    "f": "crackFS",
+    "shade27": false,
+    "bindings": 6,
+    "passed": true
+  },
+  {
+    "file": "shader.wgsl",
+    "v": "shadowCar",
+    "f": null,
+    "shade27": false,
+    "bindings": 5,
+    "passed": true
+  },
+  {
+    "file": "shader.wgsl",
+    "v": "geo",
+    "f": "shade",
+    "shade27": false,
+    "bindings": 25,
+    "passed": true
+  },
+  {
+    "file": "shader.wgsl",
+    "v": "geo",
+    "f": "shade",
+    "shade27": true,
+    "bindings": 25,
+    "passed": true
+  }
+]
