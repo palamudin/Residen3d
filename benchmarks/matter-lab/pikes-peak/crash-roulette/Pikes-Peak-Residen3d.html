@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pikes Peak · Sport 07</title>
+<title>Pikes Peak · GT 08</title>
 <style>html,body{height:100%;margin:0;background:#101822;color:#e5eff7;font:16px system-ui}main{height:100%;display:grid;place-content:center;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:clamp(24px,5vw,46px);margin:0 0 18px}p{max-width:550px;color:#a6bfce}small{color:#7592a0}</style></head><body>
-<main><h1>Pikes Peak · Sport 07</h1><p id="status">Preparing the updated Virek...</p><small>Repository checkout launcher · python build.py assembles a standalone offline</small></main>
+<main><h1>Pikes Peak · GT 08</h1><p id="status">Preparing the updated Virek...</p><small>Repository checkout launcher · python build.py assembles a standalone offline</small></main>
 <script>
 (async ()=>{
- const m={"gzipSHA256":"120fec94700fd3243542481974c3d32961566fb1a6d4731e22c7155cb464d8d6","gzipBytes":3976015,"chunks":10,"basePP":"38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc","ppSHA256":"ee2e46bd4c6ac938f4d62d1dbe6cf8433eb06e0a58d5db65acf09c0798bd5704","crSHA256":"e96fc3eacbef4be89346df14ac01191afcf3a625cf736bf500e7b9418afda548","base":{"gzipSHA256":"3ba926614f3bc2e7db35b4df2be768edb602796719fdac49c5b19c15c6070042","gzipBytes":11289371,"chunks":27,"ppSHA256":"38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc","crSHA256":"e29d15c6bb8b55f4cd4da915dd3ec9c1cb479896d9ce8becc49b1d03121e4718"}},base='../';
+ const m={"format":"body-line-v1","gzipSHA256":"ca6a5a2aa1b5c3859067c635d1176db729f63690f9adf6c3b0f6fe62abc7421d","gzipBytes":12090885,"chunks":29,"basePP":"ee2e46bd4c6ac938f4d62d1dbe6cf8433eb06e0a58d5db65acf09c0798bd5704","ppSHA256":"4dd20873859751d36eff71ffc2d4452bc3e0288589df9f5a30a81145f683e2da","crSHA256":"258ebca8103d1a5fe8eaf122ec3b2c034250b7bdce7625f66c94426e03aaa184","base":{"gzipSHA256":"120fec94700fd3243542481974c3d32961566fb1a6d4731e22c7155cb464d8d6","gzipBytes":3976015,"chunks":10,"basePP":"38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc","ppSHA256":"ee2e46bd4c6ac938f4d62d1dbe6cf8433eb06e0a58d5db65acf09c0798bd5704","crSHA256":"e96fc3eacbef4be89346df14ac01191afcf3a625cf736bf500e7b9418afda548","base":{"gzipSHA256":"3ba926614f3bc2e7db35b4df2be768edb602796719fdac49c5b19c15c6070042","gzipBytes":11289371,"chunks":27,"ppSHA256":"38decf3199839d63a9cfebdcb0fecbd19e04e80b54a02a7e6a9015aa562e86fc","crSHA256":"e29d15c6bb8b55f4cd4da915dd3ec9c1cb479896d9ce8becc49b1d03121e4718"}}},base='../';
  const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
  async function check(data,want){if(globalThis.crypto?.subtle&&hex(await crypto.subtle.digest('SHA-256',data))!==want)throw Error('Payload integrity check failed')}
  async function read(version,desc){
@@ -21,14 +21,20 @@
   return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
  }
  try{
-  const prev=await read('06',m.base);await check(new TextEncoder().encode(prev),m.basePP);
-  const lines=prev.split('\n'),patch=JSON.parse(await read('07',m));
+  const prev=await read('06',m.base.base);await check(new TextEncoder().encode(prev),m.base.basePP);
+  const lines=prev.split('\n'),patch=JSON.parse(await read('07',m.base));
   for(const [i,j,newLines] of patch.reverse())lines.splice(i,j-i,...newLines);
+  const base07=lines.join('\n');await check(new TextEncoder().encode(base07),m.basePP);
+  const update=JSON.parse(await read('08',m));
+  const bodyLine=lines.findIndex(l=>l.startsWith('const packed='));
+  if(bodyLine<0)throw Error('Missing vehicle packet');
+  lines[bodyLine]=lines[bodyLine].replace(/"car":"[A-Za-z0-9+/=]+"/,'"car":"'+update.car+'"');
+  for(const [i,j,newLines] of update.patch.reverse())lines.splice(i,j-i,...newLines);
   let html=lines.join('\n');
   const cr=false;
   if(cr)html=html.replace('<title>Pikes Peak','<title>Crash Roulette').replace("const rrLanding='home';","const rrLanding='roulette';");
   await check(new TextEncoder().encode(html),cr?m.crSHA256:m.ppSHA256);
   document.open();document.write(html);document.close();
- }catch(e){document.getElementById('status').textContent='Sport 07 could not load. Keep sport06-payload and sport07-payload in the checkout or run python build.py. '+e.message}
+ }catch(e){document.getElementById('status').textContent='GT 08 could not load. Keep sport06-payload, sport07-payload and sport08-payload in the checkout or run python build.py. '+e.message}
 })();
 </script></body></html>

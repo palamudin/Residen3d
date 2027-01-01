@@ -1,0 +1,9 @@
+{
+  "format": "body-line-v1",
+  "gzipSHA256": "ca6a5a2aa1b5c3859067c635d1176db729f63690f9adf6c3b0f6fe62abc7421d",
+  "gzipBytes": 12090885,
+  "chunks": 29,
+  "basePP": "ee2e46bd4c6ac938f4d62d1dbe6cf8433eb06e0a58d5db65acf09c0798bd5704",
+  "ppSHA256": "4dd20873859751d36eff71ffc2d4452bc3e0288589df9f5a30a81145f683e2da",
+  "crSHA256": "258ebca8103d1a5fe8eaf122ec3b2c034250b7bdce7625f66c94426e03aaa184"
+}
