@@ -34,7 +34,7 @@ const origins=new Set(PUBLIC_ORIGIN.split(',').map(v=>v.trim()).filter(Boolean).
     throw Error('Use full HTTP or HTTPS origins without paths in PUBLIC_ORIGIN');
   return u.origin
 }));
-const release=require('../sport09-payload/decoder.cjs');
+const release=require('../sport10-payload/decoder.cjs');
 const file='Pikes-Peak-Residen3d.html',html=release.pp.toString('utf8');
 const js=html.split('<script>')[1]?.split('</script>')[0]||'';
 function extract(start,end){
