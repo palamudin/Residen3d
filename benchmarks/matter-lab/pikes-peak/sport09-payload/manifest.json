@@ -1,0 +1,9 @@
+{
+  "format": "atlas-line-v1",
+  "gzipSHA256": "195ae370b11d4e115c40cd74330c1ec40e53c273415faa5cf9d442ab9488545d",
+  "gzipBytes": 2397652,
+  "chunks": 6,
+  "basePP": "4dd20873859751d36eff71ffc2d4452bc3e0288589df9f5a30a81145f683e2da",
+  "ppSHA256": "26892dbdc67698fb9f6596b9fe85fdc396e81da7492a5e127a671a8c75884c69",
+  "crSHA256": "355aef947ae3d3a78d1016174346f943bf5947ab95526cfd19165d7db2607efa"
+}

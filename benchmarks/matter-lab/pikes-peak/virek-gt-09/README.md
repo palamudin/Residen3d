@@ -1,0 +1,3 @@
+# GT 09 — fit and finish
+
+Updated mud fender trim and protective bar, gravel/ice arch trim, snow/ice/wet light mounts, and route card/loading imagery. No change to the supplied GT body, controls or vehicle setup. The front and side appearances were assessed from all seven configurations. The generated accessory-vs-tyre checks passed all 288 sampled poses (24 prior contacting poses corrected); this does not establish that every possible damaged or extreme body pose is clear. Software Lite captures: 28 static views. Hardware WebGPU visual and performance validation remains pending. The offline HTML SHA-256 values are in the release manifest.
