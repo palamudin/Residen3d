@@ -1,0 +1,199 @@
+--- GT13/shader.wgsl
++++ GT14/shader.wgsl
+@@ -4152,7 +4152,7 @@
+ // fraction of the reflection that the late pass may replace.
+ let coverage43=water*(.12+.88*pooled);
+ if(liquid43&&C.tune.x>.5&&dist<66.){
+- waterCode43=wetCode43(n,coverage43*tyreAO*(1.-.79*froth));
++ waterCode43=wetCode43(n,coverage43*(1.-.79*froth));
+ }
+ let waterNormal43=select(n,wetNormal43(waterBits43(waterCode43)),isWet43(waterCode43));
+ let skyRay=reflect(ray,waterNormal43);
+@@ -4182,13 +4182,19 @@
+ let glint=pow(sat(dot(n,normalize(L-ray))),mix(56.,230.,pooled));
+ // Fresnel replaces diffuse energy instead of layering a grey highlight
+ // over it. Reflection belongs to the interface, not occluded mud grains.
+-if(liquid43){waterReturn43=film*mirror*tyreAO;}
++if(liquid43){
++ // Contact AO belongs to sediment. Every water-interface ray must see
++ // exactly one nearest radiance, not an AO-scaled or doubled panorama.
++ let amount=select(coverage43*(1.-.79*froth),wetAmount43(waterBits43(waterCode43)),isWet43(waterCode43));
++ waterReturn43=interfaceF43*mirror*amount;
++}
+ reflected=reflected*(1.-water)+select(film*mirror*1.49,vec3f(0.),liquid43)
+-+drops.z*select(cloud,mirror,liquid43)*water*(.14+.37*pooled)+water*glint*vis*C.beam.rgb*.37;
+++drops.z*select(cloud*(.14+.37*pooled),C.beam.rgb*vis*.034,liquid43)*water
+++water*glint*vis*C.beam.rgb*.37;
+ if(froth>0.){
+ base=mix(base,vec3f(.62,.70,.73),froth);
+ reflected=reflected*(1.-.79*froth)+froth*(.043*cloud+.085*vis*C.beam.rgb);
+-waterReturn43*=1.-.79*froth;
++// Water-interface scattering already includes froth transmission.
+ }
+ if(!minerals){base+=reflected*.55;}
+ }
+@@ -5818,24 +5824,26 @@
+ return 1.-smoothstep(width-.045,width+.045,min(a,min(b,corner)));
+ }
+ 
+-// GT13 / Free-water optical interface. Alpha codes are disjoint from
+-// dry-road .875, wheel bands, vehicle body/glass tags and ordinary scenery.
++// GT14 / Free-water optical interface. The sign and half-float exponent
++// reserve all 14 coverage tiers exclusively for water. Companding stores
++// exactly horizontal water and more precision for gentle capillary ripples.
+ fn waterBits43(tag:f32)->u32{return pack2x16float(vec2f(abs(tag),0.))&65535u;}
+ fn isWet43(tag:f32)->bool{
+- let b=waterBits43(tag);return tag<0.&&b>=0x0400u&&b<0x3400u;
++ let b=waterBits43(tag);return tag<0.&&b>=0x0400u&&b<0x3c00u;
+ }
+ fn wetCode43(n:vec3f,amount:f32)->f32{
+- if(amount<.25||n.y<.94||any(abs(n.xz)>vec2f(.24))){return .875;}
+- let q=vec2u(clamp(round((n.xz+.24)*(63./.48)),vec2f(0.),vec2f(63.)));
+- let tier=u32(clamp(floor(amount*4.)-1.,0.,2.));
+- return -unpack2x16float(0x0400u+tier*4096u+q.y*64u+q.x).x;
++ if(amount<.5/14.||n.y<.94||any(abs(n.xz)>vec2f(.24))){return .875;}
++ let q=vec2u(clamp(round(sign(n.xz)*sqrt(abs(n.xz)/.24)*15.)+15.,vec2f(0.),vec2f(30.)));
++ let tier=u32(clamp(round(amount*14.)-1.,0.,13.));
++ return -unpack2x16float(0x0400u+tier*1024u+q.y*32u+q.x).x;
+ }
+ fn wetNormal43(bits:u32)->vec3f{
+  let q=bits-0x0400u;
+- let h=vec2f(f32(q&63u),f32((q>>6u)&63u))*(.48/63.)-.24;
++ let d=(vec2f(f32(q&31u),f32((q>>5u)&31u))-15.)/15.;
++ let h=sign(d)*d*d*.24;
+  return vec3f(h.x,sqrt(max(0.,1.-dot(h,h))),h.y);
+ }
+-fn wetAmount43(bits:u32)->f32{return .25*(1.+f32((bits-0x0400u)>>12u));}
++fn wetAmount43(bits:u32)->f32{return (1.+f32((bits-0x0400u)>>10u))/14.;}
+ fn waterFresnel43(mu:f32)->f32{return .02037+.97963*pow(1.-sat(mu),5.);}
+ fn waterSky43(dir:vec3f)->vec3f{
+  let r=normalize(vec3f(dir.x,max(.00022,dir.y),dir.z));
+@@ -5976,7 +5984,7 @@
+ if(confidence>.002){
+  if(!wet){return vec4f(point,z,confidence);}
+  let a=textureLoad(hdr,clamp(vec2i(point*vec2f(textureDimensions(hdr))),vec2i(0),vec2i(textureDimensions(hdr))-1),0).a;
+- if(!isWet43(a)&&a!=.875){return vec4f(point,z,confidence);}
++ if(!isWet43(a)&&a!=.875&&(a>=0.||waterVehicle44.params.x<.5)){return vec4f(point,z,confidence);}
+ }
+ }
+ inFront=error<0.;
+@@ -6048,6 +6056,85 @@
+ return mix(c,outgoing,weight);
+ }
+ 
++struct WaterVehicle44 {
++ plane:vec4f, // world normal and signed main-eye distance to reference plane
++ params:vec4f, // enabled, expanded reflection FOV factor, reserved
++}
++@group(0) @binding(95) var reflectedVehicleColour44:texture_2d<f32>;
++@group(0) @binding(96) var reflectedVehicleDepth44:texture_depth_2d;
++@group(0) @binding(97) var<uniform> waterVehicle44:WaterVehicle44;
++fn vehicleUV44(p:vec3f)->vec2f{
++ return .5+p.xy/(vec2f(C.right.w,1.)*(2.*C.aim.w*waterVehicle44.params.y*p.z));
++}
++fn vehiclePosition44(uv:vec2f,z:f32)->vec3f{
++ return vec3f((2.*uv-1.)*C.aim.w*waterVehicle44.params.y*vec2f(C.right.w,1.),1.)*z;
++}
++fn vehicleRayInterval44(p:vec3f,ray:vec3f,center:vec3f,radius:f32)->vec2f{
++ let d=center-p;let l=dot(d,ray);
++ let h=radius*radius-dot(d,d)+l*l;
++ if(h<=0.||l+sqrt(max(0.,h))<=.008){return vec2f(1e4,-1.);}
++ return vec2f(max(.008,l-sqrt(h)),min(72.,l+sqrt(h)));
++}
++fn vehicleTexel44(uv:vec2f,start:vec3f,ray:vec3f,range:vec2f)->vec4f{
++ if(any(uv<vec2f(0.))||any(uv>=vec2f(1.))){return vec4f(0.);}
++ let dim=vec2i(textureDimensions(reflectedVehicleDepth44));
++ let ij=clamp(vec2i(uv*vec2f(dim)),vec2i(0),dim-1);
++ let depth=textureLoad(reflectedVehicleDepth44,ij,0);
++ if(depth>=.999999){return vec4f(0.);}
++ let z=linearDepth(depth);
++ let point=vehiclePosition44((vec2f(ij)+.5)/vec2f(dim),z);
++ let offset=point-start;
++ let t=dot(offset,ray);
++ if(t<range.x-.025||t>range.y+.025||t<=.008){return vec4f(0.);}
++ let e=length(offset-t*ray);
++ let pixel=z*(2.*C.aim.w*waterVehicle44.params.y/f32(dim.y));
++ // A real depth sample has to lie on the reflected ray. A screen-space
++ // silhouette by itself is not an intersection. Permit the sample's
++ // actual pixel footprint but never invent car-shaped ambient occlusion.
++ if(e>max(.006,pixel*1.25)){return vec4f(0.);}
++ return vec4f(textureLoad(reflectedVehicleColour44,ij,0).rgb,t);
++}
++fn traceVehicle44(world:vec3f,dir:vec3f,pos:vec3f,ray:vec3f)->vec4f{
++ if(waterVehicle44.params.x<.5){return vec4f(0.);}
++ // A conservative real-car envelope limits queries, not the final mask.
++ let center=C.body.xyz+C.by.xyz*.70;
++ var interval=vehicleRayInterval44(world,dir,center,4.1+2.*C.bz.w);
++ for(var j=1;j<min(8,i32(C.grid.y));j++){
++  let c=C.convoy[j];
++  if(c.p.w< -1000.){continue;}
++  let a=vehicleRayInterval44(world,dir,c.p.xyz+vec3f(0.,.7,0.),4.5);
++  interval=vec2f(min(interval.x,a.x),max(interval.y,a.y));
++ }
++ if(interval.x>interval.y){return vec4f(0.);}
++ let n=vec3f(dot(waterVehicle44.plane.xyz,C.right.xyz),-dot(waterVehicle44.plane.xyz,C.up.xyz),dot(waterVehicle44.plane.xyz,C.aim.xyz));
++ let start=pos-2.*n*(dot(pos,n)+waterVehicle44.plane.w);
++ let r=normalize(ray-2.*n*dot(ray,n));
++ // Transform the actual puddle hit into the mirrored camera's coordinate
++ // system. Depth reprojection accounts for varying road height and slope.
++ var lo=interval.x;var hi=interval.y;
++ let near=viewNear()+.004;
++ if(start.z+lo*r.z<near){if(r.z<=.0001){return vec4f(0.);}lo=max(lo,(near-start.z)/r.z);}
++ if(start.z+hi*r.z<near){if(r.z>=-.0001){return vec4f(0.);}hi=min(hi,(near-start.z)/r.z);}
++ if(lo>hi){return vec4f(0.);}
++ let a=vehicleUV44(start+r*lo);
++ let b=vehicleUV44(start+r*hi);
++ let dim=vec2f(textureDimensions(reflectedVehicleDepth44));
++ let span=length((b-a)*dim);
++ // For a level puddle the ray is exactly the mirrored camera ray, so
++ // one texel resolves the full silhouette with no screen-space tracing.
++ if(span<1.10){return vehicleTexel44((a+b)*.5,start,r,vec2f(lo,hi));}
++ // Otherwise walk the projected line through the real depth image; use
++ // nearest surface on that ray, not a weighted tree/sky blend.
++ let count=clamp(i32(ceil(span*.85)),3,48);
++ var best=vec4f(0.);
++ for(var i=0;i<=count;i++){
++  let uv=mix(a,b,f32(i)/f32(count));
++  let hit=vehicleTexel44(uv,start,r,vec2f(lo,hi));
++  if(hit.w>0.&&(best.w<=0.||hit.w<best.w)){best=hit;}
++ }
++ return best;
++}
++
+ fn wetReflection43(c:vec3f,uv:vec2f,center:f32,tag:f32)->vec3f{
+  let bits=waterBits43(tag);
+  let normal=wetNormal43(bits);
+@@ -6059,18 +6146,24 @@
+  let world=C.eye.xyz+C.right.xyz*pos.x-C.up.xyz*pos.y+C.aim.xyz*pos.z;
+  let base=waterEnvironment43(direction);
+  let sky=waterSky43(direction);
++ let vehicle=traceVehicle44(world,direction,pos,ray);
+  let hit=traceSpec(pos,n,ray,58.,32,true);
++ let sceneT=select(1e5,length(specPosition(hit.xy,hit.z)-pos),hit.w>.15);
+  var outgoing=base;
+- if(hit.w<.985){outgoing=waterParallax43(world,direction,sky,base);}
+- if(hit.w>0.){
+-  let dim=vec2i(textureDimensions(hdr));
+-  let ij=clamp(vec2i(hit.xy*vec2f(dim)),vec2i(0),dim-1);
+-  let radiance=textureLoad(hdr,ij,0).rgb;
+-  // Trust the real visible geometry where the ray-depth intersection is
+-  // valid. Never blur a post, branch or wheel into the adjacent sky.
+-  outgoing=mix(outgoing,radiance,hit.w);
++ if(vehicle.w>0.&&vehicle.w<sceneT+.025){
++  // Opaque vehicle radiance wins outright. A black floorpan or rubber
++  // sidewall is still an occluder and must never transmit the tree probe.
++  outgoing=vehicle.rgb;
++ }else{
++  if(hit.w<.985){outgoing=waterParallax43(world,direction,sky,base);}
++  if(hit.w>0.){
++   let dim=vec2i(textureDimensions(hdr));
++   let ij=clamp(vec2i(hit.xy*vec2f(dim)),vec2i(0),dim-1);
++   let radiance=textureLoad(hdr,ij,0).rgb;
++   outgoing=mix(outgoing,radiance,hit.w);
++  }
+  }
+- let f=wetAmount43(bits)*waterFresnel43(-dot(incident,n))*(1.-smoothstep(48.,66.,center));
++ let f=wetAmount43(bits)*waterFresnel43(-dot(incident,n))*select(1.-smoothstep(48.,66.,center),1.,vehicle.w>0.&&vehicle.w<sceneT+.025);
+  let sight=worldRay(uv);let distance=length(pos);
+  // Replace only the matching reflection term already in the road colour.
+  // No second Fresnel blend, no additional diffuse light.
