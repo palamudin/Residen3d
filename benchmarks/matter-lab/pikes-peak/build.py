@@ -5,8 +5,8 @@ import argparse, base64, gzip, hashlib, json, re, struct
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--full', action='store_true', help='Include the precomputed road textures and original body stream')
 parser.add_argument('--legacy', action='store_true', help='Build Surface Shift 17 instead of Crash Roulette')
-parser.add_argument('--check', action='store_true', help='Verify current GT 11 payload or archived R37 when requested')
-parser.add_argument('--archived-r37', action='store_true', help='Build archived R37 rather than the current GT 11')
+parser.add_argument('--check', action='store_true', help='Verify current GT 12 payload or archived R37 when requested')
+parser.add_argument('--archived-r37', action='store_true', help='Build archived R37 rather than the current GT 12')
 args = parser.parse_args()
 if args.check and (args.full or args.legacy):
     parser.error('--check applies only to the current release')
@@ -14,7 +14,7 @@ compact = not args.full
 root = Path(__file__).resolve().parent
 if not (args.legacy or args.full or args.archived_r37):
     import subprocess, sys
-    command = [sys.executable, str(root/'sport11-payload'/'assemble.py'), '--output', str(root/'dist')]
+    command = [sys.executable, str(root/'sport12-payload'/'assemble.py'), '--output', str(root/'dist')]
     if args.check: command.append('--check')
     subprocess.run(command, check=True)
     sys.exit(0)
