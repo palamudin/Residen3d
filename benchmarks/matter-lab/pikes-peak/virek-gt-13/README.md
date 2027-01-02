@@ -1,0 +1,9 @@
+# GT 13 · Standing-water reflection
+
+- The water solver's existing free-water and mud coverage determines the optical interface. Pool normals tend toward gravity-level; shallow film and the existing rain ripple/wake normal still respond to local data.
+- Replace the grey sky mixture with the actual weather sky/horizon and Schlick Fresnel (water F0 = 0.02037). Keep sediment, direct light, froth and contact effects separate from reflection.
+- The shared canopy pass uses a 2304 × 576 radiance/radial-depth map (1152 × 288 on smaller devices) and footprint-selected crown mip. A finite-depth trace starts from the actual water position, rather than treating the car-centred panorama as infinitely distant.
+- The post pass traces real scene depth on pooled water and replaces the matching fraction of the fallback reflection. Invalid, off-screen and self-road hits fall back to the local probe/sky. Off-screen moving objects outside screen-space coverage are not fully ray traced.
+- High/Ultra/Apex: Water + probes enables the localized water trace; All screen + probes additionally enables the existing vehicle/metal/glass trace. No new scene redraw, no change to the surface state or vehicle dynamics. Physical GPU cost remains to be measured.
+- Validation: both HTMLs reconstruct exactly; production WGSL and post binding layout compile on software Vulkan. An analytic fixture renders the actual shader's red post/green geometry reflection and verifies non-water pixels unchanged. A translated-water depth-probe fixture resolves 140 columns against 141 geometrically expected.
+- Matched real-course mud still: GT12 and GT13 both rendered at 640 × 360 through the actual game renderer on Dawn/SwiftShader. Both encoded 332 draw calls; GT13 completed without WebGPU validation errors. The puddles show the sky colour and directional scene structure rather than a uniform tint. These software captures are not RTX4090 frame-rate measurements.

@@ -1,0 +1,355 @@
+--- GT12/shader.wgsl
++++ GT13/shader.wgsl
+@@ -2869,6 +2869,7 @@
+ var base=v.a.rgb;
+ var sparkle=0.;
+ var reflected=vec3f(0.);
++var waterReturn43=vec3f(0.);var waterCode43=.875;
+ let minerals=C.apex.x>.5;
+ var sediment=vec4f(.52,0.,0.,.56);
+ var m=vec4f(0.);
+@@ -4139,21 +4140,36 @@
+ if(water>.005){
+ var drops=vec3f(0.);
+ if(!residentShading24||dist<20.){drops=rainNormal(p.xz,wetFoot,zone.wx)*(1.-smoothstep(6.,20.,dist));}
+-let brushed=mix(n,normalize(v.n),pooled*select(.76,.57*(1.-filmBreak),mud));
++// Standing water is level under gravity; thin running film still inherits the
++// local road grade. No rough stone normal stamped onto the free-water surface.
++let liquid43=driving&&(zone.wx.x==1.||mud);
++let level43=normalize(mix(normalize(v.n),vec3f(0.,1.,0.),.91));
++let brush43=mix(n,level43,smoothstep(.07,.86,pooled));
++let brushed=select(mix(n,normalize(v.n),pooled*select(.76,.57*(1.-filmBreak),mud)),brush43,liquid43);
+ let damping=select(1.,.13+.87*freeWater,driving&&zone.wx.x==1.);
+ n=normalize(brushed+filmRipple+vec3f(drops.x,0.,drops.y)*.092*water*damping);
+-let skyRay=reflect(ray,n);
++// A finite half-float tag stores the actual water normal and only the
++// fraction of the reflection that the late pass may replace.
++let coverage43=water*(.12+.88*pooled);
++if(liquid43&&C.tune.x>.5&&dist<66.){
++ waterCode43=wetCode43(n,coverage43*tyreAO*(1.-.79*froth));
++}
++let waterNormal43=select(n,wetNormal43(waterBits43(waterCode43)),isWet43(waterCode43));
++let skyRay=reflect(ray,waterNormal43);
+ let rainFilm=driving&&zone.wx.x==1.;
+ let grazing=1.-sat(dot(-ray,n));
+ let fres=select(.028+.73*pow(grazing,5.),.032+.90*pow(grazing,4.),rainFilm);
+ filmLight24=tableLight(n);
+ cacheLight24=(residentShading24||shade27)&&!columns;
+ let skyAccess=filmLight24.a;
+-let film=water*(.092+.61*pooled+.082*sat(stroke))*fres;
++let interfaceF43=waterFresnel43(dot(-ray,waterNormal43));
++let film=select(water*(.092+.61*pooled+.082*sat(stroke))*fres,coverage43*interfaceF43,liquid43);
+ let haze=mix(vec3f(.18,.22,.25),vec3f(.51,.61,.70),sat(skyRay.y+.24));
+ let cloud=mix(haze,skyCol(skyRay),.45);
+ var mirror=mix(cloud,vec3f(.043,.072,.068),.75*(1.-skyAccess)*smoothstep(.05,.55,1.-skyRay.y));
+-if(C.tune.x>.5&&pooled>.10&&skyRay.y>-.23&&dist<36.){
++if(liquid43){
++ mirror=waterEnvironment43(skyRay);
++}else if(C.tune.x>.5&&pooled>.10&&skyRay.y>-.23&&dist<36.){
+ let elev=asin(clamp(skyRay.y,-1.,1.));
+ let uvp=vec2f(.5+.15915494*atan2(skyRay.x,skyRay.z+1e-7),.5-.46*(elev-.45));
+ let spread=vec2f(.0023,.0047)*(1.4-.70*pooled);
+@@ -4161,19 +4177,18 @@
+ let amount=smoothstep(.10,.71,pooled)*smoothstep(-.23,.01,skyRay.y)*(1.-smoothstep(1.21,1.5,elev))*(1.-smoothstep(15.,36.,dist));
+ mirror=mix(mirror,cloud*(1.-sat(probe.a))+probe.rgb,amount);
+ }
+-if(rainFilm){
+-let skyWeight=smoothstep(-.16,.38,skyRay.y);
+-let lip=length(filmRipple);
+-mirror+=vec3f(.089,.114,.144)*(.38+.62*skyWeight)+
+-vec3f(.22,.26,.31)*smoothstep(.008,.117,lip);
+-}
+ base*=1.-water*(.28+.14*pooled);
+ base*=1.-film;
+ let glint=pow(sat(dot(n,normalize(L-ray))),mix(56.,230.,pooled));
+-reflected=reflected*(1.-water)+film*mirror*1.49+drops.z*cloud*water*(.14+.37*pooled)+water*glint*vis*C.beam.rgb*.37;
++// Fresnel replaces diffuse energy instead of layering a grey highlight
++// over it. Reflection belongs to the interface, not occluded mud grains.
++if(liquid43){waterReturn43=film*mirror*tyreAO;}
++reflected=reflected*(1.-water)+select(film*mirror*1.49,vec3f(0.),liquid43)
+++drops.z*select(cloud,mirror,liquid43)*water*(.14+.37*pooled)+water*glint*vis*C.beam.rgb*.37;
+ if(froth>0.){
+ base=mix(base,vec3f(.62,.70,.73),froth);
+ reflected=reflected*(1.-.79*froth)+froth*(.043*cloud+.085*vis*C.beam.rgb);
++waterReturn43*=1.-.79*froth;
+ }
+ if(!minerals){base+=reflected*.55;}
+ }
+@@ -4270,11 +4285,12 @@
+ }
+ }
+ if(minerals){c+=reflected*ao;}
++c+=waterReturn43;
+ if(C.waveA.w>0.){
+ let rim=select(.27,1.05,kind==1);
+ c=crestTint(c,zone,rim);
+ }
+-return vec4f(fog(c,dist,ray),select(reflectionTag(n,kind),.875,kind==1));
++return vec4f(fog(c,dist,ray),select(reflectionTag(n,kind),waterCode43,kind==1));
+ }
+ 
+ struct Inst { @location(0) a:vec4f,@location(1) b:vec4f }
+@@ -4299,6 +4315,7 @@
+ let az=atan2(dir.x,dir.z)*.318309886;
+ var x=az+(2.*uv.x-1.)*atan(width/dist)*.318309886;
+ var y=atan2(dir.y+v.a.w*(1.-uv.y),dist);
++var radial=dist;
+ var lightPoint=v.a.xyz+vec3f(0.,v.a.w*.52,0.);
+ if(v.b.z<0.){
+ let tilt=pineFold(v.b.z);
+@@ -4307,7 +4324,8 @@
+ let point=dir+pineHinge+pineSlip(tilt)+arm;
+ x=atan2(point.x,point.z)*.318309886;
+ x-=2.*round(.5*(x-az));
+-y=atan2(point.y,length(point.xz));
++radial=length(point.xz);
++y=atan2(point.y,radial);
+ lightPoint=v.a.xyz+pineHinge+tilt[1]*(v.a.w*.52-pineHinge.y);
+ }
+ if(C.tune.x>.5&&v.b.z>=0.){
+@@ -4316,7 +4334,7 @@
+ y+=tip.y/dist;
+ }
+ let px=select(x,x-select(-2.,2.,az>0.),i>=6u);
+-result.clip=vec4f(px,(y-.45)*.92,dist/121.,1.);
++result.clip=vec4f(px,(y-.45)*.92,min(.9999,radial/121.),1.);
+ let angle=(atan2(-dir.x,-dir.z)+pineSpin(v.b))*.15915494;
+ let ring=crownRing(species(v.b),0,angle,false);
+ result.tiles=vec4f(ring.a,ring.b);
+@@ -4329,8 +4347,12 @@
+ }
+ @fragment fn probeFS(v:BranchProbe)->@location(0)vec4f{
+ let uv=v.uv/32.;
+-let tex=mix(textureSampleLevel(crownPaint,clampSam,v.tiles.xy+uv,2.),
+-textureSampleLevel(crownPaint,clampSam,v.tiles.zw+uv,2.),v.params.z);
++// Footprint-selected mip: close reflections retain the actual pine crown
++// silhouettes instead of sampling mip 2 at every distance.
++let texel=uv*vec2f(textureDimensions(crownPaint));
++let lod=clamp(log2(max(.5,max(length(dpdx(texel)),length(dpdy(texel))))),0.,3.);
++let tex=mix(textureSampleLevel(crownPaint,clampSam,v.tiles.xy+uv,lod),
++textureSampleLevel(crownPaint,clampSam,v.tiles.zw+uv,lod),v.params.z);
+ if(tex.a<.27){discard;}
+ let tint=mix(vec3f(.89,.976,.987),vec3f(1.29,1.067,.772),v.params.x);
+ let coverage=v.params.w;
+@@ -4657,7 +4679,8 @@
+ let receiver=select(slope,vec2f(0.),abs(slope)>vec2f(slopeLimit));
+ let speed=select(smoothstep(8.,49.,abs(C.extra.y)),0.,C.extra.z==9.);
+ let tag=textureLoad(hdr,vec2i(v.clip.xy),0).a;
+-let relative=select(1.,0.,tag<0.);
++let vehicle43=tag<0.&&!isWet43(tag);
++let relative=select(1.,0.,vehicle43);
+ let travel=C.bz.xyz*cos(C.fill.w)+C.bx.xyz*sin(C.fill.w);
+ let forward=dot(C.aim.xyz,travel);
+ let focus=vec2f(dot(C.right.xyz,travel)/C.right.w,-dot(C.up.xyz,travel))*(.5/C.aim.w);
+@@ -4665,7 +4688,7 @@
+ let pixels=flow/px;
+ let shutter=select(mix(.0029,.0056,speed),C.photo.z,C.photo.z>=0.);
+ let cap=select(min(16.,7.+.003/px.x),min(40.,.019/px.x),C.photo.z>=0.);
+-let road39=tag==.875&&C.photo.z<0.;
++let road39=(tag==.875||isWet43(tag))&&C.photo.z<0.;
+ let span=min(select(cap,2.2,road39),length(pixels)*select(shutter,.00091,road39))*relative;
+ if(speed>.001&&span>.39&&center<295.){
+ let streak=pixels*inverseSqrt(dot(pixels,pixels)+.00001)*span*px;
+@@ -4676,7 +4699,8 @@
+ let su=uv+f*streak;
+ let z=zView(clamp(su,vec2f(.0001),vec2f(.99990)));
+ let ij=clamp(vec2i(su/px),vec2i(0),vec2i(textureDimensions(hdr))-1);
+-let w=select(1.,0.,textureLoad(hdr,ij,0).a<0.)*(1.-.66*abs(f))*(1.-smoothstep(.048,.17,abs(z/center-1.)));
++let a43=textureLoad(hdr,ij,0).a;
++let w=select(1.,0.,a43<0.&&!isWet43(a43))*(1.-.66*abs(f))*(1.-smoothstep(.048,.17,abs(z/center-1.)));
+ blur+=textureSampleLevel(hdr,clampSam,su,0.).rgb*w;total+=w;
+ }
+ c=mix(c,blur/total,smoothstep(.39,1.75,span));
+@@ -4737,7 +4761,7 @@
+ let race=C.sunOffset.z>.5&&C.sunOffset.z<1.5;
+ let detail=c-adj*(.125*norm);
+ let compression=smoothstep(17.,76.,center)*(1.-smoothstep(.45,.96,C.aim.w));
+-let lensMTF=select(-.10-.183*compression,-.153,tag<0.);
++let lensMTF=select(-.10-.183*compression,-.153,vehicle43);
+ let optical=select(select(select(.137,.035,C.optics.y>.5),lensMTF,race),.162,road39);
+ let spread=glow*(.125*norm);
+ let spill=spread/(1.+.90*max(spread.r,max(spread.g,spread.b)));
+@@ -4769,8 +4793,9 @@
+ c*=1.-hit*.23*gain;
+ }
+ if(C.tune.x>.5){c=applyBounce(c,uv,center);}
+-if(C.optics.w>.5){c=reflectedScene(c,uv,center,frag,tag);}
+-if(race&&tag<0.&&C.optics.y>.5){
++if(isWet43(tag)&&center<66.){c=wetReflection43(c,uv,center,tag);}
++else if(C.optics.w>.5){c=reflectedScene(c,uv,center,frag,tag);}
++if(race&&vehicle43&&C.optics.y>.5){
+ let avg=adj*(.125*norm);
+ let high=dot(c,REC709);
+ let low=dot(avg,REC709);
+@@ -5793,6 +5818,94 @@
+ return 1.-smoothstep(width-.045,width+.045,min(a,min(b,corner)));
+ }
+ 
++// GT13 / Free-water optical interface. Alpha codes are disjoint from
++// dry-road .875, wheel bands, vehicle body/glass tags and ordinary scenery.
++fn waterBits43(tag:f32)->u32{return pack2x16float(vec2f(abs(tag),0.))&65535u;}
++fn isWet43(tag:f32)->bool{
++ let b=waterBits43(tag);return tag<0.&&b>=0x0400u&&b<0x3400u;
++}
++fn wetCode43(n:vec3f,amount:f32)->f32{
++ if(amount<.25||n.y<.94||any(abs(n.xz)>vec2f(.24))){return .875;}
++ let q=vec2u(clamp(round((n.xz+.24)*(63./.48)),vec2f(0.),vec2f(63.)));
++ let tier=u32(clamp(floor(amount*4.)-1.,0.,2.));
++ return -unpack2x16float(0x0400u+tier*4096u+q.y*64u+q.x).x;
++}
++fn wetNormal43(bits:u32)->vec3f{
++ let q=bits-0x0400u;
++ let h=vec2f(f32(q&63u),f32((q>>6u)&63u))*(.48/63.)-.24;
++ return vec3f(h.x,sqrt(max(0.,1.-dot(h,h))),h.y);
++}
++fn wetAmount43(bits:u32)->f32{return .25*(1.+f32((bits-0x0400u)>>12u));}
++fn waterFresnel43(mu:f32)->f32{return .02037+.97963*pow(1.-sat(mu),5.);}
++fn waterSky43(dir:vec3f)->vec3f{
++ let r=normalize(vec3f(dir.x,max(.00022,dir.y),dir.z));
++ let mu=sat(dot(r,C.sun.xyz));
++ return skyline(r,skyCol(r))+C.beam.rgb*(.035*pow(mu,8.)+.14*pow(mu,42.));
++}
++fn waterProbeUV43(dir:vec3f)->vec2f{
++ return vec2f(fract(.5+.15915494*atan2(dir.x,dir.z)),.5-.46*(asin(clamp(dir.y,-1.,1.))-.45));
++}
++fn waterEnvironment43(dir:vec3f)->vec3f{
++ let sky=waterSky43(dir);
++ if(C.tune.x<.5||dir.y<-.54){return sky;}
++ let q=waterProbeUV43(dir);
++ if(q.y<=0.||q.y>=1.){return sky;}
++ let probe=textureSampleLevel(canopy,sm,q,0.);
++ return sky*(1.-sat(probe.a))+probe.rgb;
++}
++@group(0) @binding(94) var canopyRange43:texture_depth_2d;
++fn waterProbeOrigin43()->vec3f{
++ return select(C.body.xyz+vec3f(0.,1.06,0.),C.eye.xyz,C.extra.z==9.);
++}
++fn canopyTest43(p:vec3f)->vec4f{
++ let radial=length(p.xz);
++ if(radial<.15){return vec4f(0.,0.,-121.,121.);}
++ let uv=waterProbeUV43(normalize(p));
++ if(uv.y<=0.||uv.y>=1.){return vec4f(uv,-121.,121.);}
++ let dim=vec2i(textureDimensions(canopyRange43));
++ let ij=clamp(vec2i(uv*vec2f(dim)),vec2i(0),dim-1);
++ let stored=121.*textureLoad(canopyRange43,ij,0);
++ return vec4f(uv,radial-stored,stored);
++}
++// Intersect from the water position, not from the car-centred probe.
++// Search a bounded radial depth surface and reject false silhouette jumps.
++fn waterParallax43(p:vec3f,ray:vec3f,sky:vec3f,base:vec3f)->vec3f{
++ let local=p-waterProbeOrigin43();
++ let distance=length(local);
++ let fade=1.-smoothstep(19.,43.,distance);
++ if(fade<.001||ray.y<-.40){return base;}
++ var prev=0.;
++ var before=canopyTest43(local).z<0.;
++ for(var i=1;i<=15;i++){
++  let f=f32(i)/15.;
++  let t=.10+76.*f*f;
++  let a=canopyTest43(local+t*ray);
++  if(before&&a.z>=0.&&a.w<119.8){
++   var lo=prev;var hi=t;
++   for(var j=0;j<5;j++){
++    let mid=(lo+hi)*.5;
++    let hit=canopyTest43(local+mid*ray);
++    if(hit.z>=0.&&hit.w<119.8){hi=mid;}else{lo=mid;}
++   }
++   let hit=canopyTest43(local+hi*ray);
++   // A crossing at a depth discontinuity is not a surface intersection.
++   let tolerance=.27+.013*hit.w;
++   if(hit.w<119.8&&abs(hit.z)<tolerance){
++    let sample=textureSampleLevel(canopy,sm,hit.xy,0.);
++    if(sample.a>.15){
++     let correction=smoothstep(.15,.75,sample.a);
++     let radiance=sky*(1.-sat(sample.a))+sample.rgb;
++     return mix(base,radiance,fade*correction);
++    }
++   }
++  }
++  before=a.z<0.;prev=t;
++ }
++ // A miss is not an infinitely distant tree at the original probe azimuth.
++ // Retain the directional result outside the local probe's valid volume.
++ return mix(base,sky,fade);
++}
++
+ fn reflectionTag(normal:vec3f,kind:i32)->f32{
+ if(C.optics.w<.5||!(kind==11||kind==12||kind==13||kind==4)){return 1.;}
+ let n=vec3f(dot(normal,C.right.xyz),-dot(normal,C.up.xyz),dot(normal,C.aim.xyz));
+@@ -5819,7 +5932,7 @@
+ return .5+pos.xy/(vec2f(C.right.w,1.)*(2.*C.aim.w*pos.z));
+ }
+ 
+-fn traceSpec(pos:vec3f,n:vec3f,dir:vec3f,reach:f32,steps:i32)->vec4f{
++fn traceSpec(pos:vec3f,n:vec3f,dir:vec3f,reach:f32,steps:i32,wet:bool)->vec4f{
+ let bias=.006+.0016*pos.z;
+ let start=pos+n*bias+dir*(bias*1.6);
+ if(start.z<=.095){return vec4f(0.);}
+@@ -5860,7 +5973,11 @@
+ let gap=length(specPosition(point,z)-pos);
+ let confidence=fade*(1.-smoothstep(.18*allowed,allowed,over))
+ *smoothstep(2.*bias,7.*bias,gap)*(1.-smoothstep(.66*reach,reach,gap));
+-if(confidence>.002){return vec4f(point,z,confidence);}
++if(confidence>.002){
++ if(!wet){return vec4f(point,z,confidence);}
++ let a=textureLoad(hdr,clamp(vec2i(point*vec2f(textureDimensions(hdr))),vec2i(0),vec2i(textureDimensions(hdr))-1),0).a;
++ if(!isWet43(a)&&a!=.875){return vec4f(point,z,confidence);}
++}
+ }
+ inFront=error<0.;
+ last=cursor;
+@@ -5910,7 +6027,7 @@
+ }
+ let n=normalize(filtered)*select(1.,-1.,dot(incident,normal)>0.);
+ let dir=reflect(incident,n);
+-let first=traceSpec(pos,n,dir,36.,32);
++let first=traceSpec(pos,n,dir,36.,32,false);
+ if(first.w<=0.){return c;}
+ var outgoing=specRadiance(first,pos,kind);
+ if(C.optics.x>.5){
+@@ -5920,7 +6037,7 @@
+ let origin=specPosition(first.xy,first.z);
+ let h=specNormal(secondTag);
+ let n2=select(h,-h,dot(dir,h)>0.);
+-let second=traceSpec(origin,n2,reflect(dir,n2),19.,20);
++let second=traceSpec(origin,n2,reflect(dir,n2),19.,20,false);
+ if(second.w>0.){
+ let gain=second.w*specWeight(kind2,dot(n2,dir));
+ outgoing=mix(outgoing,specRadiance(second,origin,kind2),gain);
+@@ -5931,6 +6048,36 @@
+ return mix(c,outgoing,weight);
+ }
+ 
++fn wetReflection43(c:vec3f,uv:vec2f,center:f32,tag:f32)->vec3f{
++ let bits=waterBits43(tag);
++ let normal=wetNormal43(bits);
++ let pos=specPosition(uv,center);
++ let n=vec3f(dot(normal,C.right.xyz),-dot(normal,C.up.xyz),dot(normal,C.aim.xyz));
++ let incident=normalize(pos);
++ let ray=reflect(incident,n);
++ let direction=normalize(C.right.xyz*ray.x-C.up.xyz*ray.y+C.aim.xyz*ray.z);
++ let world=C.eye.xyz+C.right.xyz*pos.x-C.up.xyz*pos.y+C.aim.xyz*pos.z;
++ let base=waterEnvironment43(direction);
++ let sky=waterSky43(direction);
++ let hit=traceSpec(pos,n,ray,58.,32,true);
++ var outgoing=base;
++ if(hit.w<.985){outgoing=waterParallax43(world,direction,sky,base);}
++ if(hit.w>0.){
++  let dim=vec2i(textureDimensions(hdr));
++  let ij=clamp(vec2i(hit.xy*vec2f(dim)),vec2i(0),dim-1);
++  let radiance=textureLoad(hdr,ij,0).rgb;
++  // Trust the real visible geometry where the ray-depth intersection is
++  // valid. Never blur a post, branch or wheel into the adjacent sky.
++  outgoing=mix(outgoing,radiance,hit.w);
++ }
++ let f=wetAmount43(bits)*waterFresnel43(-dot(incident,n))*(1.-smoothstep(48.,66.,center));
++ let sight=worldRay(uv);let distance=length(pos);
++ // Replace only the matching reflection term already in the road colour.
++ // No second Fresnel blend, no additional diffuse light.
++ let difference=fog(outgoing,distance,sight)-fog(base,distance,sight);
++ return max(vec3f(0.),c+f*difference);
++}
++
+ fn edgeLuma(c:vec3f)->f32{
+ return max(0.,dot(c,vec3f(.2126,.7152,.0722)));
+ }
